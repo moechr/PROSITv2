@@ -142,9 +142,17 @@ Anzahl der Ausgabestellen (Küche, Bar 1, Bar 2, Grillstand, …) ist Konfigurat
 
 Positionen werden **nach Gericht gruppiert** angezeigt ("2× Schnitzel mit Pommes" statt vier Einzelzeilen).
 
+**Zwei Ansichten, ein Bildschirm oder zwei:**
+- **Tischweise, nach Wartezeit sortiert** (am längsten wartende Bestellung oben): Bestellungen gruppiert pro Tisch — für die Essensausgabe, dort zählt, was zusammengehört und rausmuss.
+- **Gesamtübersicht pro Produkt**, aggregiert über alle offenen Bestellungen dieser Station ("7× Currywurst mit Pommes"), unabhängig vom Tisch — für alle, die am Herd/Grill stehen und die Gesamtmenge brauchen, nicht die Tischzuordnung.
+
+Beide Teile laufen von derselben Datengrundlage, aber flexibel anzeigbar: nebeneinander im Splitscreen an einem Bildschirm (kleine Station), oder als zwei eigenständige, einzeln aufrufbare Routen für zwei physisch getrennte Bildschirme (Essensausgabe / Kochstationen). Bestätigtes Muster aus dem Bassist-Vergleich (dortiger Vollbild-Umschalter zwischen beiden Teilen) — hier von Anfang an als zwei unabhängig aufrufbare Ansichten gedacht, nicht nur als Anzeige-Toggle.
+
 Ein gedruckter Bon sperrt den Druck-Button nicht — sichtbarer Verlauf (`gedruckt 19:42 · erneut gedruckt 19:47`) statt Sperre. Eine abgeschlossene Position lässt sich per **Rückgängig** zurückholen, landet an ihrer ursprünglichen Warteposition.
 
 **Staleness-Warnung:** Keine frischen Daten seit >1 Minute → Hintergrund färbt sich auffällig. Ergänzt die stille Reconnect-Logik um ein lautes Warnsignal genau dort, wo es sonst niemand bemerkt.
+
+**Neue Bestellung fällt sofort auf:** Trifft über SSE (Ebene 4) eine neue Bestellung ein, reicht eine still aktualisierte Liste nicht — an einem lauten Küchen-/Thekenplatz schaut niemand ständig hin. Kurzes, bewusst auffälliges visuelles Signal (z. B. kurzes Aufblitzen/Pulsieren von Rand oder Hintergrund), das von selbst abklingt — in einer **anderen Farbe/Optik als die Staleness-Warnung**, sonst verwechselt das Personal "neue Bestellung" mit "Verbindung weg".
 
 ## Ebene 8 · Druck lokal an der Station
 
