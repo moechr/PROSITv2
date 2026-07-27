@@ -277,8 +277,8 @@
 		position: fixed;
 		left: 0;
 		right: 0;
-		bottom: 0;
-		max-height: 80vh;
+		bottom: var(--tap-min);
+		max-height: calc(80vh - var(--tap-min));
 		overflow-y: auto;
 		background: var(--color-surface);
 		border-radius: var(--radius) var(--radius) 0 0;
