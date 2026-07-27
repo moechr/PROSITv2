@@ -3,9 +3,9 @@
 	import { goto } from '$app/navigation';
 	import Button from '$lib/components/Button.svelte';
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
-	import ListRow from '$lib/components/ListRow.svelte';
+	import QuantityModal from '$lib/components/QuantityModal.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
-	import { categories, products, rooms } from '$lib/data/mock';
+	import { categories, products, rooms, type Product } from '$lib/data/mock';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxState } from '$lib/outbox/types';
 
@@ -31,17 +31,32 @@
 
 	let cart = $state<CartLine[]>([]);
 	let cartOpen = $state(false);
+	let qtyModalProductId = $state<string | null>(null);
 
 	let cartCount = $derived(cart.reduce((sum, l) => sum + l.qty, 0));
 	let cartTotal = $derived(cart.reduce((sum, l) => sum + l.qty * l.price, 0));
 
-	function addToCart(product: (typeof products)[number]) {
+	function addToCart(product: Product) {
 		if (!product.available) return;
 		const existing = cart.find((l) => l.productId === product.id);
 		if (existing) {
 			existing.qty += 1;
 		} else {
 			cart.push({ productId: product.id, name: product.name, price: product.price, qty: 1 });
+		}
+	}
+
+	/** Aus dem Mengen-Untermenü: Menge direkt setzen statt nur +1 pro Tipp. */
+	function setQty(product: Product, qty: number) {
+		const existing = cart.find((l) => l.productId === product.id);
+		if (qty <= 0) {
+			if (existing) removeFromCart(product.id);
+			return;
+		}
+		if (existing) {
+			existing.qty = qty;
+		} else {
+			cart.push({ productId: product.id, name: product.name, price: product.price, qty });
 		}
 	}
 
@@ -97,20 +112,43 @@
 	<div class="list">
 		{#each visibleProducts as product (product.id)}
 			{@const inCart = cart.find((l) => l.productId === product.id)}
-			<ListRow
-				title={product.name}
-				subtitle={product.available ? undefined : 'Aus'}
-				onclick={() => addToCart(product)}
-			>
-				{#snippet trailing()}
-					{#if inCart}
-						<span class="qty-badge">{inCart.qty}</span>
+			<div class="product-row">
+				<button
+					class="product-main"
+					disabled={!product.available}
+					onclick={() => addToCart(product)}
+				>
+					<span class="title">{product.name}</span>
+					{#if !product.available}
+						<span class="subtitle">Aus</span>
 					{/if}
-					<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
-				{/snippet}
-			</ListRow>
+				</button>
+				{#if inCart}
+					<button
+						class="qty-badge"
+						onclick={() => (qtyModalProductId = product.id)}
+						aria-label="Menge anpassen"
+					>
+						{inCart.qty}
+					</button>
+				{/if}
+				<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
+			</div>
 		{/each}
 	</div>
+
+	{#if qtyModalProductId}
+		{@const modalProduct = products.find((p) => p.id === qtyModalProductId)}
+		{#if modalProduct}
+			<QuantityModal
+				productName={modalProduct.name}
+				qty={cart.find((l) => l.productId === qtyModalProductId)?.qty ?? 0}
+				unitPrice={modalProduct.price}
+				onChange={(qty) => setQty(modalProduct, qty)}
+				onClose={() => (qtyModalProductId = null)}
+			/>
+		{/if}
+	{/if}
 
 	{#if tableOrders.length > 0}
 		<section class="orders">
@@ -145,7 +183,9 @@
 			{:else}
 				{#each cart as line (line.productId)}
 					<div class="cart-line">
-						<span>{line.qty}× {line.name}</span>
+						<button class="cart-line-label" onclick={() => (qtyModalProductId = line.productId)}>
+							{line.qty}× {line.name}
+						</button>
 						<span class="cart-line-right">
 							{(line.qty * line.price).toFixed(2)}&nbsp;€
 							<button class="remove" onclick={() => removeFromCart(line.productId)} aria-label="Entfernen">
@@ -209,20 +249,68 @@
 		border-top: 1px solid var(--color-border);
 	}
 
+	.product-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding: 0 var(--space-4);
+		border-bottom: 1px solid var(--color-border);
+	}
+
+	.product-main {
+		flex: 1;
+		min-width: 0;
+		min-height: var(--tap-min);
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 0.15em;
+		border: none;
+		background: none;
+		text-align: left;
+		font: inherit;
+		color: inherit;
+		cursor: pointer;
+		padding: var(--space-2) 0;
+	}
+
+	.product-main:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	.product-main .title {
+		font-size: 1.05rem;
+		font-weight: 600;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.product-main .subtitle {
+		font-size: 0.85rem;
+		color: var(--color-text-muted);
+	}
+
 	.qty-badge {
+		flex-shrink: 0;
 		background: var(--color-ok);
 		color: white;
+		border: none;
 		border-radius: 999px;
-		min-width: 1.6em;
-		height: 1.6em;
+		min-width: 2.2em;
+		height: 2.2em;
+		padding: 0 0.5em;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		font-size: 0.85rem;
+		font-size: 0.95rem;
 		font-weight: 700;
+		cursor: pointer;
 	}
 
 	.price {
+		flex-shrink: 0;
 		font-weight: 600;
 	}
 
@@ -300,6 +388,17 @@
 		justify-content: space-between;
 		padding: var(--space-2) 0;
 		border-bottom: 1px solid var(--color-border);
+	}
+
+	.cart-line-label {
+		border: none;
+		background: none;
+		font: inherit;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+		min-height: var(--tap-min);
+		padding: 0;
 	}
 
 	.cart-line-right {
