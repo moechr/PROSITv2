@@ -1,0 +1,123 @@
+import { getAllOrders, putOrder, deleteOrder } from './db';
+import { submitOrder, type MockApiOptions } from './mockApi';
+import type { OrderLine, OutboxOrder } from './types';
+
+/**
+ * Zustandsautomat exakt nach Ebene 1 der Architektur:
+ * Entwurf -> Wartend -> Uebertragen -> (Bestaetigt | Abgelehnt | zurück zu Wartend bei Netzfehler)
+ *
+ * "Wartend" ist ein Netzproblem und wird automatisch erneut versucht (Backoff).
+ * "Abgelehnt" ist eine Server-Entscheidung (ausverkauft) und wird NIE automatisch
+ * wiederholt — der Kellner muss die Position bewusst bestätigen/entfernen.
+ */
+
+const BACKOFF_BASE_MS = 1500;
+const BACKOFF_MAX_MS = 20000;
+
+export class Outbox {
+	orders = $state<OutboxOrder[]>([]);
+	private retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	private apiOptions: MockApiOptions;
+
+	constructor(apiOptions: MockApiOptions = {}) {
+		this.apiOptions = apiOptions;
+	}
+
+	async init() {
+		this.orders = await getAllOrders();
+		for (const order of this.orders) {
+			if (order.state === 'uebertragen') {
+				// App wurde während einer laufenden Übertragung geschlossen -> als
+				// Netzproblem behandeln, nicht stillschweigend als erfolgreich annehmen.
+				order.state = 'wartend';
+			}
+			if (order.state === 'wartend') {
+				this.scheduleRetry(order.id, 0);
+			}
+		}
+
+		if (typeof window !== 'undefined') {
+			window.addEventListener('online', () => this.retryAllWaiting());
+			document.addEventListener('visibilitychange', () => {
+				if (document.visibilityState === 'visible') this.retryAllWaiting();
+			});
+		}
+	}
+
+	async createOrder(tableId: string, tableLabel: string, lines: Omit<OrderLine, 'result'>[]) {
+		const order: OutboxOrder = {
+			id: crypto.randomUUID(),
+			tableId,
+			tableLabel,
+			lines: lines.map((line) => ({ ...line, result: 'ausstehend' })),
+			state: 'wartend',
+			createdAt: Date.now(),
+			attempts: 0
+		};
+		this.orders.push(order);
+		await putOrder($state.snapshot(order));
+		this.trySend(order.id);
+		return order.id;
+	}
+
+	async trySend(orderId: string) {
+		const order = this.orders.find((o) => o.id === orderId);
+		if (!order || order.state !== 'wartend') return;
+
+		order.state = 'uebertragen';
+		await putOrder($state.snapshot(order));
+
+		try {
+			const result = await submitOrder(order.id, order.lines, this.apiOptions);
+			for (const line of order.lines) {
+				const match = result.lineResults.find((r) => r.lineId === line.lineId);
+				if (match) line.result = match.result;
+			}
+			order.state = result.lineResults.some((r) => r.result === 'ausverkauft')
+				? 'abgelehnt'
+				: 'bestaetigt';
+			order.lastError = undefined;
+			await putOrder($state.snapshot(order));
+
+			if (order.state === 'bestaetigt') {
+				setTimeout(() => this.remove(order.id), 2000);
+			}
+		} catch (err) {
+			order.state = 'wartend';
+			order.attempts += 1;
+			order.lastError = err instanceof Error ? err.message : 'Unbekannter Fehler';
+			await putOrder($state.snapshot(order));
+			this.scheduleRetry(order.id, order.attempts);
+		}
+	}
+
+	/** Kellner bestätigt eine `abgelehnt`-Position -> entfernen, kein Retry. */
+	async dismiss(orderId: string) {
+		await this.remove(orderId);
+	}
+
+	retryAllWaiting() {
+		for (const order of this.orders) {
+			if (order.state === 'wartend') this.trySend(order.id);
+		}
+	}
+
+	private scheduleRetry(orderId: string, attempt: number) {
+		const existing = this.retryTimers.get(orderId);
+		if (existing) clearTimeout(existing);
+
+		const delay = Math.min(BACKOFF_BASE_MS * 2 ** attempt, BACKOFF_MAX_MS);
+		const timer = setTimeout(() => this.trySend(orderId), delay);
+		this.retryTimers.set(orderId, timer);
+	}
+
+	private async remove(orderId: string) {
+		const timer = this.retryTimers.get(orderId);
+		if (timer) clearTimeout(timer);
+		this.retryTimers.delete(orderId);
+		this.orders = this.orders.filter((o) => o.id !== orderId);
+		await deleteOrder(orderId);
+	}
+}
+
+export const outbox = new Outbox();

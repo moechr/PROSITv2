@@ -1,0 +1,8 @@
+{
+  "name": "prosit",
+  "private": true,
+  "description": "Monorepo-Wurzel für PROSIT. Kein npm-Workspace (siehe README) — apps/web und apps/server sind eigenständige Projekte mit jeweils eigenem package.json/node_modules, jeweils per npm install im entsprechenden Ordner installieren.",
+  "engines": {
+    "node": ">=18.13"
+  }
+}

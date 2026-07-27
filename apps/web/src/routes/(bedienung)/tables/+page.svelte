@@ -1,0 +1,91 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
+	import ListRow from '$lib/components/ListRow.svelte';
+	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
+	import { rooms } from '$lib/data/mock';
+
+	let activeRoomId = $state(rooms[0].id);
+	let quickJumpOpen = $state(false);
+	let quickJumpError = $state('');
+
+	const roomTabs = rooms.map((r) => ({ id: r.id, label: r.label }));
+	let activeRoom = $derived(rooms.find((r) => r.id === activeRoomId)!);
+
+	// Tischnummern sind eventweit eindeutig (Ebene 1/11), daher reicht die Nummer
+	// allein, um raumübergreifend direkt zum Tisch zu springen.
+	function jumpToTable(id: string) {
+		const exists = rooms.some((r) => r.tables.some((t) => t.id === id));
+		if (exists) {
+			quickJumpError = '';
+			goto(`/tables/${id}`);
+		} else {
+			quickJumpError = `Tisch ${id} nicht gefunden`;
+		}
+	}
+</script>
+
+<header class="topbar">
+	<h1>Sitzplan</h1>
+	<button class="quick-jump-toggle" onclick={() => (quickJumpOpen = !quickJumpOpen)}>
+		# Tischnummer
+	</button>
+</header>
+
+{#if quickJumpOpen}
+	<div class="quick-jump">
+		<NumericKeypad label="Tischnummer" maxLength={3} onConfirm={jumpToTable} />
+		{#if quickJumpError}
+			<p class="error">{quickJumpError}</p>
+		{/if}
+	</div>
+{/if}
+
+<CategoryTabs tabs={roomTabs} activeId={activeRoomId} onSelect={(id) => (activeRoomId = id)} />
+
+<div class="list">
+	{#each activeRoom.tables as table (table.id)}
+		<ListRow title={table.label} onclick={() => goto(`/tables/${table.id}`)} />
+	{/each}
+</div>
+
+<style>
+	.topbar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: var(--space-4);
+	}
+
+	h1 {
+		margin: 0;
+		font-size: 1.4rem;
+	}
+
+	.quick-jump-toggle {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-4);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.quick-jump {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		padding: var(--space-4);
+		gap: var(--space-2);
+	}
+
+	.error {
+		color: var(--color-crit);
+		font-weight: 600;
+	}
+
+	.list {
+		border-top: 1px solid var(--color-border);
+	}
+</style>
