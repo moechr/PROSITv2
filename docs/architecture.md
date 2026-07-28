@@ -168,6 +168,16 @@ Druckzeitpunkt ist **pro Station konfigurierbar**: bei Eintreffen (Küche/Aussch
 
 **Stolperfalle Uhrzeit ohne Internet:** Günstige SBCs (v.a. Raspberry Pi ohne Zusatzmodul) haben oft keine batteriegepufferte Echtzeituhr und stellen sich ohne Internetzugang falsch — untergräbt direkt Idempotenz-/Audit-Trail-Zeitstempel aus Ebene 3. Server-Hardware mit echter RTC wählen (die meisten NUCs haben eine), oder expliziten "Uhrzeit vom ersten verbundenen Client übernehmen"-Fallback einbauen.
 
+**Stolperfalle "secure context" — HTTPS ist im lokalen Netz Pflicht, nicht Kür:** Browser sperren zentrale Web-Funktionen aus, wenn die Seite über nacktes `http://` von einer LAN-Adresse geladen wird (nur HTTPS und `localhost` gelten als sicherer Kontext). Betroffen ist ausgerechnet das Fundament dieser Architektur:
+
+| Funktion | Über `http://192.168.x.y` | Konsequenz |
+|---|---|---|
+| **Service Worker** | nicht verfügbar | Kein App-Shell-Cache → App startet **nicht** ohne Netz (Ebene 1 hinfällig) |
+| `crypto.randomUUID()` | nicht verfügbar | Keine Idempotenz-Keys → siehe `src/lib/id.ts` (Fallback via `getRandomValues`, das auch unsicher verfügbar ist) |
+| IndexedDB | verfügbar | Outbox-Persistenz funktioniert auch ohne HTTPS |
+
+Der UUID-Teil ist im Code umschifft. Der Service Worker lässt sich **nicht** umschiffen — hier braucht der lokale Server echtes HTTPS. Praktikabelste Variante für ein Vereinsfest: eine echte Domain, für die per DNS-Challenge ein Zertifikat ausgestellt wird (Ausstellung braucht einmalig Internet, der Betrieb danach nicht), die auf die lokale Server-IP zeigt. Selbstsignierte Zertifikate funktionieren technisch, verlangen aber, dass auf **jedem** Gerät die eigene CA installiert wird — für ehrenamtliche Helfer am Veranstaltungstag unrealistisch. Diese Entscheidung muss vor dem ersten echten Einsatz fallen, sonst ist die Offline-Fähigkeit nur auf dem Papier vorhanden.
+
 ## Ebene 10 · Redundanz
 
 Aktiv/Passiv-Paar statt Multi-Node-Cluster (unangemessener Aufwand für ein ehrenamtlich betriebenes Zeltfest). Ein Touchpanel-PC kann der aktive Server sein, ein zweiter (Touchpanel oder dediziert) steht als heißer Standby.
