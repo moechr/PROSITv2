@@ -3,8 +3,19 @@
 	import { goto } from '$app/navigation';
 	import Button from '$lib/components/Button.svelte';
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
-	import QuantityModal from '$lib/components/QuantityModal.svelte';
+	import LineEditor from '$lib/components/LineEditor.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
+	import {
+		addUnit,
+		applyLineChanges,
+		cartCount as countUnits,
+		cartTotal as sumCart,
+		lineTotal,
+		removeLine,
+		unitPrice,
+		type CartLine,
+		type LineChanges
+	} from '$lib/cart';
 	import { categories, products, rooms, type Product } from '$lib/data/mock';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxState } from '$lib/outbox/types';
@@ -22,46 +33,26 @@
 	const categoryTabs = categories.map((c) => ({ id: c, label: c }));
 	let visibleProducts = $derived(products.filter((p) => p.category === activeCategory));
 
-	interface CartLine {
-		productId: string;
-		name: string;
-		price: number;
-		qty: number;
-	}
-
 	let cart = $state<CartLine[]>([]);
 	let cartOpen = $state(false);
-	let qtyModalProductId = $state<string | null>(null);
+	let editingLineId = $state<string | null>(null);
 
-	let cartCount = $derived(cart.reduce((sum, l) => sum + l.qty, 0));
-	let cartTotal = $derived(cart.reduce((sum, l) => sum + l.qty * l.price, 0));
+	// TODO: kommt später aus der Rolle/Berechtigung des angemeldeten Personals
+	// (OrderSprinter gated das über ein eigenes Recht `rightchangeprice`).
+	const mayChangePrice = true;
+
+	let cartCount = $derived(countUnits(cart));
+	let cartTotal = $derived(sumCart(cart));
+	let editingLine = $derived(cart.find((l) => l.lineId === editingLineId));
 
 	function addToCart(product: Product) {
 		if (!product.available) return;
-		const existing = cart.find((l) => l.productId === product.id);
-		if (existing) {
-			existing.qty += 1;
-		} else {
-			cart.push({ productId: product.id, name: product.name, price: product.price, qty: 1 });
-		}
+		cart = addUnit(cart, product);
 	}
 
-	/** Aus dem Mengen-Untermenü: Menge direkt setzen statt nur +1 pro Tipp. */
-	function setQty(product: Product, qty: number) {
-		const existing = cart.find((l) => l.productId === product.id);
-		if (qty <= 0) {
-			if (existing) removeFromCart(product.id);
-			return;
-		}
-		if (existing) {
-			existing.qty = qty;
-		} else {
-			cart.push({ productId: product.id, name: product.name, price: product.price, qty });
-		}
-	}
-
-	function removeFromCart(productId: string) {
-		cart = cart.filter((l) => l.productId !== productId);
+	function applyChanges(changes: LineChanges, scope: 'one' | 'all') {
+		if (!editingLineId) return;
+		cart = applyLineChanges(cart, editingLineId, changes, scope);
 	}
 
 	async function sendOrder() {
@@ -70,8 +61,9 @@
 			lineId: crypto.randomUUID(),
 			productId: l.productId,
 			name: l.name,
-			price: l.price,
-			qty: l.qty
+			price: unitPrice(l),
+			qty: l.qty,
+			note: l.note
 		}));
 		await outbox.createOrder(table.id, `${table.roomLabel} - ${table.label}`, lines);
 		cart = [];
@@ -111,7 +103,9 @@
 
 	<div class="list">
 		{#each visibleProducts as product (product.id)}
-			{@const inCart = cart.find((l) => l.productId === product.id)}
+			{@const inCartQty = cart
+				.filter((l) => l.productId === product.id)
+				.reduce((sum, l) => sum + l.qty, 0)}
 			<div class="product-row">
 				<button
 					class="product-main"
@@ -123,31 +117,25 @@
 						<span class="subtitle">Aus</span>
 					{/if}
 				</button>
-				{#if inCart}
-					<button
-						class="qty-badge"
-						onclick={() => (qtyModalProductId = product.id)}
-						aria-label="Menge anpassen"
-					>
-						{inCart.qty}
-					</button>
+				{#if inCartQty > 0}
+					<span class="qty-badge">{inCartQty}</span>
 				{/if}
 				<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
 			</div>
 		{/each}
 	</div>
 
-	{#if qtyModalProductId}
-		{@const modalProduct = products.find((p) => p.id === qtyModalProductId)}
-		{#if modalProduct}
-			<QuantityModal
-				productName={modalProduct.name}
-				qty={cart.find((l) => l.productId === qtyModalProductId)?.qty ?? 0}
-				unitPrice={modalProduct.price}
-				onChange={(qty) => setQty(modalProduct, qty)}
-				onClose={() => (qtyModalProductId = null)}
-			/>
-		{/if}
+	{#if editingLine}
+		<LineEditor
+			line={editingLine}
+			{mayChangePrice}
+			onApply={applyChanges}
+			onRemove={() => {
+				cart = removeLine(cart, editingLine.lineId);
+				editingLineId = null;
+			}}
+			onClose={() => (editingLineId = null)}
+		/>
 	{/if}
 
 	{#if tableOrders.length > 0}
@@ -163,7 +151,12 @@
 					</div>
 					{#each order.lines as line (line.lineId)}
 						<div class="order-line">
-							<span>{line.qty}× {line.name}</span>
+							<span>
+								{line.qty}× {line.name}
+								{#if line.note}
+									<span class="note">{line.note}</span>
+								{/if}
+							</span>
 							{#if line.result === 'ausverkauft'}
 								<StatusChip variant="crit" label="ausverkauft" />
 							{/if}
@@ -181,14 +174,27 @@
 			{#if cart.length === 0}
 				<p class="empty">Noch nichts ausgewählt.</p>
 			{:else}
-				{#each cart as line (line.productId)}
+				{#each cart as line (line.lineId)}
 					<div class="cart-line">
-						<button class="cart-line-label" onclick={() => (qtyModalProductId = line.productId)}>
-							{line.qty}× {line.name}
+						<button class="cart-line-label" onclick={() => (editingLineId = line.lineId)}>
+							<span>{line.qty}× {line.name}</span>
+							{#if line.note}
+								<span class="note">{line.note}</span>
+							{/if}
+							{#if line.priceOverride != null}
+								<span class="note">
+									Preis geändert: {line.priceOverride.toFixed(2)}&nbsp;€ statt
+									{line.basePrice.toFixed(2)}&nbsp;€
+								</span>
+							{/if}
 						</button>
 						<span class="cart-line-right">
-							{(line.qty * line.price).toFixed(2)}&nbsp;€
-							<button class="remove" onclick={() => removeFromCart(line.productId)} aria-label="Entfernen">
+							{lineTotal(line).toFixed(2)}&nbsp;€
+							<button
+								class="remove"
+								onclick={() => (cart = removeLine(cart, line.lineId))}
+								aria-label="Entfernen"
+							>
 								&#128465;
 							</button>
 						</span>
@@ -296,17 +302,15 @@
 		flex-shrink: 0;
 		background: var(--color-ok);
 		color: white;
-		border: none;
 		border-radius: 999px;
-		min-width: 2.2em;
-		height: 2.2em;
+		min-width: 2em;
+		height: 2em;
 		padding: 0 0.5em;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		font-size: 0.95rem;
+		font-size: 0.9rem;
 		font-weight: 700;
-		cursor: pointer;
 	}
 
 	.price {
@@ -391,6 +395,12 @@
 	}
 
 	.cart-line-label {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.15em;
+		flex: 1;
+		min-width: 0;
 		border: none;
 		background: none;
 		font: inherit;
@@ -399,6 +409,12 @@
 		cursor: pointer;
 		min-height: var(--tap-min);
 		padding: 0;
+	}
+
+	.note {
+		font-size: 0.82rem;
+		color: var(--color-text-muted);
+		font-style: italic;
 	}
 
 	.cart-line-right {

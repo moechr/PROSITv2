@@ -6,8 +6,11 @@ export interface OrderLine {
 	lineId: string;
 	productId: string;
 	name: string;
+	/** Tatsächlich berechneter Stückpreis (bereits inkl. etwaigem Preis-Override). */
 	price: number;
 	qty: number;
+	/** Sonderwunsch für genau diese Position, z. B. "ohne Zwiebeln". */
+	note?: string;
 	result: LineResult;
 }
 

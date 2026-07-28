@@ -1,0 +1,143 @@
+/**
+ * Warenkorb-Modell. Zeilen sind mengenbasiert (`qty`), nicht eine Zeile pro Einheit.
+ *
+ * Identität einer Zeile ist die Kombination aus Produkt + Sonderwunsch + Preis-Override:
+ * Zwei Einheiten desselben Produkts liegen nur dann in einer Zeile, wenn beide Angaben
+ * übereinstimmen. Dadurch fällt "Änderung nur auf eine von mehreren anwenden" von selbst
+ * heraus — die geänderte Einheit wandert in eine eigene Zeile, der Rest bleibt zusammen.
+ */
+
+export interface CartLine {
+	lineId: string;
+	productId: string;
+	name: string;
+	/** Listenpreis des Produkts; bleibt auch bei Override erhalten (für "statt X €"). */
+	basePrice: number;
+	qty: number;
+	note?: string;
+	priceOverride?: number;
+}
+
+export interface LineChanges {
+	qty: number;
+	note: string;
+	priceOverride: number | null;
+}
+
+export function unitPrice(line: CartLine): number {
+	return line.priceOverride ?? line.basePrice;
+}
+
+export function lineTotal(line: CartLine): number {
+	return unitPrice(line) * line.qty;
+}
+
+export function cartTotal(cart: CartLine[]): number {
+	return cart.reduce((sum, line) => sum + lineTotal(line), 0);
+}
+
+export function cartCount(cart: CartLine[]): number {
+	return cart.reduce((sum, line) => sum + line.qty, 0);
+}
+
+function sameVariant(line: CartLine, productId: string, note: string, priceOverride: number | null) {
+	return (
+		line.productId === productId &&
+		(line.note ?? '') === note &&
+		(line.priceOverride ?? null) === priceOverride
+	);
+}
+
+function newLine(
+	productId: string,
+	name: string,
+	basePrice: number,
+	qty: number,
+	note: string,
+	priceOverride: number | null
+): CartLine {
+	const line: CartLine = { lineId: crypto.randomUUID(), productId, name, basePrice, qty };
+	if (note !== '') line.note = note;
+	if (priceOverride != null) line.priceOverride = priceOverride;
+	return line;
+}
+
+/** Fügt eine Einheit der Standard-Variante (ohne Sonderwunsch, Listenpreis) hinzu. */
+export function addUnit(
+	cart: CartLine[],
+	product: { id: string; name: string; price: number }
+): CartLine[] {
+	const existing = cart.find((l) => sameVariant(l, product.id, '', null));
+	if (existing) {
+		return cart.map((l) => (l.lineId === existing.lineId ? { ...l, qty: l.qty + 1 } : l));
+	}
+	return [...cart, newLine(product.id, product.name, product.price, 1, '', null)];
+}
+
+export function removeLine(cart: CartLine[], lineId: string): CartLine[] {
+	return cart.filter((l) => l.lineId !== lineId);
+}
+
+/**
+ * Wendet Änderungen auf eine Zeile an.
+ *
+ * scope 'all'  — die ganze Zeile übernimmt Sonderwunsch/Preis, `qty` setzt die Menge neu.
+ * scope 'one'  — genau eine Einheit wird abgespalten und erhält die Änderungen; die
+ *                Restmenge der Ursprungszeile bleibt unverändert. `changes.qty` ist dabei
+ *                die Menge der abgespaltenen Einheit(en), mindestens 1.
+ *
+ * Entsteht durch die Änderung eine Variante, die es schon gibt, werden die Zeilen
+ * zusammengeführt statt doppelt geführt.
+ */
+export function applyLineChanges(
+	cart: CartLine[],
+	lineId: string,
+	changes: LineChanges,
+	scope: 'one' | 'all'
+): CartLine[] {
+	const target = cart.find((l) => l.lineId === lineId);
+	if (!target) return cart;
+
+	const note = changes.note.trim();
+	const priceOverride = changes.priceOverride;
+
+	if (scope === 'all') {
+		if (changes.qty <= 0) return removeLine(cart, lineId);
+
+		const updated: CartLine = {
+			...target,
+			qty: changes.qty,
+			note: note === '' ? undefined : note,
+			priceOverride: priceOverride ?? undefined
+		};
+		return mergeDuplicates(cart.map((l) => (l.lineId === lineId ? updated : l)));
+	}
+
+	// scope === 'one': eine Einheit abspalten
+	const splitQty = Math.max(1, Math.min(changes.qty, target.qty));
+	const remaining = target.qty - splitQty;
+
+	const withoutSplit =
+		remaining > 0
+			? cart.map((l) => (l.lineId === lineId ? { ...l, qty: remaining } : l))
+			: removeLine(cart, lineId);
+
+	const split = newLine(target.productId, target.name, target.basePrice, splitQty, note, priceOverride);
+	return mergeDuplicates([...withoutSplit, split]);
+}
+
+/** Führt Zeilen mit identischer Variante zusammen (z. B. nach einem Split, der die Änderung zurücknimmt). */
+function mergeDuplicates(cart: CartLine[]): CartLine[] {
+	const result: CartLine[] = [];
+	for (const line of cart) {
+		const match = result.find((l) =>
+			sameVariant(l, line.productId, line.note ?? '', line.priceOverride ?? null)
+		);
+		if (match) {
+			match.qty += line.qty;
+		} else {
+			result.push({ ...line });
+		}
+	}
+	return result;
+}
