@@ -65,6 +65,8 @@ flowchart LR
 
 Service Worker cacht die App-Shell (App startet auch bei totem Netz). **Outbox in IndexedDB**: kleine lokale Tabelle offener Bestellungen mit klarem Zustand pro Eintrag.
 
+**Bekannte Lücke — Kaltstart offline funktioniert praktisch nicht:** wird die Bedienungs-App neu geöffnet, während gar keine Verbindung besteht, lädt aktuell so gut wie nichts (Sitzplan/Produkte leer, siehe `catalog.svelte.ts`). Hauptursache ist strukturell: Service Worker (und damit App-Shell-Cache) funktionieren über plain-HTTP-auf-LAN gar nicht (Ebene 9, "secure context"-Stolperfalle) — das ist der oben versprochene Offline-Start, der auf der echten Zieldeployment-Art (noch) nicht eingelöst wird. Eine kleinere, schon vor der HTTPS-Lösung machbare Verbesserung wäre, den zuletzt erfolgreich geladenen Katalog (Produkte/Sitzplan/Stationen) client-seitig zwischenzuspeichern (localStorage/IndexedDB) und als veralteten, aber nutzbaren Fallback anzuzeigen, falls der Kaltstart-Fetch fehlschlägt — nicht umgesetzt, nur als machbarer Zwischenschritt notiert.
+
 ```mermaid
 stateDiagram-v2
   [*] --> Entwurf
@@ -82,6 +84,8 @@ Zwei völlig verschiedene Fehlerarten, zwei verschiedene Zustände: `Wartend` is
 
 **Sichtbar für den Kellner:** Jede Position zeigt ihren Zustand als Chip statt eines blockierenden Alerts (`bestätigt` / `wird gesendet` / `Fehler – erneuter Versuch` / `gerade ausverkauft`).
 
+**Backlog, noch nicht entschieden — Teil-Ablehnung ist unschön, besonders offline entstanden:** Ist eine Bestellung mit mehreren Positionen offline entstanden (z. B. ein Gericht ist zwischenzeitlich ausgegangen) und kommt beim Nachsenden mit gemischtem Ergebnis zurück (`gebucht` für einen Teil, `ausverkauft` für den Rest), wirkt die aktuelle UI so, als bliebe nur "alles stornieren" — `outbox.dismiss(orderId)` entfernt die ganze Bestellung, nicht nur die abgelehnte Position. Die erfolgreich gebuchten Positionen sollten erhalten bleiben, nur die ausverkaufte(n) Position(en) müssen vom Kellner bestätigt/entfernt werden. Betrifft `outbox.svelte.ts`/`my-orders`, nicht entschieden wie granular die Outbox-Datenstruktur dafür werden muss.
+
 **Warenkorb bewusst klein halten:** Menge, Name, Preis, Summe — kein Rabatt-/Kombi-/Splitting-Logik. Weniger kann der Kellner unter Zeitdruck falsch bedienen.
 
 **Zahldialog:** "als bezahlt markieren", nicht Kasse. Summe, gerundete Schnellbeträge, ein Bestätigen-Button. Kein Kassenbuch, kein Splitting, keine Zahlungsarten-Matrix.
@@ -94,7 +98,14 @@ Zwei völlig verschiedene Fehlerarten, zwei verschiedene Zustände: `Wartend` is
 
 **Backlog, noch nicht entschieden — zuletzt getätigte Bestellungen in "Meine Bestellungen":** aktuell zeigt dieser Screen ausschließlich die Outbox, und die entfernt eine Bestellung ca. 2 Sekunden nach Bestätigung (die Outbox ist bewusst nur für *ausstehende* Sync-Zustände gedacht, kein Verlauf) — dadurch wirkt der Screen fast immer leer, obwohl die Bedienung durchaus noch mal nachsehen will "was habe ich zuletzt bestellt". Zwei Wege, nicht entschieden: (a) die Outbox selbst länger behalten lassen — bricht mit ihrem bisher bewusst minimalen/transienten Design; oder (b) der Screen fragt zusätzlich den Server nach den letzten eigenen Bestellungen (gefiltert auf den Namen, wie beim "nur meine"-Umschalter oben) — architektonisch sauberer, weil es auch nach App-Neustart oder auf einem zweiten Gerät noch etwas zeigt, während die Outbox rein lokal und flüchtig ist. Tendenz zu (b), aber nicht festgelegt.
 
+Zusätzlich angedacht: den Screen in zwei Bereiche unterteilen — Bestellungen, bei denen der Kellner etwas tun muss (dazu zählen explizit auch noch nicht rausgegangene, also `Wartend`, nicht nur `Abgelehnt`), getrennt von reiner Information. Passt zusammen mit der Teil-Ablehnung oben.
+
 **Bestellstatus pro Tisch einsehbar:** Fragt ein Gast "wo bleibt meine Bestellung?", muss die Bedienung ohne Umweg über die Küche antworten können. Am Tisch selbst gibt es daher neben "Bestellen" einen Umschalter "Status": Liste aller Bestellungen dieses Tisches mit Status je Position (`in der Warteschlange` / `wird zubereitet` / `fertig – bitte abholen` / `serviert`) und laufender Wartezeit, plus Umschalter "nur meine" / "alle" (welche Bedienung was bestellt hat, steht bei jeder Bestellung dabei). Auflösung ist bewusst pro Position, nicht pro Bestellung — Bier steht nach zwei Minuten, das Schnitzel erst nach zwanzig, und genau das will die Bedienung dem Gast sagen können. Sobald eine Position abgeholt ist, markiert die Bedienung sie hier als `serviert`.
+
+**Backlog — drei offene Verbesserungen an dieser Ansicht, nicht umgesetzt:**
+- **Intelligente Sortierung:** noch nicht abgeschlossene Positionen sollen oben stehen, für einen schnellen Überblick — aktuell keine Sortierung, Positionen erscheinen in Bestellreihenfolge. Dieselbe Dringlichkeits-Logik, die an der Station schon existiert (`compareByUrgency`), fehlt hier noch.
+- **Statustexte überdenken:** `"in der Warteschlange"` ist uneindeutig (Warteschlange wovon/wo?). Noch keine bessere Formulierung festgelegt.
+- **Zeiten auf Abruf:** wann eine Position welchen Zustand erreicht hat (bestellt/gestartet/fertig/serviert), einsehbar auf Nachfrage — hilfreich bei "wo bleibt mein Essen, ich warte doch schon ewig". Die Zeitstempel selbst existieren serverseitig bereits vollständig (`order_lines.started_at`/`finished_at`/`served_at`, Ebene 3 Audit-Trail) und werden schon jetzt an den Client ausgeliefert (`ServerLine.startedAt`/`finishedAt`/`servedAt`) — es fehlt nur die Anzeige dafür, keine neuen Daten nötig.
 
 **Änderungsfenster nach dem Absenden — Stornieren statt Live-Bearbeiten:** Eine abgeschickte Bestellung lässt sich nicht nachträglich in-place ändern (falscher Preis, falsche Menge), sondern nur stornieren — dieselbe einfache Aktion deckt sowohl "Kellner korrigiert einen Tippfehler" als auch "Gast hat's sich anders überlegt" ab, keine zwei verschiedenen Mechanismen nötig. Was sich je nach Station unterscheidet, ist nicht *ob* stornierbar ist, sondern *wie sichtbar*:
 
@@ -164,6 +175,8 @@ Zusammengesetzte Gerichte referenzieren eine Liste von **Zutaten-IDs**, die auf 
 
 **Wichtig:** Der Bestand eines Kombiprodukts wird nie eigenständig gesetzt, sondern immer als `min()` über die referenzierten Zutaten berechnet. Ein unabhängiger Zähler pro Kombiprodukt führt garantiert zu falschen Ergebnissen (Über- oder Unterverkauf), sobald sich zwei Gerichte eine Zutat teilen.
 
+**Backlog, noch nicht entschieden — Bestand beim Bestellen sichtbar machen:** aktuell zeigt der Produktpicker nur `verfügbar`/`ausgegraut` (boolescher Wert aus `GET /menu`), keine Stückzahl. Gewünscht: der Kellner soll schon beim Bestellen sehen, wie oft ein Gericht noch bestellbar ist — zumindest eine Warnung, wenn es knapp wird (z. B. Bestand unter einem Schwellwert). Braucht eine Erweiterung von `GET /menu` um den tatsächlichen `min()`-Bestand statt nur des booleschen Werts, plus eine UI-Entscheidung, ab wann "knapp" ist und wie aufdringlich die Warnung sein soll.
+
 ## Ebene 7 · Ausgabestellen
 
 Anzahl der Ausgabestellen (Küche, Bar 1, Bar 2, Grillstand, …) ist Konfiguration, kein Codepfad. Jede Zutat wird einer oder mehreren Stationen zugeordnet; Bestellungen werden automatisch aufgeteilt und nur an zuständige Stationen geroutet.
@@ -177,6 +190,12 @@ Positionen werden **nach Gericht gruppiert** angezeigt ("2× Schnitzel mit Pomme
 - **Gesamtübersicht pro Produkt**, aggregiert über alle offenen Bestellungen dieser Station ("7× Currywurst mit Pommes"), unabhängig vom Tisch — für alle, die am Herd/Grill stehen und die Gesamtmenge brauchen, nicht die Tischzuordnung.
 
 Beide Teile laufen von derselben Datengrundlage, aber flexibel anzeigbar: nebeneinander im Splitscreen an einem Bildschirm (kleine Station), oder als zwei eigenständige, einzeln aufrufbare Routen für zwei physisch getrennte Bildschirme (Essensausgabe / Kochstationen). Bestätigtes Muster aus dem Bassist-Vergleich (dortiger Vollbild-Umschalter zwischen beiden Teilen) — hier von Anfang an als zwei unabhängig aufrufbare Ansichten gedacht, nicht nur als Anzeige-Toggle.
+
+**Backlog — vier offene Punkte an den Stationsansichten, nicht umgesetzt:**
+- **Kellner-Zuordnung auch hier sichtbar:** wer welche Position bestellt hat, soll nicht nur in der Tischansicht (Ebene 1) stehen, sondern auch an Küchen-/Stationsansichten — muss korrekt bleiben, wenn zwei Bedienungen gleichzeitig offene Bestellungen am selben Tisch haben (nicht einfach "der letzte gewinnt"). Die Info soll außerdem auf den gedruckten Bon (Ebene 8).
+- **"Tisch fertig" in die rechte Spalte:** aktuell vermutlich im Kopfbereich der linken (tischweisen) Spalte — bei vielen offenen Bestellungen wird diese Spalte lang, der Button scrollt aus dem sichtbaren Bereich. Layout-Fix in `StationOpenOrders.svelte`.
+- **Abarbeiten direkt aus "Insgesamt herzustellen":** aktuell rein lesend (`StationSummary.svelte`). Gewünscht: von dort aus Positionen abarbeiten können, wobei immer die älteste zuerst dran ist (FIFO über die aggregierten Positionen), inklusive "alle auf einmal abarbeiten" und Rückgängig — dieselben Fähigkeiten, die die tischweise Ansicht schon hat, nur von der aggregierten Seite aus bedient.
+- **Aber:** die Gesamtansicht ist eigentlich als reine **Infoanzeige für einen entfernten Monitor** gedacht (große Schrift, bildschirmfüllend, zum Ablesen aus Distanz, nicht zum Antippen) — steht in Spannung zum vorigen Punkt. Nicht aufgelöst, ob/wie beides zusammenpasst (z. B. zwei Varianten der Gesamtansicht: eine reine Fernanzeige, eine bedienbare) — beim Umsetzen klären, nicht vorher entschieden.
 
 Ein gedruckter Bon sperrt den Druck-Button nicht — sichtbarer Verlauf (`gedruckt 19:42 · erneut gedruckt 19:47`) statt Sperre. Eine abgeschlossene Position lässt sich per **Rückgängig** zurückholen, landet an ihrer ursprünglichen Warteposition.
 
@@ -194,6 +213,8 @@ Ein gedruckter Bon sperrt den Druck-Button nicht — sichtbarer Verlauf (`gedruc
 Kein zentraler Druck-Server. Ein lokaler Helferprozess auf `localhost` nimmt ESC/POS-Befehle vom Stations-Display entgegen und reicht sie an den angeschlossenen Bondrucker weiter — sobald die Bestellung am Gerät ist, hängt der Druck an nichts mehr, was übers Netz laufen müsste.
 
 Druckzeitpunkt ist **pro Station konfigurierbar**: bei Eintreffen (Küche/Ausschank — sofort mit Zubereitung starten) oder bei Fertigstellung (Abholstelle — Übergabebeleg mit der Ware).
+
+**Backlog, niedrige Priorität — Bon-Konfiguration ist noch eine ganze Baustelle für sich:** bislang nur Druckzeitpunkt und Übertragungsweg (ESC/POS, lokal) festgelegt, nichts zum tatsächlichen Bon-*Inhalt*/Layout. Praxisnotiz: meist Epson-POS-Drucker im Einsatz. Angedacht (ausdrücklich noch nicht wichtig): ein grafischer Editor in der Verwaltung, mit dem sich die Textbausteine eines Bons zusammenklicken lassen (Font-Typ, welche Felder wo, feste Texte) statt eines fest einprogrammierten Layouts. Die Kellner-Zuordnung (siehe Ebene 7) muss auf jeden Fall mit auf den Bon, unabhängig davon, wie die Layout-Frage am Ende gelöst wird.
 
 ## Ebene 9 · Infrastruktur & Deployment
 
