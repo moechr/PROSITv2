@@ -1,0 +1,26 @@
+# Lokale Entwicklung: nur Postgres. apps/server läuft per `npm run dev`
+# direkt auf dem Host (schnellerer Reload als über einen Container).
+#
+# Diese Datei ist bewusst der Ausgangspunkt für die Ebene-12-Deployment-
+# Compose-Datei (App + Postgres pro Server-Knoten) — noch nicht identisch,
+# aber kein Neuanfang, wenn es soweit ist.
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: prosit
+      POSTGRES_PASSWORD: prosit
+      POSTGRES_DB: prosit
+    ports:
+      - '5432:5432'
+    volumes:
+      - prosit-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U prosit -d prosit']
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  prosit-postgres-data:

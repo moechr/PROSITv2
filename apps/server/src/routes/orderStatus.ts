@@ -1,0 +1,223 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { getPool } from '../db.js';
+import { AlreadyServedError, cancelLine, LineNotFoundError } from '../orders/cancelLine.js';
+
+/**
+ * Response-Form bewusst deckungsgleich mit apps/web's ServerOrder/ServerLine
+ * (src/lib/orderstate/orderStatus.ts) gehalten, damit das spätere Umstellen
+ * von mockServer auf echte fetch-Calls kein Umformen der Daten braucht,
+ * nur einen anderen Datenursprung.
+ */
+
+const LINE_STATUS = ['offen', 'in_arbeit', 'fertig', 'serviert'] as const;
+
+interface LineRow {
+	line_id: string;
+	product_id: string;
+	product_name: string;
+	qty: number;
+	unit_price: string;
+	note: string | null;
+	station_id: string | null;
+	status: string;
+	ordered_at: string;
+	started_at: string | null;
+	finished_at: string | null;
+	served_at: string | null;
+	cancelled_at: string | null;
+	released_at: string;
+	order_id: string;
+	table_id: string;
+	table_label: string;
+	staff_name: string | null;
+	order_created_at: string;
+}
+
+function toEpochMs(value: string): number {
+	return new Date(value).getTime();
+}
+
+function mapRowToLine(row: LineRow) {
+	return {
+		lineId: row.line_id,
+		productId: row.product_id,
+		name: row.product_name,
+		qty: row.qty,
+		price: Number(row.unit_price),
+		note: row.note ?? undefined,
+		stationId: row.station_id ?? '',
+		status: row.status,
+		orderedAt: toEpochMs(row.ordered_at),
+		startedAt: row.started_at ? toEpochMs(row.started_at) : undefined,
+		finishedAt: row.finished_at ? toEpochMs(row.finished_at) : undefined,
+		servedAt: row.served_at ? toEpochMs(row.served_at) : undefined,
+		cancelledAt: row.cancelled_at ? toEpochMs(row.cancelled_at) : undefined,
+		// Ab wann die Station diese Position sehen kann/konnte (release_delay_seconds
+		// der zugeordneten Station, 0 falls keine zugeordnet) — der Client zeigt
+		// damit "noch änderbar" vs. "schon an der Station, nur stornierbar" an.
+		releasedAt: toEpochMs(row.released_at)
+	};
+}
+
+/**
+ * Eine order_line kann über product_stations mehreren Stationen zugeordnet
+ * sein (Ebene 7); für die Tisch-/Stations-Ansichten reicht hier die erste
+ * zugeordnete Station – Mehrfachzuordnung betrifft in der Praxis das
+ * Routing für den Druck, nicht die Statusanzeige.
+ */
+const lineSelect = `
+	select
+		ol.id as line_id, ol.product_id, ol.product_name, ol.qty, ol.unit_price, ol.note,
+		-- order_lines hat keinen eigenen created_at: alle Zeilen einer Bestellung entstehen
+		-- in derselben Transaktion, orders.created_at ist für alle Zeilen dasselbe "bestellt um".
+		ol.status, o.created_at as ordered_at, ol.started_at, ol.finished_at, ol.served_at, ol.cancelled_at,
+		o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval as released_at,
+		o.id as order_id, o.table_id, o.created_at as order_created_at,
+		t.label as table_label,
+		-- staff_id/echtes Login kommt später (Migration 0002); bis dahin ist waiter_name
+		-- der Freitext-Name aus apps/web's session.currentUser.
+		coalesce(o.waiter_name, staff.name) as staff_name,
+		station.station_id
+	from order_lines ol
+	join orders o on o.id = ol.order_id
+	join tables t on t.id = o.table_id
+	left join staff on staff.id = o.staff_id
+	left join lateral (
+		select ps.station_id from product_stations ps where ps.product_id = ol.product_id limit 1
+	) station on true
+	left join stations st on st.id = station.station_id
+`;
+
+export function registerOrderStatusRoutes(app: FastifyInstance) {
+	app.get('/tables/:tableId/orders', async (request, reply) => {
+		const params = z.object({ tableId: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_params' });
+
+		const pool = getPool();
+		const { rows } = await pool.query<LineRow>(
+			`${lineSelect} where o.table_id = $1 order by o.created_at desc`,
+			[params.data.tableId]
+		);
+
+		const byOrder = new Map<string, ReturnType<typeof mapRowToLine>[]>();
+		const orderMeta = new Map<string, { tableId: string; tableLabel: string; waiterName: string | null; createdAt: number }>();
+		for (const row of rows) {
+			if (!byOrder.has(row.order_id)) {
+				byOrder.set(row.order_id, []);
+				orderMeta.set(row.order_id, {
+					tableId: row.table_id,
+					tableLabel: row.table_label,
+					waiterName: row.staff_name,
+					createdAt: toEpochMs(row.order_created_at)
+				});
+			}
+			byOrder.get(row.order_id)!.push(mapRowToLine(row));
+		}
+
+		const orders = [...byOrder.entries()].map(([orderId, lines]) => ({
+			id: orderId,
+			...orderMeta.get(orderId)!,
+			lines
+		}));
+
+		return reply.send(orders);
+	});
+
+	app.get('/stations/:stationId/open-lines', async (request, reply) => {
+		const params = z.object({ stationId: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_params' });
+
+		// Vor der Freigabe (release_delay_seconds) ist eine Position für die Station
+		// unsichtbar — genau das Änderungsfenster aus Ebene 1. 'storniert' zeigt sich
+		// hier nur, wenn schon freigegeben war, als der Storno passierte (sonst hat
+		// die Station die Position nie gesehen, ein Geister-Storno wäre nur verwirrend).
+		// 'serviert' bleibt draußen, endgültig abgeschlossen.
+		const pool = getPool();
+		const { rows } = await pool.query<LineRow>(
+			`${lineSelect}
+			where exists (select 1 from product_stations ps where ps.product_id = ol.product_id and ps.station_id = $1)
+			and now() >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
+			and (
+				ol.status in ('offen', 'in_arbeit', 'fertig')
+				or (ol.status = 'storniert' and ol.cancelled_at >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval)
+			)
+			order by o.created_at asc`,
+			[params.data.stationId]
+		);
+
+		const lines = rows.map((row) => ({
+			line: mapRowToLine(row),
+			order: {
+				id: row.order_id,
+				tableId: row.table_id,
+				tableLabel: row.table_label,
+				waiterName: row.staff_name,
+				createdAt: toEpochMs(row.order_created_at)
+			}
+		}));
+
+		return reply.send(lines);
+	});
+
+	app.patch('/order-lines/:lineId', async (request, reply) => {
+		const params = z.object({ lineId: z.string().uuid() }).safeParse(request.params);
+		const body = z.object({ status: z.enum(LINE_STATUS) }).safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const timestampColumn =
+			body.data.status === 'in_arbeit'
+				? 'started_at'
+				: body.data.status === 'fertig'
+					? 'finished_at'
+					: body.data.status === 'serviert'
+						? 'served_at'
+						: null;
+
+		// Rückgängig (status 'offen'/'in_arbeit') räumt spätere Zeitstempel wieder ab,
+		// sonst friert die Wartezeit-Anzeige auf einem alten Wert ein — spiegelt
+		// exakt mockServer.svelte.ts's setLineStatus.
+		const clears =
+			body.data.status === 'offen'
+				? ['started_at', 'finished_at', 'served_at']
+				: body.data.status === 'in_arbeit'
+					? ['finished_at', 'served_at']
+					: body.data.status === 'fertig'
+						? ['served_at']
+						: [];
+
+		const setClauses = ['status = $2', ...clears.map((c) => `${c} = null`)];
+		if (timestampColumn) setClauses.push(`${timestampColumn} = now()`);
+
+		const { rowCount } = await pool.query(
+			`update order_lines set ${setClauses.join(', ')} where id = $1`,
+			[params.data.lineId, body.data.status]
+		);
+		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+
+		return reply.send({ lineId: params.data.lineId, status: body.data.status });
+	});
+
+	app.post('/order-lines/:lineId/cancel', async (request, reply) => {
+		const params = z.object({ lineId: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_params' });
+
+		const pool = getPool();
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await cancelLine(client, params.data.lineId);
+			await client.query('commit');
+			return reply.send({ lineId: params.data.lineId, status: 'storniert' });
+		} catch (err) {
+			await client.query('rollback');
+			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message });
+			if (err instanceof AlreadyServedError) return reply.code(409).send({ error: 'already_served', message: err.message });
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		} finally {
+			client.release();
+		}
+	});
+}

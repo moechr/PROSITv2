@@ -1,0 +1,153 @@
+import type { PoolClient } from 'pg';
+
+export interface IncomingOrderLine {
+	id: string;
+	productId: string;
+	name: string;
+	price: number;
+	qty: number;
+	note?: string | null;
+	priceOverride?: number | null;
+}
+
+export interface IncomingOrder {
+	id: string;
+	tableId: string;
+	staffId?: string | null;
+	/** Freitext statt echter staff_id, solange es kein Login gibt (siehe Migration 0002). */
+	waiterName?: string | null;
+	lines: IncomingOrderLine[];
+}
+
+export interface BookedLineResult {
+	lineId: string;
+	result: 'gebucht' | 'ausverkauft';
+}
+
+export class UnknownTableError extends Error {
+	constructor(tableId: string) {
+		super(`Tisch ${tableId} existiert nicht.`);
+	}
+}
+
+/**
+ * Löst die Blatt-Zutaten eines Produkts auf (Ebene 6): rekursiv über
+ * product_ingredients, aber nur die Knoten, die selbst keine weiteren
+ * Zutaten referenzieren — nur die haben eine gepflegte stock-Spalte, ein
+ * Kombiprodukt in der Mitte des Baums hat nie einen eigenständigen Bestand.
+ * Hat das Produkt gar keine Zutaten, ist es selbst das Blatt.
+ */
+export async function resolveLeafIngredientIds(client: PoolClient, productId: string): Promise<string[]> {
+	const { rows } = await client.query<{ product_id: string }>(
+		`with recursive tree as (
+			select ingredient_id as product_id from product_ingredients where product_id = $1
+			union
+			select pi.ingredient_id from product_ingredients pi join tree t on pi.product_id = t.product_id
+		)
+		select t.product_id from tree t
+		where not exists (select 1 from product_ingredients pi2 where pi2.product_id = t.product_id)`,
+		[productId]
+	);
+	return rows.length === 0 ? [productId] : rows.map((r) => r.product_id);
+}
+
+/**
+ * Bucht eine Zeile atomar: SELECT ... FOR UPDATE sperrt alle betroffenen
+ * Blatt-Zutaten, bevor entschieden wird — das ist der eigentliche
+ * Check-and-Decrement aus Ebene 3. Zwei gleichzeitige Transaktionen auf
+ * dieselbe letzte Einheit serialisieren sich über die Zeilensperre, eine
+ * gewinnt (`gebucht`), die andere sieht danach `stock < qty` (`ausverkauft`).
+ * stock = NULL heißt "keine Bestandsführung" (z. B. Fassbier ohne
+ * Stückzählung) und wird nie geprüft oder dekrementiert.
+ *
+ * Bei Ablehnung wird per Savepoint nur diese eine Zeile zurückgerollt — eine
+ * ausverkaufte Position darf die anderen Positionen derselben Bestellung
+ * nicht mitreißen (Ebene 2: Ergebnis pro Position, nicht pro Bestellung).
+ */
+async function bookLine(
+	client: PoolClient,
+	orderId: string,
+	line: IncomingOrderLine,
+	savepointIndex: number
+): Promise<'gebucht' | 'ausverkauft'> {
+	const savepoint = `line_${savepointIndex}`;
+	await client.query(`savepoint ${savepoint}`);
+
+	const leafIds = await resolveLeafIngredientIds(client, line.productId);
+	const locked = await client.query<{ id: string; stock: number | null }>(
+		'select id, stock from products where id = any($1::uuid[]) for update',
+		[leafIds]
+	);
+	const insufficient = locked.rows.some((r) => r.stock !== null && r.stock < line.qty);
+
+	let result: 'gebucht' | 'ausverkauft';
+	if (insufficient) {
+		result = 'ausverkauft';
+		await client.query(`rollback to savepoint ${savepoint}`);
+	} else {
+		result = 'gebucht';
+		await client.query(
+			'update products set stock = stock - $2 where id = any($1::uuid[]) and stock is not null',
+			[leafIds, line.qty]
+		);
+	}
+
+	await client.query(
+		`insert into order_lines (id, order_id, product_id, product_name, unit_price, qty, note, price_override, result)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		[
+			line.id,
+			orderId,
+			line.productId,
+			line.name,
+			line.price,
+			line.qty,
+			line.note ?? null,
+			line.priceOverride ?? null,
+			result
+		]
+	);
+
+	return result;
+}
+
+/**
+ * Muss innerhalb einer bereits offenen Transaktion aufgerufen werden
+ * (BEGIN/COMMIT liegt beim Aufrufer, siehe routes/orders.ts) — bookLine
+ * braucht ihrerseits Savepoints innerhalb dieser äußeren Transaktion.
+ *
+ * Idempotenz (Ebene 2): orders.id ist der Primary Key und vom Client
+ * erzeugt. Existiert die ID schon, wird nicht neu gebucht, sondern das
+ * gespeicherte Ergebnis von damals zurückgegeben — ein Retry nach
+ * verlorener Server-Antwort dupliziert nichts.
+ */
+export async function bookOrder(client: PoolClient, order: IncomingOrder): Promise<BookedLineResult[]> {
+	const existing = await client.query('select id from orders where id = $1', [order.id]);
+	if (existing.rowCount) {
+		const lines = await client.query<{ id: string; result: 'gebucht' | 'ausverkauft' }>(
+			'select id, result from order_lines where order_id = $1',
+			[order.id]
+		);
+		return lines.rows.map((r) => ({ lineId: r.id, result: r.result }));
+	}
+
+	const table = await client.query<{ event_id: string }>('select event_id from tables where id = $1', [
+		order.tableId
+	]);
+	if (table.rowCount === 0) {
+		throw new UnknownTableError(order.tableId);
+	}
+	const eventId = table.rows[0].event_id;
+
+	await client.query(
+		'insert into orders (id, event_id, table_id, staff_id, waiter_name) values ($1, $2, $3, $4, $5)',
+		[order.id, eventId, order.tableId, order.staffId ?? null, order.waiterName ?? null]
+	);
+
+	const results: BookedLineResult[] = [];
+	for (const [index, line] of order.lines.entries()) {
+		const result = await bookLine(client, order.id, line, index);
+		results.push({ lineId: line.id, result });
+	}
+	return results;
+}

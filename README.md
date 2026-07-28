@@ -6,9 +6,17 @@ Kein Kassenmodul, keine TSE-Anbindung, kein NFC-Login. Der Fokus liegt ausschlie
 
 ## Status
 
-Konzeptphase abgeschlossen. `apps/web` hat ein funktionsfähiges UI/UX-Grundgerüst gegen eine simulierte Server-Schicht (`src/lib/orderstate/`, `src/lib/outbox/mockApi.ts`) — Bestellen, Warenkorb-Positionsbearbeitung, Bestellstatus je Tisch, Stationsansicht. `apps/server` existiert noch nicht. Details und offene Punkte: [docs/architecture.md](docs/architecture.md).
+`apps/web` (SvelteKit) und `apps/server` (Fastify + Postgres) sind verdrahtet: Bestellen, Warenkorb-Positionsbearbeitung, Bestellstatus je Tisch und Stationsansicht laufen gegen die echte, idempotente Bestell-API samt atomarem Bestands-Check (siehe [apps/server/README.md](apps/server/README.md)). Noch offen: SSE (Ebene 4) — Status/Stationsansichten pollen aktuell alle 4s statt live per Push; der Zahldialog ist bewusst nur Konzept (Ebene 1), noch nicht gebaut. Details: [docs/architecture.md](docs/architecture.md).
 
-**Lokal starten:** `cd apps/web && npm install && npm run dev -- --host` (das `--host` ist nötig, um vom Handy im selben Netz zuzugreifen). Wichtig: `http://<lan-ip>:<port>` ist kein "secure context" — Service Worker bleiben dort aus (siehe Ebene 9 in der Architekturdoku), UUID-Erzeugung hat dafür einen Fallback (`src/lib/id.ts`).
+**Lokal starten:**
+
+```
+docker compose up -d                                  # Postgres, siehe docker-compose.yml
+cd apps/server && cp .env.example .env && npm install && npm run migrate && npm run seed && npm run dev
+cd apps/web && cp .env.example .env && npm install && npm run dev -- --host
+```
+
+`--host` ist nötig, um vom Handy im selben Netz zuzugreifen — dafür in `apps/web/.env` die LAN-IP dieses Rechners statt `localhost` in `VITE_API_BASE_URL` eintragen (vom Handy aus meint `localhost` sonst das Handy selbst, nicht diesen Rechner). Wichtig: `http://<lan-ip>:<port>` ist kein "secure context" — Service Worker bleiben dort aus (siehe Ebene 9 in der Architekturdoku), UUID-Erzeugung hat dafür einen Fallback (`src/lib/id.ts`).
 
 ## Kernprinzip
 

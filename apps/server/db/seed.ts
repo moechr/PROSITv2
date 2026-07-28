@@ -1,0 +1,173 @@
+import pg from 'pg';
+
+/**
+ * Nur für lokale Entwicklung/manuelles Durchklicken gegen einen echten
+ * Server — kein Ersatz für die spätere Event-Profil-GUI aus Ebene 11.
+ * Idempotent: löscht vorherige Dev-Daten über denselben festen Event-Namen,
+ * bevor neu angelegt wird, damit `npm run seed` beliebig oft laufen darf.
+ */
+
+async function main() {
+	const databaseUrl = process.env.DATABASE_URL;
+	if (!databaseUrl) throw new Error('DATABASE_URL ist nicht gesetzt.');
+
+	const pool = new pg.Pool({ connectionString: databaseUrl });
+	try {
+		await pool.query("delete from events where name = 'Dev-Fest'");
+
+		const { rows: [event] } = await pool.query<{ id: string }>(
+			"insert into events (name) values ('Dev-Fest') returning id"
+		);
+
+		const room = (label: string, sortOrder: number) =>
+			pool
+				.query<{ id: string }>('insert into rooms (event_id, label, sort_order) values ($1, $2, $3) returning id', [
+					event.id,
+					label,
+					sortOrder
+				])
+				.then((r) => r.rows[0].id);
+
+		const table = (roomId: string, label: string, tableNumber: number) =>
+			pool.query('insert into tables (event_id, room_id, label, table_number) values ($1, $2, $3, $4)', [
+				event.id,
+				roomId,
+				label,
+				tableNumber
+			]);
+
+		const festzelt = await room('Festzelt', 0);
+		await table(festzelt, 'Stammtisch', 1);
+		await table(festzelt, 'Tisch 2', 2);
+		await table(festzelt, 'Tisch 3', 3);
+		await table(festzelt, 'Tisch 4', 4);
+		await table(festzelt, 'Tisch 5', 5);
+		await table(festzelt, 'Tisch 6', 6);
+
+		const biergarten = await room('Biergarten', 1);
+		await table(biergarten, 'Tisch 10', 10);
+		await table(biergarten, 'Tisch 11', 11);
+		await table(biergarten, 'Tisch 12', 12);
+		await table(biergarten, 'Tisch 13', 13);
+
+		// release_delay_seconds demonstriert das Änderungsfenster aus Ebene 1: an der
+		// Küche kommt eine Bestellung erst nach 30s an (Zeit für den Kellner, einen
+		// Tippfehler noch zu stornieren, bevor die Küche etwas sieht). An der Theke
+		// ist 0 bewusst gesetzt — entspricht OrderSprinters "Nur Arbeitsbons"-Modus,
+		// sofort sichtbar, danach nur noch stornierbar. Beides frei pro Station
+		// einstellbar, hier nur als Demo-Werte.
+		const { rows: [kueche] } = await pool.query<{ id: string }>(
+			"insert into stations (event_id, name, print_timing, release_delay_seconds) values ($1, 'Küche', 'eingang', 30) returning id",
+			[event.id]
+		);
+		const { rows: [pizzaofen] } = await pool.query<{ id: string }>(
+			"insert into stations (event_id, name, print_timing, release_delay_seconds) values ($1, 'Pizza-Ofen', 'eingang', 30) returning id",
+			[event.id]
+		);
+		const { rows: [theke] } = await pool.query<{ id: string }>(
+			"insert into stations (event_id, name, print_timing, release_delay_seconds) values ($1, 'Theke', 'fertigstellung', 0) returning id",
+			[event.id]
+		);
+
+		const product = (name: string, category: string, price: number, stock: number | null, isPseudo = false) =>
+			pool
+				.query<{ id: string }>(
+					'insert into products (event_id, name, category, price, stock, is_pseudo) values ($1, $2, $3, $4, $5, $6) returning id',
+					[event.id, name, category, price, stock, isPseudo]
+				)
+				.then((r) => r.rows[0].id);
+
+		// Getränke — unbegrenzt (kein Bestand, stock null), Theke.
+		const bier = await product('Bier 0,5l', 'Getränke', 4, null);
+		const radler = await product('Radler 0,5l', 'Getränke', 4, null);
+		const weizen = await product('Weizen 0,5l', 'Getränke', 4.2, null);
+		const spezi = await product('Spezi 0,5l', 'Getränke', 3, null);
+		const wasser = await product('Wasser 0,5l', 'Getränke', 2.5, null);
+
+		// Basis-Zutaten — nicht selbst bestellbar (is_pseudo).
+		const currywurst = await product('Currywurst', 'Basis', 0, 8, true);
+		const schnitzelroh = await product('Schnitzel (roh)', 'Basis', 0, 6, true);
+
+		// Beilagen — selbst bestellbar UND Zutat in Kombigerichten.
+		const pommes = await product('Portion Pommes', 'Beilage', 3.5, 12);
+		const semmel = await product('Semmel', 'Beilage', 1, 20);
+
+		// Gerichte — Küche.
+		const currywurstMitPommes = await product('Currywurst mit Pommes', 'Gerichte', 7.5, null);
+		const currywurstMitSemmel = await product('Currywurst mit Semmel', 'Gerichte', 6, null);
+		const schnitzelMitPommes = await product('Schnitzel mit Pommes', 'Gerichte', 9.5, null);
+		const currywurstMitSemmelUndPommes = await product('Currywurst-Teller (Semmel + Pommes)', 'Gerichte', 8.5, null);
+
+		// Pizzen — eigener Bestand, kein Zutatenmodell nötig (keine geteilte Basis).
+		const pizzaSalami = await product('Pizza Salami', 'Pizzen', 7.5, 10);
+		const pizzaMargherita = await product('Pizza Margherita', 'Pizzen', 6.5, 10);
+		const pizzaSchinken = await product('Pizza Schinken', 'Pizzen', 7.5, 0); // Demo: ausverkauft
+
+		await pool.query(
+			`insert into product_ingredients (product_id, ingredient_id) values
+				($1, $2), ($1, $3),
+				($4, $2), ($4, $5),
+				($6, $7), ($6, $3),
+				($8, $2), ($8, $3), ($8, $5)`,
+			[
+				currywurstMitPommes,
+				currywurst,
+				pommes,
+				currywurstMitSemmel,
+				semmel,
+				schnitzelMitPommes,
+				schnitzelroh,
+				currywurstMitSemmelUndPommes
+			]
+		);
+
+		// Jedes bestellbare Produkt braucht eine Station (Ebene 7) — sonst taucht
+		// eine Bestellung dafür nirgendwo auf, auch nicht verzögert. Pommes/Semmel
+		// sind eigenständig bestellbar (nicht nur Zutat), brauchen also selbst
+		// auch eine Zuordnung, nicht nur die Kombigerichte, die sie referenzieren.
+		//
+		// Absichtlich als eigene Funktion statt einem einzigen langen Multi-Row-Insert
+		// mit durchnummerierten Parametern — genau so ein Insert hatte hier schon
+		// einmal einen Zuordnungsfehler versteckt (Theke/Kellner-Produkte vertauscht),
+		// der erst durch den Guardrail unten aufgefallen wäre.
+		const assignStation = (productId: string, stationId: string) =>
+			pool.query('insert into product_stations (product_id, station_id) values ($1, $2)', [productId, stationId]);
+
+		for (const productId of [pommes, semmel, currywurstMitPommes, currywurstMitSemmel, schnitzelMitPommes, currywurstMitSemmelUndPommes]) {
+			await assignStation(productId, kueche.id);
+		}
+		for (const productId of [pizzaSalami, pizzaMargherita, pizzaSchinken]) {
+			await assignStation(productId, pizzaofen.id);
+		}
+		for (const productId of [bier, radler, weizen, spezi, wasser]) {
+			await assignStation(productId, theke.id);
+		}
+
+		// Guardrail gegen genau den Fehler, der diesen Check ausgelöst hat: ein
+		// bestellbares Produkt ohne Stationszuordnung taucht in KEINER Stationsansicht
+		// auf (GET /stations/:id/open-lines filtert über product_stations) — nicht
+		// verzögert, sondern dauerhaft unsichtbar. Lieber der Seed schlägt laut fehl,
+		// als dass das nochmal nur durchs Testen auf dem Handy auffällt.
+		const unrouted = await pool.query<{ name: string }>(
+			`select p.name from products p
+			 where p.event_id = $1 and p.is_pseudo = false
+			 and not exists (select 1 from product_stations ps where ps.product_id = p.id)`,
+			[event.id]
+		);
+		if (unrouted.rowCount) {
+			throw new Error(
+				`Bestellbare Produkte ohne Stationszuordnung: ${unrouted.rows.map((r) => r.name).join(', ')}`
+			);
+		}
+
+		console.log(`Dev-Fest angelegt (event_id=${event.id}): 2 Räume, 10 Tische, 3 Stationen, 12 bestellbare Produkte.`);
+		console.log('Küche/Pizza-Ofen: release_delay_seconds=30 (Änderungsfenster). Theke: 0 (sofort sichtbar, wie OrderSprinter "Nur Arbeitsbons").');
+	} finally {
+		await pool.end();
+	}
+}
+
+main().catch((err) => {
+	console.error(err);
+	process.exitCode = 1;
+});

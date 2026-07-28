@@ -1,0 +1,110 @@
+import type { FastifyInstance } from 'fastify';
+import { getPool } from '../db.js';
+import { computeAvailability } from '../menu/availability.js';
+
+/**
+ * Ein deployter Server bedient genau ein laufendes Fest (Ebene 11:
+ * Event-Profil wird vorab importiert) — deshalb kein Event-Picker im
+ * Frontend nötig, "das aktuelle Event" ist schlicht das zuletzt angelegte.
+ * Mehrere gleichzeitig aktive Events sind kein Use-Case dieser Architektur.
+ */
+async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string | null> {
+	const { rows } = await pool.query<{ id: string }>('select id from events order by created_at desc limit 1');
+	return rows[0]?.id ?? null;
+}
+
+export function registerMenuRoutes(app: FastifyInstance) {
+	app.get('/menu', async (_request, reply) => {
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const [products, edges, stations] = await Promise.all([
+			pool.query<{ id: string; name: string; category: string; price: string; stock: number | null; is_pseudo: boolean }>(
+				'select id, name, category, price, stock, is_pseudo from products where event_id = $1 order by sort_order, name',
+				[eventId]
+			),
+			pool.query<{ product_id: string; ingredient_id: string }>(
+				`select pi.product_id, pi.ingredient_id from product_ingredients pi
+				 join products p on p.id = pi.product_id where p.event_id = $1`,
+				[eventId]
+			),
+			pool.query<{ product_id: string; station_id: string }>(
+				`select ps.product_id, ps.station_id from product_stations ps
+				 join products p on p.id = ps.product_id where p.event_id = $1`,
+				[eventId]
+			)
+		]);
+
+		const availability = computeAvailability(
+			products.rows.map((p) => ({ id: p.id, stock: p.stock })),
+			edges.rows.map((e) => ({ productId: e.product_id, ingredientId: e.ingredient_id }))
+		);
+		const stationByProduct = new Map<string, string>();
+		for (const row of stations.rows) {
+			if (!stationByProduct.has(row.product_id)) stationByProduct.set(row.product_id, row.station_id);
+		}
+
+		const visible = products.rows
+			.filter((p) => !p.is_pseudo)
+			.map((p) => ({
+				id: p.id,
+				name: p.name,
+				category: p.category,
+				price: Number(p.price),
+				available: availability.get(p.id) ?? false,
+				stationId: stationByProduct.get(p.id) ?? null
+			}));
+
+		return reply.send({ products: visible });
+	});
+
+	app.get('/sitzplan', async (_request, reply) => {
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const [rooms, tables] = await Promise.all([
+			pool.query<{ id: string; label: string }>(
+				'select id, label from rooms where event_id = $1 order by sort_order, label',
+				[eventId]
+			),
+			pool.query<{ id: string; room_id: string; label: string; table_number: number | null; billing_mode: string }>(
+				'select id, room_id, label, table_number, billing_mode from tables where event_id = $1 order by table_number nulls last, label',
+				[eventId]
+			)
+		]);
+
+		const tablesByRoom = new Map<string, typeof tables.rows>();
+		for (const table of tables.rows) {
+			const list = tablesByRoom.get(table.room_id);
+			if (list) list.push(table);
+			else tablesByRoom.set(table.room_id, [table]);
+		}
+
+		const result = rooms.rows.map((room) => ({
+			id: room.id,
+			label: room.label,
+			tables: (tablesByRoom.get(room.id) ?? []).map((t) => ({
+				id: t.id,
+				label: t.label,
+				tableNumber: t.table_number,
+				billingMode: t.billing_mode
+			}))
+		}));
+
+		return reply.send({ rooms: result });
+	});
+
+	app.get('/stations', async (_request, reply) => {
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const { rows } = await pool.query<{ id: string; name: string; print_timing: string }>(
+			'select id, name, print_timing from stations where event_id = $1 order by sort_order, name',
+			[eventId]
+		);
+		return reply.send({ stations: rows.map((s) => ({ id: s.id, name: s.name, printTiming: s.print_timing })) });
+	});
+}

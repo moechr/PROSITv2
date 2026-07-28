@@ -1,0 +1,29 @@
+{
+	"name": "@prosit/server",
+	"private": true,
+	"type": "module",
+	"version": "0.1.0",
+	"scripts": {
+		"dev": "tsx watch --env-file-if-exists=.env src/index.ts",
+		"build": "tsc -p tsconfig.json",
+		"start": "node --env-file-if-exists=.env dist/index.js",
+		"migrate": "tsx --env-file-if-exists=.env db/migrate.ts",
+		"seed": "tsx --env-file-if-exists=.env db/seed.ts",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"typecheck": "tsc -p tsconfig.json --noEmit"
+	},
+	"dependencies": {
+		"@fastify/cors": "^11.3.0",
+		"fastify": "^5.10.0",
+		"pg": "^8.22.0",
+		"zod": "^4.4.3"
+	},
+	"devDependencies": {
+		"@types/node": "^26.1.2",
+		"@types/pg": "^8.20.0",
+		"tsx": "^4.23.1",
+		"typescript": "^7.0.2",
+		"vitest": "^4.1.10"
+	}
+}
