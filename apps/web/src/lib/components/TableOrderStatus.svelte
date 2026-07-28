@@ -1,20 +1,29 @@
 <script lang="ts">
 	import StatusChip from '$lib/components/StatusChip.svelte';
-	import { stationLabel } from '$lib/data/mock';
-	import { mockServer } from '$lib/orderstate/mockServer.svelte';
+	import { catalog } from '$lib/catalog.svelte';
 	import {
+		isBeforeRelease,
 		overallStatus,
 		statusLabel,
 		statusVariant,
 		waitMinutes,
+		type ServerLine,
 		type ServerOrder
 	} from '$lib/orderstate/orderStatus';
+	import { session } from '$lib/session.svelte';
 
-	let { tableId }: { tableId: string } = $props();
+	let {
+		orders,
+		onServe,
+		onCancel
+	}: {
+		orders: ServerOrder[];
+		onServe: (lineId: string) => void;
+		onCancel: (lineId: string) => void;
+	} = $props();
 
-	let orders = $derived(mockServer.ordersForTable(tableId));
-
-	// Sekündlich neu rendern, damit die Wartezeit-Anzeige mitläuft.
+	// Sekündlich neu rendern, damit die Wartezeit-Anzeige und der
+	// Änderungsfenster-Hinweis mitlaufen.
 	let now = $state(Date.now());
 	$effect(() => {
 		const timer = setInterval(() => (now = Date.now()), 1000);
@@ -27,13 +36,30 @@
 			minute: '2-digit'
 		});
 	}
+
+	let filter = $state<'alle' | 'meine'>('alle');
+	let visibleOrders = $derived(
+		filter === 'alle' ? orders : orders.filter((o) => o.waiterName === session.currentUser)
+	);
+
+	function editHint(line: ServerLine): string | null {
+		if (line.status === 'serviert' || line.status === 'storniert') return null;
+		return isBeforeRelease(line, now) ? 'noch änderbar' : 'schon an der Station · nur stornierbar';
+	}
 </script>
 
-{#if orders.length === 0}
-	<p class="empty">Für diesen Tisch ist noch nichts bestellt.</p>
+<div class="filter-switch">
+	<button class:active={filter === 'alle'} onclick={() => (filter = 'alle')}>Alle</button>
+	<button class:active={filter === 'meine'} onclick={() => (filter = 'meine')}>Nur meine</button>
+</div>
+
+{#if visibleOrders.length === 0}
+	<p class="empty">
+		{orders.length === 0 ? 'Für diesen Tisch ist noch nichts bestellt.' : 'Keine eigenen Bestellungen an diesem Tisch.'}
+	</p>
 {:else}
 	<div class="orders">
-		{#each orders as order (order.id)}
+		{#each visibleOrders as order (order.id)}
 			{@const overall = overallStatus(order.lines)}
 			<section class="order">
 				<header class="order-head">
@@ -47,22 +73,26 @@
 				</header>
 
 				{#each order.lines as line (line.lineId)}
-					<div class="line" class:done={line.status === 'serviert'}>
+					<div class="line" class:done={line.status === 'serviert'} class:cancelled={line.status === 'storniert'}>
 						<div class="line-main">
 							<span class="qty-name">{line.qty}× {line.name}</span>
 							{#if line.note}
 								<span class="note">{line.note}</span>
 							{/if}
 							<span class="meta">
-								{stationLabel(line.stationId)} · wartet {waitMinutes(line, now)}&nbsp;Min
+								{catalog.stationLabel(line.stationId)} · wartet {waitMinutes(line, now)}&nbsp;Min
+								{#if editHint(line)}
+									· {editHint(line)}
+								{/if}
 							</span>
 						</div>
 						<div class="line-right">
 							<StatusChip variant={statusVariant[line.status]} label={statusLabel[line.status]} />
 							{#if line.status === 'fertig'}
-								<button class="served" onclick={() => mockServer.setLineStatus(line.lineId, 'serviert')}>
-									serviert
-								</button>
+								<button class="served" onclick={() => onServe(line.lineId)}>serviert</button>
+							{/if}
+							{#if line.status !== 'serviert' && line.status !== 'storniert'}
+								<button class="cancel" onclick={() => onCancel(line.lineId)}>stornieren</button>
 							{/if}
 						</div>
 					</div>
@@ -73,6 +103,30 @@
 {/if}
 
 <style>
+	.filter-switch {
+		display: flex;
+		gap: var(--space-2);
+		margin-bottom: var(--space-3);
+	}
+
+	.filter-switch button {
+		flex: 1;
+		min-height: 2.4em;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		font-weight: 600;
+		font-size: 0.85rem;
+		color: var(--color-text-muted);
+		cursor: pointer;
+	}
+
+	.filter-switch button.active {
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		border-color: transparent;
+	}
+
 	.empty {
 		color: var(--color-text-muted);
 		margin: 0;
@@ -124,6 +178,11 @@
 		opacity: 0.55;
 	}
 
+	.line.cancelled {
+		opacity: 0.7;
+		background: var(--color-crit-bg);
+	}
+
 	.line-main {
 		display: flex;
 		flex-direction: column;
@@ -160,6 +219,18 @@
 		border-radius: var(--radius-sm);
 		border: 1px solid var(--color-border);
 		background: var(--color-surface);
+		font-size: 0.85rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.cancel {
+		min-height: 2.2em;
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: none;
+		background: none;
+		color: var(--color-crit);
 		font-size: 0.85rem;
 		font-weight: 600;
 		cursor: pointer;

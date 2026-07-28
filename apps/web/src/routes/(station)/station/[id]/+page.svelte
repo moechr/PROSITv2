@@ -1,11 +1,13 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
 	import { replaceState } from '$app/navigation';
 	import StationOpenOrders from '$lib/components/StationOpenOrders.svelte';
 	import StationSummary from '$lib/components/StationSummary.svelte';
-	import { stationLabel } from '$lib/data/mock';
-	import { mockServer } from '$lib/orderstate/mockServer.svelte';
+	import { catalog } from '$lib/catalog.svelte';
+	import { friendlyError } from '$lib/friendlyError';
+	import { fetchStationLines, setLineStatus, POLL_INTERVAL_MS, type StationLine } from '$lib/orderstate/api';
+	import { isOpen, type LineStatus } from '$lib/orderstate/orderStatus';
+	import { startPolling } from '$lib/poll';
 
 	let stationId = $derived($page.params.id ?? '');
 
@@ -42,7 +44,42 @@
 	let knownLineIds = new Set<string>();
 	let initialized = false;
 
-	let openLines = $derived(mockServer.openLinesForStation(stationId));
+	// Kein SSE (Ebene 4 noch offen) — Stationsansicht pollt, siehe orderstate/api.ts.
+	let lines = $state<StationLine[]>([]);
+	let loadError = $state<string | null>(null);
+
+	async function reload() {
+		if (!stationId) return;
+		try {
+			lines = await fetchStationLines(stationId);
+			loadError = null;
+		} catch (err) {
+			loadError = friendlyError(err);
+		}
+	}
+
+	async function handleSetStatus(lineId: string, status: LineStatus) {
+		try {
+			await setLineStatus(lineId, status);
+			await reload();
+		} catch (err) {
+			// Ohne das hier würde ein Fetch-Fehler unsichtbar verpuffen — der Klick
+			// hätte scheinbar "nichts gemacht", ohne dass irgendwas davon zu sehen wäre.
+			loadError = friendlyError(err, 'Status konnte nicht gesetzt werden');
+		}
+	}
+
+	$effect(() => startPolling(reload, POLL_INTERVAL_MS));
+
+	let openLines = $derived(lines.filter(({ line }) => isOpen(line)));
+	// 'fertig' und 'storniert' teilen sich die "erledigt/zuletzt passiert"-Sektion —
+	// ein Storno bleibt sichtbar statt kommentarlos zu verschwinden (Ebene 1).
+	let finishedLines = $derived(
+		lines
+			.filter(({ line }) => line.status === 'fertig' || line.status === 'storniert')
+			.sort((a, b) => (b.line.finishedAt ?? b.line.cancelledAt ?? 0) - (a.line.finishedAt ?? a.line.cancelledAt ?? 0))
+			.slice(0, 8)
+	);
 
 	$effect(() => {
 		const current = new Set(openLines.map(({ line }) => line.lineId));
@@ -72,8 +109,7 @@
 	// Veraltet-Warnung: hier nur simulierbar, weil ohne echten Server kein SSE existiert.
 	let stale = $state(false);
 
-	onMount(() => {
-		mockServer.init();
+	$effect(() => {
 		const timer = setInterval(() => (now = Date.now()), 1000);
 		return () => clearInterval(timer);
 	});
@@ -87,7 +123,7 @@
 
 <div class="station" class:stale class:flash>
 	<header class="topbar">
-		<h1>{stationLabel(stationId)}</h1>
+		<h1>{catalog.loaded ? catalog.stationLabel(stationId) : 'Lädt…'}</h1>
 		<div class="modeswitch">
 			{#each modes as m (m.id)}
 				<button class:active={mode === m.id} onclick={() => setMode(m.id)}>{m.label}</button>
@@ -104,12 +140,16 @@
 		</p>
 	{/if}
 
+	{#if loadError}
+		<p class="stale-banner">{loadError}</p>
+	{/if}
+
 	<div class="columns" class:single={mode !== 'beide'}>
 		{#if mode === 'beide' || mode === 'tische'}
-			<section><StationOpenOrders {stationId} {now} /></section>
+			<section><StationOpenOrders open={openLines} finished={finishedLines} {now} onSetStatus={handleSetStatus} /></section>
 		{/if}
 		{#if mode === 'beide' || mode === 'gesamt'}
-			<section><StationSummary {stationId} {now} /></section>
+			<section><StationSummary open={openLines} {now} /></section>
 		{/if}
 	</div>
 </div>

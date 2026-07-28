@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { SubmitOrderFn } from '../api';
+import { submitOrder as mockSubmit, type MockApiOptions } from './mockApi';
 import { Outbox } from './outbox.svelte';
 
 async function waitFor(condition: () => boolean, timeoutMs = 4000) {
@@ -9,11 +11,16 @@ async function waitFor(condition: () => boolean, timeoutMs = 4000) {
 	}
 }
 
+/** Bindet failRate/soldOutRate fest, damit die Outbox-Tests deterministisch bleiben. */
+function withMockApi(options: MockApiOptions): SubmitOrderFn {
+	return (orderId, lines) => mockSubmit(orderId, lines, options);
+}
+
 const line = () => [{ lineId: crypto.randomUUID(), productId: 'p-1', name: 'Bier', price: 3.8, qty: 1 }];
 
 describe('Outbox-Zustandsautomat', () => {
 	it('wird bei Erfolg bestaetigt', async () => {
-		const box = new Outbox({ failRate: 0, soldOutRate: 0 });
+		const box = new Outbox(withMockApi({ failRate: 0, soldOutRate: 0 }));
 		const id = await box.createOrder('t1', 'Tisch 1', line());
 
 		await waitFor(() => box.orders.find((o) => o.id === id)?.state === 'bestaetigt');
@@ -23,7 +30,7 @@ describe('Outbox-Zustandsautomat', () => {
 	});
 
 	it('wird bei ausverkauft abgelehnt und NICHT automatisch wiederholt', async () => {
-		const box = new Outbox({ failRate: 0, soldOutRate: 1 });
+		const box = new Outbox(withMockApi({ failRate: 0, soldOutRate: 1 }));
 		const id = await box.createOrder('t1', 'Tisch 1', line());
 
 		await waitFor(() => box.orders.find((o) => o.id === id)?.state === 'abgelehnt');
@@ -37,7 +44,7 @@ describe('Outbox-Zustandsautomat', () => {
 	});
 
 	it('bleibt bei Netzfehler wartend und erhöht die Versuche', async () => {
-		const box = new Outbox({ failRate: 1, soldOutRate: 0 });
+		const box = new Outbox(withMockApi({ failRate: 1, soldOutRate: 0 }));
 		const id = await box.createOrder('t1', 'Tisch 1', line());
 
 		await waitFor(() => (box.orders.find((o) => o.id === id)?.attempts ?? 0) >= 1);
@@ -48,7 +55,7 @@ describe('Outbox-Zustandsautomat', () => {
 	});
 
 	it('dismiss entfernt eine abgelehnte Position endgültig', async () => {
-		const box = new Outbox({ failRate: 0, soldOutRate: 1 });
+		const box = new Outbox(withMockApi({ failRate: 0, soldOutRate: 1 }));
 		const id = await box.createOrder('t1', 'Tisch 1', line());
 		await waitFor(() => box.orders.find((o) => o.id === id)?.state === 'abgelehnt');
 
@@ -57,7 +64,7 @@ describe('Outbox-Zustandsautomat', () => {
 	});
 
 	it('ein wiederholter Idempotenz-Key liefert dasselbe Ergebnis statt neu zu buchen', async () => {
-		const box = new Outbox({ failRate: 0, soldOutRate: 0 });
+		const box = new Outbox(withMockApi({ failRate: 0, soldOutRate: 0 }));
 		const id = await box.createOrder('t1', 'Tisch 1', line());
 		await waitFor(() => box.orders.find((o) => o.id === id)?.state === 'bestaetigt');
 

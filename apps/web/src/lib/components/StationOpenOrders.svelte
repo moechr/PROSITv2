@@ -1,17 +1,25 @@
 <script lang="ts">
-	import { mockServer } from '$lib/orderstate/mockServer.svelte';
-	import { statusLabel, waitMinutes, type ServerLine, type ServerOrder } from '$lib/orderstate/orderStatus';
+	import type { StationLine, StationOrderRef } from '$lib/orderstate/api';
+	import { statusLabel, waitMinutes, type LineStatus, type ServerLine } from '$lib/orderstate/orderStatus';
 
-	let { stationId, now }: { stationId: string; now: number } = $props();
-
-	let open = $derived(mockServer.openLinesForStation(stationId));
+	let {
+		open,
+		finished,
+		now,
+		onSetStatus
+	}: {
+		open: StationLine[];
+		finished: StationLine[];
+		now: number;
+		onSetStatus: (lineId: string, status: LineStatus) => void;
+	} = $props();
 
 	/**
 	 * Nach Tisch gruppiert, aber die Reihenfolge der Tische richtet sich nach der
 	 * am längsten wartenden Position darin — der dringendste Tisch steht oben.
 	 */
 	let groups = $derived.by(() => {
-		const byTable = new Map<string, { order: ServerOrder; lines: ServerLine[] }>();
+		const byTable = new Map<string, { order: StationOrderRef; lines: ServerLine[] }>();
 		for (const { order, line } of open) {
 			const existing = byTable.get(order.tableId);
 			if (existing) {
@@ -26,8 +34,6 @@
 			return oldestA - oldestB;
 		});
 	});
-
-	let finished = $derived(mockServer.recentlyFinishedForStation(stationId));
 </script>
 
 <h2>Offene Bestellungen</h2>
@@ -41,7 +47,7 @@
 				<span class="table-name">{group.order.tableLabel}</span>
 				<button
 					class="finish-all"
-					onclick={() => group.lines.forEach((l) => mockServer.setLineStatus(l.lineId, 'fertig'))}
+					onclick={() => group.lines.forEach((l) => onSetStatus(l.lineId, 'fertig'))}
 				>
 					Tisch fertig
 				</button>
@@ -51,10 +57,7 @@
 					<button
 						class="line-main"
 						onclick={() =>
-							mockServer.setLineStatus(
-								line.lineId,
-								line.status === 'offen' ? 'in_arbeit' : 'fertig'
-							)}
+							onSetStatus(line.lineId, line.status === 'offen' ? 'in_arbeit' : 'fertig')}
 					>
 						<span class="wait">{waitMinutes(line, now)}&nbsp;Min</span>
 						<span class="name">
@@ -74,13 +77,15 @@
 {/if}
 
 {#if finished.length > 0}
-	<h2 class="finished-head">Zuletzt fertig</h2>
+	<h2 class="finished-head">Zuletzt fertig / storniert</h2>
 	{#each finished as { order, line } (line.lineId)}
-		<div class="finished-line">
+		<div class="finished-line" class:cancelled={line.status === 'storniert'}>
 			<span>{line.qty}× {line.name} <span class="muted">· {order.tableLabel}</span></span>
-			<button class="undo" onclick={() => mockServer.setLineStatus(line.lineId, 'offen')}>
-				zurück
-			</button>
+			{#if line.status === 'storniert'}
+				<span class="storno-marker">storniert</span>
+			{:else}
+				<button class="undo" onclick={() => onSetStatus(line.lineId, 'offen')}>zurück</button>
+			{/if}
 		</div>
 	{/each}
 {/if}
@@ -196,6 +201,11 @@
 		opacity: 0.75;
 	}
 
+	.finished-line.cancelled {
+		opacity: 1;
+		background: var(--color-crit-bg);
+	}
+
 	.muted {
 		color: var(--color-text-muted);
 	}
@@ -207,5 +217,14 @@
 		font-weight: 600;
 		cursor: pointer;
 		min-height: 2.2em;
+	}
+
+	.storno-marker {
+		flex-shrink: 0;
+		font-size: 0.8rem;
+		font-weight: 700;
+		color: var(--color-crit);
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
 	}
 </style>

@@ -1,13 +1,11 @@
 <script lang="ts">
-	import { mockServer } from '$lib/orderstate/mockServer.svelte';
+	import type { StationLine } from '$lib/orderstate/api';
 
-	let { stationId, now }: { stationId: string; now: number } = $props();
+	let { open, now }: { open: StationLine[]; now: number } = $props();
 
 	function minutesSince(timestamp: number) {
 		return Math.max(0, Math.round((now - timestamp) / 60000));
 	}
-
-	let open = $derived(mockServer.openLinesForStation(stationId));
 
 	/**
 	 * Über alle Tische aggregiert: was insgesamt noch hergestellt werden muss.

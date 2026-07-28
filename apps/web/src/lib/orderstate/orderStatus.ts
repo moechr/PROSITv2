@@ -6,7 +6,7 @@
  * zwanzig. Eine Bedienung, die einem wartenden Gast Auskunft geben soll, braucht
  * genau diese Auflösung.
  */
-export type LineStatus = 'offen' | 'in_arbeit' | 'fertig' | 'serviert';
+export type LineStatus = 'offen' | 'in_arbeit' | 'fertig' | 'serviert' | 'storniert';
 
 export interface ServerLine {
 	lineId: string;
@@ -22,6 +22,14 @@ export interface ServerLine {
 	startedAt?: number;
 	finishedAt?: number;
 	servedAt?: number;
+	cancelledAt?: number;
+	/**
+	 * Ab wann die zuständige Station diese Position sehen kann (Ebene 1:
+	 * Änderungsfenster). Vor diesem Zeitpunkt ist ein Storno für die Station
+	 * unsichtbar (sie hat die Position nie gesehen); danach bleibt ein Storno
+	 * dort mit Markierung sichtbar — vgl. OrderSprinter-Arbeitsablauf.
+	 */
+	releasedAt: number;
 }
 
 export interface ServerOrder {
@@ -37,22 +45,25 @@ export const statusLabel: Record<LineStatus, string> = {
 	offen: 'in der Warteschlange',
 	in_arbeit: 'wird zubereitet',
 	fertig: 'fertig – bitte abholen',
-	serviert: 'serviert'
+	serviert: 'serviert',
+	storniert: 'storniert'
 };
 
 export const statusVariant: Record<LineStatus, 'ok' | 'warn' | 'crit'> = {
 	offen: 'warn',
 	in_arbeit: 'warn',
 	fertig: 'ok',
-	serviert: 'ok'
+	serviert: 'ok',
+	storniert: 'crit'
 };
 
-/** Sortierreihenfolge für "was ist am dringendsten" — offen vor fertig. */
+/** Sortierreihenfolge für "was ist am dringendsten" — offen vor fertig, storniert zuletzt (erledigt, keine Aktion mehr nötig). */
 const statusRank: Record<LineStatus, number> = {
 	offen: 0,
 	in_arbeit: 1,
 	fertig: 2,
-	serviert: 3
+	serviert: 3,
+	storniert: 4
 };
 
 export function compareByUrgency(a: ServerLine, b: ServerLine): number {
@@ -64,6 +75,11 @@ export function isOpen(line: ServerLine): boolean {
 	return line.status === 'offen' || line.status === 'in_arbeit';
 }
 
+/** Noch innerhalb des Änderungsfensters — die Station hat die Position noch nicht gesehen. */
+export function isBeforeRelease(line: ServerLine, now = Date.now()): boolean {
+	return now < line.releasedAt;
+}
+
 export function waitMinutes(line: ServerLine, now = Date.now()): number {
 	const until = line.finishedAt ?? now;
 	return Math.max(0, Math.round((until - line.orderedAt) / 60000));
@@ -71,11 +87,17 @@ export function waitMinutes(line: ServerLine, now = Date.now()): number {
 
 /**
  * Gesamtstatus einer Bestellung für die Kurzanzeige: der "schwächste" Status
- * aller Positionen. Alles fertig heißt fertig, sonst zählt die langsamste Position.
+ * aller noch relevanten Positionen. Alles fertig heißt fertig, sonst zählt
+ * die langsamste Position. `storniert`-Positionen zählen dabei nicht mit —
+ * sie sind erledigt, nicht "am wenigsten dringend" — außer wirklich ALLE
+ * Positionen sind storniert, dann wäre "serviert" als Default falsch
+ * (es wurde ja nie etwas serviert).
  */
 export function overallStatus(lines: ServerLine[]): LineStatus {
 	if (lines.length === 0) return 'serviert';
-	return lines.reduce<LineStatus>(
+	const relevant = lines.filter((l) => l.status !== 'storniert');
+	if (relevant.length === 0) return 'storniert';
+	return relevant.reduce<LineStatus>(
 		(worst, line) => (statusRank[line.status] < statusRank[worst] ? line.status : worst),
 		'serviert'
 	);

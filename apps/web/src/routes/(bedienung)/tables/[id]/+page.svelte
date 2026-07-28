@@ -17,35 +17,74 @@
 		type CartLine,
 		type LineChanges
 	} from '$lib/cart';
-	import { categories, products, rooms, type Product } from '$lib/data/mock';
+	import { catalog, type Product } from '$lib/catalog.svelte';
+	import { friendlyError } from '$lib/friendlyError';
 	import { newId } from '$lib/id';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxState } from '$lib/outbox/types';
-	import { mockServer } from '$lib/orderstate/mockServer.svelte';
-	import { isOpen } from '$lib/orderstate/orderStatus';
+	import { cancelLine, fetchTableOrders, setLineStatus, POLL_INTERVAL_MS } from '$lib/orderstate/api';
+	import { startPolling } from '$lib/poll';
+	import type { ServerOrder } from '$lib/orderstate/orderStatus';
 	import { session } from '$lib/session.svelte';
 
 	let tableId = $derived($page.params.id ?? '');
 	let table = $derived.by(() => {
-		for (const room of rooms) {
-			const found = room.tables.find((t) => t.id === tableId);
-			if (found) return { ...found, roomLabel: room.label };
-		}
-		return undefined;
+		const found = catalog.tableById(tableId);
+		return found ? { ...found.table, roomLabel: found.roomLabel } : undefined;
 	});
 
 	let view = $state<'bestellen' | 'status'>('bestellen');
 
-	let activeCategory = $state(categories[0]);
-	const categoryTabs = categories.map((c) => ({ id: c, label: c }));
-	let visibleProducts = $derived(products.filter((p) => p.category === activeCategory));
+	// catalog.categories ist beim ersten Render evtl. noch leer (Fetch läuft im
+	// Root-Layout) — activeCategory zieht nach, sobald Daten da sind.
+	let activeCategory = $state('');
+	$effect(() => {
+		if (!activeCategory && catalog.categories.length > 0) {
+			activeCategory = catalog.categories[0];
+		}
+	});
+	let categoryTabs = $derived(catalog.categories.map((c) => ({ id: c, label: c })));
+	let visibleProducts = $derived(catalog.products.filter((p) => p.category === activeCategory));
 
-	/** Noch nicht servierte Positionen dieses Tisches — Badge am Status-Umschalter. */
+	// Kein SSE (Ebene 4 noch offen) — Status wird gepollt, siehe orderstate/api.ts.
+	let serverOrders = $state<ServerOrder[]>([]);
+	let statusError = $state<string | null>(null);
+
+	async function reloadStatus() {
+		if (!tableId) return;
+		try {
+			serverOrders = await fetchTableOrders(tableId);
+			statusError = null;
+		} catch (err) {
+			statusError = friendlyError(err);
+		}
+	}
+
+	$effect(() => startPolling(reloadStatus, POLL_INTERVAL_MS));
+
+	async function serveLine(lineId: string) {
+		try {
+			await setLineStatus(lineId, 'serviert');
+			await reloadStatus();
+		} catch (err) {
+			statusError = friendlyError(err, 'Status konnte nicht gesetzt werden');
+		}
+	}
+
+	async function cancelOrderLine(lineId: string) {
+		try {
+			await cancelLine(lineId);
+			await reloadStatus();
+		} catch (err) {
+			statusError = friendlyError(err, 'Stornieren fehlgeschlagen');
+		}
+	}
+
+	/** Noch nicht servierte/stornierte Positionen dieses Tisches — Badge am Status-Umschalter. */
 	let openCount = $derived(
-		mockServer
-			.ordersForTable(tableId)
+		serverOrders
 			.flatMap((o) => o.lines)
-			.filter((l) => l.status !== 'serviert').length
+			.filter((l) => l.status !== 'serviert' && l.status !== 'storniert').length
 	);
 
 	let cart = $state<CartLine[]>([]);
@@ -163,7 +202,10 @@
 		</div>
 	{:else}
 		<section class="status-view">
-			<TableOrderStatus {tableId} />
+			{#if statusError}
+				<p class="error">{statusError}</p>
+			{/if}
+			<TableOrderStatus orders={serverOrders} onServe={serveLine} onCancel={cancelOrderLine} />
 		</section>
 	{/if}
 
@@ -336,6 +378,11 @@
 
 	.status-view {
 		padding: 0 var(--space-4) var(--space-4);
+	}
+
+	.error {
+		color: var(--color-crit);
+		font-weight: 600;
 	}
 
 	.list {

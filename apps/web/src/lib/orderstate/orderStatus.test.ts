@@ -18,6 +18,7 @@ function line(status: LineStatus, orderedAt: number, extra: Partial<ServerLine> 
 		stationId: 'ausschank',
 		status,
 		orderedAt,
+		releasedAt: orderedAt,
 		...extra
 	};
 }
@@ -54,6 +55,15 @@ describe('Bestellstatus', () => {
 
 		it('behandelt eine leere Bestellung als abgeschlossen', () => {
 			expect(overallStatus([])).toBe('serviert');
+		});
+
+		it('ignoriert stornierte Positionen bei der Ermittlung des dringendsten Status', () => {
+			expect(overallStatus([line('storniert', 0), line('offen', 0)])).toBe('offen');
+			expect(overallStatus([line('storniert', 0), line('serviert', 0)])).toBe('serviert');
+		});
+
+		it('zeigt storniert, wenn wirklich alle Positionen storniert sind — nicht fälschlich serviert', () => {
+			expect(overallStatus([line('storniert', 0), line('storniert', 0)])).toBe('storniert');
 		});
 	});
 

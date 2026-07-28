@@ -1,5 +1,6 @@
 <script lang="ts">
 	import StatusChip from '$lib/components/StatusChip.svelte';
+	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxState } from '$lib/outbox/types';
 
@@ -31,7 +32,14 @@
 </header>
 
 {#if sorted.length === 0}
-	<p class="empty">Aktuell keine offenen Bestellungen.</p>
+	{#if connectionStatus.online}
+		<p class="empty ok">✓ Alles gesendet — keine offenen Bestellungen.</p>
+	{:else}
+		<p class="empty offline">
+			Keine bekannten offenen Bestellungen — aber die Verbindung ist gerade unterbrochen, das ist
+			also nicht sicher aktuell.
+		</p>
+	{/if}
 {:else}
 	<div class="list">
 		{#each sorted as order (order.id)}
@@ -67,6 +75,15 @@
 	.empty {
 		padding: var(--space-4);
 		color: var(--color-text-muted);
+	}
+
+	.empty.ok {
+		color: var(--color-ok);
+		font-weight: 600;
+	}
+
+	.empty.offline {
+		color: var(--color-warn);
 	}
 
 	.list {

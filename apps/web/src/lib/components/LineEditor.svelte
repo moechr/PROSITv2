@@ -52,7 +52,13 @@
 			return;
 		}
 		priceError = '';
-		onApply({ qty, note: note.trim(), priceOverride: parsed }, scope);
+		// scope 'one' spaltet immer genau eine Einheit ab — der Stepper oben steuert nur
+		// die Gesamtmenge der Zeile (relevant für scope 'all'). Würde man hier den
+		// Stepper-Wert durchreichen, bliebe er beim Öffnen auf line.qty stehen und
+		// "Für 1 übernehmen" würde ungewollt auf die ganze Zeile wirken (keine Abspaltung,
+		// kein sichtbarer zweiter Eintrag im Warenkorb).
+		const splitQty = scope === 'one' ? 1 : qty;
+		onApply({ qty: splitQty, note: note.trim(), priceOverride: parsed }, scope);
 		onClose();
 	}
 </script>

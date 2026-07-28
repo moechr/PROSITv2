@@ -3,24 +3,35 @@
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
 	import ListRow from '$lib/components/ListRow.svelte';
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
-	import { rooms } from '$lib/data/mock';
+	import { catalog } from '$lib/catalog.svelte';
 
-	let activeRoomId = $state(rooms[0].id);
+	let activeRoomId = $state('');
 	let quickJumpOpen = $state(false);
 	let quickJumpError = $state('');
 
-	const roomTabs = rooms.map((r) => ({ id: r.id, label: r.label }));
-	let activeRoom = $derived(rooms.find((r) => r.id === activeRoomId)!);
+	// catalog.rooms ist beim ersten Render evtl. noch leer (Fetch läuft im
+	// Root-Layout) — activeRoomId zieht nach, sobald Daten da sind.
+	$effect(() => {
+		if (!activeRoomId && catalog.rooms.length > 0) {
+			activeRoomId = catalog.rooms[0].id;
+		}
+	});
+
+	const roomTabs = $derived(catalog.rooms.map((r) => ({ id: r.id, label: r.label })));
+	let activeRoom = $derived(catalog.rooms.find((r) => r.id === activeRoomId));
 
 	// Tischnummern sind eventweit eindeutig (Ebene 1/11), daher reicht die Nummer
-	// allein, um raumübergreifend direkt zum Tisch zu springen.
-	function jumpToTable(id: string) {
-		const exists = rooms.some((r) => r.tables.some((t) => t.id === id));
-		if (exists) {
+	// allein, um raumübergreifend direkt zum Tisch zu springen. Die Schnellsuche
+	// vergleicht hier gegen die Tischnummer, nicht die (UUID-)Tisch-ID.
+	function jumpToTable(number: string) {
+		const match = catalog.rooms
+			.flatMap((r) => r.tables)
+			.find((t) => String(t.tableNumber) === number);
+		if (match) {
 			quickJumpError = '';
-			goto(`/tables/${id}`);
+			goto(`/tables/${match.id}`);
 		} else {
-			quickJumpError = `Tisch ${id} nicht gefunden`;
+			quickJumpError = `Tisch ${number} nicht gefunden`;
 		}
 	}
 </script>
@@ -44,9 +55,13 @@
 <CategoryTabs tabs={roomTabs} activeId={activeRoomId} onSelect={(id) => (activeRoomId = id)} />
 
 <div class="list">
-	{#each activeRoom.tables as table (table.id)}
-		<ListRow title={table.label} onclick={() => goto(`/tables/${table.id}`)} />
-	{/each}
+	{#if !catalog.loaded}
+		<p class="empty">Lädt…</p>
+	{:else if activeRoom}
+		{#each activeRoom.tables as table (table.id)}
+			<ListRow title={table.label} onclick={() => goto(`/tables/${table.id}`)} />
+		{/each}
+	{/if}
 </div>
 
 <style>
@@ -87,5 +102,10 @@
 
 	.list {
 		border-top: 1px solid var(--color-border);
+	}
+
+	.empty {
+		padding: var(--space-4);
+		color: var(--color-text-muted);
 	}
 </style>

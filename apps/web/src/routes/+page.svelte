@@ -20,7 +20,7 @@
 		session.currentUser = user?.name ?? null;
 
 		if (view === 'bedienung') goto('/tables');
-		else if (view === 'station') goto('/station/ausschank');
+		else if (view === 'station') goto('/station');
 	}
 </script>
 

@@ -1,6 +1,7 @@
+import { submitOrder as realSubmitOrder, type SubmitOrderFn } from '../api';
+import { friendlyError } from '../friendlyError';
 import { newId } from '../id';
 import { getAllOrders, putOrder, deleteOrder } from './db';
-import { submitOrder, type MockApiOptions } from './mockApi';
 import type { OrderLine, OutboxOrder } from './types';
 
 /**
@@ -18,10 +19,11 @@ const BACKOFF_MAX_MS = 20000;
 export class Outbox {
 	orders = $state<OutboxOrder[]>([]);
 	private retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
-	private apiOptions: MockApiOptions;
+	private submitFn: SubmitOrderFn;
 
-	constructor(apiOptions: MockApiOptions = {}) {
-		this.apiOptions = apiOptions;
+	/** Produktiv immer die echte API; Tests injizieren stattdessen mockApi.ts. */
+	constructor(submitFn: SubmitOrderFn = realSubmitOrder) {
+		this.submitFn = submitFn;
 	}
 
 	async init() {
@@ -75,8 +77,7 @@ export class Outbox {
 		await putOrder($state.snapshot(order));
 
 		try {
-			const result = await submitOrder(order.id, $state.snapshot(order.lines), {
-				...this.apiOptions,
+			const result = await this.submitFn(order.id, $state.snapshot(order.lines), {
 				context: {
 					tableId: order.tableId,
 					tableLabel: order.tableLabel,
@@ -99,7 +100,7 @@ export class Outbox {
 		} catch (err) {
 			order.state = 'wartend';
 			order.attempts += 1;
-			order.lastError = err instanceof Error ? err.message : 'Unbekannter Fehler';
+			order.lastError = friendlyError(err);
 			await putOrder($state.snapshot(order));
 			this.scheduleRetry(order.id, order.attempts);
 		}

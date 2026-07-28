@@ -1,20 +1,22 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
+	import ConnectionBanner from '$lib/components/ConnectionBanner.svelte';
+	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import { outbox } from '$lib/outbox/outbox.svelte';
-	import { mockServer } from '$lib/orderstate/mockServer.svelte';
 
 	let { children } = $props();
 
 	onMount(() => {
 		outbox.init();
-		mockServer.init();
+		connectionStatus.init();
 	});
 
 	let waitingCount = $derived(outbox.orders.filter((o) => o.state !== 'bestaetigt').length);
 </script>
 
 <div class="shell">
+	<ConnectionBanner />
 	<div class="content">
 		{@render children()}
 	</div>
