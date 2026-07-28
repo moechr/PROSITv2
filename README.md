@@ -6,7 +6,9 @@ Kein Kassenmodul, keine TSE-Anbindung, kein NFC-Login. Der Fokus liegt ausschlie
 
 ## Status
 
-Konzeptphase abgeschlossen. Umsetzung läuft schrittweise, siehe [docs/architecture.md](docs/architecture.md).
+Konzeptphase abgeschlossen. `apps/web` hat ein funktionsfähiges UI/UX-Grundgerüst gegen eine simulierte Server-Schicht (`src/lib/orderstate/`, `src/lib/outbox/mockApi.ts`) — Bestellen, Warenkorb-Positionsbearbeitung, Bestellstatus je Tisch, Stationsansicht. `apps/server` existiert noch nicht. Details und offene Punkte: [docs/architecture.md](docs/architecture.md).
+
+**Lokal starten:** `cd apps/web && npm install && npm run dev -- --host` (das `--host` ist nötig, um vom Handy im selben Netz zuzugreifen). Wichtig: `http://<lan-ip>:<port>` ist kein "secure context" — Service Worker bleiben dort aus (siehe Ebene 9 in der Architekturdoku), UUID-Erzeugung hat dafür einen Fallback (`src/lib/id.ts`).
 
 ## Kernprinzip
 

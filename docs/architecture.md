@@ -90,6 +90,8 @@ Zwei völlig verschiedene Fehlerarten, zwei verschiedene Zustände: `Wartend` is
 
 **Eigene, tischübergreifende Übersicht für den Kellner:** alle eigenen offenen Positionen über alle Tische hinweg, sortiert nach Wartezeit, Umschalter "nur meine" / "alle". Priorisieren (rückt an der Station vor) und Stornieren möglich — ein Storno verschwindet an der Station nie kommentarlos, sondern bleibt sichtbar mit `storniert`-Markierung.
 
+**Bestellstatus pro Tisch einsehbar:** Fragt ein Gast "wo bleibt meine Bestellung?", muss die Bedienung ohne Umweg über die Küche antworten können. Am Tisch selbst gibt es daher neben "Bestellen" einen Umschalter "Status": Liste aller Bestellungen dieses Tisches mit Status je Position (`in der Warteschlange` / `wird zubereitet` / `fertig – bitte abholen` / `serviert`) und laufender Wartezeit. Auflösung ist bewusst pro Position, nicht pro Bestellung — Bier steht nach zwei Minuten, das Schnitzel erst nach zwanzig, und genau das will die Bedienung dem Gast sagen können. Sobald eine Position abgeholt ist, markiert die Bedienung sie hier als `serviert`.
+
 ## Ebene 2 · Synchronisations-Ebene
 
 - **Idempotenz-Key:** Beim Anlegen der Bestellung (nicht erst beim Senden) erzeugt der Client eine UUID, geht bei jedem Retry mit.
