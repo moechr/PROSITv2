@@ -86,11 +86,35 @@ Zwei völlig verschiedene Fehlerarten, zwei verschiedene Zustände: `Wartend` is
 
 **Zahldialog:** "als bezahlt markieren", nicht Kasse. Summe, gerundete Schnellbeträge, ein Bestätigen-Button. Kein Kassenbuch, kein Splitting, keine Zahlungsarten-Matrix.
 
+**Zwei Abrechnungsmodi (Konzept, noch nicht umgesetzt):** Standard ist ein laufender Tab pro Tisch — bezahlt wird am Ende, der Zahldialog wird manuell aus der Bestellstatus-Ansicht heraus geöffnet. Optional lässt sich ein Tisch auf **Sofortabrechnung** stellen (Flag am Tisch, vergleichbar einem Bassist-Muster): Direkt nach dem Absenden einer Bestellung poppt derselbe Zahldialog automatisch auf, bevor die Bedienung zum nächsten Tisch weiterzieht — passend für Stehbereiche/Verkaufsstände ohne feste Tischzuordnung. Beide Modi teilen sich einen Zahldialog, unterscheiden sich nur im *Zeitpunkt*, zu dem er erscheint. Schema-seitig bereits als `tables.billing_mode` vorgesehen (siehe Ebene 5), UI/Flow selbst folgt als eigener Schritt.
+
 **Tischauswahl per Nummer statt Scrollen:** Nummernfeld mit numerischer Tastatur neben der Raum-/Tischliste. Voraussetzung: Tischnummern sind **eventweit eindeutig**, nicht nur pro Raum (Festlegung beim Anlegen des Sitzplans, Ebene 11). Namentliche Tische (z.B. "Stammtisch") bleiben über die normale Liste erreichbar.
 
 **Eigene, tischübergreifende Übersicht für den Kellner:** alle eigenen offenen Positionen über alle Tische hinweg, sortiert nach Wartezeit, Umschalter "nur meine" / "alle". Priorisieren (rückt an der Station vor) und Stornieren möglich — ein Storno verschwindet an der Station nie kommentarlos, sondern bleibt sichtbar mit `storniert`-Markierung.
 
-**Bestellstatus pro Tisch einsehbar:** Fragt ein Gast "wo bleibt meine Bestellung?", muss die Bedienung ohne Umweg über die Küche antworten können. Am Tisch selbst gibt es daher neben "Bestellen" einen Umschalter "Status": Liste aller Bestellungen dieses Tisches mit Status je Position (`in der Warteschlange` / `wird zubereitet` / `fertig – bitte abholen` / `serviert`) und laufender Wartezeit. Auflösung ist bewusst pro Position, nicht pro Bestellung — Bier steht nach zwei Minuten, das Schnitzel erst nach zwanzig, und genau das will die Bedienung dem Gast sagen können. Sobald eine Position abgeholt ist, markiert die Bedienung sie hier als `serviert`.
+**Backlog, noch nicht entschieden — zuletzt getätigte Bestellungen in "Meine Bestellungen":** aktuell zeigt dieser Screen ausschließlich die Outbox, und die entfernt eine Bestellung ca. 2 Sekunden nach Bestätigung (die Outbox ist bewusst nur für *ausstehende* Sync-Zustände gedacht, kein Verlauf) — dadurch wirkt der Screen fast immer leer, obwohl die Bedienung durchaus noch mal nachsehen will "was habe ich zuletzt bestellt". Zwei Wege, nicht entschieden: (a) die Outbox selbst länger behalten lassen — bricht mit ihrem bisher bewusst minimalen/transienten Design; oder (b) der Screen fragt zusätzlich den Server nach den letzten eigenen Bestellungen (gefiltert auf den Namen, wie beim "nur meine"-Umschalter oben) — architektonisch sauberer, weil es auch nach App-Neustart oder auf einem zweiten Gerät noch etwas zeigt, während die Outbox rein lokal und flüchtig ist. Tendenz zu (b), aber nicht festgelegt.
+
+**Bestellstatus pro Tisch einsehbar:** Fragt ein Gast "wo bleibt meine Bestellung?", muss die Bedienung ohne Umweg über die Küche antworten können. Am Tisch selbst gibt es daher neben "Bestellen" einen Umschalter "Status": Liste aller Bestellungen dieses Tisches mit Status je Position (`in der Warteschlange` / `wird zubereitet` / `fertig – bitte abholen` / `serviert`) und laufender Wartezeit, plus Umschalter "nur meine" / "alle" (welche Bedienung was bestellt hat, steht bei jeder Bestellung dabei). Auflösung ist bewusst pro Position, nicht pro Bestellung — Bier steht nach zwei Minuten, das Schnitzel erst nach zwanzig, und genau das will die Bedienung dem Gast sagen können. Sobald eine Position abgeholt ist, markiert die Bedienung sie hier als `serviert`.
+
+**Änderungsfenster nach dem Absenden — Stornieren statt Live-Bearbeiten:** Eine abgeschickte Bestellung lässt sich nicht nachträglich in-place ändern (falscher Preis, falsche Menge), sondern nur stornieren — dieselbe einfache Aktion deckt sowohl "Kellner korrigiert einen Tippfehler" als auch "Gast hat's sich anders überlegt" ab, keine zwei verschiedenen Mechanismen nötig. Was sich je nach Station unterscheidet, ist nicht *ob* stornierbar ist, sondern *wie sichtbar*:
+
+- **Freigabeverzögerung (`release_delay_seconds`) pro Station** (Ebene 7): Vor Ablauf dieser Frist ist eine Position für die zuständige Station schlicht noch nicht sichtbar — ein Storno in diesem Fenster verschwindet spurlos, die Station hat nie etwas davon mitbekommen. Nach Ablauf ist die Position sichtbar, und ein Storno bleibt dort mit `storniert`-Markierung stehen (nie kommentarlos, siehe oben).
+- **`release_delay_seconds = 0`** heißt sofort sichtbar — direkte Entsprechung zu OrderSprinters Arbeitsablauf-Modus "Nur Arbeitsbons" (dort: Bon druckt sofort; ein Entfernen danach löst automatisch einen gedruckten Storno-Bon aus). Typisch für den Ausschank.
+- **`release_delay_seconds > 0`** gibt der Bedienung ein echtes Zeitfenster zum Korrigieren, bevor die Küche etwas sieht — das ist neu gegenüber OrderSprinter (dessen "nur digital"-Modus kennt kein Zeitfenster, Positionen bleiben dort einfach unbegrenzt lange frei editierbar/löschbar, solange niemand draufschaut).
+
+Ein Storno gibt serverseitig atomar den Bestand zurück (derselbe Zutaten-Traversal wie beim Buchen, Ebene 3/6), aber nur für Positionen, die tatsächlich `gebucht` waren — eine `ausverkauft`-Position hatte nie etwas dekrementiert.
+
+**Verbindungsstatus & hängende Bestellungen:** Zwei Eskalationsstufen statt einer einzigen Warnung, **tischübergreifend sichtbar** über das (bedienung)-Bottom-Nav-Layout (nicht nur auf dem gerade offenen Tisch, sonst übersieht die Bedienung es beim nächsten Tisch):
+- **Sofort, unaufdringlich:** kleiner Hinweis ("! Verbindung instabil"), sobald `navigator.onLine` false ist **oder** eine Outbox-Bestellung einen echten fehlgeschlagenen Versuch hinter sich hat (`attempts > 0`) — deckt beide Fälle ab: "WLAN weg" (von `onLine` erkannt) und "WLAN da, Server nicht erreichbar" (nur über echte fehlgeschlagene Requests erkennbar, `onLine` bleibt dabei true).
+- **Nach einer Frist** (Standard 10 Minuten, aktuell eine feste Konstante `STUCK_ORDER_WARNING_MS` — noch nicht per UI konfigurierbar): wenn die älteste noch `Wartend`-Bestellung in der Outbox diese Frist überschreitet, eine deutliche Warnung mit Wartezeit in Minuten.
+
+Umgesetzt in `apps/web/src/lib/connectionStatus.svelte.ts` (Statushaltung) + `components/ConnectionBanner.svelte` (Anzeige), eingehängt im `(bedienung)/+layout.svelte` oberhalb des Seiteninhalts. Verwandt, aber eigenständig von der stationsseitigen Staleness-Warnung (Ebene 7, dort fest "> 1 Minute", stationsbezogen) — hier geht es um konkret hängengebliebene Bestellungen aus Kellnersicht.
+
+Der leere Zustand von "Meine Bestellungen" nutzt denselben Online-Status: **"✓ Alles gesendet"**, wenn online und nichts offen ist, statt einer nichtssagenden Leermeldung — und ein expliziter Hinweis, wenn die Verbindung gerade unterbrochen ist, dass der leere Zustand deshalb nicht sicher aktuell ist.
+
+**Bekannte Bugs, gefunden beim Testen ohne Verbindung — beide behoben:**
+- `catalog.init()` hatte keinen Retry — behoben mit demselben Backoff-plus-`online`-Event-Muster wie beim Outbox-Retry.
+- Fehlermeldungen zeigten den rohen Browser-Fehlertext (z. B. Safaris `"Load failed"`) — behoben über `apps/web/src/lib/friendlyError.ts`, das `fetch()`-Netzwerkfehler (immer ein `TypeError`) auf eine einheitliche deutsche Meldung normalisiert.
 
 ## Ebene 2 · Synchronisations-Ebene
 
@@ -126,6 +150,8 @@ Bricht SSE dauerhaft ab: kurzes Polling als Fallback, bei Reconnect einmaliger k
 
 **Postgres**, wegen der Streaming-Replikation aus Ebene 10 gesetzt, nicht wegen der Last (SQLite wäre für die reine Bestellmenge ausreichend gewesen).
 
+Schema-Entwurf: [`apps/server/db/migrations/`](../apps/server/db/migrations/), angewendet über `npm run migrate` (`apps/server/db/migrate.ts`). Zentrale Entscheidung darin: `orders.id`/`order_lines.id` sind vom Client erzeugte UUIDs statt serverseitiger `gen_random_uuid()` — der Primary Key selbst ist der Idempotenz-Dedupe aus Ebene 2 (`INSERT ... ON CONFLICT (id) DO NOTHING`), keine separate Idempotenz-Tabelle nötig. `tables.billing_mode` ist als Spalte bereits angelegt (Konzept aus Ebene 1), eine `payments`-Tabelle bewusst noch nicht — der Zahldialog-Flow ist noch nicht gebaut. `stations.release_delay_seconds` und `order_lines.status = 'storniert'`/`cancelled_at` setzen das Änderungsfenster aus Ebene 1/7 um.
+
 ## Ebene 6 · Produktmodell: Komponenten steuern Verfügbarkeit
 
 Zusammengesetzte Gerichte referenzieren eine Liste von **Zutaten-IDs**, die auf andere Einträge derselben Produkttabelle verweisen — kein eigener Komponenten-Typ. Eine Zutat kann selbst bestellbar sein ("Portion Pommes") oder ein reiner Lagerbestand-Eintrag ("Currywurst" als Basis für mehrere Gerichte). Jede Zutat trägt einen numerischen Lagerbestand; ein Gericht ist bestellbar, solange **jede** Zutat Bestand > 0 hat.
@@ -142,6 +168,8 @@ Zusammengesetzte Gerichte referenzieren eine Liste von **Zutaten-IDs**, die auf 
 
 Anzahl der Ausgabestellen (Küche, Bar 1, Bar 2, Grillstand, …) ist Konfiguration, kein Codepfad. Jede Zutat wird einer oder mehreren Stationen zugeordnet; Bestellungen werden automatisch aufgeteilt und nur an zuständige Stationen geroutet.
 
+Jede Station trägt außerdem eine **Freigabeverzögerung** (`release_delay_seconds`, Standard 0) — das Änderungsfenster aus Ebene 1: 0 bei einer Theke mit Sofortdruck (OrderSprinter-Äquivalent "Nur Arbeitsbons"), ein paar Sekunden/Minuten bei einer Küche, die der Bedienung Zeit zum Korrigieren geben soll, bevor überhaupt etwas dort ankommt.
+
 Positionen werden **nach Gericht gruppiert** angezeigt ("2× Schnitzel mit Pommes" statt vier Einzelzeilen).
 
 **Zwei Ansichten, ein Bildschirm oder zwei:**
@@ -155,6 +183,11 @@ Ein gedruckter Bon sperrt den Druck-Button nicht — sichtbarer Verlauf (`gedruc
 **Staleness-Warnung:** Keine frischen Daten seit >1 Minute → Hintergrund färbt sich auffällig. Ergänzt die stille Reconnect-Logik um ein lautes Warnsignal genau dort, wo es sonst niemand bemerkt.
 
 **Neue Bestellung fällt sofort auf:** Trifft über SSE (Ebene 4) eine neue Bestellung ein, reicht eine still aktualisierte Liste nicht — an einem lauten Küchen-/Thekenplatz schaut niemand ständig hin. Kurzes, bewusst auffälliges visuelles Signal (z. B. kurzes Aufblitzen/Pulsieren von Rand oder Hintergrund), das von selbst abklingt — in einer **anderen Farbe/Optik als die Staleness-Warnung**, sonst verwechselt das Personal "neue Bestellung" mit "Verbindung weg".
+
+**Backlog, niedrige Priorität, noch nicht entschieden — Einzel-Abarbeitung gleicher Positionen und der "Start"-Schritt:**
+
+- **Mehrere gleiche Positionen einzeln abarbeitbar:** Aktuell ist eine Bestellzeile mengenbasiert (`order_lines.qty`, z. B. "2× Radler" = eine Zeile) und der ganze Status-Übergang gilt für die Zeile als Ganzes. Werden zwei gleiche Positionen nicht gleichzeitig fertig, sollen sie sich getrennt abarbeiten lassen — mit Folgen für den Bondruck (vermutlich ein Bon pro fertiggestellter Einheit statt einem gemeinsamen). Das ist ein Datenmodell-Thema: entweder Bestellzeilen wirklich pro Einheit führen (Gruppierung dann nur noch fürs Anzeigen, ähnlich dem alten OrderSprinter-Modell mit `neworders`/`group()`/`origidxs`) oder eine Teil-Fertig-Markierung pro Zeile einführen. Nicht entschieden.
+- **Nutzen des "Start"-Schritts (offen → in_arbeit) infrage gestellt, workflow-abhängig:** Falls der Bon erst bei Fertigstellung gedruckt wird bzw. die Abarbeitung ohnehin erst am Ende passiert, bringt ein separater "gestartet"-Zwischenschritt keinen erkennbaren Vorteil — "fertig" könnte der einzige Schritt sein. Läuft eine Station dagegen rein digital ohne Bon **und** es gibt einen weiteren Screen, der die Auslieferung/Übergabe der fertigen Waren koordiniert, ist die Unterscheidung "in Arbeit" vs. "noch nicht begonnen" für diesen Screen durchaus relevant. Vermutlich sollte die Anzahl/Bedeutung der Status-Stufen pro Station konfigurierbar sein (ähnlich `print_timing`/`release_delay_seconds`), aber wie genau ist noch offen.
 
 ## Ebene 8 · Druck lokal an der Station
 
@@ -178,7 +211,9 @@ Druckzeitpunkt ist **pro Station konfigurierbar**: bei Eintreffen (Küche/Aussch
 | `crypto.randomUUID()` | nicht verfügbar | Keine Idempotenz-Keys → siehe `src/lib/id.ts` (Fallback via `getRandomValues`, das auch unsicher verfügbar ist) |
 | IndexedDB | verfügbar | Outbox-Persistenz funktioniert auch ohne HTTPS |
 
-Der UUID-Teil ist im Code umschifft. Der Service Worker lässt sich **nicht** umschiffen — hier braucht der lokale Server echtes HTTPS. Praktikabelste Variante für ein Vereinsfest: eine echte Domain, für die per DNS-Challenge ein Zertifikat ausgestellt wird (Ausstellung braucht einmalig Internet, der Betrieb danach nicht), die auf die lokale Server-IP zeigt. Selbstsignierte Zertifikate funktionieren technisch, verlangen aber, dass auf **jedem** Gerät die eigene CA installiert wird — für ehrenamtliche Helfer am Veranstaltungstag unrealistisch. Diese Entscheidung muss vor dem ersten echten Einsatz fallen, sonst ist die Offline-Fähigkeit nur auf dem Papier vorhanden.
+Der UUID-Teil ist im Code umschifft. Der Service Worker lässt sich **nicht** umschiffen — hier braucht der lokale Server echtes HTTPS. Selbstsignierte Zertifikate funktionieren technisch, verlangen aber, dass auf **jedem** Gerät die eigene CA installiert wird — für ehrenamtliche Helfer am Veranstaltungstag unrealistisch.
+
+**Entschieden:** echte Domain + Let's-Encrypt-Zertifikat per DNS-01-Challenge über Hetzner DNS (vorhandener Account). Ein DNS-`TXT`-Eintrag beweist die Domain-Kontrolle, keine öffentlich erreichbare HTTP-Route am Vereinsheim nötig — passt zur "kein eingehender Zugriff"-Linie aus Ebene 10. Praktisch z. B. `acme.sh --issue --dns dns_hetzner` oder `certbot` mit einem Hetzner-DNS-Plugin, per Cronjob erneuert (Let's-Encrypt-Zertifikate laufen alle ~90 Tage ab). Internet wird nur für die (Re-)Ausstellung gebraucht, nicht für den Betrieb selbst — genau der Fall aus Ebene 9's Grundannahme "kein Internet im kritischen Pfad". Domain zeigt per A-Record auf die lokale Server-IP (bei Redundanz: auf die virtuelle IP aus Ebene 10) — funktioniert nur *innerhalb* des Festzelt-Netzes, ist nach außen nicht erreichbar, das ist so gewollt. Offen: welcher konkrete Subdomain-Name (Teil der Vorab-Einrichtung, Ebene 11) und wo das Zertifikat erneuert wird, wenn der Server selbst offline ist (Erneuerung z. B. auf einer Nebenmaschine mit Internetzugang, Zertifikat vor dem Fest auf den Server kopieren).
 
 ## Ebene 10 · Redundanz
 
