@@ -2,11 +2,13 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
 	import { outbox } from '$lib/outbox/outbox.svelte';
+	import { mockServer } from '$lib/orderstate/mockServer.svelte';
 
 	let { children } = $props();
 
 	onMount(() => {
 		outbox.init();
+		mockServer.init();
 	});
 
 	let waitingCount = $derived(outbox.orders.filter((o) => o.state !== 'bestaetigt').length);

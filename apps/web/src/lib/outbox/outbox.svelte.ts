@@ -45,11 +45,17 @@ export class Outbox {
 		}
 	}
 
-	async createOrder(tableId: string, tableLabel: string, lines: Omit<OrderLine, 'result'>[]) {
+	async createOrder(
+		tableId: string,
+		tableLabel: string,
+		lines: Omit<OrderLine, 'result'>[],
+		waiterName: string | null = null
+	) {
 		const order: OutboxOrder = {
 			id: newId(),
 			tableId,
 			tableLabel,
+			waiterName,
 			lines: lines.map((line) => ({ ...line, result: 'ausstehend' })),
 			state: 'wartend',
 			createdAt: Date.now(),
@@ -69,7 +75,14 @@ export class Outbox {
 		await putOrder($state.snapshot(order));
 
 		try {
-			const result = await submitOrder(order.id, order.lines, this.apiOptions);
+			const result = await submitOrder(order.id, $state.snapshot(order.lines), {
+				...this.apiOptions,
+				context: {
+					tableId: order.tableId,
+					tableLabel: order.tableLabel,
+					waiterName: order.waiterName ?? null
+				}
+			});
 			for (const line of order.lines) {
 				const match = result.lineResults.find((r) => r.lineId === line.lineId);
 				if (match) line.result = match.result;

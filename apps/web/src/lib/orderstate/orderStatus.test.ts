@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import {
+	compareByUrgency,
+	isOpen,
+	overallStatus,
+	waitMinutes,
+	type LineStatus,
+	type ServerLine
+} from './orderStatus';
+
+function line(status: LineStatus, orderedAt: number, extra: Partial<ServerLine> = {}): ServerLine {
+	return {
+		lineId: `l-${orderedAt}-${status}`,
+		productId: 'p-1',
+		name: 'Bier',
+		qty: 1,
+		price: 3.8,
+		stationId: 'ausschank',
+		status,
+		orderedAt,
+		...extra
+	};
+}
+
+describe('Bestellstatus', () => {
+	it('zählt offen und in Arbeit als offen', () => {
+		expect(isOpen(line('offen', 0))).toBe(true);
+		expect(isOpen(line('in_arbeit', 0))).toBe(true);
+		expect(isOpen(line('fertig', 0))).toBe(false);
+		expect(isOpen(line('serviert', 0))).toBe(false);
+	});
+
+	describe('Dringlichkeit', () => {
+		it('sortiert offene vor fertigen Positionen', () => {
+			const sorted = [line('fertig', 100), line('offen', 900)].sort(compareByUrgency);
+			expect(sorted[0].status).toBe('offen');
+		});
+
+		it('sortiert bei gleichem Status die ältere zuerst', () => {
+			const sorted = [line('offen', 900), line('offen', 100)].sort(compareByUrgency);
+			expect(sorted[0].orderedAt).toBe(100);
+		});
+	});
+
+	describe('Gesamtstatus einer Bestellung', () => {
+		it('ist der schwächste Status aller Positionen', () => {
+			expect(overallStatus([line('serviert', 0), line('offen', 0)])).toBe('offen');
+			expect(overallStatus([line('fertig', 0), line('in_arbeit', 0)])).toBe('in_arbeit');
+		});
+
+		it('ist fertig, wenn alles fertig ist', () => {
+			expect(overallStatus([line('fertig', 0), line('fertig', 0)])).toBe('fertig');
+		});
+
+		it('behandelt eine leere Bestellung als abgeschlossen', () => {
+			expect(overallStatus([])).toBe('serviert');
+		});
+	});
+
+	describe('Wartezeit', () => {
+		const start = 1_000_000;
+
+		it('läuft bei offenen Positionen mit', () => {
+			expect(waitMinutes(line('offen', start), start + 5 * 60_000)).toBe(5);
+		});
+
+		it('friert bei fertigen Positionen auf die tatsächliche Dauer ein', () => {
+			const finished = line('fertig', start, { finishedAt: start + 3 * 60_000 });
+			// Auch eine Stunde später bleibt es bei 3 Minuten.
+			expect(waitMinutes(finished, start + 60 * 60_000)).toBe(3);
+		});
+
+		it('wird nie negativ', () => {
+			expect(waitMinutes(line('offen', start), start - 10_000)).toBe(0);
+		});
+	});
+});

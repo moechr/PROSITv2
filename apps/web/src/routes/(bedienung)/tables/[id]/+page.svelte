@@ -5,6 +5,7 @@
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
 	import LineEditor from '$lib/components/LineEditor.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
+	import TableOrderStatus from '$lib/components/TableOrderStatus.svelte';
 	import {
 		addUnit,
 		applyLineChanges,
@@ -20,8 +21,11 @@
 	import { newId } from '$lib/id';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxState } from '$lib/outbox/types';
+	import { mockServer } from '$lib/orderstate/mockServer.svelte';
+	import { isOpen } from '$lib/orderstate/orderStatus';
+	import { session } from '$lib/session.svelte';
 
-	let tableId = $derived($page.params.id);
+	let tableId = $derived($page.params.id ?? '');
 	let table = $derived.by(() => {
 		for (const room of rooms) {
 			const found = room.tables.find((t) => t.id === tableId);
@@ -30,9 +34,19 @@
 		return undefined;
 	});
 
+	let view = $state<'bestellen' | 'status'>('bestellen');
+
 	let activeCategory = $state(categories[0]);
 	const categoryTabs = categories.map((c) => ({ id: c, label: c }));
 	let visibleProducts = $derived(products.filter((p) => p.category === activeCategory));
+
+	/** Noch nicht servierte Positionen dieses Tisches — Badge am Status-Umschalter. */
+	let openCount = $derived(
+		mockServer
+			.ordersForTable(tableId)
+			.flatMap((o) => o.lines)
+			.filter((l) => l.status !== 'serviert').length
+	);
 
 	let cart = $state<CartLine[]>([]);
 	let cartOpen = $state(false);
@@ -66,7 +80,12 @@
 			qty: l.qty,
 			note: l.note
 		}));
-		await outbox.createOrder(table.id, `${table.roomLabel} - ${table.label}`, lines);
+		await outbox.createOrder(
+			table.id,
+			`${table.roomLabel} - ${table.label}`,
+			lines,
+			session.currentUser
+		);
 		cart = [];
 	}
 
@@ -100,31 +119,53 @@
 		</button>
 	</header>
 
-	<CategoryTabs tabs={categoryTabs} activeId={activeCategory} onSelect={(id) => (activeCategory = id)} />
-
-	<div class="list">
-		{#each visibleProducts as product (product.id)}
-			{@const inCartQty = cart
-				.filter((l) => l.productId === product.id)
-				.reduce((sum, l) => sum + l.qty, 0)}
-			<div class="product-row">
-				<button
-					class="product-main"
-					disabled={!product.available}
-					onclick={() => addToCart(product)}
-				>
-					<span class="title">{product.name}</span>
-					{#if !product.available}
-						<span class="subtitle">Aus</span>
-					{/if}
-				</button>
-				{#if inCartQty > 0}
-					<span class="qty-badge">{inCartQty}</span>
-				{/if}
-				<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
-			</div>
-		{/each}
+	<div class="viewswitch">
+		<button class:active={view === 'bestellen'} onclick={() => (view = 'bestellen')}>
+			Bestellen
+		</button>
+		<button class:active={view === 'status'} onclick={() => (view = 'status')}>
+			Status
+			{#if openCount > 0}
+				<span class="open-badge">{openCount}</span>
+			{/if}
+		</button>
 	</div>
+
+	{#if view === 'bestellen'}
+		<CategoryTabs
+			tabs={categoryTabs}
+			activeId={activeCategory}
+			onSelect={(id) => (activeCategory = id)}
+		/>
+
+		<div class="list">
+			{#each visibleProducts as product (product.id)}
+				{@const inCartQty = cart
+					.filter((l) => l.productId === product.id)
+					.reduce((sum, l) => sum + l.qty, 0)}
+				<div class="product-row">
+					<button
+						class="product-main"
+						disabled={!product.available}
+						onclick={() => addToCart(product)}
+					>
+						<span class="title">{product.name}</span>
+						{#if !product.available}
+							<span class="subtitle">Aus</span>
+						{/if}
+					</button>
+					{#if inCartQty > 0}
+						<span class="qty-badge">{inCartQty}</span>
+					{/if}
+					<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
+				</div>
+			{/each}
+		</div>
+	{:else}
+		<section class="status-view">
+			<TableOrderStatus {tableId} />
+		</section>
+	{/if}
 
 	{#if editingLine}
 		<LineEditor
@@ -139,9 +180,9 @@
 		/>
 	{/if}
 
-	{#if tableOrders.length > 0}
+	{#if view === 'bestellen' && tableOrders.length > 0}
 		<section class="orders">
-			<h2>Bestellungen dieses Tisches</h2>
+			<h2>Gerade abgeschickt</h2>
 			{#each tableOrders as order (order.id)}
 				<div class="order">
 					<div class="order-head">
@@ -250,6 +291,51 @@
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);
 		border-color: transparent;
+	}
+
+	.viewswitch {
+		display: flex;
+		gap: var(--space-2);
+		padding: 0 var(--space-4) var(--space-3);
+	}
+
+	.viewswitch button {
+		flex: 1;
+		min-height: var(--tap-min);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-2);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		font-weight: 600;
+		font-size: 1rem;
+		color: var(--color-text-muted);
+		cursor: pointer;
+	}
+
+	.viewswitch button.active {
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		border-color: transparent;
+	}
+
+	.open-badge {
+		background: var(--color-warn);
+		color: white;
+		border-radius: 999px;
+		min-width: 1.6em;
+		height: 1.6em;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 0.8rem;
+		font-weight: 700;
+	}
+
+	.status-view {
+		padding: 0 var(--space-4) var(--space-4);
 	}
 
 	.list {

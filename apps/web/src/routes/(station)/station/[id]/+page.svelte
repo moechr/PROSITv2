@@ -1,55 +1,100 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
+	import { replaceState } from '$app/navigation';
+	import StationOpenOrders from '$lib/components/StationOpenOrders.svelte';
+	import StationSummary from '$lib/components/StationSummary.svelte';
+	import { stationLabel } from '$lib/data/mock';
+	import { mockServer } from '$lib/orderstate/mockServer.svelte';
 
-	let stationId = $derived($page.params.id);
+	let stationId = $derived($page.params.id ?? '');
 
-	// Statische Demo-Daten für dieses Grundgerüst. Die echte Anbindung (offene
-	// Bestellungen live per SSE, Ebene 4/7) kommt erst mit apps/server.
-	interface OpenLine {
-		id: string;
-		table: string;
-		name: string;
-		waitMin: number;
+	/**
+	 * Beide Ansichten (Ebene 7): tischweise für die Essensausgabe, Gesamtübersicht
+	 * für alle am Herd. Per URL wählbar, damit zwei getrennte Bildschirme jeweils
+	 * ihre eigene Ansicht als Lesezeichen speichern können — nicht nur ein Toggle.
+	 */
+	type ViewMode = 'beide' | 'tische' | 'gesamt';
+
+	let mode = $state<ViewMode>('beide');
+
+	// Startwert aus der URL übernehmen (?ansicht=tische) und Änderungen zurückschreiben.
+	$effect(() => {
+		const fromUrl = $page.url.searchParams.get('ansicht');
+		if (fromUrl === 'tische' || fromUrl === 'gesamt' || fromUrl === 'beide') {
+			if (mode !== fromUrl) mode = fromUrl;
+		}
+	});
+
+	function setMode(next: ViewMode) {
+		mode = next;
+		const url = new URL($page.url);
+		url.searchParams.set('ansicht', next);
+		replaceState(url, {});
 	}
 
-	let openLines = $state<OpenLine[]>([
-		{ id: '1', table: 'Vereinsheim - Tisch 1', name: 'Weizen', waitMin: 5 },
-		{ id: '2', table: 'Vereinsheim - Tisch 1', name: 'Radler', waitMin: 5 },
-		{ id: '3', table: 'Sporthalle - Tisch 20', name: 'Radler', waitMin: 3 },
-		{ id: '4', table: 'Sporthalle - Tisch 20', name: 'Weizen', waitMin: 3 },
-		{ id: '5', table: 'Sporthalle - Tisch 20', name: 'Weizen', waitMin: 3 }
-	]);
+	// Uhrzeit für Wartezeiten, sekündlich.
+	let now = $state(Date.now());
 
+	// Sichtbares Signal bei einer neuen Bestellung (Ebene 7). Bewusst andere Farbe
+	// als die Veraltet-Warnung, damit "neue Bestellung" nicht wie "Verbindung weg" wirkt.
+	let flash = $state(false);
+	let knownLineIds = new Set<string>();
+	let initialized = false;
+
+	let openLines = $derived(mockServer.openLinesForStation(stationId));
+
+	$effect(() => {
+		const current = new Set(openLines.map(({ line }) => line.lineId));
+
+		if (!initialized) {
+			knownLineIds = current;
+			initialized = true;
+			return;
+		}
+
+		let hasNew = false;
+		for (const id of current) {
+			if (!knownLineIds.has(id)) {
+				hasNew = true;
+				break;
+			}
+		}
+		knownLineIds = current;
+
+		if (hasNew) {
+			flash = true;
+			const timer = setTimeout(() => (flash = false), 2500);
+			return () => clearTimeout(timer);
+		}
+	});
+
+	// Veraltet-Warnung: hier nur simulierbar, weil ohne echten Server kein SSE existiert.
 	let stale = $state(false);
 
-	let grouped = $derived.by(() => {
-		const byTable = new Map<string, OpenLine[]>();
-		for (const line of openLines) {
-			const list = byTable.get(line.table) ?? [];
-			list.push(line);
-			byTable.set(line.table, list);
-		}
-		return [...byTable.entries()];
+	onMount(() => {
+		mockServer.init();
+		const timer = setInterval(() => (now = Date.now()), 1000);
+		return () => clearInterval(timer);
 	});
 
-	let overview = $derived.by(() => {
-		const counts = new Map<string, number>();
-		for (const line of openLines) {
-			counts.set(line.name, (counts.get(line.name) ?? 0) + 1);
-		}
-		return [...counts.entries()];
-	});
-
-	function complete(id: string) {
-		openLines = openLines.filter((l) => l.id !== id);
-	}
+	const modes: { id: ViewMode; label: string }[] = [
+		{ id: 'beide', label: 'Beides' },
+		{ id: 'tische', label: 'Nach Tisch' },
+		{ id: 'gesamt', label: 'Gesamt' }
+	];
 </script>
 
-<div class="station" class:stale>
+<div class="station" class:stale class:flash>
 	<header class="topbar">
-		<h1>{stationId}</h1>
+		<h1>{stationLabel(stationId)}</h1>
+		<div class="modeswitch">
+			{#each modes as m (m.id)}
+				<button class:active={mode === m.id} onclick={() => setMode(m.id)}>{m.label}</button>
+			{/each}
+		</div>
 		<button class="stale-toggle" onclick={() => (stale = !stale)}>
-			{stale ? 'Verbindung wiederherstellen' : 'Verbindung simulieren verloren'}
+			{stale ? 'Verbindung ok' : 'Abriss simulieren'}
 		</button>
 	</header>
 
@@ -59,33 +104,13 @@
 		</p>
 	{/if}
 
-	<div class="columns">
-		<section>
-			<h2>Offene Bestellungen</h2>
-			{#each grouped as [table, lines] (table)}
-				<div class="table-group">
-					<h3>{table}</h3>
-					{#each lines as line (line.id)}
-						<button class="line" onclick={() => complete(line.id)}>
-							<span>~{line.waitMin} Min &nbsp;{line.name}</span>
-							<span class="done">✓</span>
-						</button>
-					{/each}
-				</div>
-			{/each}
-			{#if grouped.length === 0}
-				<p class="empty">Keine offenen Bestellungen.</p>
-			{/if}
-		</section>
-
-		<section>
-			<h2>Bestellübersicht</h2>
-			{#each overview as [name, count] (name)}
-				<div class="overview-row">
-					<span>{count}× {name}</span>
-				</div>
-			{/each}
-		</section>
+	<div class="columns" class:single={mode !== 'beide'}>
+		{#if mode === 'beide' || mode === 'tische'}
+			<section><StationOpenOrders {stationId} {now} /></section>
+		{/if}
+		{#if mode === 'beide' || mode === 'gesamt'}
+			<section><StationSummary {stationId} {now} /></section>
+		{/if}
 	</div>
 </div>
 
@@ -95,30 +120,78 @@
 		transition: background-color 0.3s;
 	}
 
+	/* Veraltet: dauerhaft rot, solange das Problem besteht. */
 	.station.stale {
 		background: var(--color-crit-bg);
+	}
+
+	/* Neue Bestellung: kurzes Pulsieren in Akzentfarbe, klingt von selbst ab. */
+	.station.flash {
+		animation: pulse 0.6s ease-in-out 4;
+	}
+
+	@keyframes pulse {
+		0%,
+		100% {
+			background-color: transparent;
+		}
+		50% {
+			background-color: var(--color-accent-soft);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.station.flash {
+			animation: none;
+			outline: 4px solid var(--color-accent);
+			outline-offset: -4px;
+		}
 	}
 
 	.topbar {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: var(--space-3);
 		padding: var(--space-4);
 	}
 
 	h1 {
 		margin: 0;
 		font-size: 1.4rem;
-		text-transform: capitalize;
 	}
 
-	.stale-toggle {
+	.modeswitch {
+		display: flex;
+		gap: var(--space-1);
+	}
+
+	.modeswitch button {
 		min-height: var(--tap-min);
 		padding: 0 var(--space-3);
 		border-radius: var(--radius);
 		border: 1px solid var(--color-border);
 		background: var(--color-surface);
 		font-weight: 600;
+		color: var(--color-text-muted);
+		cursor: pointer;
+	}
+
+	.modeswitch button.active {
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		border-color: transparent;
+	}
+
+	.stale-toggle {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius);
+		border: 1px dashed var(--color-border);
+		background: transparent;
+		font-size: 0.85rem;
+		color: var(--color-text-muted);
 		cursor: pointer;
 	}
 
@@ -131,61 +204,18 @@
 	.columns {
 		display: grid;
 		grid-template-columns: 1fr;
-		gap: var(--space-4);
+		gap: var(--space-5);
 		padding: 0 var(--space-4) var(--space-4);
 	}
 
-	@media (min-width: 700px) {
+	@media (min-width: 800px) {
 		.columns {
 			grid-template-columns: 1fr 1fr;
 		}
-	}
 
-	h2 {
-		font-size: 1.05rem;
-		margin: 0 0 var(--space-3);
-	}
-
-	.table-group {
-		margin-bottom: var(--space-3);
-	}
-
-	.table-group h3 {
-		font-size: 0.9rem;
-		color: var(--color-text-muted);
-		margin: 0 0 var(--space-1);
-	}
-
-	.line {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		width: 100%;
-		min-height: var(--tap-min);
-		padding: 0 var(--space-3);
-		background: var(--color-surface);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-sm);
-		margin-bottom: var(--space-1);
-		font-size: 1rem;
-		cursor: pointer;
-	}
-
-	.done {
-		color: var(--color-ok);
-		font-weight: 700;
-	}
-
-	.overview-row {
-		padding: var(--space-2) var(--space-3);
-		background: var(--color-surface);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-sm);
-		margin-bottom: var(--space-1);
-		font-weight: 600;
-	}
-
-	.empty {
-		color: var(--color-text-muted);
+		.columns.single {
+			grid-template-columns: 1fr;
+			max-width: 46rem;
+		}
 	}
 </style>

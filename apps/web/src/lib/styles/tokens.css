@@ -11,6 +11,7 @@
 
 	--color-accent: #2b3a67;
 	--color-accent-contrast: #ffffff;
+	--color-accent-soft: #dbe1f0;
 
 	--color-ok: #2e7d46;
 	--color-ok-bg: #e3f1e7;
@@ -44,6 +45,7 @@
 
 		--color-accent: #7c8fd1;
 		--color-accent-contrast: #14161c;
+		--color-accent-soft: #262f47;
 
 		--color-ok: #6fcb8e;
 		--color-ok-bg: #1c3327;

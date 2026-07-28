@@ -1,3 +1,4 @@
+import { mockServer } from '$lib/orderstate/mockServer.svelte';
 import type { OrderLine, SubmitResult } from './types';
 
 /**
@@ -6,6 +7,9 @@ import type { OrderLine, SubmitResult } from './types';
  * Verbindungsabbruch, gelegentliches "ausverkauft" — und echte Idempotenz (ein
  * bereits verarbeiteter Idempotenz-Key liefert beim erneuten Versuch dasselbe
  * gespeicherte Ergebnis, statt die Buchung ein zweites Mal auszuführen).
+ *
+ * Angenommene Positionen wandern zusätzlich in `mockServer`, den Platzhalter für
+ * den serverseitigen Bestellstatus — von dort lesen Stations- und Tischansicht.
  */
 
 const processed = new Map<string, SubmitResult>();
@@ -19,6 +23,8 @@ export interface MockApiOptions {
 	failRate?: number;
 	/** Wahrscheinlichkeit pro Zeile, dass sie als "ausverkauft" abgelehnt wird (0..1). */
 	soldOutRate?: number;
+	/** Ohne Kontext (z. B. in Tests) wird nichts in den Mock-Server gebucht. */
+	context?: { tableId: string; tableLabel: string; waiterName: string | null };
 }
 
 export async function submitOrder(
@@ -26,7 +32,7 @@ export async function submitOrder(
 	lines: OrderLine[],
 	options: MockApiOptions = {}
 ): Promise<SubmitResult> {
-	const { failRate = 0.25, soldOutRate = 0.15 } = options;
+	const { failRate = 0.25, soldOutRate = 0.15, context } = options;
 
 	await delay(400 + Math.random() * 900);
 
@@ -50,5 +56,28 @@ export async function submitOrder(
 	};
 
 	processed.set(orderId, result);
+
+	if (context) {
+		const accepted = lines.filter(
+			(line) => result.lineResults.find((r) => r.lineId === line.lineId)?.result === 'gebucht'
+		);
+		if (accepted.length > 0) {
+			mockServer.acceptOrder({
+				id: orderId,
+				tableId: context.tableId,
+				tableLabel: context.tableLabel,
+				waiterName: context.waiterName,
+				lines: accepted.map((line) => ({
+					lineId: line.lineId,
+					productId: line.productId,
+					name: line.name,
+					qty: line.qty,
+					price: line.price,
+					note: line.note
+				}))
+			});
+		}
+	}
+
 	return result;
 }

@@ -19,6 +19,8 @@ export interface OutboxOrder {
 	id: string;
 	tableId: string;
 	tableLabel: string;
+	/** Wer die Bestellung aufgenommen hat (Audit-Trail, Ebene 3). */
+	waiterName?: string | null;
 	lines: OrderLine[];
 	state: OutboxState;
 	createdAt: number;
