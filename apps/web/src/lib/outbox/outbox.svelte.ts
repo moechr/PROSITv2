@@ -1,3 +1,4 @@
+import { newId } from '../id';
 import { getAllOrders, putOrder, deleteOrder } from './db';
 import { submitOrder, type MockApiOptions } from './mockApi';
 import type { OrderLine, OutboxOrder } from './types';
@@ -46,7 +47,7 @@ export class Outbox {
 
 	async createOrder(tableId: string, tableLabel: string, lines: Omit<OrderLine, 'result'>[]) {
 		const order: OutboxOrder = {
-			id: crypto.randomUUID(),
+			id: newId(),
 			tableId,
 			tableLabel,
 			lines: lines.map((line) => ({ ...line, result: 'ausstehend' })),

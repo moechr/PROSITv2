@@ -1,3 +1,5 @@
+import { newId } from './id';
+
 /**
  * Warenkorb-Modell. Zeilen sind mengenbasiert (`qty`), nicht eine Zeile pro Einheit.
  *
@@ -56,7 +58,7 @@ function newLine(
 	note: string,
 	priceOverride: number | null
 ): CartLine {
-	const line: CartLine = { lineId: crypto.randomUUID(), productId, name, basePrice, qty };
+	const line: CartLine = { lineId: newId(), productId, name, basePrice, qty };
 	if (note !== '') line.note = note;
 	if (priceOverride != null) line.priceOverride = priceOverride;
 	return line;

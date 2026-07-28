@@ -17,6 +17,7 @@
 		type LineChanges
 	} from '$lib/cart';
 	import { categories, products, rooms, type Product } from '$lib/data/mock';
+	import { newId } from '$lib/id';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxState } from '$lib/outbox/types';
 
@@ -58,7 +59,7 @@
 	async function sendOrder() {
 		if (!table || cart.length === 0) return;
 		const lines = cart.map((l) => ({
-			lineId: crypto.randomUUID(),
+			lineId: newId(),
 			productId: l.productId,
 			name: l.name,
 			price: unitPrice(l),
