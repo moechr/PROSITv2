@@ -17,11 +17,19 @@
 	let {
 		orders,
 		onServe,
-		onCancel
+		onCancel,
+		showFilter = true,
+		showTable = false,
+		emptyMessage = 'Für diesen Tisch ist noch nichts bestellt.'
 	}: {
 		orders: ServerOrder[];
 		onServe: (lineId: string) => void;
 		onCancel: (lineId: string) => void;
+		/** Aus/an je nach Kontext: in "Meine Bestellungen" sind ohnehin schon alle Bestellungen die eigenen — der Filter wäre dort ein wirkungsloses Bedienelement. */
+		showFilter?: boolean;
+		/** Tischname statt Kellnername in der Kopfzeile — in einer tischübergreifenden Ansicht ist der Tisch die relevante Zusatzinfo, nicht "ich selbst". */
+		showTable?: boolean;
+		emptyMessage?: string;
 	} = $props();
 
 	// Sekündlich neu rendern, damit die Wartezeit-Anzeige und der
@@ -52,7 +60,7 @@
 	// Unerledigte Positionen zuerst, sowohl auf Bestell- als auch auf Positionsebene —
 	// beim schnellen Überblick soll nicht erst gescrollt werden müssen.
 	let visibleOrders = $derived(
-		[...(filter === 'alle' ? orders : orders.filter((o) => o.waiterName === session.currentUser))].sort(
+		[...(filter === 'alle' || !showFilter ? orders : orders.filter((o) => o.waiterName === session.currentUser))].sort(
 			compareOrdersByUrgency
 		)
 	);
@@ -85,14 +93,16 @@
 	];
 </script>
 
-<div class="filter-switch">
-	<button class:active={filter === 'alle'} onclick={() => (filter = 'alle')}>Alle</button>
-	<button class:active={filter === 'meine'} onclick={() => (filter = 'meine')}>Nur meine</button>
-</div>
+{#if showFilter}
+	<div class="filter-switch">
+		<button class:active={filter === 'alle'} onclick={() => (filter = 'alle')}>Alle</button>
+		<button class:active={filter === 'meine'} onclick={() => (filter = 'meine')}>Nur meine</button>
+	</div>
+{/if}
 
 {#if visibleOrders.length === 0}
 	<p class="empty">
-		{orders.length === 0 ? 'Für diesen Tisch ist noch nichts bestellt.' : 'Keine eigenen Bestellungen an diesem Tisch.'}
+		{orders.length === 0 ? emptyMessage : 'Keine eigenen Bestellungen an diesem Tisch.'}
 	</p>
 {:else}
 	<div class="orders">
@@ -102,7 +112,9 @@
 				<header class="order-head">
 					<span class="time">
 						{orderTime(order)}
-						{#if order.waiterName}
+						{#if showTable}
+							· {order.tableLabel}
+						{:else if order.waiterName}
 							· {order.waiterName}
 						{/if}
 					</span>

@@ -8,3 +8,6 @@ build/
 .DS_Store
 .svelte-kit/
 coverage/
+test-results/
+playwright-report/
+blob-report/

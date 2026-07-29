@@ -72,10 +72,6 @@
 		onSetStatus(oldest.lineId, oldest.status === 'offen' ? 'in_arbeit' : 'fertig');
 	}
 
-	function finishAll(group: ProductGroup) {
-		if (!onSetStatus) return;
-		for (const { line } of group.lines) onSetStatus(line.lineId, 'fertig');
-	}
 </script>
 
 <h2 class:big={!interactive}>
@@ -100,7 +96,6 @@
 						</span>
 						<span class="wait">seit {minutesSince(group.oldestOrderedAt)}&nbsp;Min</span>
 					</button>
-					<button class="finish-group" onclick={() => finishAll(group)}>alle fertig</button>
 				{:else}
 					<span class="qty">{group.qty}×</span>
 					<span class="name">
@@ -204,18 +199,6 @@
 		cursor: pointer;
 		padding: 0;
 		min-height: var(--tap-min);
-	}
-
-	.finish-group {
-		flex-shrink: 0;
-		min-height: var(--tap-min);
-		padding: 0 var(--space-3);
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-border);
-		background: var(--color-bg);
-		font-size: 0.82rem;
-		font-weight: 600;
-		cursor: pointer;
 	}
 
 	.qty {

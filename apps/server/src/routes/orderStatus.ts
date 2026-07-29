@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
+import { eventBus } from '../events/bus.js';
 import { AlreadyServedError, cancelLine, LineNotFoundError } from '../orders/cancelLine.js';
 
 /**
@@ -95,8 +96,15 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		if (!params.success) return reply.code(400).send({ error: 'invalid_params' });
 
 		const pool = getPool();
+		// result = 'ausverkauft': nie tatsächlich gebucht, existiert nur als
+		// Audit-Zeile (Migration 0001) — die Outbox informiert die Bedienung
+		// darüber bereits synchron über die POST-/orders-Antwort. Ohne diesen
+		// Filter tauchte eine solche Zeile hier fälschlich als normale,
+		// wartende Position auf (status defaultet auf 'offen'), obwohl nie
+		// etwas dahintersteht — real beobachtet: eine ausverkaufte Pizza wurde
+		// so aus Versehen wie eine echte Position storniert.
 		const { rows } = await pool.query<LineRow>(
-			`${lineSelect} where o.table_id = $1 order by o.created_at desc`,
+			`${lineSelect} where o.table_id = $1 and ol.result = 'gebucht' order by o.created_at desc`,
 			[params.data.tableId]
 		);
 
@@ -124,6 +132,52 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		return reply.send(orders);
 	});
 
+	/**
+	 * Server-gestützte Bestellhistorie für "Meine Bestellungen" (Ebene 1,
+	 * lange als offener Punkt dokumentiert): die Outbox zeigt bewusst nur den
+	 * lokalen, transienten Sendezustand (verschwindet ~2s nach Bestätigung) —
+	 * für "was habe ich vorhin bestellt, ist das durch?" braucht es echte,
+	 * serverseitige Historie, die einen Reload/Geräte-/App-Wechsel übersteht.
+	 * `waiterName` ist Freitext (noch kein echtes Login, siehe Migration
+	 * 0002) — dieselbe Zuordnung wie beim bestehenden "Nur meine"-Filter in
+	 * TableOrderStatus.svelte, kein separates Auth-Konzept nötig.
+	 * `limit` deckelt auf die letzten 50 Bestellungen: genug für einen
+	 * Schichtüberblick, ohne bei vielen Bestellungen unbegrenzt zu wachsen.
+	 */
+	app.get('/waiters/:waiterName/orders', async (request, reply) => {
+		const params = z.object({ waiterName: z.string().min(1) }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_params' });
+
+		const pool = getPool();
+		const { rows } = await pool.query<LineRow>(
+			`${lineSelect} where o.waiter_name = $1 and ol.result = 'gebucht' order by o.created_at desc limit 500`,
+			[params.data.waiterName]
+		);
+
+		const byOrder = new Map<string, ReturnType<typeof mapRowToLine>[]>();
+		const orderMeta = new Map<string, { tableId: string; tableLabel: string; waiterName: string | null; createdAt: number }>();
+		for (const row of rows) {
+			if (!byOrder.has(row.order_id)) {
+				byOrder.set(row.order_id, []);
+				orderMeta.set(row.order_id, {
+					tableId: row.table_id,
+					tableLabel: row.table_label,
+					waiterName: row.staff_name,
+					createdAt: toEpochMs(row.order_created_at)
+				});
+			}
+			byOrder.get(row.order_id)!.push(mapRowToLine(row));
+		}
+
+		// Erst nach dem Gruppieren auf Bestellungen deckeln (nicht auf Zeilen) —
+		// sonst könnte eine mehrzeilige Bestellung an der Grenze zerrissen werden.
+		const orders = [...byOrder.entries()]
+			.map(([orderId, lines]) => ({ id: orderId, ...orderMeta.get(orderId)!, lines }))
+			.slice(0, 50);
+
+		return reply.send(orders);
+	});
+
 	app.get('/stations/:stationId/open-lines', async (request, reply) => {
 		const params = z.object({ stationId: z.string().uuid() }).safeParse(request.params);
 		if (!params.success) return reply.code(400).send({ error: 'invalid_params' });
@@ -132,11 +186,13 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		// unsichtbar — genau das Änderungsfenster aus Ebene 1. 'storniert' zeigt sich
 		// hier nur, wenn schon freigegeben war, als der Storno passierte (sonst hat
 		// die Station die Position nie gesehen, ein Geister-Storno wäre nur verwirrend).
-		// 'serviert' bleibt draußen, endgültig abgeschlossen.
+		// 'serviert' bleibt draußen, endgültig abgeschlossen. result = 'ausverkauft'
+		// ebenfalls draußen — nie tatsächlich gebucht, siehe Kommentar bei /tables/:id/orders.
 		const pool = getPool();
 		const { rows } = await pool.query<LineRow>(
 			`${lineSelect}
 			where exists (select 1 from product_stations ps where ps.product_id = ol.product_id and ps.station_id = $1)
+			and ol.result = 'gebucht'
 			and now() >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
 			and (
 				ol.status in ('offen', 'in_arbeit', 'fertig')
@@ -195,6 +251,8 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			[params.data.lineId, body.data.status]
 		);
 		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+
+		eventBus.publish({ type: 'orders' });
 
 		return reply.send({ lineId: params.data.lineId, status: body.data.status });
 	});

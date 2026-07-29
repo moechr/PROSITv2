@@ -1,6 +1,7 @@
 import { browser } from '$app/environment';
 import { apiBase } from './api';
 import { friendlyError } from './friendlyError';
+import { subscribeToEvents } from './sse';
 
 const BACKOFF_BASE_MS = 1500;
 const BACKOFF_MAX_MS = 20000;
@@ -73,6 +74,11 @@ class Catalog {
 			document.addEventListener('visibilitychange', () => {
 				if (document.visibilityState === 'visible') this.retryNow();
 			});
+			// SSE (Ebene 4): "Bestand von Zutat Y hat sich geändert" -> gezielt nur
+			// /menu neu laden, Sitzplan/Stationen ändern sich zur Laufzeit nie.
+			subscribeToEvents((event) => {
+				if (event.type === 'menu') this.refreshMenu();
+			});
 		}
 
 		if ((this.loaded && !this.stale) || this.retryTimer) return;
@@ -111,6 +117,18 @@ class Catalog {
 			// bisherigen (frischeren) Daten unangetastet stehen.
 			if (!this.loaded) this.loadFromCache();
 			this.scheduleRetry();
+		}
+	}
+
+	/** Gezielter Nachlade-Pfad für SSE-"menu"-Events — nur der Bestand ändert sich zur Laufzeit, Sitzplan/Stationen nicht. */
+	private async refreshMenu() {
+		try {
+			const menu = await fetch(`${apiBase}/menu`).then((r) => r.json() as Promise<{ products: Product[] }>);
+			this.products = menu.products;
+			this.persistCache();
+		} catch {
+			// Verbindung kurz weg/Server nicht erreichbar — kein eigener Retry
+			// nötig, das nächste SSE-Event bzw. der SSE-Reconnect holt es nach.
 		}
 	}
 

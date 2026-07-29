@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
+	import { browser } from '$app/environment';
 	import Button from '$lib/components/Button.svelte';
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
 	import LineEditor from '$lib/components/LineEditor.svelte';
@@ -24,6 +25,7 @@
 	import type { OutboxState } from '$lib/outbox/types';
 	import { cancelLine, fetchTableOrders, setLineStatus, POLL_INTERVAL_MS } from '$lib/orderstate/api';
 	import { startPolling } from '$lib/poll';
+	import { subscribeToEvents } from '$lib/sse';
 	import type { ServerOrder } from '$lib/orderstate/orderStatus';
 	import { session } from '$lib/session.svelte';
 
@@ -33,7 +35,14 @@
 		return found ? { ...found.table, roomLabel: found.roomLabel } : undefined;
 	});
 
-	let view = $state<'bestellen' | 'status'>('bestellen');
+	// Statuseinblick fürs eigene Tisch nicht mehr als eigene Ansicht mit
+	// Umschalter, sondern als schmale, einklappbare Zeile über der
+	// Essensauswahl (die den meisten Bildschirmplatz braucht) — das
+	// häufigste, zeitkritische Bedürfnis ("wo bleibt das Essen?", Gast steht
+	// direkt davor) bleibt ein Fingertipp entfernt, ohne dafür eine ganze
+	// Bildschirmbreite zu opfern. Der vollständige, tischübergreifende
+	// Statusüberblick lebt jetzt allein in "Meine Bestellungen".
+	let statusExpanded = $state(false);
 
 	// catalog.categories ist beim ersten Render evtl. noch leer (Fetch läuft im
 	// Root-Layout) — activeCategory zieht nach, sobald Daten da sind.
@@ -46,7 +55,6 @@
 	let categoryTabs = $derived(catalog.categories.map((c) => ({ id: c, label: c })));
 	let visibleProducts = $derived(catalog.products.filter((p) => p.category === activeCategory));
 
-	// Kein SSE (Ebene 4 noch offen) — Status wird gepollt, siehe orderstate/api.ts.
 	let serverOrders = $state<ServerOrder[]>([]);
 	let statusError = $state<string | null>(null);
 
@@ -60,7 +68,15 @@
 		}
 	}
 
+	// SSE (Ebene 4) treibt die Aktualisierung nahezu in Echtzeit; das lange
+	// Poll-Intervall bleibt als Fallback, falls die SSE-Verbindung dauerhaft
+	// nicht zustande kommt (siehe orderstate/api.ts).
 	$effect(() => startPolling(reloadStatus, POLL_INTERVAL_MS));
+	$effect(() =>
+		subscribeToEvents((event) => {
+			if (event.type === 'orders') reloadStatus();
+		})
+	);
 
 	async function serveLine(lineId: string) {
 		try {
@@ -80,16 +96,54 @@
 		}
 	}
 
-	/** Noch nicht servierte/stornierte Positionen dieses Tisches — Badge am Status-Umschalter. */
+	/** Noch nicht servierte/stornierte Positionen dieses Tisches — Badge an der Status-Einblendzeile. */
 	let openCount = $derived(
 		serverOrders
 			.flatMap((o) => o.lines)
 			.filter((l) => l.status !== 'serviert' && l.status !== 'storniert').length
 	);
 
+	const CART_DRAFT_PREFIX = 'prosit-cart-draft-';
+
+	function loadCartDraft(id: string): CartLine[] {
+		if (!browser) return [];
+		try {
+			const raw = localStorage.getItem(CART_DRAFT_PREFIX + id);
+			return raw ? (JSON.parse(raw) as CartLine[]) : [];
+		} catch {
+			return [];
+		}
+	}
+
+	function saveCartDraft(id: string, lines: CartLine[]) {
+		if (!browser) return;
+		try {
+			if (lines.length === 0) localStorage.removeItem(CART_DRAFT_PREFIX + id);
+			else localStorage.setItem(CART_DRAFT_PREFIX + id, JSON.stringify(lines));
+		} catch {
+			// Speicher voll/gesperrt — Entwurf übersteht einen Reload dann eben nicht, kein Absturz.
+		}
+	}
+
 	let cart = $state<CartLine[]>([]);
 	let cartOpen = $state(false);
 	let editingLineId = $state<string | null>(null);
+
+	// Ein noch nicht abgeschickter Warenkorb lebt bisher nur im Komponenten-
+	// Zustand — ein Reload mitten in der Zusammenstellung (Absturz, App vom
+	// OS beendet, versehentliches Neuladen) würde ihn sonst wortlos verwerfen,
+	// anders als ein bereits gesendeter Auftrag, den die Outbox schützt.
+	// Deshalb pro Tisch in localStorage gespiegelt, geleert sobald der
+	// Warenkorb leer wird (auch nach dem Senden, das cart = [] setzt).
+	let cartLoadedForTable = '';
+	$effect(() => {
+		if (!tableId || tableId === cartLoadedForTable) return;
+		cartLoadedForTable = tableId;
+		cart = loadCartDraft(tableId);
+	});
+	$effect(() => {
+		if (tableId) saveCartDraft(tableId, cart);
+	});
 
 	// TODO: kommt später aus der Rolle/Berechtigung des angemeldeten Personals
 	// (OrderSprinter gated das über ein eigenes Recht `rightchangeprice`).
@@ -99,9 +153,20 @@
 	let cartTotal = $derived(sumCart(cart));
 	let editingLine = $derived(cart.find((l) => l.lineId === editingLineId));
 
+	// Kurzes, rein visuelles Feedback "das ist im Warenkorb gelandet" — bei
+	// Tippgeschwindigkeit im Trubel sonst leicht zu übersehen, dass ein Tipp
+	// überhaupt angekommen ist. `prefers-reduced-motion` ist bereits global
+	// in tokens.css abgedeckt (Animationen dort komplett deaktiviert).
+	let cartPulse = $state(false);
+	function triggerCartPulse() {
+		cartPulse = false;
+		requestAnimationFrame(() => (cartPulse = true));
+	}
+
 	function addToCart(product: Product) {
 		if (!product.available) return;
 		cart = addUnit(cart, product);
+		triggerCartPulse();
 	}
 
 	function applyChanges(changes: LineChanges, scope: 'one' | 'all') {
@@ -157,56 +222,43 @@
 	<header class="topbar">
 		<button class="back" onclick={() => goto('/tables')} aria-label="Zurück">&#8617;</button>
 		<h1>{table.roomLabel} – {table.label}</h1>
-		<button class="cart-toggle" onclick={() => (cartOpen = !cartOpen)}>
-			🛒 {cartCount}
+		{#if serverOrders.length > 0}
+			<button
+				class="icon-toggle"
+				class:active={statusExpanded}
+				onclick={() => (statusExpanded = !statusExpanded)}
+				aria-label="Status dieses Tisches"
+				aria-expanded={statusExpanded}
+			>
+				<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+					<rect x="5" y="4" width="14" height="17" rx="2" />
+					<path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1Z" />
+					<path d="M9 12l2 2 4-4" />
+				</svg>
+				{#if openCount > 0}
+					<span class="badge">{openCount}</span>
+				{/if}
+			</button>
+		{/if}
+		<button
+			class="icon-toggle"
+			class:pulse={cartPulse}
+			onclick={() => (cartOpen = !cartOpen)}
+			onanimationend={() => (cartPulse = false)}
+			aria-label="Warenkorb"
+		>
+			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<circle cx="9" cy="20" r="1.4" fill="currentColor" stroke="none" />
+				<circle cx="18" cy="20" r="1.4" fill="currentColor" stroke="none" />
+				<path d="M2 3h2l2.4 12.2a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.6L21 7H6" />
+			</svg>
+			{#if cartCount > 0}
+				<span class="badge">{cartCount}</span>
+			{/if}
 		</button>
 	</header>
 
-	<div class="viewswitch">
-		<button class:active={view === 'bestellen'} onclick={() => (view = 'bestellen')}>
-			Bestellen
-		</button>
-		<button class:active={view === 'status'} onclick={() => (view = 'status')}>
-			Status
-			{#if openCount > 0}
-				<span class="open-badge">{openCount}</span>
-			{/if}
-		</button>
-	</div>
-
-	{#if view === 'bestellen'}
-		<CategoryTabs
-			tabs={categoryTabs}
-			activeId={activeCategory}
-			onSelect={(id) => (activeCategory = id)}
-		/>
-
-		<div class="list">
-			{#each visibleProducts as product (product.id)}
-				{@const inCartQty = cart
-					.filter((l) => l.productId === product.id)
-					.reduce((sum, l) => sum + l.qty, 0)}
-				<div class="product-row">
-					<button
-						class="product-main"
-						disabled={!product.available}
-						onclick={() => addToCart(product)}
-					>
-						<span class="title">{product.name}</span>
-						{#if !product.available}
-							<span class="subtitle">Aus</span>
-						{:else if isLowStock(product)}
-							<span class="subtitle low-stock">nur noch {product.stock}×</span>
-						{/if}
-					</button>
-					{#if inCartQty > 0}
-						<span class="qty-badge">{inCartQty}</span>
-					{/if}
-					<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
-				</div>
-			{/each}
-		</div>
-	{:else}
+	{#if statusExpanded}
 		<section class="status-view">
 			{#if statusError}
 				<p class="error">{statusError}</p>
@@ -214,6 +266,38 @@
 			<TableOrderStatus orders={serverOrders} onServe={serveLine} onCancel={cancelOrderLine} />
 		</section>
 	{/if}
+
+	<CategoryTabs
+		tabs={categoryTabs}
+		activeId={activeCategory}
+		onSelect={(id) => (activeCategory = id)}
+	/>
+
+	<div class="list">
+		{#each visibleProducts as product (product.id)}
+			{@const inCartQty = cart
+				.filter((l) => l.productId === product.id)
+				.reduce((sum, l) => sum + l.qty, 0)}
+			<div class="product-row">
+				<button
+					class="product-main"
+					disabled={!product.available}
+					onclick={() => addToCart(product)}
+				>
+					<span class="title">{product.name}</span>
+					{#if !product.available}
+						<span class="subtitle">Aus</span>
+					{:else if isLowStock(product)}
+						<span class="subtitle low-stock">nur noch {product.stock}×</span>
+					{/if}
+				</button>
+				{#if inCartQty > 0}
+					<span class="qty-badge">{inCartQty}</span>
+				{/if}
+				<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
+			</div>
+		{/each}
+	</div>
 
 	{#if editingLine}
 		<LineEditor
@@ -228,7 +312,7 @@
 		/>
 	{/if}
 
-	{#if view === 'bestellen' && tableOrders.length > 0}
+	{#if tableOrders.length > 0}
 		<section class="orders">
 			<h2>Gerade abgeschickt</h2>
 			{#each tableOrders as order (order.id)}
@@ -308,7 +392,6 @@
 	.topbar {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
 		gap: var(--space-3);
 		padding: var(--space-4);
 	}
@@ -317,13 +400,11 @@
 		margin: 0;
 		font-size: 1.15rem;
 		flex: 1;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		min-width: 0;
 	}
 
 	.back,
-	.cart-toggle {
+	.icon-toggle {
 		min-height: var(--tap-min);
 		min-width: var(--tap-min);
 		border-radius: var(--radius);
@@ -334,56 +415,63 @@
 		cursor: pointer;
 	}
 
-	.cart-toggle {
+	/* Eigenes SVG statt Emoji (🛒): Emoji-Glyphen ignorieren `color` und
+	   bringen ihre eigene, plattformabhängige Farbgebung mit — auf der
+	   dunklen Akzentfläche kaum zu erkennen. `currentColor` garantiert
+	   denselben (bewusst hohen) Kontrast wie der Rest des Buttons. */
+	.icon-toggle {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		padding: 0 var(--space-3);
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);
 		border-color: transparent;
 	}
 
-	.viewswitch {
-		display: flex;
-		gap: var(--space-2);
-		padding: 0 var(--space-4) var(--space-3);
+	.icon-toggle.active {
+		box-shadow: inset 0 0 0 2px var(--color-accent-contrast);
 	}
 
-	.viewswitch button {
-		flex: 1;
-		min-height: var(--tap-min);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: var(--space-2);
-		border-radius: var(--radius);
-		border: 1px solid var(--color-border);
-		background: var(--color-surface);
-		font-weight: 600;
-		font-size: 1rem;
-		color: var(--color-text-muted);
-		cursor: pointer;
+	.icon-toggle.pulse {
+		animation: cart-pulse 0.4s ease;
 	}
 
-	.viewswitch button.active {
-		background: var(--color-accent);
-		color: var(--color-accent-contrast);
-		border-color: transparent;
+	@keyframes cart-pulse {
+		0% {
+			transform: scale(1);
+		}
+		35% {
+			transform: scale(1.22);
+		}
+		100% {
+			transform: scale(1);
+		}
 	}
 
-	.open-badge {
+	.badge {
+		position: absolute;
+		top: -0.35em;
+		right: -0.35em;
 		background: var(--color-warn);
 		color: white;
 		border-radius: 999px;
-		min-width: 1.6em;
-		height: 1.6em;
+		min-width: 1.5em;
+		height: 1.5em;
+		padding: 0 0.3em;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		font-size: 0.8rem;
+		font-size: 0.72rem;
 		font-weight: 700;
+		border: 2px solid var(--color-bg);
 	}
 
 	.status-view {
 		padding: 0 var(--space-4) var(--space-4);
+		border-bottom: 1px solid var(--color-border);
+		margin-bottom: var(--space-2);
 	}
 
 	.error {

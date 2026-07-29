@@ -8,6 +8,7 @@
 	import { fetchStationLines, setLineStatus, POLL_INTERVAL_MS, type StationLine } from '$lib/orderstate/api';
 	import { isOpen, type LineStatus } from '$lib/orderstate/orderStatus';
 	import { startPolling } from '$lib/poll';
+	import { subscribeToEvents } from '$lib/sse';
 
 	let stationId = $derived($page.params.id ?? '');
 
@@ -44,7 +45,6 @@
 	let knownLineIds = new Set<string>();
 	let initialized = false;
 
-	// Kein SSE (Ebene 4 noch offen) — Stationsansicht pollt, siehe orderstate/api.ts.
 	let lines = $state<StationLine[]>([]);
 	let loadError = $state<string | null>(null);
 
@@ -69,7 +69,15 @@
 		}
 	}
 
+	// SSE (Ebene 4) treibt die Aktualisierung nahezu in Echtzeit; das lange
+	// Poll-Intervall bleibt als Fallback, falls die SSE-Verbindung dauerhaft
+	// nicht zustande kommt (siehe orderstate/api.ts).
 	$effect(() => startPolling(reload, POLL_INTERVAL_MS));
+	$effect(() =>
+		subscribeToEvents((event) => {
+			if (event.type === 'orders') reload();
+		})
+	);
 
 	let openLines = $derived(lines.filter(({ line }) => isOpen(line)));
 	// 'fertig' und 'storniert' teilen sich die "erledigt/zuletzt passiert"-Sektion —
@@ -106,7 +114,11 @@
 		}
 	});
 
-	// Veraltet-Warnung: hier nur simulierbar, weil ohne echten Server kein SSE existiert.
+	// Veraltet-Warnung: noch simulierbar statt aus einer echten Verbindungs-
+	// Totzeit abgeleitet — SSE liefert inzwischen `orders`/`menu`, aber noch
+	// kein eigenes Lebenszeichen-Event, an dem sich "seit wann kein Kontakt
+	// mehr" robust festmachen ließe (der reine Heartbeat-Kommentar im
+	// EventSource-Stream ist für App-Code nicht sichtbar).
 	let stale = $state(false);
 
 	$effect(() => {

@@ -2,13 +2,14 @@ import { apiBase } from '../api';
 import type { LineStatus, ServerLine, ServerOrder } from './orderStatus';
 
 /**
- * Kein SSE (Ebene 4) noch nicht gebaut server-seitig — Consumer pollen
- * stattdessen in kurzen Abständen. Das ist explizit die im Architektur-
- * Dokument beschriebene SSE-Fallback-Strategie, hier als einzige
- * Implementierung bis der echte Kanal existiert, nicht als Behelfslösung
- * daneben.
+ * SSE (Ebene 4) treibt jetzt die eigentliche Aktualisierung (siehe
+ * `$lib/sse.ts` + die "orders"-Events aus `apps/server/src/events/bus.ts`) —
+ * dieses Intervall ist nur noch das dokumentierte Fallback-Netz, falls SSE
+ * dauerhaft nicht zustande kommt (Proxy blockt EventSource, alter Browser,
+ * o.ä.). Bewusst deutlich langsamer als die frühere alleinige Polling-
+ * Implementierung (vormals 4s), weil es im Normalfall nie greift.
  */
-export const POLL_INTERVAL_MS = 4000;
+export const POLL_INTERVAL_MS = 25000;
 
 /** Schmalere Sicht auf eine Bestellung für Stationsansichten — ohne die Zeilenliste, die dort ungenutzt wäre. */
 export interface StationOrderRef {
@@ -27,6 +28,13 @@ export interface StationLine {
 export async function fetchTableOrders(tableId: string): Promise<ServerOrder[]> {
 	const res = await fetch(`${apiBase}/tables/${tableId}/orders`);
 	if (!res.ok) throw new Error(`Bestellstatus konnte nicht geladen werden (${res.status})`);
+	return res.json();
+}
+
+/** Server-gestützte Bestellhistorie einer Bedienung (Freitext-Name) — für "Meine Bestellungen", übersteht Reload/Geräte-/App-Wechsel. */
+export async function fetchWaiterOrders(waiterName: string): Promise<ServerOrder[]> {
+	const res = await fetch(`${apiBase}/waiters/${encodeURIComponent(waiterName)}/orders`);
+	if (!res.ok) throw new Error(`Bestellhistorie konnte nicht geladen werden (${res.status})`);
 	return res.json();
 }
 

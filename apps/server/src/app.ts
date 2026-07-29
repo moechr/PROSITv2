@@ -1,5 +1,6 @@
 import cors from '@fastify/cors';
 import Fastify from 'fastify';
+import { registerEventRoutes } from './routes/events.js';
 import { registerMenuRoutes } from './routes/menu.js';
 import { registerOrderRoutes } from './routes/orders.js';
 import { registerOrderStatusRoutes } from './routes/orderStatus.js';
@@ -19,6 +20,7 @@ export function buildApp() {
 	registerOrderRoutes(app);
 	registerOrderStatusRoutes(app);
 	registerMenuRoutes(app);
+	registerEventRoutes(app);
 
 	return app;
 }
