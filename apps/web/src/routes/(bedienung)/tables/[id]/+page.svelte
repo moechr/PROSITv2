@@ -109,12 +109,14 @@
 		cart = applyLineChanges(cart, editingLineId, changes, scope);
 	}
 
-	// Die gerade gesendete Bestellung, solange noch nicht klar ist, ob sie
-	// durchgeht — `createOrder` löst schon nach dem lokalen IndexedDB-Schreiben
-	// auf (Outbox-Prinzip, Ebene 1), nicht erst nach der Server-Antwort, daher
-	// hier separat per $effect auf das Ergebnis warten statt zu blockieren.
-	let sendingOrderId = $state<string | null>(null);
-
+	// Schließt sofort, statt auf das Ergebnis zu warten: `createOrder` löst
+	// schon nach dem lokalen IndexedDB-Schreiben auf (Outbox-Prinzip, Ebene 1),
+	// nicht erst nach der Server-Antwort — ein Warten im Warenkorb-Dialog, bis
+	// "bestätigt"/"ausverkauft" feststeht, würde die Bedienung genau an der
+	// Stelle aufhalten, die die Outbox eigentlich nicht-blockierend halten
+	// soll. Der Sendestatus (wird gesendet → bestätigt/ausverkauft) läuft
+	// stattdessen unaufdringlich im Hintergrund in "Gerade abgeschickt" weiter,
+	// sichtbar sobald der Warenkorb zu ist.
 	async function sendOrder() {
 		if (!table || cart.length === 0) return;
 		const lines = cart.map((l) => ({
@@ -125,41 +127,10 @@
 			qty: l.qty,
 			note: l.note
 		}));
-		sendingOrderId = await outbox.createOrder(
-			table.id,
-			`${table.roomLabel} - ${table.label}`,
-			lines,
-			session.currentUser
-		);
+		await outbox.createOrder(table.id, `${table.roomLabel} - ${table.label}`, lines, session.currentUser);
 		cart = [];
+		cartOpen = false;
 	}
-
-	let sendingOrder = $derived(
-		sendingOrderId ? outbox.orders.find((o) => o.id === sendingOrderId) : undefined
-	);
-	let sending = $derived(
-		sendingOrder !== undefined && (sendingOrder.state === 'wartend' || sendingOrder.state === 'uebertragen')
-	);
-
-	// Schließt den Warenkorb automatisch, sobald das Ergebnis feststeht — auch
-	// bei Ablehnung (ausverkauft): der Warenkorb selbst ist zu dem Zeitpunkt
-	// schon leer (siehe sendOrder), ein offener Warenkorb zeigt dann nur einen
-	// nichtssagenden Leerzustand UND verdeckt als Overlay die "Gerade
-	// abgeschickt"-Sektion darunter, wo die Bedienung die ausverkaufte Position
-	// tatsächlich sieht und bestätigen kann.
-	$effect(() => {
-		if (!sendingOrderId) return;
-		if (sendingOrder === undefined) {
-			// Schon wieder aus der Outbox entfernt (schnell bestätigt + aufgeräumt).
-			sendingOrderId = null;
-			cartOpen = false;
-			return;
-		}
-		if (sendingOrder.state === 'bestaetigt' || sendingOrder.state === 'abgelehnt') {
-			cartOpen = false;
-			sendingOrderId = null;
-		}
-	});
 
 	let tableOrders = $derived(outbox.orders.filter((o) => o.tableId === tableId));
 
@@ -290,10 +261,7 @@
 		<div class="cart-backdrop" onclick={() => (cartOpen = false)} role="presentation"></div>
 		<div class="cart-drawer">
 			<h2>Warenkorb</h2>
-			{#if sending}
-				<p class="sending-label">Wird gesendet …</p>
-				<div class="progress" role="progressbar" aria-label="Bestellung wird gesendet"><div class="progress-bar"></div></div>
-			{:else if cart.length === 0}
+			{#if cart.length === 0}
 				<p class="empty">Noch nichts ausgewählt.</p>
 			{:else}
 				{#each cart as line (line.lineId)}
@@ -327,9 +295,7 @@
 					<span>{cartTotal.toFixed(2)}&nbsp;€</span>
 				</div>
 			{/if}
-			{#if !sending}
-				<Button disabled={cart.length === 0} onclick={sendOrder}>Bestellung senden</Button>
-			{/if}
+			<Button disabled={cart.length === 0} onclick={sendOrder}>Bestellung senden</Button>
 		</div>
 	{/if}
 {/if}
@@ -563,44 +529,6 @@
 
 	.empty {
 		color: var(--color-text-muted);
-	}
-
-	.sending-label {
-		margin: 0 0 var(--space-3);
-		color: var(--color-text-muted);
-		font-weight: 600;
-	}
-
-	.progress {
-		height: 6px;
-		border-radius: 999px;
-		background: var(--color-border);
-		overflow: hidden;
-		margin-bottom: var(--space-4);
-	}
-
-	.progress-bar {
-		width: 40%;
-		height: 100%;
-		border-radius: 999px;
-		background: var(--color-accent);
-		animation: progress-slide 1s ease-in-out infinite;
-	}
-
-	@keyframes progress-slide {
-		0% {
-			transform: translateX(-100%);
-		}
-		100% {
-			transform: translateX(250%);
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.progress-bar {
-			animation: none;
-			width: 100%;
-		}
 	}
 
 	.cart-line {

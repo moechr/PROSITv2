@@ -65,7 +65,10 @@
 						<div class="lines">
 							{#each order.lines as line (line.lineId)}
 								<div class="line-row">
-									<span class:struck={line.result === 'gebucht'}>{line.qty}× {line.name}</span>
+									<span class:struck={line.result === 'gebucht'}>
+										{line.qty}× {line.name}
+										{#if line.note}<span class="note">{line.note}</span>{/if}
+									</span>
 									{#if line.result === 'ausverkauft'}
 										<button class="ack" onclick={() => outbox.dismissLine(order.id, line.lineId)}>
 											ausverkauft · bestätigen
@@ -79,7 +82,10 @@
 					{:else}
 						<div class="lines">
 							{#each order.lines as line (line.lineId)}
-								<span>{line.qty}× {line.name}</span>
+								<span>
+									{line.qty}× {line.name}
+									{#if line.note}<span class="note">{line.note}</span>{/if}
+								</span>
 							{/each}
 						</div>
 						<button class="cancel" onclick={() => outbox.dismiss(order.id)}>Stornieren</button>
@@ -100,7 +106,10 @@
 					</div>
 					<div class="lines">
 						{#each order.lines as line (line.lineId)}
-							<span>{line.qty}× {line.name}</span>
+							<span>
+								{line.qty}× {line.name}
+								{#if line.note}<span class="note">{line.note}</span>{/if}
+							</span>
 						{/each}
 					</div>
 				</div>
@@ -180,6 +189,11 @@
 		font-size: 0.92rem;
 		color: var(--color-text-muted);
 		gap: 0.2em;
+	}
+
+	.note {
+		font-size: 0.85rem;
+		font-style: italic;
 	}
 
 	.line-row {

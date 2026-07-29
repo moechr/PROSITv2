@@ -36,6 +36,11 @@
 		return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 	}
 
+	/** Kompakt für die immer sichtbare Meta-Zeile, ohne Sekunden — die Zeitleiste unten ist für die genauen Zeiten da. */
+	function formatTimeShort(ts: number) {
+		return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+	}
+
 	function orderTime(order: ServerOrder) {
 		return new Date(order.createdAt).toLocaleTimeString('de-DE', {
 			hour: '2-digit',
@@ -112,7 +117,7 @@
 								<span class="note">{line.note}</span>
 							{/if}
 							<span class="meta">
-								{catalog.stationLabel(line.stationId)} · wartet {waitMinutes(line, now)}&nbsp;Min
+								{catalog.stationLabel(line.stationId)} · bestellt {formatTimeShort(line.orderedAt)} · wartet {waitMinutes(line, now)}&nbsp;Min
 								{#if editHint(line)}
 									· {editHint(line)}
 								{/if}
