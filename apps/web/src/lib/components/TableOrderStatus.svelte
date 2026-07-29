@@ -2,6 +2,8 @@
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import {
+		compareByUrgency,
+		compareOrdersByUrgency,
 		isBeforeRelease,
 		overallStatus,
 		statusLabel,
@@ -30,6 +32,10 @@
 		return () => clearInterval(timer);
 	});
 
+	function formatTime(ts: number) {
+		return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+	}
+
 	function orderTime(order: ServerOrder) {
 		return new Date(order.createdAt).toLocaleTimeString('de-DE', {
 			hour: '2-digit',
@@ -38,14 +44,40 @@
 	}
 
 	let filter = $state<'alle' | 'meine'>('alle');
+	// Unerledigte Positionen zuerst, sowohl auf Bestell- als auch auf Positionsebene —
+	// beim schnellen Überblick soll nicht erst gescrollt werden müssen.
 	let visibleOrders = $derived(
-		filter === 'alle' ? orders : orders.filter((o) => o.waiterName === session.currentUser)
+		[...(filter === 'alle' ? orders : orders.filter((o) => o.waiterName === session.currentUser))].sort(
+			compareOrdersByUrgency
+		)
 	);
+
+	function sortedLines(order: ServerOrder) {
+		return [...order.lines].sort(compareByUrgency);
+	}
 
 	function editHint(line: ServerLine): string | null {
 		if (line.status === 'serviert' || line.status === 'storniert') return null;
 		return isBeforeRelease(line, now) ? 'noch änderbar' : 'schon an der Station · nur stornierbar';
 	}
+
+	// Zeiten auf Abruf statt immer sichtbar — für "wo bleibt mein Essen"-Nachfragen,
+	// ohne die Zeile im Normalfall zuzumüllen.
+	let expandedLineIds = $state(new Set<string>());
+	function toggleDetails(lineId: string) {
+		const next = new Set(expandedLineIds);
+		if (next.has(lineId)) next.delete(lineId);
+		else next.add(lineId);
+		expandedLineIds = next;
+	}
+
+	const timelineSteps: { key: keyof ServerLine; label: string }[] = [
+		{ key: 'orderedAt', label: 'bestellt' },
+		{ key: 'startedAt', label: 'gestartet' },
+		{ key: 'finishedAt', label: 'fertig' },
+		{ key: 'servedAt', label: 'serviert' },
+		{ key: 'cancelledAt', label: 'storniert' }
+	];
 </script>
 
 <div class="filter-switch">
@@ -72,9 +104,9 @@
 					<StatusChip variant={statusVariant[overall]} label={statusLabel[overall]} />
 				</header>
 
-				{#each order.lines as line (line.lineId)}
+				{#each sortedLines(order) as line (line.lineId)}
 					<div class="line" class:done={line.status === 'serviert'} class:cancelled={line.status === 'storniert'}>
-						<div class="line-main">
+						<button class="line-main" onclick={() => toggleDetails(line.lineId)}>
 							<span class="qty-name">{line.qty}× {line.name}</span>
 							{#if line.note}
 								<span class="note">{line.note}</span>
@@ -85,7 +117,17 @@
 									· {editHint(line)}
 								{/if}
 							</span>
-						</div>
+							{#if expandedLineIds.has(line.lineId)}
+								<span class="timeline">
+									{#each timelineSteps as step (step.key)}
+										{@const ts = line[step.key]}
+										{#if typeof ts === 'number'}
+											<span class="timeline-step">{step.label} {formatTime(ts)}</span>
+										{/if}
+									{/each}
+								</span>
+							{/if}
+						</button>
 						<div class="line-right">
 							<StatusChip variant={statusVariant[line.status]} label={statusLabel[line.status]} />
 							{#if line.status === 'fertig'}
@@ -188,6 +230,14 @@
 		flex-direction: column;
 		gap: 0.15em;
 		min-width: 0;
+		flex: 1;
+		border: none;
+		background: none;
+		font: inherit;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+		padding: 0;
 	}
 
 	.qty-name {
@@ -203,6 +253,22 @@
 	.meta {
 		font-size: 0.8rem;
 		color: var(--color-text-muted);
+	}
+
+	.timeline {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin-top: var(--space-1);
+	}
+
+	.timeline-step {
+		font-size: 0.78rem;
+		color: var(--color-text-muted);
+		background: var(--color-bg);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		padding: 0.1em 0.5em;
 	}
 
 	.line-right {

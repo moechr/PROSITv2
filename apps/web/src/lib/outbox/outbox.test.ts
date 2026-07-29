@@ -63,6 +63,78 @@ describe('Outbox-Zustandsautomat', () => {
 		expect(box.orders.find((o) => o.id === id)).toBeUndefined();
 	});
 
+	it('dismissLine entfernt bei zwei ausverkauften Positionen erst nur die eine bestätigte', async () => {
+		// Direkt konstruiert statt über trySend/bestaetigt geroutet — sonst hängt
+		// noch der 2s-Auto-remove-Timer aus dem ursprünglichen Erfolg nach und
+		// entfernt die Bestellung unabhängig vom hier getesteten Verhalten.
+		const box = new Outbox(withMockApi({ failRate: 0, soldOutRate: 0 }));
+		const lineA = { lineId: crypto.randomUUID(), productId: 'p-1', name: 'Currywurst', price: 6.5, qty: 1, result: 'ausverkauft' as const };
+		const lineB = { lineId: crypto.randomUUID(), productId: 'p-2', name: 'Schnitzel', price: 9.5, qty: 1, result: 'ausverkauft' as const };
+		const orderId = crypto.randomUUID();
+		box.orders.push({
+			id: orderId,
+			tableId: 't1',
+			tableLabel: 'Tisch 1',
+			waiterName: null,
+			lines: [lineA, lineB],
+			state: 'abgelehnt',
+			createdAt: Date.now(),
+			attempts: 0
+		});
+
+		await box.dismissLine(orderId, lineB.lineId);
+
+		// Eine ausverkaufte Position steht noch aus -> Bestellung bleibt, nur ohne lineB.
+		const after = box.orders.find((o) => o.id === orderId);
+		expect(after).toBeDefined();
+		expect(after?.lines).toHaveLength(1);
+		expect(after?.lines[0].lineId).toBe(lineA.lineId);
+	});
+
+	it('dismissLine entfernt die ganze Bestellung, sobald keine ausverkaufte Position mehr übrig ist — auch wenn noch gebuchte Positionen dabei sind', async () => {
+		// Gebuchte Positionen brauchen keine Bestätigung (sie sind serverseitig
+		// längst gebucht, wie bei jeder vollständig bestätigten Bestellung) —
+		// die Outbox-Anzeige hat für sie keinen weiteren Zweck mehr.
+		const box = new Outbox(withMockApi({ failRate: 0, soldOutRate: 0 }));
+		const booked = { lineId: crypto.randomUUID(), productId: 'p-1', name: 'Bier', price: 3.8, qty: 1, result: 'gebucht' as const };
+		const soldOut = { lineId: crypto.randomUUID(), productId: 'p-2', name: 'Schnitzel', price: 9.5, qty: 1, result: 'ausverkauft' as const };
+		const orderId = crypto.randomUUID();
+		box.orders.push({
+			id: orderId,
+			tableId: 't1',
+			tableLabel: 'Tisch 1',
+			waiterName: null,
+			lines: [booked, soldOut],
+			state: 'abgelehnt',
+			createdAt: Date.now(),
+			attempts: 0
+		});
+
+		await box.dismissLine(orderId, soldOut.lineId);
+
+		expect(box.orders.find((o) => o.id === orderId)).toBeUndefined();
+	});
+
+	it('dismissLine entfernt die ganze Bestellung, wenn keine ausverkaufte Position mehr übrig ist', async () => {
+		const box = new Outbox(withMockApi({ failRate: 0, soldOutRate: 0 }));
+		const onlyLine = { lineId: crypto.randomUUID(), productId: 'p-1', name: 'Bier', price: 3.8, qty: 1, result: 'ausverkauft' as const };
+		const orderId = crypto.randomUUID();
+		box.orders.push({
+			id: orderId,
+			tableId: 't1',
+			tableLabel: 'Tisch 1',
+			waiterName: null,
+			lines: [onlyLine],
+			state: 'abgelehnt',
+			createdAt: Date.now(),
+			attempts: 0
+		});
+
+		await box.dismissLine(orderId, onlyLine.lineId);
+
+		expect(box.orders.find((o) => o.id === orderId)).toBeUndefined();
+	});
+
 	it('ein wiederholter Idempotenz-Key liefert dasselbe Ergebnis statt neu zu buchen', async () => {
 		const box = new Outbox(withMockApi({ failRate: 0, soldOutRate: 0 }));
 		const id = await box.createOrder('t1', 'Tisch 1', line());

@@ -42,7 +42,9 @@ export interface ServerOrder {
 }
 
 export const statusLabel: Record<LineStatus, string> = {
-	offen: 'in der Warteschlange',
+	// "in der Warteschlange" war uneindeutig (Warteschlange wovon/wo?) — sagt jetzt direkt,
+	// dass an dieser Position noch niemand dran war.
+	offen: 'wartet auf Bearbeitung',
 	in_arbeit: 'wird zubereitet',
 	fertig: 'fertig – bitte abholen',
 	serviert: 'serviert',
@@ -58,7 +60,7 @@ export const statusVariant: Record<LineStatus, 'ok' | 'warn' | 'crit'> = {
 };
 
 /** Sortierreihenfolge für "was ist am dringendsten" — offen vor fertig, storniert zuletzt (erledigt, keine Aktion mehr nötig). */
-const statusRank: Record<LineStatus, number> = {
+export const statusRank: Record<LineStatus, number> = {
 	offen: 0,
 	in_arbeit: 1,
 	fertig: 2,
@@ -101,4 +103,10 @@ export function overallStatus(lines: ServerLine[]): LineStatus {
 		(worst, line) => (statusRank[line.status] < statusRank[worst] ? line.status : worst),
 		'serviert'
 	);
+}
+
+/** Für "unerledigte Bestellungen oben" in der Kellner-Statusansicht — dieselbe Dringlichkeits-Logik wie compareByUrgency, nur pro Bestellung statt pro Position. */
+export function compareOrdersByUrgency(a: ServerOrder, b: ServerOrder): number {
+	const byStatus = statusRank[overallStatus(a.lines)] - statusRank[overallStatus(b.lines)];
+	return byStatus !== 0 ? byStatus : a.createdAt - b.createdAt;
 }

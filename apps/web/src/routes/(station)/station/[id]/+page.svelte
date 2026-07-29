@@ -149,7 +149,15 @@
 			<section><StationOpenOrders open={openLines} finished={finishedLines} {now} onSetStatus={handleSetStatus} /></section>
 		{/if}
 		{#if mode === 'beide' || mode === 'gesamt'}
-			<section><StationSummary open={openLines} {now} /></section>
+			<section>
+				<StationSummary
+					open={openLines}
+					finished={finishedLines}
+					{now}
+					interactive={mode !== 'gesamt'}
+					onSetStatus={handleSetStatus}
+				/>
+			</section>
 		{/if}
 	</div>
 </div>

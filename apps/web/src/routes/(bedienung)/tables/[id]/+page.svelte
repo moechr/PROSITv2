@@ -17,7 +17,7 @@
 		type CartLine,
 		type LineChanges
 	} from '$lib/cart';
-	import { catalog, type Product } from '$lib/catalog.svelte';
+	import { catalog, isLowStock, type Product } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import { newId } from '$lib/id';
 	import { outbox } from '$lib/outbox/outbox.svelte';
@@ -191,6 +191,8 @@
 						<span class="title">{product.name}</span>
 						{#if !product.available}
 							<span class="subtitle">Aus</span>
+						{:else if isLowStock(product)}
+							<span class="subtitle low-stock">nur noch {product.stock}×</span>
 						{/if}
 					</button>
 					{#if inCartQty > 0}
@@ -430,6 +432,11 @@
 	.product-main .subtitle {
 		font-size: 0.85rem;
 		color: var(--color-text-muted);
+	}
+
+	.product-main .subtitle.low-stock {
+		color: var(--color-warn);
+		font-weight: 600;
 	}
 
 	.qty-badge {

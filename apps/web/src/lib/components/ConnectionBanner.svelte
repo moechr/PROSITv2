@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { catalog } from '$lib/catalog.svelte';
 	import { connectionStatus, STUCK_ORDER_WARNING_MS } from '$lib/connectionStatus.svelte';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 
@@ -28,6 +29,12 @@
 {:else if subtle}
 	<div class="banner subtle" title="Verbindung gerade instabil, wird automatisch weiterversucht">
 		! Verbindung instabil
+	</div>
+{/if}
+
+{#if catalog.stale}
+	<div class="banner subtle" title="Speisekarte/Sitzplan konnten beim Start nicht neu geladen werden, letzter bekannter Stand wird angezeigt">
+		! Speisekarte evtl. veraltet — wird automatisch aktualisiert
 	</div>
 {/if}
 

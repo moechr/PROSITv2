@@ -4,6 +4,10 @@ import { friendlyError } from './friendlyError';
 
 const BACKOFF_BASE_MS = 1500;
 const BACKOFF_MAX_MS = 20000;
+const CACHE_KEY = 'prosit-catalog-cache';
+
+/** Ab wie vielen verbleibenden Einheiten ein Produkt als "knapp" markiert wird. */
+export const LOW_STOCK_THRESHOLD = 3;
 
 export interface Product {
 	id: string;
@@ -11,7 +15,13 @@ export interface Product {
 	category: string;
 	price: number;
 	available: boolean;
+	/** null = keine Bestandsführung (unbegrenzt), z. B. Fassbier. */
+	stock: number | null;
 	stationId: string | null;
+}
+
+export function isLowStock(product: Pick<Product, 'stock' | 'available'>): boolean {
+	return product.available && product.stock !== null && product.stock <= LOW_STOCK_THRESHOLD;
 }
 
 export interface Table {
@@ -44,6 +54,8 @@ class Catalog {
 	rooms = $state<Room[]>([]);
 	stations = $state<Station[]>([]);
 	loaded = $state(false);
+	/** true = angezeigte Daten kommen aus dem lokalen Cache eines fehlgeschlagenen Kaltstarts, nicht vom Server. */
+	stale = $state(false);
 	error = $state<string | null>(null);
 
 	private attempts = 0;
@@ -63,7 +75,7 @@ class Catalog {
 			});
 		}
 
-		if (this.loaded || this.retryTimer) return;
+		if ((this.loaded && !this.stale) || this.retryTimer) return;
 		await this.load();
 	}
 
@@ -79,7 +91,9 @@ class Catalog {
 			this.stations = stations.stations;
 			this.error = null;
 			this.loaded = true;
+			this.stale = false;
 			this.attempts = 0;
+			this.persistCache();
 			if (this.retryTimer) {
 				clearTimeout(this.retryTimer);
 				this.retryTimer = null;
@@ -90,7 +104,41 @@ class Catalog {
 			// vergleichbare "Ablehnung" — jeder Fehlschlag hier ist ein Netz-/
 			// Ladeproblem, also wird immer erneut versucht.
 			this.error = friendlyError(err, 'Katalog konnte nicht geladen werden');
+			// Kaltstart-Fehlschlag (noch nie erfolgreich geladen): letzten
+			// bekannten Stand aus dem letzten erfolgreichen Lauf zeigen, statt
+			// Sitzplan/Speisekarte komplett leer zu lassen — veraltet, aber
+			// nutzbar. War schon einmal erfolgreich geladen, bleiben die
+			// bisherigen (frischeren) Daten unangetastet stehen.
+			if (!this.loaded) this.loadFromCache();
 			this.scheduleRetry();
+		}
+	}
+
+	private persistCache() {
+		if (!browser) return;
+		try {
+			localStorage.setItem(
+				CACHE_KEY,
+				JSON.stringify({ products: this.products, rooms: this.rooms, stations: this.stations })
+			);
+		} catch {
+			// Speicher voll/gesperrt — kein Beinbruch, nur kein Fallback beim nächsten Kaltstart.
+		}
+	}
+
+	private loadFromCache() {
+		if (!browser) return;
+		try {
+			const raw = localStorage.getItem(CACHE_KEY);
+			if (!raw) return;
+			const cached = JSON.parse(raw) as { products: Product[]; rooms: Room[]; stations: Station[] };
+			this.products = cached.products;
+			this.rooms = cached.rooms;
+			this.stations = cached.stations;
+			this.loaded = true;
+			this.stale = true;
+		} catch {
+			// Kaputter/fehlender Cache-Eintrag — bleibt einfach leer, kein Absturz.
 		}
 	}
 
@@ -105,7 +153,7 @@ class Catalog {
 	}
 
 	private retryNow() {
-		if (this.loaded) return;
+		if (this.loaded && !this.stale) return;
 		if (this.retryTimer) {
 			clearTimeout(this.retryTimer);
 			this.retryTimer = null;

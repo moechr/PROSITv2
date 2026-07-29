@@ -106,9 +106,29 @@ export class Outbox {
 		}
 	}
 
-	/** Kellner bestätigt eine `abgelehnt`-Position -> entfernen, kein Retry. */
+	/** Kellner bestätigt eine `abgelehnt`-Bestellung ganz -> entfernen, kein Retry. */
 	async dismiss(orderId: string) {
 		await this.remove(orderId);
+	}
+
+	/**
+	 * Kellner bestätigt genau eine ausverkaufte Position, nicht die ganze
+	 * Bestellung — bei einer teilweise abgelehnten Bestellung (offline
+	 * entstanden, ein Gericht inzwischen ausgegangen) sind die anderen
+	 * Positionen bereits `gebucht` und brauchen keine Bestätigung. Bleibt nach
+	 * dem Entfernen keine ausverkaufte Position mehr übrig, verschwindet die
+	 * Bestellung ganz aus der Outbox — wie bei einer vollständig bestätigten.
+	 */
+	async dismissLine(orderId: string, lineId: string) {
+		const order = this.orders.find((o) => o.id === orderId);
+		if (!order) return;
+
+		order.lines = order.lines.filter((l) => l.lineId !== lineId);
+		if (order.lines.length === 0 || !order.lines.some((l) => l.result === 'ausverkauft')) {
+			await this.remove(orderId);
+		} else {
+			await putOrder($state.snapshot(order));
+		}
 	}
 
 	retryAllWaiting() {

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
 	compareByUrgency,
+	compareOrdersByUrgency,
 	isOpen,
 	overallStatus,
 	waitMinutes,
 	type LineStatus,
-	type ServerLine
+	type ServerLine,
+	type ServerOrder
 } from './orderStatus';
 
 function line(status: LineStatus, orderedAt: number, extra: Partial<ServerLine> = {}): ServerLine {
@@ -21,6 +23,10 @@ function line(status: LineStatus, orderedAt: number, extra: Partial<ServerLine> 
 		releasedAt: orderedAt,
 		...extra
 	};
+}
+
+function order(id: string, createdAt: number, lines: ServerLine[]): ServerOrder {
+	return { id, tableId: 't1', tableLabel: 'Tisch 1', waiterName: null, createdAt, lines };
 }
 
 describe('Bestellstatus', () => {
@@ -64,6 +70,22 @@ describe('Bestellstatus', () => {
 
 		it('zeigt storniert, wenn wirklich alle Positionen storniert sind — nicht fälschlich serviert', () => {
 			expect(overallStatus([line('storniert', 0), line('storniert', 0)])).toBe('storniert');
+		});
+	});
+
+	describe('Dringlichkeit über mehrere Bestellungen', () => {
+		it('stellt Bestellungen mit unerledigten Positionen vor abgeschlossene', () => {
+			const done = order('o-done', 100, [line('serviert', 100)]);
+			const open = order('o-open', 900, [line('offen', 900)]);
+			const sorted = [done, open].sort(compareOrdersByUrgency);
+			expect(sorted[0].id).toBe('o-open');
+		});
+
+		it('sortiert bei gleicher Dringlichkeit die ältere Bestellung zuerst', () => {
+			const newer = order('o-new', 900, [line('offen', 900)]);
+			const older = order('o-old', 100, [line('offen', 100)]);
+			const sorted = [newer, older].sort(compareOrdersByUrgency);
+			expect(sorted[0].id).toBe('o-old');
 		});
 	});
 

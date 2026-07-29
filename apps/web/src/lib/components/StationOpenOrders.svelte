@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { StationLine, StationOrderRef } from '$lib/orderstate/api';
+	import type { StationLine } from '$lib/orderstate/api';
 	import { statusLabel, waitMinutes, type LineStatus, type ServerLine } from '$lib/orderstate/orderStatus';
 
 	let {
@@ -14,25 +14,39 @@
 		onSetStatus: (lineId: string, status: LineStatus) => void;
 	} = $props();
 
+	interface GroupedLine {
+		line: ServerLine;
+		waiterName: string | null;
+	}
+
 	/**
 	 * Nach Tisch gruppiert, aber die Reihenfolge der Tische richtet sich nach der
 	 * am längsten wartenden Position darin — der dringendste Tisch steht oben.
+	 *
+	 * Die Kellner-Zuordnung hängt bewusst an jeder einzelnen Zeile, nicht am
+	 * Tisch: Haben zwei Bedienungen gleichzeitig offene Bestellungen an
+	 * demselben Tisch, gehören die Zeilen zu unterschiedlichen `order`-Objekten
+	 * mit unterschiedlichem `waiterName` — ein einzelner "Tisch gehört
+	 * Kellner X"-Wert wäre hier schlicht falsch.
 	 */
 	let groups = $derived.by(() => {
-		const byTable = new Map<string, { order: StationOrderRef; lines: ServerLine[] }>();
+		const byTable = new Map<string, { tableLabel: string; lines: GroupedLine[] }>();
 		for (const { order, line } of open) {
+			const entry: GroupedLine = { line, waiterName: order.waiterName };
 			const existing = byTable.get(order.tableId);
 			if (existing) {
-				existing.lines.push(line);
+				existing.lines.push(entry);
 			} else {
-				byTable.set(order.tableId, { order, lines: [line] });
+				byTable.set(order.tableId, { tableLabel: order.tableLabel, lines: [entry] });
 			}
 		}
-		return [...byTable.values()].sort((a, b) => {
-			const oldestA = Math.min(...a.lines.map((l) => l.orderedAt));
-			const oldestB = Math.min(...b.lines.map((l) => l.orderedAt));
-			return oldestA - oldestB;
-		});
+		return [...byTable.entries()]
+			.map(([tableId, { tableLabel, lines }]) => ({ tableId, tableLabel, lines }))
+			.sort((a, b) => {
+				const oldestA = Math.min(...a.lines.map(({ line }) => line.orderedAt));
+				const oldestB = Math.min(...b.lines.map(({ line }) => line.orderedAt));
+				return oldestA - oldestB;
+			});
 	});
 </script>
 
@@ -41,37 +55,46 @@
 {#if groups.length === 0}
 	<p class="empty">Nichts offen.</p>
 {:else}
-	{#each groups as group (group.order.tableId)}
+	{#each groups as group (group.tableId)}
 		<div class="table-group">
-			<div class="table-head">
-				<span class="table-name">{group.order.tableLabel}</span>
+			<div class="lines">
+				{#each group.lines as { line, waiterName } (line.lineId)}
+					<div class="line" class:working={line.status === 'in_arbeit'}>
+						<button
+							class="line-main"
+							onclick={() =>
+								onSetStatus(line.lineId, line.status === 'offen' ? 'in_arbeit' : 'fertig')}
+						>
+							<span class="wait">{waitMinutes(line, now)}&nbsp;Min</span>
+							<span class="name">
+								{line.qty}× {line.name}
+								{#if line.note}
+									<span class="note">{line.note}</span>
+								{/if}
+								{#if waiterName}
+									<span class="waiter">{waiterName}</span>
+								{/if}
+							</span>
+							<span class="action">
+								{line.status === 'offen' ? 'starten' : 'fertig'}
+							</span>
+						</button>
+					</div>
+				{/each}
+			</div>
+			<!-- Eigene rechte Spalte statt Kopfzeile über den Positionen — bei vielen
+			     Bestellungen für einen Tisch wird die Positionsliste lang, ein "Tisch
+			     fertig" oben würde beim Scrollen aus dem Blick geraten. `sticky` hält
+			     ihn zusätzlich sichtbar. -->
+			<div class="table-side">
+				<span class="table-name">{group.tableLabel}</span>
 				<button
 					class="finish-all"
-					onclick={() => group.lines.forEach((l) => onSetStatus(l.lineId, 'fertig'))}
+					onclick={() => group.lines.forEach(({ line }) => onSetStatus(line.lineId, 'fertig'))}
 				>
 					Tisch fertig
 				</button>
 			</div>
-			{#each group.lines as line (line.lineId)}
-				<div class="line" class:working={line.status === 'in_arbeit'}>
-					<button
-						class="line-main"
-						onclick={() =>
-							onSetStatus(line.lineId, line.status === 'offen' ? 'in_arbeit' : 'fertig')}
-					>
-						<span class="wait">{waitMinutes(line, now)}&nbsp;Min</span>
-						<span class="name">
-							{line.qty}× {line.name}
-							{#if line.note}
-								<span class="note">{line.note}</span>
-							{/if}
-						</span>
-						<span class="action">
-							{line.status === 'offen' ? 'starten' : 'fertig'}
-						</span>
-					</button>
-				</div>
-			{/each}
 		</div>
 	{/each}
 {/if}
@@ -80,7 +103,10 @@
 	<h2 class="finished-head">Zuletzt fertig / storniert</h2>
 	{#each finished as { order, line } (line.lineId)}
 		<div class="finished-line" class:cancelled={line.status === 'storniert'}>
-			<span>{line.qty}× {line.name} <span class="muted">· {order.tableLabel}</span></span>
+			<span>
+				{line.qty}× {line.name}
+				<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
+			</span>
 			{#if line.status === 'storniert'}
 				<span class="storno-marker">storniert</span>
 			{:else}
@@ -105,25 +131,39 @@
 	}
 
 	.table-group {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		align-items: start;
+		gap: var(--space-3);
 		margin-bottom: var(--space-4);
 	}
 
-	.table-head {
+	.lines {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
+		flex-direction: column;
+		gap: var(--space-1);
+		min-width: 0;
+	}
+
+	.table-side {
+		position: sticky;
+		top: var(--space-2);
+		display: flex;
+		flex-direction: column;
 		gap: var(--space-2);
-		margin-bottom: var(--space-1);
+		flex-shrink: 0;
+		min-width: 8rem;
 	}
 
 	.table-name {
 		font-size: 0.9rem;
 		font-weight: 700;
 		color: var(--color-text-muted);
+		text-align: right;
 	}
 
 	.finish-all {
-		min-height: 2.2em;
+		min-height: var(--tap-min);
 		padding: 0 var(--space-3);
 		border-radius: var(--radius-sm);
 		border: 1px solid var(--color-border);
@@ -134,7 +174,7 @@
 	}
 
 	.line {
-		margin-bottom: var(--space-1);
+		margin-bottom: 0;
 	}
 
 	.line-main {
@@ -179,6 +219,13 @@
 		font-style: italic;
 		font-weight: 400;
 		color: var(--color-text-muted);
+	}
+
+	.waiter {
+		display: block;
+		font-size: 0.78rem;
+		font-weight: 600;
+		color: var(--color-accent);
 	}
 
 	.action {

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { getPool } from '../db.js';
-import { computeAvailability } from '../menu/availability.js';
+import { computeRemainingStock } from '../menu/availability.js';
 
 /**
  * Ein deployter Server bedient genau ein laufendes Fest (Ebene 11:
@@ -36,7 +36,9 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			)
 		]);
 
-		const availability = computeAvailability(
+		// Rohe Stückzahl statt nur eines booleschen "verfügbar" — der Kellner soll
+		// beim Bestellen schon sehen, wie knapp es wird, nicht erst wenn es 0 ist.
+		const remaining = computeRemainingStock(
 			products.rows.map((p) => ({ id: p.id, stock: p.stock })),
 			edges.rows.map((e) => ({ productId: e.product_id, ingredientId: e.ingredient_id }))
 		);
@@ -47,14 +49,24 @@ export function registerMenuRoutes(app: FastifyInstance) {
 
 		const visible = products.rows
 			.filter((p) => !p.is_pseudo)
-			.map((p) => ({
-				id: p.id,
-				name: p.name,
-				category: p.category,
-				price: Number(p.price),
-				available: availability.get(p.id) ?? false,
-				stationId: stationByProduct.get(p.id) ?? null
-			}));
+			.map((p) => {
+				// Achtung: `?? null` statt `?? 0` — ein echtes `null` (unbegrenzt) ist
+				// hier ein legitimer Wert, kein "fehlt", und darf nicht zu 0
+				// (ausverkauft) verfälscht werden. `??` behandelt beide gleich, deshalb
+				// nicht `?? 0`. `undefined` (Map hat gar keinen Eintrag) kommt in der
+				// Praxis nie vor, da computeRemainingStock für jedes Eingabeprodukt
+				// einen Eintrag setzt.
+				const stock = remaining.get(p.id) ?? null;
+				return {
+					id: p.id,
+					name: p.name,
+					category: p.category,
+					price: Number(p.price),
+					available: stock === null || stock > 0,
+					stock,
+					stationId: stationByProduct.get(p.id) ?? null
+				};
+			});
 
 		return reply.send({ products: visible });
 	});
