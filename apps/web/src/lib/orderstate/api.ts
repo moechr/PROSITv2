@@ -61,3 +61,105 @@ export async function cancelLine(lineId: string): Promise<void> {
 	const res = await fetch(`${apiBase}/order-lines/${lineId}/cancel`, { method: 'POST' });
 	if (!res.ok) throw new Error(`Stornieren fehlgeschlagen (${res.status})`);
 }
+
+export interface LineEdit {
+	qty: number;
+	note: string | null;
+	priceOverride: number | null;
+}
+
+/**
+ * Echtes In-Place-Bearbeiten einer bereits gesendeten, noch nicht
+ * freigegebenen Position (Ebene 1) — im Unterschied zu `cancelLine` nur
+ * innerhalb des Änderungsfensters möglich, siehe `isBeforeRelease` in
+ * `orderStatus.ts`. Gibt bei Ablehnung (schon freigegeben/gestartet, oder
+ * nicht genug Bestand für eine Mengenerhöhung) die konkrete Server-Meldung
+ * weiter statt nur des Statuscodes — der Grund ist hier wichtig genug, um
+ * ihn dem Kellner zu zeigen, nicht nur "hat nicht geklappt".
+ */
+export async function editLine(lineId: string, edit: LineEdit): Promise<void> {
+	const res = await fetch(`${apiBase}/order-lines/${lineId}/edit`, {
+		method: 'PATCH',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(edit)
+	});
+	if (!res.ok) {
+		const body = await res.json().catch(() => null);
+		throw new Error(body?.message ?? `Bearbeiten fehlgeschlagen (${res.status})`);
+	}
+}
+
+export interface BillLine {
+	lineId: string;
+	name: string;
+	unitPrice: number;
+	/** Noch nicht bezahlte Menge dieser Zeile — eine Zeile kann in mehreren Vorgängen (Teilbeträgen) bezahlt werden. */
+	openQty: number;
+	total: number;
+}
+
+export interface TableBill {
+	tableId: string;
+	tableLabel: string;
+	lines: BillLine[];
+	total: number;
+}
+
+/** Grundlage für den Zahldialog (Ebene 1) — Summe der aktuell offenen, unbezahlten Positionen eines Tisches. */
+export async function fetchTableBill(tableId: string): Promise<TableBill> {
+	const res = await fetch(`${apiBase}/tables/${tableId}/bill`);
+	if (!res.ok) throw new Error(`Rechnung konnte nicht geladen werden (${res.status})`);
+	return res.json();
+}
+
+export interface PaymentSelection {
+	lineId: string;
+	qty: number;
+}
+
+export interface PaymentResult {
+	amount: number;
+	tipAmount: number;
+}
+
+/**
+ * "Als bezahlt markieren" — kassiert eine konkrete Auswahl an
+ * Positionen/Mengen (Ebene 1, Bassist-Vorbild): Teilbeträge sind möglich,
+ * nicht nur die ganze Rechnung auf einmal. Trinkgeld gehört zu diesem einen
+ * Kassiervorgang.
+ */
+export async function payTable(
+	tableId: string,
+	lines: PaymentSelection[],
+	tipAmount: number,
+	waiterName: string | null
+): Promise<PaymentResult> {
+	const res = await fetch(`${apiBase}/tables/${tableId}/pay`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ lines, tipAmount, waiterName })
+	});
+	if (!res.ok) {
+		const body = await res.json().catch(() => null);
+		throw new Error(body?.message ?? `Bezahlen fehlgeschlagen (${res.status})`);
+	}
+	return res.json();
+}
+
+/** Direktzugriff aus dem Sitzplan (Ebene 1, Bassist-Vorbild) — offener Betrag je Tisch, für alle Tische auf einmal. */
+export async function fetchOpenTotals(): Promise<Record<string, number>> {
+	const res = await fetch(`${apiBase}/tables/open-totals`);
+	if (!res.ok) throw new Error(`Offene Beträge konnten nicht geladen werden (${res.status})`);
+	const body = await res.json();
+	return body.totals;
+}
+
+/** Umschalter für die Sofortabrechnung (Ebene 1) — "Flag am Tisch", direkt aus der Tischansicht heraus setzbar. */
+export async function setTableBillingMode(tableId: string, billingMode: 'tab' | 'sofort'): Promise<void> {
+	const res = await fetch(`${apiBase}/tables/${tableId}/billing-mode`, {
+		method: 'PATCH',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ billingMode })
+	});
+	if (!res.ok) throw new Error(`Abrechnungsmodus konnte nicht geändert werden (${res.status})`);
+}

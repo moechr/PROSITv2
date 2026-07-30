@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	compareByUrgency,
 	compareOrdersByUrgency,
+	formatWaitTime,
 	isOpen,
 	overallStatus,
 	waitMinutes,
@@ -104,6 +105,20 @@ describe('Bestellstatus', () => {
 
 		it('wird nie negativ', () => {
 			expect(waitMinutes(line('offen', start), start - 10_000)).toBe(0);
+		});
+	});
+
+	describe('Wartezeit-Anzeige (formatWaitTime)', () => {
+		it('zeigt unter einer Stunde in Minuten', () => {
+			expect(formatWaitTime(0)).toBe('0 Min');
+			expect(formatWaitTime(42)).toBe('42 Min');
+			expect(formatWaitTime(59)).toBe('59 Min');
+		});
+
+		it('wechselt ab einer Stunde ins Stunden:Minuten-Format', () => {
+			expect(formatWaitTime(60)).toBe('1:00 h');
+			expect(formatWaitTime(65)).toBe('1:05 h');
+			expect(formatWaitTime(125)).toBe('2:05 h');
 		});
 	});
 });

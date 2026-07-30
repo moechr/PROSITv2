@@ -1,0 +1,28 @@
+# Lokaler HTTPS-Reverse-Proxy vor die beiden Dev-Server (apps/web :5183,
+# apps/server :3000) — löst die "secure context"-Falle aus Ebene 9 der
+# Architektur (Service Worker/echtes Offline-App-Shell brauchen HTTPS oder
+# localhost, nicht plain-HTTP-auf-LAN). Zertifikat per DNS-01 über Hetzner
+# Cloud DNS, kein offener Port am Vereinsheim nötig. Der A-Record zeigt auf
+# eine private LAN-IP — von außen nicht erreichbar, das ist gewollt.
+#
+# Ein Origin für beide Server statt zwei Subdomains: /api/* geht an den
+# Fastify-Server (inkl. SSE unter /api/events), alles andere an SvelteKit —
+# macht die bisherige CORS-Konfiguration am Server nebenbei überflüssig für
+# diesen Pfad (same-origin), ohne sie zu entfernen (die Direkt-LAN-IP-Dev-
+# Variante ohne Caddy funktioniert weiter unverändert daneben).
+prosit.moehome.de {
+	tls {
+		dns hetzner {env.HETZNER_API_TOKEN}
+		propagation_delay 30s
+	}
+
+	handle_path /api/* {
+		reverse_proxy localhost:3000 {
+			# Sofort weiterreichen statt zu puffern — sonst kommen SSE-Events
+			# (Ebene 4) verzögert oder gar nicht beim Client an.
+			flush_interval -1
+		}
+	}
+
+	reverse_proxy localhost:5183
+}

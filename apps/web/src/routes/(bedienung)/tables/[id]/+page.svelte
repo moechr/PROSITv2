@@ -5,6 +5,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
 	import LineEditor from '$lib/components/LineEditor.svelte';
+	import PaymentDialog from '$lib/components/PaymentDialog.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import TableOrderStatus from '$lib/components/TableOrderStatus.svelte';
 	import {
@@ -23,7 +24,7 @@
 	import { newId } from '$lib/id';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxState } from '$lib/outbox/types';
-	import { cancelLine, fetchTableOrders, setLineStatus, POLL_INTERVAL_MS } from '$lib/orderstate/api';
+	import { cancelLine, editLine, fetchTableOrders, POLL_INTERVAL_MS, setTableBillingMode } from '$lib/orderstate/api';
 	import { startPolling } from '$lib/poll';
 	import { subscribeToEvents } from '$lib/sse';
 	import type { ServerOrder } from '$lib/orderstate/orderStatus';
@@ -43,6 +44,14 @@
 	// Bildschirmbreite zu opfern. Der vollständige, tischübergreifende
 	// Statusüberblick lebt jetzt allein in "Meine Bestellungen".
 	let statusExpanded = $state(false);
+	// Zahldialog: manuell aus der Statusansicht heraus (Standard-Tab-Modus),
+	// automatisch direkt nach dem Senden bei Sofortabrechnung (siehe
+	// sendOrder()), oder per Direktzugriff aus dem Sitzplan (?pay=1 -- Ebene 1,
+	// Bassist-Vorbild: Betrag-Chip in der Tischliste springt direkt hierher).
+	let paymentOpen = $state(false);
+	$effect(() => {
+		if ($page.url.searchParams.get('pay') === '1') paymentOpen = true;
+	});
 
 	// catalog.categories ist beim ersten Render evtl. noch leer (Fetch läuft im
 	// Root-Layout) — activeCategory zieht nach, sobald Daten da sind.
@@ -78,15 +87,6 @@
 		})
 	);
 
-	async function serveLine(lineId: string) {
-		try {
-			await setLineStatus(lineId, 'serviert');
-			await reloadStatus();
-		} catch (err) {
-			statusError = friendlyError(err, 'Status konnte nicht gesetzt werden');
-		}
-	}
-
 	async function cancelOrderLine(lineId: string) {
 		try {
 			await cancelLine(lineId);
@@ -96,11 +96,26 @@
 		}
 	}
 
-	/** Noch nicht servierte/stornierte Positionen dieses Tisches — Badge an der Status-Einblendzeile. */
+	async function editOrderLine(
+		lineId: string,
+		edit: { qty: number; note: string | null; priceOverride: number | null }
+	) {
+		try {
+			await editLine(lineId, edit);
+			await reloadStatus();
+		} catch (err) {
+			statusError = friendlyError(err, 'Bearbeiten fehlgeschlagen');
+		}
+	}
+
+	// Noch nicht fertige/stornierte Positionen dieses Tisches — Badge an der
+	// Status-Einblendzeile. 'fertig' zählt hier schon als erledigt: die
+	// Auslieferung läuft über einen Zuträger ohne Gerät, es gibt keinen
+	// "serviert"-Quittierschritt durch die Bedienung in diesem Workflow.
 	let openCount = $derived(
 		serverOrders
 			.flatMap((o) => o.lines)
-			.filter((l) => l.status !== 'serviert' && l.status !== 'storniert').length
+			.filter((l) => l.status !== 'fertig' && l.status !== 'serviert' && l.status !== 'storniert').length
 	);
 
 	const CART_DRAFT_PREFIX = 'prosit-cart-draft-';
@@ -195,6 +210,21 @@
 		await outbox.createOrder(table.id, `${table.roomLabel} - ${table.label}`, lines, session.currentUser);
 		cart = [];
 		cartOpen = false;
+		// Sofortabrechnung (Ebene 1): derselbe Zahldialog, den es sonst nur
+		// manuell aus der Statusansicht gibt, poppt hier automatisch auf, bevor
+		// die Bedienung zum nächsten Tisch/Stand weiterzieht.
+		if (table.billingMode === 'sofort') paymentOpen = true;
+	}
+
+	async function toggleBillingMode() {
+		if (!table) return;
+		const next = table.billingMode === 'sofort' ? 'tab' : 'sofort';
+		try {
+			await setTableBillingMode(table.id, next);
+			catalog.setTableBillingMode(table.id, next);
+		} catch (err) {
+			statusError = friendlyError(err, 'Abrechnungsmodus konnte nicht geändert werden');
+		}
 	}
 
 	let tableOrders = $derived(outbox.orders.filter((o) => o.tableId === tableId));
@@ -217,29 +247,34 @@
 </script>
 
 {#if !table}
-	<p class="missing">Tisch nicht gefunden. <a href="/tables">Zurück zum Sitzplan</a></p>
+	<p class="missing">Tisch nicht gefunden. <a href="/tables">Zurück zu den Tischen</a></p>
 {:else}
 	<header class="topbar">
 		<button class="back" onclick={() => goto('/tables')} aria-label="Zurück">&#8617;</button>
 		<h1>{table.roomLabel} – {table.label}</h1>
-		{#if serverOrders.length > 0}
-			<button
-				class="icon-toggle"
-				class:active={statusExpanded}
-				onclick={() => (statusExpanded = !statusExpanded)}
-				aria-label="Status dieses Tisches"
-				aria-expanded={statusExpanded}
-			>
-				<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+		<button
+			class="icon-toggle status-toggle"
+			class:active={statusExpanded}
+			onclick={() => (statusExpanded = !statusExpanded)}
+			aria-expanded={statusExpanded}
+		>
+			{#if statusExpanded}
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+				<span>Status schließen</span>
+			{:else}
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 					<rect x="5" y="4" width="14" height="17" rx="2" />
 					<path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1Z" />
 					<path d="M9 12l2 2 4-4" />
 				</svg>
+				<span>Status öffnen</span>
 				{#if openCount > 0}
 					<span class="badge">{openCount}</span>
 				{/if}
-			</button>
-		{/if}
+			{/if}
+		</button>
 		<button
 			class="icon-toggle"
 			class:pulse={cartPulse}
@@ -263,41 +298,46 @@
 			{#if statusError}
 				<p class="error">{statusError}</p>
 			{/if}
-			<TableOrderStatus orders={serverOrders} onServe={serveLine} onCancel={cancelOrderLine} />
+			<button class="pay-button" onclick={() => (paymentOpen = true)}>Bezahlen</button>
+			<label class="billing-toggle">
+				<input type="checkbox" checked={table.billingMode === 'sofort'} onchange={toggleBillingMode} />
+				Sofortabrechnung für diesen Tisch (Zahldialog poppt nach jeder Bestellung automatisch auf)
+			</label>
+			<TableOrderStatus orders={serverOrders} onCancel={cancelOrderLine} onEdit={editOrderLine} />
 		</section>
-	{/if}
+	{:else}
+		<CategoryTabs
+			tabs={categoryTabs}
+			activeId={activeCategory}
+			onSelect={(id) => (activeCategory = id)}
+		/>
 
-	<CategoryTabs
-		tabs={categoryTabs}
-		activeId={activeCategory}
-		onSelect={(id) => (activeCategory = id)}
-	/>
-
-	<div class="list">
-		{#each visibleProducts as product (product.id)}
-			{@const inCartQty = cart
-				.filter((l) => l.productId === product.id)
-				.reduce((sum, l) => sum + l.qty, 0)}
-			<div class="product-row">
-				<button
-					class="product-main"
-					disabled={!product.available}
-					onclick={() => addToCart(product)}
-				>
-					<span class="title">{product.name}</span>
-					{#if !product.available}
-						<span class="subtitle">Aus</span>
-					{:else if isLowStock(product)}
-						<span class="subtitle low-stock">nur noch {product.stock}×</span>
+		<div class="list">
+			{#each visibleProducts as product (product.id)}
+				{@const inCartQty = cart
+					.filter((l) => l.productId === product.id)
+					.reduce((sum, l) => sum + l.qty, 0)}
+				<div class="product-row">
+					<button
+						class="product-main"
+						disabled={!product.available}
+						onclick={() => addToCart(product)}
+					>
+						<span class="title">{product.name}</span>
+						{#if !product.available}
+							<span class="subtitle">Aus</span>
+						{:else if isLowStock(product)}
+							<span class="subtitle low-stock">nur noch {product.stock}×</span>
+						{/if}
+					</button>
+					{#if inCartQty > 0}
+						<span class="qty-badge">{inCartQty}</span>
 					{/if}
-				</button>
-				{#if inCartQty > 0}
-					<span class="qty-badge">{inCartQty}</span>
-				{/if}
-				<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
-			</div>
-		{/each}
-	</div>
+					<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
+				</div>
+			{/each}
+		</div>
+	{/if}
 
 	{#if editingLine}
 		<LineEditor
@@ -310,6 +350,10 @@
 			}}
 			onClose={() => (editingLineId = null)}
 		/>
+	{/if}
+
+	{#if paymentOpen}
+		<PaymentDialog {tableId} onClose={() => (paymentOpen = false)} onPaid={reloadStatus} />
 	{/if}
 
 	{#if tableOrders.length > 0}
@@ -351,7 +395,24 @@
 				{#each cart as line (line.lineId)}
 					<div class="cart-line">
 						<button class="cart-line-label" onclick={() => (editingLineId = line.lineId)}>
-							<span>{line.qty}× {line.name}</span>
+							<span class="line-title">
+								{line.qty}× {line.name}
+								<svg
+									class="pencil"
+									viewBox="0 0 24 24"
+									width="14"
+									height="14"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<path d="M12 20h9" />
+									<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+								</svg>
+							</span>
 							{#if line.note}
 								<span class="note">{line.note}</span>
 							{/if}
@@ -430,8 +491,18 @@
 		border-color: transparent;
 	}
 
+	/* Deutlich invertiert statt nur eines schmalen Rings — vorher zu unauffällig,
+	   Bedienung war nicht sicher, ob das Status-Menü gerade auf- oder zugeklappt ist. */
 	.icon-toggle.active {
-		box-shadow: inset 0 0 0 2px var(--color-accent-contrast);
+		background: var(--color-accent-contrast);
+		color: var(--color-accent);
+		box-shadow: inset 0 0 0 2px var(--color-accent);
+	}
+
+	.status-toggle {
+		flex-shrink: 0;
+		gap: 0.4em;
+		font-size: 0.85rem;
 	}
 
 	.icon-toggle.pulse {
@@ -468,10 +539,43 @@
 		border: 2px solid var(--color-bg);
 	}
 
+	/* Leicht abgesetzter Hintergrund, solange der Status ausgeklappt ist — sonst
+	   nicht auf den ersten Blick klar, dass man sich gerade in diesem Bereich
+	   befindet statt schon wieder in der Essensauswahl darunter. */
 	.status-view {
-		padding: 0 var(--space-4) var(--space-4);
+		padding: var(--space-3) var(--space-4) var(--space-4);
+		background: var(--color-accent-soft);
 		border-bottom: 1px solid var(--color-border);
 		margin-bottom: var(--space-2);
+	}
+
+	.pay-button {
+		width: 100%;
+		min-height: var(--tap-min);
+		margin-bottom: var(--space-3);
+		border: none;
+		border-radius: var(--radius);
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font-weight: 700;
+		font-size: 1rem;
+		cursor: pointer;
+	}
+
+	.billing-toggle {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin-bottom: var(--space-3);
+		font-size: 0.85rem;
+		color: var(--color-text-muted);
+		cursor: pointer;
+	}
+
+	.billing-toggle input {
+		flex-shrink: 0;
+		width: 1.2em;
+		height: 1.2em;
 	}
 
 	.error {
@@ -642,6 +746,17 @@
 		cursor: pointer;
 		min-height: var(--tap-min);
 		padding: 0;
+	}
+
+	.line-title {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35em;
+	}
+
+	.pencil {
+		flex-shrink: 0;
+		color: var(--color-text-muted);
 	}
 
 	.note {

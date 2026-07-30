@@ -11,3 +11,8 @@ coverage/
 test-results/
 playwright-report/
 blob-report/
+
+# Heruntergeladenes Caddy-Binary (custom build mit dem Hetzner-DNS-Plugin,
+# ~47MB) — gehört nicht ins Repo, jede Maschine lädt es sich selbst über
+# https://caddyserver.com/api/download?os=...&p=github.com/caddy-dns/hetzner
+infra/caddy.exe

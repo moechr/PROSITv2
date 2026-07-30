@@ -5,7 +5,7 @@
 	import { friendlyError } from '$lib/friendlyError';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxOrder, OutboxState } from '$lib/outbox/types';
-	import { cancelLine, fetchWaiterOrders, setLineStatus, POLL_INTERVAL_MS } from '$lib/orderstate/api';
+	import { cancelLine, editLine, fetchWaiterOrders, POLL_INTERVAL_MS } from '$lib/orderstate/api';
 	import type { ServerOrder } from '$lib/orderstate/orderStatus';
 	import { startPolling } from '$lib/poll';
 	import { session } from '$lib/session.svelte';
@@ -78,21 +78,24 @@
 		})
 	);
 
-	async function serveLine(lineId: string) {
-		try {
-			await setLineStatus(lineId, 'serviert');
-			await reloadHistory();
-		} catch (err) {
-			historyError = friendlyError(err, 'Status konnte nicht gesetzt werden');
-		}
-	}
-
 	async function cancelOrderLine(lineId: string) {
 		try {
 			await cancelLine(lineId);
 			await reloadHistory();
 		} catch (err) {
 			historyError = friendlyError(err, 'Stornieren fehlgeschlagen');
+		}
+	}
+
+	async function editOrderLine(
+		lineId: string,
+		edit: { qty: number; note: string | null; priceOverride: number | null }
+	) {
+		try {
+			await editLine(lineId, edit);
+			await reloadHistory();
+		} catch (err) {
+			historyError = friendlyError(err, 'Bearbeiten fehlgeschlagen');
 		}
 	}
 </script>
@@ -174,8 +177,8 @@
 	{/if}
 	<TableOrderStatus
 		orders={filteredHistory}
-		onServe={serveLine}
 		onCancel={cancelOrderLine}
+		onEdit={editOrderLine}
 		showFilter={false}
 		showTable={tableFilter === 'alle'}
 		emptyMessage="Noch keine Bestellungen in dieser Schicht."

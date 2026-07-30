@@ -1,0 +1,40 @@
+import { expect, test } from '@playwright/test';
+
+/**
+ * Deckt den Backlog-Punkt "Rollen-Navigation und Logout" ab: vorher gab es
+ * keinen Weg zurück zur Rollenwahl außer manueller URL-Eingabe, und
+ * `session.currentUser` blieb dabei unangetastet -- ein Schichtwechsel am
+ * selben Gerät hätte unbemerkt unter dem alten Namen weiterlaufen können.
+ * Liegt hinter einem Einstellungs-Icon statt einer dauerhaft sichtbaren
+ * Leiste (die zu viel Platz wegnahm, siehe Nutzerfeedback).
+ */
+
+test('Einstellungen zeigen den aktuellen Namen, Abmelden führt zurück zur Rollenwahl und setzt die Session zurück', async ({
+	page
+}) => {
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/tables');
+
+	await page.getByRole('button', { name: 'Einstellungen' }).click();
+	await expect(page.getByText('Manuel')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Abmelden' }).click();
+	await page.waitForURL((url) => url.pathname === '/');
+
+	const stored = await page.evaluate(() => localStorage.getItem('prosit-session-user'));
+	expect(stored).toBeNull();
+});
+
+test('Das Einstellungs-Icon ist auch in der Ausgabestellen-Rolle vorhanden', async ({ page }) => {
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Ausgabestelle' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/station');
+
+	await page.getByRole('button', { name: 'Einstellungen' }).click();
+	await expect(page.getByRole('button', { name: 'Abmelden' })).toBeVisible();
+});

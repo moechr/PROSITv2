@@ -200,6 +200,17 @@ class Catalog {
 		}
 		return undefined;
 	}
+
+	/**
+	 * Lokale Übernahme nach einem erfolgreichen PATCH .../billing-mode — der
+	 * Sitzplan selbst wird sonst nie zur Laufzeit neu geladen (siehe `init()`),
+	 * der Abrechnungsmodus ist die eine Ausnahme, die sich während des Events
+	 * ändern kann.
+	 */
+	setTableBillingMode(tableId: string, billingMode: string) {
+		const found = this.tableById(tableId);
+		if (found) found.table.billingMode = billingMode;
+	}
 }
 
 export const catalog = new Catalog();

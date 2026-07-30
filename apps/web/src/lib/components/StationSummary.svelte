@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { StationLine } from '$lib/orderstate/api';
-	import type { LineStatus } from '$lib/orderstate/orderStatus';
+	import { formatWaitTime, type LineStatus } from '$lib/orderstate/orderStatus';
 
 	/**
 	 * `interactive` löst die Spannung aus der Backlog-Notiz (Ebene 7) auf: als
@@ -61,10 +61,6 @@
 	let summary = $derived(groupByProduct(open).sort((a, b) => a.oldestOrderedAt - b.oldestOrderedAt));
 	let totalItems = $derived(summary.reduce((sum, entry) => sum + entry.qty, 0));
 
-	// Für "zurückholen" hier auch aggregiert statt pro Tisch (wie in
-	// StationOpenOrders) — hier zählt "welches Produkt", nicht "welcher Tisch".
-	let finishedSummary = $derived(groupByProduct(finished.filter(({ line }) => line.status === 'fertig')));
-
 	/** Ein Klick arbeitet immer die älteste Position der Gruppe ab — FIFO über alle Tische hinweg. */
 	function advanceOldest(group: ProductGroup) {
 		if (!onSetStatus) return;
@@ -94,7 +90,7 @@
 							{group.name}
 							{#if group.note}<span class="note">{group.note}</span>{/if}
 						</span>
-						<span class="wait">seit {minutesSince(group.oldestOrderedAt)}&nbsp;Min</span>
+						<span class="wait">seit {formatWaitTime(minutesSince(group.oldestOrderedAt))}</span>
 					</button>
 				{:else}
 					<span class="qty">{group.qty}×</span>
@@ -102,21 +98,38 @@
 						{group.name}
 						{#if group.note}<span class="note">{group.note}</span>{/if}
 					</span>
-					<span class="wait">seit {minutesSince(group.oldestOrderedAt)}&nbsp;Min</span>
+					<span class="wait">seit {formatWaitTime(minutesSince(group.oldestOrderedAt))}</span>
 				{/if}
 			</div>
 		{/each}
 	</div>
 {/if}
 
-{#if interactive && finishedSummary.length > 0}
-	<h2 class="finished-head">Zuletzt fertig</h2>
-	{#each finishedSummary as group (group.name + (group.note ?? ''))}
-		<div class="finished-row">
-			<span>{group.qty}× {group.name}</span>
-			<button class="undo" onclick={() => group.lines.forEach(({ line }) => onSetStatus?.(line.lineId, 'offen'))}>
-				zurück
-			</button>
+{#if finished.length > 0}
+	<!-- Bewusst nur hier (rechte/Gesamt-Seite), nicht zusätzlich in
+	     StationOpenOrders — sonst taucht dieselbe Historie im Splitscreen
+	     zweimal auf. Pro Position statt pro Produkt gruppiert (anders als die
+	     Liste oben), weil hier auch Stornos sichtbar bleiben müssen (Ebene 1:
+	     "ein Storno verschwindet an der Station nie kommentarlos") — eine
+	     Aggregation nach Produkt würde das mit den fertigen Positionen vermischen. -->
+	<h2 class="finished-head" class:big={!interactive}>Zuletzt fertig / storniert</h2>
+	{#each finished as { order, line } (line.lineId)}
+		<div class="finished-row" class:cancelled={line.status === 'storniert'} class:big={!interactive}>
+			<span>
+				{line.qty}× {line.name}
+				<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
+			</span>
+			{#if line.status === 'storniert'}
+				<span class="storno-marker">storniert</span>
+			{:else if interactive}
+				<button class="undo" onclick={() => onSetStatus?.(line.lineId, 'offen')}>
+					<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M3 7v6h6" />
+						<path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" />
+					</svg>
+					zurückholen
+				</button>
+			{/if}
 		</div>
 	{/each}
 {/if}
@@ -257,7 +270,34 @@
 		opacity: 0.75;
 	}
 
+	.finished-row.big {
+		font-size: 1.3rem;
+		padding: var(--space-3);
+	}
+
+	.finished-row.cancelled {
+		opacity: 1;
+		background: var(--color-crit-bg);
+	}
+
+	.muted {
+		color: var(--color-text-muted);
+	}
+
+	.storno-marker {
+		flex-shrink: 0;
+		font-size: 0.8rem;
+		font-weight: 700;
+		color: var(--color-crit);
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+	}
+
 	.undo {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+		flex-shrink: 0;
 		border: none;
 		background: none;
 		color: var(--color-accent);

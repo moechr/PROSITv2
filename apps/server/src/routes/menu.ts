@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import { getPool } from '../db.js';
 import { computeRemainingStock } from '../menu/availability.js';
 
@@ -118,5 +119,27 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			[eventId]
 		);
 		return reply.send({ stations: rows.map((s) => ({ id: s.id, name: s.name, printTiming: s.print_timing })) });
+	});
+
+	/**
+	 * Umschalter für die Sofortabrechnung (Ebene 1): "Flag am Tisch", kein
+	 * eigenes Admin-UI dafür nötig — der Kellner stellt einen Tisch/Stand
+	 * selbst um, direkt aus der Tischansicht heraus. Wirkt sich nur auf
+	 * künftige Bestellungen aus (löst kein rückwirkendes Verhalten für schon
+	 * offene Positionen aus).
+	 */
+	app.patch('/tables/:tableId/billing-mode', async (request, reply) => {
+		const params = z.object({ tableId: z.string().uuid() }).safeParse(request.params);
+		const body = z.object({ billingMode: z.enum(['tab', 'sofort']) }).safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rowCount } = await pool.query('update tables set billing_mode = $2 where id = $1', [
+			params.data.tableId,
+			body.data.billingMode
+		]);
+		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+
+		return reply.send({ tableId: params.data.tableId, billingMode: body.data.billingMode });
 	});
 }

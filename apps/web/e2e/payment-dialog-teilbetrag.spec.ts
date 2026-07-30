@@ -1,0 +1,88 @@
+import { expect, test } from '@playwright/test';
+
+/**
+ * Deckt die Bassist-inspirierte Überarbeitung des Zahldialogs ab (Manual
+ * S.20-25): Positionen antippen wählt Mengen für einen Teilbetrag aus (statt
+ * immer nur die ganze Rechnung), plus das Trinkgeld-Feld ("erhalten" minus
+ * ausgewähltem Betrag). "Tisch 12"/Biergarten, um nicht mit den anderen
+ * Zahl-Specs (Tisch 10/11) zu kollidieren.
+ *
+ * Anders als die übrigen Specs räumt dieser Test den Tisch vorher über die
+ * echte API leer (statt nur auf Ausgewogenheit zu den eigenen Positionen zu
+ * achten) -- die letzte Prüfung ("alles bezahlt -> Dialog schließt") braucht
+ * einen wirklich sauberen Tisch, sonst bleibt der Dialog wegen fremder, nie
+ * bezahlter Alt-Positionen an diesem Tisch für immer offen.
+ */
+
+const API_BASE = 'http://localhost:3000';
+const TABLE = 'Tisch 12';
+const PRODUCT = 'Spezi 0,5l';
+
+test.beforeEach(async ({ request }) => {
+	const sitzplan = await request.get(`${API_BASE}/sitzplan`).then((r) => r.json());
+	const table = sitzplan.rooms.flatMap((r: { tables: { id: string; label: string }[] }) => r.tables).find(
+		(t: { label: string }) => t.label === TABLE
+	);
+	const bill = await request.get(`${API_BASE}/tables/${table.id}/bill`).then((r) => r.json());
+	if (bill.lines.length > 0) {
+		const lines = bill.lines.map((l: { lineId: string; openQty: number }) => ({ lineId: l.lineId, qty: l.openQty }));
+		await request.post(`${API_BASE}/tables/${table.id}/pay`, { data: { lines, tipAmount: 0 } });
+	}
+});
+
+test('Zahldialog: Teilbetrag antippen, Trinkgeld eintragen, in zwei Runden fertig kassieren', async ({ page }) => {
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/tables');
+
+	await page.getByRole('tab', { name: 'Biergarten', exact: true }).click();
+	await page.getByRole('button', { name: TABLE }).click();
+	await page.waitForURL(/\/tables\/.+/);
+
+	// 3× Spezi bestellen -- der Produkt-Button legt pro Tap eine Einheit in den Warenkorb.
+	const productButton = page.getByRole('button', { name: PRODUCT, exact: true });
+	await productButton.click();
+	await productButton.click();
+	await productButton.click();
+	await page.getByRole('button', { name: 'Warenkorb' }).click();
+	await page.getByRole('button', { name: 'Bestellung senden' }).click();
+
+	await page.getByRole('button', { name: /Status öffnen/ }).click();
+	await page.getByRole('button', { name: 'Bezahlen' }).click();
+
+	const line = page.locator('.line-tap', { hasText: PRODUCT }).last();
+	await expect(line).toBeVisible({ timeout: 10000 });
+	await expect(line).toContainText('3×');
+
+	// Standard: nichts ausgewählt.
+	await expect(page.locator('.total')).toContainText('0.00');
+	await expect(page.getByRole('button', { name: 'Als bezahlt markieren' })).toBeDisabled();
+
+	// Einmal antippen -> 1 von 3 ausgewählt (3,00 €).
+	await line.click();
+	await expect(line).toContainText('1/3×');
+	await expect(page.locator('.total')).toContainText('3.00');
+
+	// Trinkgeld: 5,00 € gegeben auf 3,00 € Teilbetrag -> 2,00 € Trinkgeld.
+	await page.getByLabel(/Erhalten/).fill('5');
+	await expect(page.getByText('Trinkgeld: 2.00')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Als bezahlt markieren' }).click();
+
+	// Nur ein Teil war ausgewählt -> Dialog bleibt offen, Rest (2×) ist wieder unausgewählt (0,00 €).
+	await expect(page.getByRole('heading', { name: 'Bezahlen' })).toBeVisible();
+	await expect(line).toContainText('2×');
+	await expect(line).toContainText('0.00');
+	await expect(page.getByLabel(/Erhalten/)).toHaveValue('');
+
+	// Summenzeile antippen wählt den Rest komplett aus -> "Alles abwählen"-Beschriftung, ganzer Restbetrag.
+	await page.locator('.total').click();
+	await expect(line).toContainText('2×');
+	await expect(page.locator('.total')).toContainText('Alles abwählen');
+	await expect(page.locator('.total')).toContainText('6.00');
+
+	await page.getByRole('button', { name: 'Als bezahlt markieren' }).click();
+	await expect(page.getByRole('heading', { name: 'Bezahlen' })).not.toBeVisible();
+});

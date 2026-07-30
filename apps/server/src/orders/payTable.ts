@@ -1,0 +1,168 @@
+import type { PoolClient } from 'pg';
+import { eventBus } from '../events/bus.js';
+
+export class TableNotFoundError extends Error {
+	constructor(tableId: string) {
+		super(`Tisch ${tableId} existiert nicht.`);
+	}
+}
+
+export class InvalidSelectionError extends Error {}
+
+export interface BillLine {
+	lineId: string;
+	name: string;
+	unitPrice: number;
+	/** Noch nicht bezahlte Menge dieser Zeile (qty - paid_qty) -- eine Zeile kann in mehreren Schritten bezahlt werden. */
+	openQty: number;
+	total: number;
+}
+
+export interface TableBill {
+	tableId: string;
+	tableLabel: string;
+	lines: BillLine[];
+	total: number;
+}
+
+export interface PaymentSelection {
+	lineId: string;
+	qty: number;
+}
+
+export interface PaymentResult {
+	amount: number;
+	tipAmount: number;
+}
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+/**
+ * "Offen" heißt hier: tatsächlich gebucht (result = 'gebucht', eine
+ * 'ausverkauft'-Zeile hat nie einen Preis geschuldet), nicht storniert, und
+ * noch nicht vollständig bezahlt (paid_qty < qty -- Teilzahlungen sind
+ * möglich, s. Migration 0006). `unit_price` ist bereits der wirksame Preis
+ * inkl. eines eventuellen Override (siehe editLine.ts).
+ */
+const OPEN_LINES_WHERE = `o.table_id = $1 and ol.result = 'gebucht' and ol.status <> 'storniert' and ol.paid_qty < ol.qty`;
+
+export async function getTableBill(client: PoolClient, tableId: string): Promise<TableBill> {
+	const tableRows = await client.query<{ label: string }>('select label from tables where id = $1', [tableId]);
+	const table = tableRows.rows[0];
+	if (!table) throw new TableNotFoundError(tableId);
+
+	const { rows } = await client.query<{
+		id: string;
+		product_name: string;
+		unit_price: string;
+		open_qty: number;
+	}>(
+		`select ol.id, ol.product_name, ol.unit_price, (ol.qty - ol.paid_qty) as open_qty
+		from order_lines ol
+		join orders o on o.id = ol.order_id
+		where ${OPEN_LINES_WHERE}
+		order by o.created_at asc`,
+		[tableId]
+	);
+
+	const lines = rows.map((row) => {
+		const unitPrice = Number(row.unit_price);
+		return {
+			lineId: row.id,
+			name: row.product_name,
+			unitPrice,
+			openQty: row.open_qty,
+			total: round2(row.open_qty * unitPrice)
+		};
+	});
+
+	return {
+		tableId,
+		tableLabel: table.label,
+		lines,
+		total: round2(lines.reduce((sum, l) => sum + l.total, 0))
+	};
+}
+
+/**
+ * Kassiert eine konkrete Auswahl an Positionen/Mengen (Ebene 1, Bassist-
+ * Vorbild S.20-25: "Teilbetrag" antippen statt immer nur die ganze
+ * Rechnung). Jede Auswahl wird gegen die aktuell wirklich offene Menge
+ * geprüft und per-Zeile gesperrt (`for update of ol`), bevor irgendetwas
+ * geschrieben wird -- zwei gleichzeitige Kassiervorgänge auf dieselbe Zeile
+ * (zwei Geräte, ein hastiger Doppel-Tap) können sich so nie gegenseitig
+ * überbuchen. Trinkgeld hängt am gesamten Vorgang, nicht an einer Zeile.
+ */
+export async function payTableLines(
+	client: PoolClient,
+	tableId: string,
+	selections: PaymentSelection[],
+	tipAmount: number,
+	waiterName: string | null
+): Promise<PaymentResult> {
+	if (selections.length === 0) throw new InvalidSelectionError('Keine Positionen ausgewählt.');
+
+	let amount = 0;
+	const paidLines: { lineId: string; qty: number }[] = [];
+
+	for (const selection of selections) {
+		const { rows } = await client.query<{ table_id: string; qty: number; paid_qty: number; unit_price: string }>(
+			`select o.table_id, ol.qty, ol.paid_qty, ol.unit_price
+			from order_lines ol
+			join orders o on o.id = ol.order_id
+			where ol.id = $1 and ol.result = 'gebucht' and ol.status <> 'storniert'
+			for update of ol`,
+			[selection.lineId]
+		);
+		const line = rows[0];
+		if (!line || line.table_id !== tableId) {
+			throw new InvalidSelectionError(`Position ${selection.lineId} gehört nicht zu diesem Tisch.`);
+		}
+		const openQty = line.qty - line.paid_qty;
+		if (selection.qty <= 0 || selection.qty > openQty) {
+			throw new InvalidSelectionError(`Ungültige Menge für Position ${selection.lineId} (noch offen: ${openQty}).`);
+		}
+
+		const newPaidQty = line.paid_qty + selection.qty;
+		await client.query(
+			`update order_lines set paid_qty = $2, paid_at = case when $2 = qty then now() else paid_at end where id = $1`,
+			[selection.lineId, newPaidQty]
+		);
+		amount += selection.qty * Number(line.unit_price);
+		paidLines.push({ lineId: selection.lineId, qty: selection.qty });
+	}
+
+	amount = round2(amount);
+	const roundedTip = round2(Math.max(0, tipAmount));
+
+	const { rows: paymentRows } = await client.query<{ id: string }>(
+		`insert into payments (table_id, amount, tip_amount, waiter_name) values ($1, $2, $3, $4) returning id`,
+		[tableId, amount, roundedTip, waiterName]
+	);
+	const paymentId = paymentRows[0].id;
+	for (const line of paidLines) {
+		await client.query('insert into payment_lines (payment_id, order_line_id, qty) values ($1, $2, $3)', [
+			paymentId,
+			line.lineId,
+			line.qty
+		]);
+	}
+
+	eventBus.publish({ type: 'orders' });
+
+	return { amount, tipAmount: roundedTip };
+}
+
+/** Summe der noch offenen Beträge je Tisch -- für den Direktzugriff aus dem Sitzplan (Ebene 1, Bassist-Vorbild). */
+export async function getOpenTotals(client: PoolClient): Promise<Record<string, number>> {
+	const { rows } = await client.query<{ table_id: string; total: string }>(
+		`select o.table_id, sum((ol.qty - ol.paid_qty) * ol.unit_price) as total
+		from order_lines ol
+		join orders o on o.id = ol.order_id
+		where ol.result = 'gebucht' and ol.status <> 'storniert' and ol.paid_qty < ol.qty
+		group by o.table_id`
+	);
+	const totals: Record<string, number> = {};
+	for (const row of rows) totals[row.table_id] = round2(Number(row.total));
+	return totals;
+}

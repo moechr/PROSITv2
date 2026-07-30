@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ServerLineEditor from '$lib/components/ServerLineEditor.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import {
@@ -8,6 +9,7 @@
 		overallStatus,
 		statusLabel,
 		statusVariant,
+		formatWaitTime,
 		waitMinutes,
 		type ServerLine,
 		type ServerOrder
@@ -16,20 +18,23 @@
 
 	let {
 		orders,
-		onServe,
 		onCancel,
+		onEdit,
 		showFilter = true,
 		showTable = false,
-		emptyMessage = 'Für diesen Tisch ist noch nichts bestellt.'
+		emptyMessage = 'Für diesen Tisch ist noch nichts bestellt.',
+		mayChangePrice = true
 	}: {
 		orders: ServerOrder[];
-		onServe: (lineId: string) => void;
 		onCancel: (lineId: string) => void;
+		onEdit: (lineId: string, edit: { qty: number; note: string | null; priceOverride: number | null }) => void;
 		/** Aus/an je nach Kontext: in "Meine Bestellungen" sind ohnehin schon alle Bestellungen die eigenen — der Filter wäre dort ein wirkungsloses Bedienelement. */
 		showFilter?: boolean;
 		/** Tischname statt Kellnername in der Kopfzeile — in einer tischübergreifenden Ansicht ist der Tisch die relevante Zusatzinfo, nicht "ich selbst". */
 		showTable?: boolean;
 		emptyMessage?: string;
+		/** TODO: aus Rolle/Berechtigung ableiten (OrderSprinter-Äquivalent `rightchangeprice`), siehe cart.ts. */
+		mayChangePrice?: boolean;
 	} = $props();
 
 	// Sekündlich neu rendern, damit die Wartezeit-Anzeige und der
@@ -40,11 +45,7 @@
 		return () => clearInterval(timer);
 	});
 
-	function formatTime(ts: number) {
-		return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-	}
-
-	/** Kompakt für die immer sichtbare Meta-Zeile, ohne Sekunden — die Zeitleiste unten ist für die genauen Zeiten da. */
+	/** Ohne Sekunden — die Zeitleiste ist jetzt immer sichtbar und soll auf einen Blick lesbar bleiben, nicht wie eine Log-Zeile aussehen. */
 	function formatTimeShort(ts: number) {
 		return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 	}
@@ -70,19 +71,18 @@
 	}
 
 	function editHint(line: ServerLine): string | null {
-		if (line.status === 'serviert' || line.status === 'storniert') return null;
+		// 'fertig' zählt hier schon als abgeschlossen: die Auslieferung läuft bei
+		// uns über einen Zuträger ohne Gerät, die Bedienung quittiert sie nicht
+		// im System (kein "serviert"-Schritt) — "noch änderbar"/"nur stornierbar"
+		// wäre für eine bereits fertige Position irreführend.
+		if (line.status === 'fertig' || line.status === 'serviert' || line.status === 'storniert') return null;
 		return isBeforeRelease(line, now) ? 'noch änderbar' : 'schon an der Station · nur stornierbar';
 	}
 
-	// Zeiten auf Abruf statt immer sichtbar — für "wo bleibt mein Essen"-Nachfragen,
-	// ohne die Zeile im Normalfall zuzumüllen.
-	let expandedLineIds = $state(new Set<string>());
-	function toggleDetails(lineId: string) {
-		const next = new Set(expandedLineIds);
-		if (next.has(lineId)) next.delete(lineId);
-		else next.add(lineId);
-		expandedLineIds = next;
-	}
+	// Bearbeiten-Sheet: über alle (nicht nur gefilterte) Bestellungen suchen,
+	// damit ein Filterwechsel bei offenem Editor ihn nicht unerwartet schließt.
+	let editingLineId = $state<string | null>(null);
+	let editingLine = $derived(orders.flatMap((o) => o.lines).find((l) => l.lineId === editingLineId));
 
 	const timelineSteps: { key: keyof ServerLine; label: string }[] = [
 		{ key: 'orderedAt', label: 'bestellt' },
@@ -122,33 +122,51 @@
 				</header>
 
 				{#each sortedLines(order) as line (line.lineId)}
-					<div class="line" class:done={line.status === 'serviert'} class:cancelled={line.status === 'storniert'}>
-						<button class="line-main" onclick={() => toggleDetails(line.lineId)}>
+					<div
+						class="line"
+						class:done={line.status === 'fertig' || line.status === 'serviert'}
+						class:cancelled={line.status === 'storniert'}
+					>
+						<div class="line-main">
 							<span class="qty-name">{line.qty}× {line.name}</span>
 							{#if line.note}
 								<span class="note">{line.note}</span>
 							{/if}
+							<span class="timeline">
+								{#each timelineSteps as step (step.key)}
+									{@const ts = line[step.key]}
+									{#if typeof ts === 'number'}
+										<span class="timeline-step">{step.label} {formatTimeShort(ts)}</span>
+									{/if}
+								{/each}
+							</span>
 							<span class="meta">
-								{catalog.stationLabel(line.stationId)} · bestellt {formatTimeShort(line.orderedAt)} · wartet {waitMinutes(line, now)}&nbsp;Min
+								{catalog.stationLabel(line.stationId)} · wartet {formatWaitTime(waitMinutes(line, now))}
 								{#if editHint(line)}
 									· {editHint(line)}
 								{/if}
 							</span>
-							{#if expandedLineIds.has(line.lineId)}
-								<span class="timeline">
-									{#each timelineSteps as step (step.key)}
-										{@const ts = line[step.key]}
-										{#if typeof ts === 'number'}
-											<span class="timeline-step">{step.label} {formatTime(ts)}</span>
-										{/if}
-									{/each}
-								</span>
-							{/if}
-						</button>
+						</div>
 						<div class="line-right">
 							<StatusChip variant={statusVariant[line.status]} label={statusLabel[line.status]} />
-							{#if line.status === 'fertig'}
-								<button class="served" onclick={() => onServe(line.lineId)}>serviert</button>
+							{#if line.status === 'offen' && isBeforeRelease(line, now)}
+								<button class="edit" onclick={() => (editingLineId = line.lineId)}>
+								<svg
+									viewBox="0 0 24 24"
+									width="14"
+									height="14"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<path d="M12 20h9" />
+									<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+								</svg>
+								bearbeiten
+							</button>
 							{/if}
 							{#if line.status !== 'serviert' && line.status !== 'storniert'}
 								<button class="cancel" onclick={() => onCancel(line.lineId)}>stornieren</button>
@@ -159,6 +177,15 @@
 			</section>
 		{/each}
 	</div>
+{/if}
+
+{#if editingLine}
+	<ServerLineEditor
+		line={editingLine}
+		{mayChangePrice}
+		onApply={(edit) => onEdit(editingLine.lineId, edit)}
+		onClose={() => (editingLineId = null)}
+	/>
 {/if}
 
 <style>
@@ -245,16 +272,9 @@
 	.line-main {
 		display: flex;
 		flex-direction: column;
-		gap: 0.15em;
+		gap: 0.2em;
 		min-width: 0;
 		flex: 1;
-		border: none;
-		background: none;
-		font: inherit;
-		color: inherit;
-		text-align: left;
-		cursor: pointer;
-		padding: 0;
 	}
 
 	.qty-name {
@@ -296,7 +316,10 @@
 		flex-shrink: 0;
 	}
 
-	.served {
+	.edit {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
 		min-height: 2.2em;
 		padding: 0 var(--space-3);
 		border-radius: var(--radius-sm);

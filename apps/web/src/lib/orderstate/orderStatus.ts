@@ -87,6 +87,14 @@ export function waitMinutes(line: ServerLine, now = Date.now()): number {
 	return Math.max(0, Math.round((until - line.orderedAt) / 60000));
 }
 
+/** Unter einer Stunde in Minuten ("42 Min"), darüber als Stunden:Minuten ("1:05 h") — eine dreistellige Minutenzahl liest sich sonst schwerer ab. */
+export function formatWaitTime(minutes: number): string {
+	if (minutes < 60) return `${minutes} Min`;
+	const hours = Math.floor(minutes / 60);
+	const rest = minutes % 60;
+	return `${hours}:${String(rest).padStart(2, '0')} h`;
+}
+
 /**
  * Gesamtstatus einer Bestellung für die Kurzanzeige: der "schwächste" Status
  * aller noch relevanten Positionen. Alles fertig heißt fertig, sonst zählt

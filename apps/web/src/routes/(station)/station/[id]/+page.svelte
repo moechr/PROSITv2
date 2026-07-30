@@ -158,7 +158,7 @@
 
 	<div class="columns" class:single={mode !== 'beide'}>
 		{#if mode === 'beide' || mode === 'tische'}
-			<section><StationOpenOrders open={openLines} finished={finishedLines} {now} onSetStatus={handleSetStatus} /></section>
+			<section><StationOpenOrders open={openLines} {now} onSetStatus={handleSetStatus} /></section>
 		{/if}
 		{#if mode === 'beide' || mode === 'gesamt'}
 			<section>

@@ -1,15 +1,13 @@
 <script lang="ts">
 	import type { StationLine } from '$lib/orderstate/api';
-	import { statusLabel, waitMinutes, type LineStatus, type ServerLine } from '$lib/orderstate/orderStatus';
+	import { formatWaitTime, statusLabel, waitMinutes, type LineStatus, type ServerLine } from '$lib/orderstate/orderStatus';
 
 	let {
 		open,
-		finished,
 		now,
 		onSetStatus
 	}: {
 		open: StationLine[];
-		finished: StationLine[];
 		now: number;
 		onSetStatus: (lineId: string, status: LineStatus) => void;
 	} = $props();
@@ -65,7 +63,7 @@
 							onclick={() =>
 								onSetStatus(line.lineId, line.status === 'offen' ? 'in_arbeit' : 'fertig')}
 						>
-							<span class="wait">{waitMinutes(line, now)}&nbsp;Min</span>
+							<span class="wait">{formatWaitTime(waitMinutes(line, now))}</span>
 							<span class="name">
 								{line.qty}× {line.name}
 								{#if line.note}
@@ -99,43 +97,29 @@
 	{/each}
 {/if}
 
-{#if finished.length > 0}
-	<h2 class="finished-head">Zuletzt fertig / storniert</h2>
-	{#each finished as { order, line } (line.lineId)}
-		<div class="finished-line" class:cancelled={line.status === 'storniert'}>
-			<span>
-				{line.qty}× {line.name}
-				<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
-			</span>
-			{#if line.status === 'storniert'}
-				<span class="storno-marker">storniert</span>
-			{:else}
-				<button class="undo" onclick={() => onSetStatus(line.lineId, 'offen')}>zurück</button>
-			{/if}
-		</div>
-	{/each}
-{/if}
-
 <style>
 	h2 {
 		font-size: 1.05rem;
 		margin: 0 0 var(--space-3);
 	}
 
-	.finished-head {
-		margin-top: var(--space-5);
-	}
-
 	.empty {
 		color: var(--color-text-muted);
 	}
 
+	/* Deutlicher eigener Rahmen pro Tisch statt nur eines Abstands — in der
+	   Küche auf einen Blick über den Raum hinweg sonst schwer zu erkennen, wo
+	   ein Tisch endet und der nächste anfängt. */
 	.table-group {
 		display: grid;
 		grid-template-columns: 1fr auto;
 		align-items: start;
 		gap: var(--space-3);
-		margin-bottom: var(--space-4);
+		margin-bottom: var(--space-5);
+		padding: var(--space-3);
+		border: 2px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-bg);
 	}
 
 	.lines {
@@ -237,41 +221,4 @@
 		letter-spacing: 0.04em;
 	}
 
-	.finished-line {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2);
-		padding: var(--space-2) var(--space-3);
-		border-bottom: 1px solid var(--color-border);
-		font-size: 0.92rem;
-		opacity: 0.75;
-	}
-
-	.finished-line.cancelled {
-		opacity: 1;
-		background: var(--color-crit-bg);
-	}
-
-	.muted {
-		color: var(--color-text-muted);
-	}
-
-	.undo {
-		border: none;
-		background: none;
-		color: var(--color-accent);
-		font-weight: 600;
-		cursor: pointer;
-		min-height: 2.2em;
-	}
-
-	.storno-marker {
-		flex-shrink: 0;
-		font-size: 0.8rem;
-		font-weight: 700;
-		color: var(--color-crit);
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-	}
 </style>

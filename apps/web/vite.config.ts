@@ -3,6 +3,13 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+	server: {
+		// Caddy (infra/Caddyfile) reicht Requests mit dem ursprünglichen Host-
+		// Header durch (prosit.moehome.de), nicht mit localhost:5183 — Vites
+		// Host-Header-Schutz (gegen DNS-Rebinding) lehnt sonst alles ab, was
+		// nicht explizit erlaubt ist.
+		allowedHosts: ['prosit.moehome.de']
+	},
 	plugins: [
 		sveltekit(),
 		VitePWA({

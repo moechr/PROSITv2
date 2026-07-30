@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
 import { AlreadyServedError, cancelLine, LineNotFoundError } from '../orders/cancelLine.js';
+import { editLine, InsufficientStockError, NotEditableError } from '../orders/editLine.js';
+import { getOpenTotals, getTableBill, InvalidSelectionError, payTableLines, TableNotFoundError } from '../orders/payTable.js';
 
 /**
  * Response-Form bewusst deckungsgleich mit apps/web's ServerOrder/ServerLine
@@ -274,6 +276,117 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			if (err instanceof AlreadyServedError) return reply.code(409).send({ error: 'already_served', message: err.message });
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
+		} finally {
+			client.release();
+		}
+	});
+
+	/**
+	 * Echtes In-Place-Bearbeiten (Ebene 1) statt nur Stornieren, solange die
+	 * Position noch im Änderungsfenster ist (vor der Freigabe an die
+	 * Station). qty muss weiterhin mindestens 1 sein — komplettes Entfernen
+	 * läuft bewusst über /cancel, nicht über qty=0 hier.
+	 */
+	app.patch('/order-lines/:lineId/edit', async (request, reply) => {
+		const params = z.object({ lineId: z.string().uuid() }).safeParse(request.params);
+		const body = z
+			.object({
+				qty: z.number().int().positive(),
+				note: z.string().nullish(),
+				priceOverride: z.number().nonnegative().nullish()
+			})
+			.safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await editLine(client, params.data.lineId, {
+				qty: body.data.qty,
+				note: body.data.note ?? null,
+				priceOverride: body.data.priceOverride ?? null
+			});
+			await client.query('commit');
+			return reply.send({ lineId: params.data.lineId });
+		} catch (err) {
+			await client.query('rollback');
+			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message });
+			if (err instanceof NotEditableError) return reply.code(409).send({ error: 'not_editable', message: err.message });
+			if (err instanceof InsufficientStockError) {
+				return reply.code(409).send({ error: 'insufficient_stock', message: err.message });
+			}
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		} finally {
+			client.release();
+		}
+	});
+
+	/** Grundlage für den Zahldialog (Ebene 1): Summe der aktuell offenen, unbezahlten Positionen eines Tisches. */
+	app.get('/tables/:tableId/bill', async (request, reply) => {
+		const params = z.object({ tableId: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_params' });
+
+		const pool = getPool();
+		const client = await pool.connect();
+		try {
+			const bill = await getTableBill(client, params.data.tableId);
+			return reply.send(bill);
+		} catch (err) {
+			if (err instanceof TableNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message });
+			throw err;
+		} finally {
+			client.release();
+		}
+	});
+
+	/**
+	 * "Als bezahlt markieren" — kassiert eine konkrete Auswahl an
+	 * Positionen/Mengen (Ebene 1, Bassist-Vorbild S.20-25: Teilbeträge
+	 * möglich, nicht nur die ganze Rechnung auf einmal). Trinkgeld optional,
+	 * gehört zu diesem einen Kassiervorgang.
+	 */
+	app.post('/tables/:tableId/pay', async (request, reply) => {
+		const params = z.object({ tableId: z.string().uuid() }).safeParse(request.params);
+		const body = z
+			.object({
+				lines: z.array(z.object({ lineId: z.string().uuid(), qty: z.number().int().positive() })).min(1),
+				tipAmount: z.number().nonnegative().optional(),
+				waiterName: z.string().nullish()
+			})
+			.safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			const result = await payTableLines(
+				client,
+				params.data.tableId,
+				body.data.lines,
+				body.data.tipAmount ?? 0,
+				body.data.waiterName ?? null
+			);
+			await client.query('commit');
+			return reply.send(result);
+		} catch (err) {
+			await client.query('rollback');
+			if (err instanceof InvalidSelectionError) return reply.code(409).send({ error: 'invalid_selection', message: err.message });
+			throw err;
+		} finally {
+			client.release();
+		}
+	});
+
+	/** Direktzugriff aus dem Sitzplan (Ebene 1, Bassist-Vorbild): offener Betrag je Tisch, für alle Tische auf einmal. */
+	app.get('/tables/open-totals', async (_request, reply) => {
+		const pool = getPool();
+		const client = await pool.connect();
+		try {
+			const totals = await getOpenTotals(client);
+			return reply.send({ totals });
 		} finally {
 			client.release();
 		}

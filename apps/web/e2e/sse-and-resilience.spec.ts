@@ -89,7 +89,7 @@ test('Warenkorb-Entwurf und Kellnername überleben einen Reload', async ({ page 
 	// Kellner-Zuordnung, sobald die Bestellung abgeschickt und im
 	// Bestellstatus angezeigt wird.
 	await page.getByRole('button', { name: 'Bestellung senden' }).click();
-	await page.getByRole('button', { name: /Status dieses Tisches/ }).click();
+	await page.getByRole('button', { name: /Status öffnen/ }).click();
 	// .first(): wiederholte Testläufe häufen an Stammtisch mehrere
 	// Christian-Bestellungen an, hier reicht der Nachweis, dass mindestens
 	// eine mit dem persistierten Namen erscheint.
