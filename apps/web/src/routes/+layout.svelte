@@ -11,6 +11,16 @@
 	onMount(() => {
 		catalog.init();
 
+		// Service-Worker-Registrierung (Ebene 9): @vite-pwa/sveltekit injiziert
+		// das übliche <svelte:head>-Manifest-Link-Tag NICHT automatisch -- und
+		// bei dieser App (siehe +layout.ts: `export const ssr = false`, bewusst
+		// rein clientseitig gerendert) würde serverseitiges <svelte:head>
+		// ohnehin nie im ersten Response landen. Die Registrierung selbst ist
+		// aber reiner Client-Code und läuft hier unabhängig davon ganz normal;
+		// das Manifest-Link-Tag selbst steht deshalb statisch in app.html statt
+		// dynamisch injiziert zu werden.
+		import('virtual:pwa-register').then(({ registerSW }) => registerSW({ immediate: true }));
+
 		// SvelteKit lädt den JS-Code jeder Route erst beim ersten Aufruf nach
 		// (im Dev-Server sichtbar, aber ohne Service-Worker-Precache genauso im
 		// Produktionsbuild) — bricht das WLAN, bevor eine Route in dieser
@@ -20,10 +30,11 @@
 		// vorladen schließt genau diese Lücke, unabhängig davon, welche Rolle
 		// zuerst dran ist oder welchen Tisch die Bedienung zuerst öffnet — die
 		// Platzhalter-IDs lösen nur den Routen-Code auf, laden keine echten
-		// Daten. Kein vollständiger Ersatz für einen Service-Worker-Precache
-		// (der braucht HTTPS, Ebene 9, noch nicht umgesetzt), aber deckt den
-		// weit häufigeren Fall "WLAN bricht mitten in einer laufenden
-		// Sitzung weg" zuverlässig ab.
+		// Daten. Ergänzt (nicht ersetzt) den Service-Worker-Precache oben: der
+		// Precache deckt den kompletten Kaltstart ab (App-Shell inkl. HTML),
+		// dieser Vorlade-Mechanismus greift zusätzlich sofort nach dem
+		// Erststart, noch bevor der Service Worker sich das erste Mal aktiviert
+		// hat.
 		for (const path of ['/tables', '/tables/preload', '/my-orders', '/station', '/station/preload']) {
 			preloadCode(path).catch(() => {});
 		}

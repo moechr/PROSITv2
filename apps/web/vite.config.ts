@@ -1,6 +1,6 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
-import { VitePWA } from 'vite-plugin-pwa';
+import { SvelteKitPWA } from '@vite-pwa/sveltekit';
 
 export default defineConfig({
 	server: {
@@ -12,7 +12,7 @@ export default defineConfig({
 	},
 	plugins: [
 		sveltekit(),
-		VitePWA({
+		SvelteKitPWA({
 			registerType: 'autoUpdate',
 			manifest: {
 				name: 'PROSIT',
@@ -29,7 +29,37 @@ export default defineConfig({
 				]
 			},
 			workbox: {
-				globPatterns: ['**/*.{js,css,html,ico,png,svg,webp}']
+				// Kein statisches HTML im Build (ssr=false, siehe routes/+layout.ts
+				// -- die Shell kommt dynamisch aus dem Node-Server, keine Datei, die
+				// globPatterns fänden könnte). Die naheliegende Lösung
+				// (`navigateFallback: '/'`) griff real getestet NICHT: sie
+				// registriert selbst eine NavigationRoute, gebunden an einen
+				// *precached* Eintrag für "/" -- den es mangels statischem HTML nie
+				// gibt. Diese NavigationRoute fängt aber trotzdem JEDE
+				// Navigationsanfrage zuerst ab (zuerst registrierte Route gewinnt
+				// bei Workbox), bevor die eigentlich gewünschte runtimeCaching-Regel
+				// unten je zum Zug kommt -- Ergebnis war ein sofortiger Fehlschlag
+				// statt eines Netzwerkversuchs. Ohne navigateFallback übernimmt
+				// ausschließlich diese eine Regel jede Navigation: online wird
+				// frisch geladen und die Antwort dabei in den "pages"-Cache gelegt,
+				// offline greift automatisch der zuletzt gecachte Stand. Da die App
+				// ohnehin rein clientseitig routet (identische Shell für jede
+				// Route), reicht ein einziger gecachter Eintrag für alle
+				// Navigationsziele.
+				globPatterns: ['**/*.{js,css,ico,png,svg,webp}'],
+				// @vite-pwa/sveltekit setzt navigateFallback sonst selbst auf "/",
+				// sobald der Schlüssel im workbox-Objekt fehlt (eigener sinnvoller
+				// SPA-Default für den Normalfall mit statischem HTML) -- hier
+				// explizit auf undefined, um genau das zu unterdrücken (s.
+				// Kommentar oben, warum das für diese App nicht funktioniert).
+				navigateFallback: undefined,
+				runtimeCaching: [
+					{
+						urlPattern: ({ request }) => request.mode === 'navigate',
+						handler: 'NetworkFirst',
+						options: { cacheName: 'pages' }
+					}
+				]
 			}
 		})
 	]
