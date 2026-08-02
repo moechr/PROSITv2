@@ -90,6 +90,12 @@ body {
 	margin: 0;
 	padding: 0;
 	height: 100%;
+	/* Kiosk-Charakter: Pinch-/Doppeltipp-Zoom soll sich nicht versehentlich
+	   mitten im Bestellvorgang auslösen lassen. Deckt Chrome/Firefox/die
+	   meisten iOS-Safari-Versionen ab; die viewport-meta-Einstellung allein
+	   (app.html) wird von iOS Safari nur unzuverlässig respektiert, daher
+	   zusätzlich der touchmove/gesturestart-Handler in +layout.svelte. */
+	touch-action: manipulation;
 }
 
 body {

@@ -27,6 +27,7 @@
 	import { cancelLine, editLine, fetchTableOrders, POLL_INTERVAL_MS, setTableBillingMode } from '$lib/orderstate/api';
 	import { startPolling } from '$lib/poll';
 	import { subscribeToEvents } from '$lib/sse';
+	import { swipeTabs } from '$lib/swipeTabs';
 	import type { ServerOrder } from '$lib/orderstate/orderStatus';
 	import { session } from '$lib/session.svelte';
 
@@ -331,7 +332,14 @@
 			onSelect={(id) => (activeCategory = id)}
 		/>
 
-		<div class="list">
+		<div
+			class="list"
+			use:swipeTabs={{
+				tabs: categoryTabs,
+				activeId: activeCategory,
+				onSelect: (id) => (activeCategory = id)
+			}}
+		>
 			{#each visibleProducts as product (product.id)}
 				{@const inCartQty = cart
 					.filter((l) => l.productId === product.id)

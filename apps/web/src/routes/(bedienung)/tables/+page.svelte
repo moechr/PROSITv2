@@ -6,6 +6,7 @@
 	import { fetchTableOverview, POLL_INTERVAL_MS, type TableOverview } from '$lib/orderstate/api';
 	import { startPolling } from '$lib/poll';
 	import { subscribeToEvents } from '$lib/sse';
+	import { swipeTabs } from '$lib/swipeTabs';
 
 	let activeRoomId = $state('');
 	let quickJumpOpen = $state(false);
@@ -76,7 +77,10 @@
 
 <CategoryTabs tabs={roomTabs} activeId={activeRoomId} onSelect={(id) => (activeRoomId = id)} />
 
-<div class="list">
+<div
+	class="list"
+	use:swipeTabs={{ tabs: roomTabs, activeId: activeRoomId, onSelect: (id) => (activeRoomId = id) }}
+>
 	{#if !catalog.loaded}
 		<p class="empty">Lädt…</p>
 	{:else if activeRoom}

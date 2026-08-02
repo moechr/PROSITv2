@@ -14,9 +14,26 @@
 	// serverseitig vorgerendertes Markup, das kurz "falsch" aufblitzen könnte.
 	theme.init();
 
+	// Pinch-to-Zoom zusätzlich zur viewport-meta (app.html) unterdrücken --
+	// die meta-Einstellung allein wird v. a. von iOS Safari nur
+	// unzuverlässig respektiert. `gesturestart`/`gesturechange` sind
+	// Safari-eigene Events für die Zwei-Finger-Geste; der touchmove-Handler
+	// deckt den Rest ab (>1 gleichzeitiger Kontaktpunkt = Pinch-Versuch).
+	// Muss `passive: false` sein, sonst greift `preventDefault()` nicht.
+	function preventGesture(event: Event) {
+		event.preventDefault();
+	}
+	function preventPinchMove(event: TouchEvent) {
+		if (event.touches.length > 1) event.preventDefault();
+	}
+
 	// App-weit statt nur in (bedienung): die Login-Ansicht braucht die
 	// Stationsliste bereits fürs Springen zu /station/:id.
 	onMount(() => {
+		document.addEventListener('gesturestart', preventGesture, { passive: false });
+		document.addEventListener('gesturechange', preventGesture, { passive: false });
+		document.addEventListener('touchmove', preventPinchMove, { passive: false });
+
 		catalog.init();
 
 		// Service-Worker-Registrierung (Ebene 9): @vite-pwa/sveltekit injiziert
