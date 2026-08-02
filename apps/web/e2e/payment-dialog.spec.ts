@@ -28,7 +28,7 @@ test('Zahldialog: offene Positionen anzeigen und als bezahlt markieren', async (
 	await page.getByRole('button', { name: 'Bestellung senden' }).click();
 
 	await page.getByRole('button', { name: /Status öffnen/ }).click();
-	await page.getByRole('button', { name: 'Bezahlen' }).click();
+	await page.getByRole('button', { name: 'Bezahldialog öffnen' }).click();
 
 	const dialogLine = page.locator('.line-tap', { hasText: PRODUCT }).last();
 	await expect(dialogLine).toBeVisible({ timeout: 10000 });
@@ -46,7 +46,7 @@ test('Zahldialog: offene Positionen anzeigen und als bezahlt markieren', async (
 	// bezahlt (markTablePaid bucht immer die komplette offene Menge) -- die
 	// Rechnung muss also leer sein, unabhängig davon, was frühere Testläufe
 	// an diesem Tisch schon bestellt hatten.
-	await page.getByRole('button', { name: 'Bezahlen' }).click();
+	await page.getByRole('button', { name: 'Bezahldialog öffnen' }).click();
 	await expect(page.getByText('Keine offenen, unbezahlten Positionen an diesem Tisch.')).toBeVisible({
 		timeout: 10000
 	});

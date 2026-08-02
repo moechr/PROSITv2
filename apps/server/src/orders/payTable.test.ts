@@ -3,7 +3,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bookOrder, type IncomingOrder } from './bookOrder.js';
 import { cancelLine } from './cancelLine.js';
-import { getOpenTotals, getTableBill, InvalidSelectionError, payTableLines, TableNotFoundError } from './payTable.js';
+import { getTableBill, getTableOverview, InvalidSelectionError, payTableLines, TableNotFoundError } from './payTable.js';
 
 describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 	const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -219,15 +219,28 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 		expect(rows[0].paid_qty).toBe(0);
 	});
 
-	it('bündelt offene Beträge über alle Tische für den Sitzplan-Direktzugriff', async () => {
+	it('bündelt offenen Betrag und Anzahl noch aktiver Positionen je Tisch für die Tischübersicht', async () => {
 		const tableId = await createTable();
 		const productId = await createProduct(6);
-		await order(tableId, productId, 2, 6); // 12.00
+		await order(tableId, productId, 2, 6); // 12.00, noch offen
+		const lineB = await order(tableId, productId, 1, 6); // 6.00, wird gleich als Sofortabrechnung bezahlt
+
+		const payClient = await pool.connect();
+		try {
+			await payClient.query('begin');
+			await payTableLines(payClient, tableId, [{ lineId: lineB, qty: 1 }], 0, null);
+			await payClient.query('commit');
+		} finally {
+			payClient.release();
+		}
 
 		const client = await pool.connect();
 		try {
-			const totals = await getOpenTotals(client);
-			expect(totals[tableId]).toBe(12);
+			const overview = await getTableOverview(client);
+			// Nur lineA ist noch unbezahlt -> 12.00, nicht 18.00.
+			expect(overview[tableId].openTotal).toBe(12);
+			// Beide Zeilen sind unabhängig vom Bezahlstatus noch 'offen' (in Bearbeitung) -> 2.
+			expect(overview[tableId].activeCount).toBe(2);
 		} finally {
 			client.release();
 		}

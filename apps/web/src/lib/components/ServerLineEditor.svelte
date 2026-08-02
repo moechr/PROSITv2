@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { catalog } from '$lib/catalog.svelte';
 	import type { ServerLine } from '$lib/orderstate/orderStatus';
+	import { scrollLock } from '$lib/scrollLock';
 
 	/**
 	 * Bearbeitet eine bereits gesendete, noch nicht freigegebene Position
@@ -66,8 +67,8 @@
 	}
 </script>
 
-<div class="backdrop" onclick={onClose} role="presentation"></div>
-<div class="sheet">
+<div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
+<div class="sheet scroll-shadows">
 	<h2>{line.name}</h2>
 	<p class="unit-price">
 		{effectiveUnitPrice.toFixed(2)}&nbsp;€ / Stück
@@ -122,7 +123,7 @@
 		bottom: var(--tap-min);
 		max-height: calc(90vh - var(--tap-min));
 		overflow-y: auto;
-		background: var(--color-surface);
+		/* Hintergrund kommt von .scroll-shadows (tokens.css). */
 		border-radius: var(--radius) var(--radius) 0 0;
 		padding: var(--space-5) var(--space-4);
 		box-shadow: 0 -4px 20px rgb(0 0 0 / 15%);

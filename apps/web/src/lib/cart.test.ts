@@ -70,10 +70,11 @@ describe('Warenkorb', () => {
 	describe('Änderung nur auf eine Einheit', () => {
 		it('spaltet eine Einheit mit Sonderwunsch ab und lässt den Rest unberührt', () => {
 			const cart = cartWith(3);
+			// qty = gewünschte Gesamtmenge (hier unverändert 3), nicht "wie viele abspalten".
 			const changed = applyLineChanges(
 				cart,
 				cart[0].lineId,
-				{ qty: 1, note: 'ohne Eis', priceOverride: null },
+				{ qty: 3, note: 'ohne Eis', priceOverride: null },
 				'one'
 			);
 
@@ -91,7 +92,7 @@ describe('Warenkorb', () => {
 			const changed = applyLineChanges(
 				cart,
 				cart[0].lineId,
-				{ qty: 1, note: '', priceOverride: 0 },
+				{ qty: 2, note: '', priceOverride: 0 },
 				'one'
 			);
 			// 1× regulär 3.80 + 1× auf 0 gesetzt
@@ -104,7 +105,7 @@ describe('Warenkorb', () => {
 			const changed = applyLineChanges(
 				cart,
 				cart[0].lineId,
-				{ qty: 1, note: '', priceOverride: null },
+				{ qty: 3, note: '', priceOverride: null },
 				'one'
 			);
 			// nichts geändert -> wieder eine einzige Zeile mit 3
@@ -112,17 +113,35 @@ describe('Warenkorb', () => {
 			expect(changed[0].qty).toBe(3);
 		});
 
-		it('verbraucht die ganze Zeile, wenn alle Einheiten abgespalten werden', () => {
-			const cart = cartWith(2);
+		it('verbraucht die ganze Zeile, wenn die Gesamtmenge bei 1 bleibt', () => {
+			const cart = cartWith(1);
 			const changed = applyLineChanges(
 				cart,
 				cart[0].lineId,
-				{ qty: 2, note: 'scharf', priceOverride: null },
+				{ qty: 1, note: 'scharf', priceOverride: null },
 				'one'
 			);
 			expect(changed).toHaveLength(1);
-			expect(changed[0].qty).toBe(2);
+			expect(changed[0].qty).toBe(1);
 			expect(changed[0].note).toBe('scharf');
+		});
+
+		it('erhöht die Gesamtmenge und gibt nur der neuen Einheit den Sonderwunsch (Nutzerfall: mit + von 1 auf 2 erhöhen und dabei abspalten)', () => {
+			const cart = cartWith(1);
+			const changed = applyLineChanges(
+				cart,
+				cart[0].lineId,
+				{ qty: 2, note: 'ohne Eis', priceOverride: null },
+				'one'
+			);
+
+			expect(changed).toHaveLength(2);
+			expect(cartCount(changed)).toBe(2);
+
+			const plain = changed.find((l) => !l.note);
+			const special = changed.find((l) => l.note === 'ohne Eis');
+			expect(plain?.qty).toBe(1);
+			expect(special?.qty).toBe(1);
 		});
 	});
 
@@ -131,7 +150,7 @@ describe('Warenkorb', () => {
 		const withNote = applyLineChanges(
 			cart,
 			cart[0].lineId,
-			{ qty: 1, note: 'ohne Eis', priceOverride: null },
+			{ qty: 2, note: 'ohne Eis', priceOverride: null },
 			'one'
 		);
 		const afterAdd = addUnit(withNote, bier);

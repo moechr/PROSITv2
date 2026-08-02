@@ -50,7 +50,7 @@ test('Zahldialog: Teilbetrag antippen, Trinkgeld eintragen, in zwei Runden ferti
 	await page.getByRole('button', { name: 'Bestellung senden' }).click();
 
 	await page.getByRole('button', { name: /Status öffnen/ }).click();
-	await page.getByRole('button', { name: 'Bezahlen' }).click();
+	await page.getByRole('button', { name: 'Bezahldialog öffnen' }).click();
 
 	const line = page.locator('.line-tap', { hasText: PRODUCT }).last();
 	await expect(line).toBeVisible({ timeout: 10000 });
@@ -65,16 +65,22 @@ test('Zahldialog: Teilbetrag antippen, Trinkgeld eintragen, in zwei Runden ferti
 	await expect(line).toContainText('1/3×');
 	await expect(page.locator('.total')).toContainText('3.00');
 
-	// Trinkgeld: 5,00 € gegeben auf 3,00 € Teilbetrag -> 2,00 € Trinkgeld.
+	// 5,00 € gegeben auf 3,00 € Teilbetrag -> standardmäßig 2,00 € Rückgeld
+	// (nicht automatisch Trinkgeld) -- erst die Checkbox macht daraus Trinkgeld.
 	await page.getByLabel(/Erhalten/).fill('5');
+	await expect(page.getByText('Rückgeld: 2.00')).toBeVisible();
+	await page.getByLabel(/Gast lässt das Rückgeld als Trinkgeld da/).check();
 	await expect(page.getByText('Trinkgeld: 2.00')).toBeVisible();
 
 	await page.getByRole('button', { name: 'Als bezahlt markieren' }).click();
 
-	// Nur ein Teil war ausgewählt -> Dialog bleibt offen, Rest (2×) ist wieder unausgewählt (0,00 €).
+	// Nur ein Teil war ausgewählt -> Dialog bleibt offen, Rest (2×) ist wieder
+	// unausgewählt, zeigt aber weiterhin den vollen Preis dieser Restmenge
+	// (2 × 3,00 €), nicht 0,00 € -- der Preis ist immer sichtbar, nur die
+	// Hervorhebung ändert sich mit der Auswahl.
 	await expect(page.getByRole('heading', { name: 'Bezahlen' })).toBeVisible();
 	await expect(line).toContainText('2×');
-	await expect(line).toContainText('0.00');
+	await expect(line).toContainText('6.00');
 	await expect(page.getByLabel(/Erhalten/)).toHaveValue('');
 
 	// Summenzeile antippen wählt den Rest komplett aus -> "Alles abwählen"-Beschriftung, ganzer Restbetrag.

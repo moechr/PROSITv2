@@ -3,8 +3,16 @@
 	import { preloadCode } from '$app/navigation';
 	import '$lib/styles/tokens.css';
 	import { catalog } from '$lib/catalog.svelte';
+	import { theme } from '$lib/theme.svelte';
 
 	let { children } = $props();
+
+	// Noch vor onMount (also so früh wie möglich, kein zusätzlicher
+	// Render-Frame mit falschem Farbschema): setzt bei Bedarf sofort
+	// data-theme, bevor überhaupt etwas sichtbar wird -- diese App rendert
+	// ohnehin komplett clientseitig (ssr=false), es gibt also kein
+	// serverseitig vorgerendertes Markup, das kurz "falsch" aufblitzen könnte.
+	theme.init();
 
 	// App-weit statt nur in (bedienung): die Login-Ansicht braucht die
 	// Stationsliste bereits fürs Springen zu /station/:id.

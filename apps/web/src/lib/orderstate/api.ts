@@ -146,12 +146,19 @@ export async function payTable(
 	return res.json();
 }
 
-/** Direktzugriff aus dem Sitzplan (Ebene 1, Bassist-Vorbild) — offener Betrag je Tisch, für alle Tische auf einmal. */
-export async function fetchOpenTotals(): Promise<Record<string, number>> {
-	const res = await fetch(`${apiBase}/tables/open-totals`);
-	if (!res.ok) throw new Error(`Offene Beträge konnten nicht geladen werden (${res.status})`);
+export interface TableOverview {
+	/** Noch nicht bezahlter Betrag — Direktzugriff aus dem Sitzplan (Ebene 1, Bassist-Vorbild). */
+	openTotal: number;
+	/** Anzahl Positionen, die noch in Bearbeitung sind (offen/in_arbeit) — unabhängig vom Bezahlstatus. */
+	activeCount: number;
+}
+
+/** Auf-einen-Blick-Übersicht für die Tischliste (Ebene 1) — für alle Tische auf einmal. */
+export async function fetchTableOverview(): Promise<Record<string, TableOverview>> {
+	const res = await fetch(`${apiBase}/tables/overview`);
+	if (!res.ok) throw new Error(`Tischübersicht konnte nicht geladen werden (${res.status})`);
 	const body = await res.json();
-	return body.totals;
+	return body.overview;
 }
 
 /** Umschalter für die Sofortabrechnung (Ebene 1) — "Flag am Tisch", direkt aus der Tischansicht heraus setzbar. */

@@ -84,9 +84,12 @@ export function removeLine(cart: CartLine[], lineId: string): CartLine[] {
  * Wendet Änderungen auf eine Zeile an.
  *
  * scope 'all'  — die ganze Zeile übernimmt Sonderwunsch/Preis, `qty` setzt die Menge neu.
- * scope 'one'  — genau eine Einheit wird abgespalten und erhält die Änderungen; die
- *                Restmenge der Ursprungszeile bleibt unverändert. `changes.qty` ist dabei
- *                die Menge der abgespaltenen Einheit(en), mindestens 1.
+ * scope 'one'  — die Zeile hat danach insgesamt `changes.qty` Einheiten (kann größer oder
+ *                kleiner als vorher sein), davon genau 1 mit den neuen Angaben
+ *                (Sonderwunsch/Preis); der Rest (`changes.qty - 1`) behält die *bisherigen*
+ *                Angaben der Ursprungszeile unverändert. So lässt sich "Menge erhöhen" und
+ *                "eine Einheit abweichend belegen" in einem Schritt kombinieren -- z. B. von
+ *                1 auf 2 erhöhen, wobei nur die neue Einheit einen Sonderwunsch bekommt.
  *
  * Entsteht durch die Änderung eine Variante, die es schon gibt, werden die Zeilen
  * zusammengeführt statt doppelt geführt.
@@ -115,16 +118,17 @@ export function applyLineChanges(
 		return mergeDuplicates(cart.map((l) => (l.lineId === lineId ? updated : l)));
 	}
 
-	// scope === 'one': eine Einheit abspalten
-	const splitQty = Math.max(1, Math.min(changes.qty, target.qty));
-	const remaining = target.qty - splitQty;
+	// scope === 'one': neue Gesamtmenge ist changes.qty, davon 1 Einheit mit
+	// den neuen Angaben, der Rest bleibt bei den bisherigen Angaben der Zeile.
+	const newTotal = Math.max(1, changes.qty);
+	const remaining = newTotal - 1;
 
 	const withoutSplit =
 		remaining > 0
 			? cart.map((l) => (l.lineId === lineId ? { ...l, qty: remaining } : l))
 			: removeLine(cart, lineId);
 
-	const split = newLine(target.productId, target.name, target.basePrice, splitQty, note, priceOverride);
+	const split = newLine(target.productId, target.name, target.basePrice, 1, note, priceOverride);
 	return mergeDuplicates([...withoutSplit, split]);
 }
 

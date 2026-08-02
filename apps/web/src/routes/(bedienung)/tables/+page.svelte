@@ -1,10 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
-	import ListRow from '$lib/components/ListRow.svelte';
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
 	import { catalog } from '$lib/catalog.svelte';
-	import { fetchOpenTotals, POLL_INTERVAL_MS } from '$lib/orderstate/api';
+	import { fetchTableOverview, POLL_INTERVAL_MS, type TableOverview } from '$lib/orderstate/api';
 	import { startPolling } from '$lib/poll';
 	import { subscribeToEvents } from '$lib/sse';
 
@@ -12,21 +11,23 @@
 	let quickJumpOpen = $state(false);
 	let quickJumpError = $state('');
 
-	// Direktzugriff aus dem Sitzplan (Ebene 1, Bassist-Vorbild S.20): jeder
-	// Tisch mit offenem Betrag zeigt ihn direkt als Chip, ein Tap springt
-	// direkt in den Zahldialog statt erst über Status öffnen -> Bezahlen.
-	let openTotals = $state<Record<string, number>>({});
-	async function reloadTotals() {
+	// Auf-einen-Blick-Übersicht pro Tisch (Ebene 1): offener Betrag als Chip
+	// (Bassist-Vorbild S.20, ein Tap springt direkt in den Zahldialog statt
+	// erst über Status öffnen -> Bezahlen) und eine Positionszahl-Badge für
+	// noch in Bearbeitung befindliche Bestellungen, damit die Bedienung nicht
+	// jeden Tisch einzeln öffnen muss, um zu sehen, wo noch was los ist.
+	let overview = $state<Record<string, TableOverview>>({});
+	async function reloadOverview() {
 		try {
-			openTotals = await fetchOpenTotals();
+			overview = await fetchTableOverview();
 		} catch {
 			// Verbindung kurz weg — bleibt einfach beim letzten bekannten Stand.
 		}
 	}
-	$effect(() => startPolling(reloadTotals, POLL_INTERVAL_MS));
+	$effect(() => startPolling(reloadOverview, POLL_INTERVAL_MS));
 	$effect(() =>
 		subscribeToEvents((event) => {
-			if (event.type === 'orders') reloadTotals();
+			if (event.type === 'orders') reloadOverview();
 		})
 	);
 
@@ -80,17 +81,36 @@
 		<p class="empty">Lädt…</p>
 	{:else if activeRoom}
 		{#each activeRoom.tables as table (table.id)}
-			{@const openTotal = openTotals[table.id]}
-			{#if openTotal > 0}
-				<div class="table-row">
-					<button class="table-main" onclick={() => goto(`/tables/${table.id}`)}>{table.label}</button>
-					<button class="pay-chip" onclick={() => goto(`/tables/${table.id}?pay=1`)}>
-						{openTotal.toFixed(2)}&nbsp;€
+			{@const openTotal = overview[table.id]?.openTotal ?? 0}
+			{@const activeCount = overview[table.id]?.activeCount ?? 0}
+			<div class="table-row">
+				<button class="table-main" onclick={() => goto(`/tables/${table.id}`)}>
+					<span class="label">{table.label}</span>
+					{#if activeCount > 0}
+						<span class="active-badge" title="{activeCount} Position(en) noch in Bearbeitung">
+							<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<circle cx="12" cy="12" r="9" />
+								<path d="M12 7v5l3 3" />
+							</svg>
+							{activeCount}
+						</span>
+					{/if}
+				</button>
+				{#if openTotal > 0}
+					<button
+						class="pay-chip"
+						onclick={() => goto(`/tables/${table.id}?pay=1`)}
+						aria-label="Bezahlen ({openTotal.toFixed(2)} €)"
+						title="Noch offen: {openTotal.toFixed(2)} €"
+					>
+						<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<circle cx="12" cy="12" r="9" />
+							<path d="M15 8.5a3.5 3.5 0 0 0-3-1.5c-2 0-3.5 1.5-3.5 4s1.5 4 3.5 4a3.5 3.5 0 0 0 3-1.5" />
+							<path d="M7.5 10.5h5M7.5 13.5h5" />
+						</svg>
 					</button>
-				</div>
-			{:else}
-				<ListRow title={table.label} onclick={() => goto(`/tables/${table.id}`)} />
-			{/if}
+				{/if}
+			</div>
 		{/each}
 	{/if}
 </div>
@@ -135,8 +155,8 @@
 		border-top: 1px solid var(--color-border);
 	}
 
-	/* Eigene Zeile statt ListRow, sobald ein Bezahlen-Chip dazukommt -- zwei
-	   unabhängige Tap-Ziele nebeneinander lassen sich nicht als verschachtelte
+	/* Bewusst kein ListRow: zwei unabhängige Tap-Ziele (Tisch öffnen,
+	   Bezahlen-Chip) nebeneinander lassen sich nicht als verschachtelte
 	   Buttons bauen (ungültiges HTML), deshalb zwei Geschwister-Buttons statt
 	   ListRows eigenem, die ganze Zeile umschließendem Button. */
 	.table-row {
@@ -147,6 +167,9 @@
 
 	.table-main {
 		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
 		min-height: var(--tap-min);
 		padding: var(--space-3) var(--space-4);
 		border: none;
@@ -158,16 +181,40 @@
 		cursor: pointer;
 	}
 
+	.label {
+		flex: 1;
+	}
+
+	/* Auf-einen-Blick-Indikator für noch in Bearbeitung befindliche
+	   Positionen -- unabhängig vom Bezahlen-Chip, eine Sofortabrechnung kann
+	   z. B. schon bezahlt, aber noch nicht fertig sein. */
+	.active-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25em;
+		padding: 0.15em 0.55em;
+		border-radius: 999px;
+		background: var(--color-warn-bg);
+		color: var(--color-warn);
+		font-size: 0.8rem;
+		font-weight: 700;
+	}
+
+	/* Bewusst nur ein Symbol statt eines Betrags-Blocks (Nutzerfeedback: der
+	   volle Eurobetrag pro Zeile wirkte unruhig neben der Bearbeitungs-Badge).
+	   Der genaue Betrag steht weiterhin im title-/aria-label, nicht mehr
+	   sichtbar in der Liste -- die volle Summe zeigt der Zahldialog selbst. */
 	.pay-chip {
 		flex-shrink: 0;
+		width: var(--tap-min);
 		min-height: var(--tap-min);
-		padding: 0 var(--space-4);
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		border: none;
 		border-left: 1px solid var(--color-border);
-		background: var(--color-ok-bg);
+		background: none;
 		color: var(--color-ok);
-		font-weight: 700;
-		font-size: 0.95rem;
 		cursor: pointer;
 	}
 

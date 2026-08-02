@@ -35,8 +35,14 @@
 	--space-6: 2rem;
 }
 
+/* Dunkles Farbschema gilt in zwei Fällen: automatisch nach OS-Einstellung
+   (Standard, "System" in den Einstellungen), oder erzwungen über
+   [data-theme="dark"] (manuelle Wahl, siehe theme.svelte.ts/SettingsSheet) --
+   letzteres gewinnt auch dann, wenn das Betriebssystem hell eingestellt ist.
+   :not([data-theme="light"]) verhindert, dass die OS-Einstellung eine
+   explizite "Hell erzwingen"-Wahl überstimmt. */
 @media (prefers-color-scheme: dark) {
-	:root {
+	:root:not([data-theme='light']) {
 		--color-bg: #14161c;
 		--color-surface: #1d2028;
 		--color-text: #edebe6;
@@ -54,6 +60,25 @@
 		--color-crit: #e28787;
 		--color-crit-bg: #3a2020;
 	}
+}
+
+:root[data-theme='dark'] {
+	--color-bg: #14161c;
+	--color-surface: #1d2028;
+	--color-text: #edebe6;
+	--color-text-muted: #a7acb8;
+	--color-border: #2e323c;
+
+	--color-accent: #7c8fd1;
+	--color-accent-contrast: #14161c;
+	--color-accent-soft: #262f47;
+
+	--color-ok: #6fcb8e;
+	--color-ok-bg: #1c3327;
+	--color-warn: #e0a857;
+	--color-warn-bg: #3a2e1a;
+	--color-crit: #e28787;
+	--color-crit-bg: #3a2020;
 }
 
 * {
@@ -81,6 +106,37 @@ body {
 button {
 	font: inherit;
 	color: inherit;
+}
+
+/**
+ * Subtiler "hier geht's weiter"-Hinweis für jeden scrollbaren Bereich mit
+ * fester Höhe (Sheets/Dialoge, Warenkorb-Schublade) -- Nutzerfeedback: bei
+ * vielen Positionen im Zahldialog war nicht offensichtlich, dass überhaupt
+ * gescrollt werden kann. Reines CSS, kein JS/Scroll-Listener nötig: zwei
+ * deckende Verlaufsflächen scrollen mit dem Inhalt mit (background-attachment:
+ * local) und überdecken zwei ortsfeste Schatten-Verläufe (background-attachment:
+ * scroll) genau dann, wenn man am jeweiligen Rand angekommen ist -- der
+ * Schatten verschwindet also von selbst am Anfang/Ende der Liste, ohne dass
+ * eine Scroll-Position berechnet werden muss. Gilt bewusst für jede
+ * scrollbare Fläche in der App einheitlich, nicht nur den Zahldialog.
+ * `--scroll-shadow-bg` ist per Default die Sheet-Oberfläche, kann bei Bedarf
+ * pro Element überschrieben werden (anderer Hintergrund als --color-surface).
+ */
+.scroll-shadows {
+	--scroll-shadow-bg: var(--color-surface);
+	background:
+		linear-gradient(var(--scroll-shadow-bg) 30%, rgb(255 255 255 / 0%)) 0 0,
+		linear-gradient(rgb(255 255 255 / 0%), var(--scroll-shadow-bg) 70%) 0 100%,
+		radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 25%), rgb(0 0 0 / 0%)) 0 0,
+		radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 25%), rgb(0 0 0 / 0%)) 0 100%;
+	background-repeat: no-repeat;
+	background-color: var(--scroll-shadow-bg);
+	background-size:
+		100% 32px,
+		100% 32px,
+		100% 10px,
+		100% 10px;
+	background-attachment: local, local, scroll, scroll;
 }
 
 @media (prefers-reduced-motion: reduce) {

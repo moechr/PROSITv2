@@ -144,6 +144,22 @@
 	let cartOpen = $state(false);
 	let editingLineId = $state<string | null>(null);
 
+	// Anzeige-Reihenfolge im Warenkorb (Nutzerfeedback): nach Kategorie
+	// gruppiert (dieselbe Reihenfolge wie die Kategorie-Reiter, nicht
+	// alphabetisch nach Kategorienamen -- "Getränke" soll vorne stehen, nicht
+	// hinter "Beilage"), innerhalb einer Kategorie alphabetisch nach Name.
+	// Reine Anzeigesortierung, `cart` selbst bleibt in Einfügereihenfolge
+	// (Sende-/Summenlogik ist davon unabhängig).
+	let sortedCart = $derived.by(() => {
+		const categoryRank = new Map(catalog.categories.map((c, i) => [c, i]));
+		return [...cart].sort((a, b) => {
+			const rankA = categoryRank.get(catalog.productById(a.productId)?.category ?? '') ?? Number.MAX_SAFE_INTEGER;
+			const rankB = categoryRank.get(catalog.productById(b.productId)?.category ?? '') ?? Number.MAX_SAFE_INTEGER;
+			if (rankA !== rankB) return rankA - rankB;
+			return a.name.localeCompare(b.name, 'de');
+		});
+	});
+
 	// Ein noch nicht abgeschickter Warenkorb lebt bisher nur im Komponenten-
 	// Zustand — ein Reload mitten in der Zusammenstellung (Absturz, App vom
 	// OS beendet, versehentliches Neuladen) würde ihn sonst wortlos verwerfen,
@@ -251,7 +267,10 @@
 {:else}
 	<header class="topbar">
 		<button class="back" onclick={() => goto('/tables')} aria-label="Zurück">&#8617;</button>
-		<h1>{table.roomLabel} – {table.label}</h1>
+		<div class="title">
+			<p class="room">{table.roomLabel}</p>
+			<h1>{table.label}</h1>
+		</div>
 		<button
 			class="icon-toggle status-toggle"
 			class:active={statusExpanded}
@@ -298,7 +317,7 @@
 			{#if statusError}
 				<p class="error">{statusError}</p>
 			{/if}
-			<button class="pay-button" onclick={() => (paymentOpen = true)}>Bezahlen</button>
+			<button class="pay-button" onclick={() => (paymentOpen = true)}>Bezahldialog öffnen</button>
 			<label class="billing-toggle">
 				<input type="checkbox" checked={table.billingMode === 'sofort'} onchange={toggleBillingMode} />
 				Sofortabrechnung für diesen Tisch (Zahldialog poppt nach jeder Bestellung automatisch auf)
@@ -387,32 +406,15 @@
 
 	{#if cartOpen}
 		<div class="cart-backdrop" onclick={() => (cartOpen = false)} role="presentation"></div>
-		<div class="cart-drawer">
+		<div class="cart-drawer scroll-shadows">
 			<h2>Warenkorb</h2>
 			{#if cart.length === 0}
 				<p class="empty">Noch nichts ausgewählt.</p>
 			{:else}
-				{#each cart as line (line.lineId)}
+				{#each sortedCart as line (line.lineId)}
 					<div class="cart-line">
-						<button class="cart-line-label" onclick={() => (editingLineId = line.lineId)}>
-							<span class="line-title">
-								{line.qty}× {line.name}
-								<svg
-									class="pencil"
-									viewBox="0 0 24 24"
-									width="14"
-									height="14"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									aria-hidden="true"
-								>
-									<path d="M12 20h9" />
-									<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-								</svg>
-							</span>
+						<div class="cart-line-info">
+							<span class="line-title">{line.qty}× {line.name}</span>
 							{#if line.note}
 								<span class="note">{line.note}</span>
 							{/if}
@@ -422,17 +424,36 @@
 									{line.basePrice.toFixed(2)}&nbsp;€
 								</span>
 							{/if}
-						</button>
-						<span class="cart-line-right">
-							{lineTotal(line).toFixed(2)}&nbsp;€
+							<span class="price">{lineTotal(line).toFixed(2)}&nbsp;€</span>
+						</div>
+						<!-- Zwei eigene, deutlich getrennte Buttons statt eines im Fließtext
+						     versteckten Stift-Icons (Nutzerfeedback: Bearbeiten-Affordanz war
+						     zu unauffällig) -- ausreichend Abstand zwischen Bearbeiten und
+						     Entfernen, damit man sich nicht verdrückt. -->
+						<div class="cart-line-actions">
+							<button
+								class="edit"
+								onclick={() => (editingLineId = line.lineId)}
+								aria-label="{line.name} bearbeiten"
+							>
+								<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<path d="M12 20h9" />
+									<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+								</svg>
+							</button>
 							<button
 								class="remove"
 								onclick={() => (cart = removeLine(cart, line.lineId))}
-								aria-label="Entfernen"
+								aria-label="{line.name} entfernen"
 							>
-								&#128465;
+								<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<path d="M4 7h16" />
+									<path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+									<path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" />
+									<path d="M10 11v6M14 11v6" />
+								</svg>
 							</button>
-						</span>
+						</div>
 					</div>
 				{/each}
 				<div class="cart-total">
@@ -457,11 +478,34 @@
 		padding: var(--space-4);
 	}
 
+	/* Raumname als kleine Nebeninfo, Tischname als eigentlicher Titel --
+	   getrennte Zeilen statt "Raum – Tisch" auf einer Zeile brauchen pro
+	   Zeile weniger Breite und lesen sich klarer. overflow:hidden ist hier
+	   Pflicht, nicht nur Kosmetik: der Status-Umschalter daneben drängt diese
+	   Box auf schmalen Handy-Breiten auf wenig Platz zusammen -- ohne
+	   Overflow-Begrenzung lief Text zuvor sichtbar über die eigene Box hinaus
+	   und wurde vom Status-Button optisch "überlappt" (auf einem echten
+	   iPhone beobachtet). */
+	.title {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.title .room {
+		margin: 0;
+		font-size: 0.75rem;
+		color: var(--color-text-muted);
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
 	.topbar h1 {
 		margin: 0;
 		font-size: 1.15rem;
-		flex: 1;
-		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 	}
 
 	.back,
@@ -499,10 +543,20 @@
 		box-shadow: inset 0 0 0 2px var(--color-accent);
 	}
 
+	/* Zweizeilig (Icon über Text) statt einer breiten einzeiligen Fläche --
+	   nimmt der Tischbeschriftung daneben deutlich weniger Platz weg
+	   (Nutzerfeedback), Text bleibt trotzdem als sichtbares Label lesbar
+	   (nicht nur ein Icon, s. frühere Korrektur dazu). */
 	.status-toggle {
 		flex-shrink: 0;
-		gap: 0.4em;
-		font-size: 0.85rem;
+		flex-direction: column;
+		justify-content: center;
+		gap: 0.15em;
+		width: 5.2em;
+		padding: var(--space-1) 0;
+		font-size: 0.7rem;
+		line-height: 1.1;
+		text-align: center;
 	}
 
 	.icon-toggle.pulse {
@@ -709,7 +763,9 @@
 		bottom: var(--tap-min);
 		max-height: calc(80vh - var(--tap-min));
 		overflow-y: auto;
-		background: var(--color-surface);
+		/* Hintergrund kommt von .scroll-shadows (tokens.css) -- eigene
+		   background-Deklaration hier würde die Scroll-Schatten-Verläufe
+		   wegen Svelte-Scoping-Spezifität überschreiben. */
 		border-radius: var(--radius) var(--radius) 0 0;
 		padding: var(--space-4);
 		box-shadow: 0 -4px 20px rgb(0 0 0 / 15%);
@@ -727,36 +783,22 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		gap: var(--space-2);
 		padding: var(--space-2) 0;
 		border-bottom: 1px solid var(--color-border);
 	}
 
-	.cart-line-label {
+	.cart-line-info {
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 0.15em;
 		flex: 1;
 		min-width: 0;
-		border: none;
-		background: none;
-		font: inherit;
-		color: inherit;
-		text-align: left;
-		cursor: pointer;
-		min-height: var(--tap-min);
-		padding: 0;
 	}
 
 	.line-title {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35em;
-	}
-
-	.pencil {
-		flex-shrink: 0;
-		color: var(--color-text-muted);
+		font-weight: 600;
 	}
 
 	.note {
@@ -765,18 +807,34 @@
 		font-style: italic;
 	}
 
-	.cart-line-right {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
+	.price {
 		font-weight: 600;
 	}
 
-	.remove {
-		border: none;
-		background: none;
+	.cart-line-actions {
+		flex-shrink: 0;
+		display: flex;
+		gap: var(--space-2);
+	}
+
+	.cart-line-actions button {
+		min-width: var(--tap-min);
+		min-height: var(--tap-min);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
 		cursor: pointer;
-		font-size: 1rem;
+	}
+
+	.edit {
+		color: var(--color-accent);
+	}
+
+	.remove {
+		color: var(--color-crit);
 	}
 
 	.cart-total {

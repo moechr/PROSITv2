@@ -4,7 +4,7 @@ import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
 import { AlreadyServedError, cancelLine, LineNotFoundError } from '../orders/cancelLine.js';
 import { editLine, InsufficientStockError, NotEditableError } from '../orders/editLine.js';
-import { getOpenTotals, getTableBill, InvalidSelectionError, payTableLines, TableNotFoundError } from '../orders/payTable.js';
+import { getTableBill, getTableOverview, InvalidSelectionError, payTableLines, TableNotFoundError } from '../orders/payTable.js';
 
 /**
  * Response-Form bewusst deckungsgleich mit apps/web's ServerOrder/ServerLine
@@ -380,13 +380,17 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		}
 	});
 
-	/** Direktzugriff aus dem Sitzplan (Ebene 1, Bassist-Vorbild): offener Betrag je Tisch, für alle Tische auf einmal. */
-	app.get('/tables/open-totals', async (_request, reply) => {
+	/**
+	 * Auf-einen-Blick-Übersicht für die Tischliste (Ebene 1): offener Betrag
+	 * (Direktzugriff in den Zahldialog, Bassist-Vorbild) + Anzahl noch in
+	 * Bearbeitung befindlicher Positionen je Tisch, für alle Tische auf einmal.
+	 */
+	app.get('/tables/overview', async (_request, reply) => {
 		const pool = getPool();
 		const client = await pool.connect();
 		try {
-			const totals = await getOpenTotals(client);
-			return reply.send({ totals });
+			const overview = await getTableOverview(client);
+			return reply.send({ overview });
 		} finally {
 			client.release();
 		}

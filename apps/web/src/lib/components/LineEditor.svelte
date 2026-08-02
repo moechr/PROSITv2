@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { CartLine } from '$lib/cart';
+	import { scrollLock } from '$lib/scrollLock';
 
 	let {
 		line,
@@ -27,6 +28,20 @@
 
 	let priceError = $state('');
 
+	/**
+	 * Frühere Version hatte zwei gleichwertig aussehende Buttons ("Für 1
+	 * übernehmen" / "Für alle N übernehmen"), deren Bedeutung sich je nach
+	 * Absicht verschob -- beim reinen Korrigieren einer falschen Stückzahl
+	 * musste man wissen, dass dafür "Für alle" der richtige Button ist, nicht
+	 * "Für 1" (Nutzerfeedback, dazu ein eigener Bug: die Beschriftung zeigte
+	 * die *ursprüngliche* Menge, nicht den aktuellen Stepper-Wert). Jetzt: ein
+	 * einziger Bestätigen-Button, der standardmäßig auf die ganze Zeile wirkt
+	 * -- deckt den häufigsten Fall (Mengenkorrektur) direkt und eindeutig ab.
+	 * Nur wer explizit ankreuzt, spaltet stattdessen genau eine Einheit mit
+	 * den hier eingetragenen Angaben ab (z. B. eine Portion ohne Zwiebeln).
+	 */
+	let splitOne = $state(false);
+
 	let effectiveUnitPrice = $derived.by(() => {
 		const parsed = parseFloat(priceText.replace(',', '.'));
 		return Number.isFinite(parsed) ? parsed : line.basePrice;
@@ -45,27 +60,31 @@
 		return Math.round(parsed * 100) / 100;
 	}
 
-	function apply(scope: 'one' | 'all') {
+	function apply() {
 		const parsed = parsePriceOverride();
 		if (parsed === 'error') {
 			priceError = 'Ungültiger Preis';
 			return;
 		}
 		priceError = '';
-		// scope 'one' spaltet immer genau eine Einheit ab — der Stepper oben steuert nur
-		// die Gesamtmenge der Zeile (relevant für scope 'all'). Würde man hier den
-		// Stepper-Wert durchreichen, bliebe er beim Öffnen auf line.qty stehen und
-		// "Für 1 übernehmen" würde ungewollt auf die ganze Zeile wirken (keine Abspaltung,
-		// kein sichtbarer zweiter Eintrag im Warenkorb).
-		const splitQty = scope === 'one' ? 1 : qty;
-		onApply({ qty: splitQty, note: note.trim(), priceOverride: parsed }, scope);
+		// scope 'one': qty ist jetzt die gewünschte GESAMTMENGE der Zeile
+		// (kann größer als die ursprüngliche line.qty sein -- Nutzerfall: mit
+		// + von 1 auf 2 erhöhen und dabei abspalten), nicht mehr nur "wie
+		// viele werden abgespalten" (siehe cart.ts).
+		const scope = splitOne ? 'one' : 'all';
+		onApply({ qty, note: note.trim(), priceOverride: parsed }, scope);
 		onClose();
 	}
 </script>
 
-<div class="backdrop" onclick={onClose} role="presentation"></div>
-<div class="sheet">
-	<h2>{line.name}</h2>
+<div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
+<div class="sheet scroll-shadows">
+	<div class="header">
+		<h2>{line.name}</h2>
+		<button class="close" onclick={onClose}>
+			<span aria-hidden="true">&times;</span> Abbrechen
+		</button>
+	</div>
 	<p class="unit-price">
 		{effectiveUnitPrice.toFixed(2)}&nbsp;€ / Stück
 		{#if line.priceOverride != null || priceText.trim() !== ''}
@@ -73,13 +92,19 @@
 		{/if}
 	</p>
 
-	<div class="stepper">
-		<button class="step" onclick={() => step(-1)} disabled={qty === 0} aria-label="Weniger">
-			&minus;
-		</button>
-		<span class="value">{qty}</span>
-		<button class="step" onclick={() => step(1)} aria-label="Mehr">+</button>
-	</div>
+	{#if splitOne}
+		<p class="split-hint">
+			1 Einheit wird mit diesen Angaben abgespalten, {qty - 1} behalten die bisherigen Angaben.
+		</p>
+	{:else}
+		<div class="stepper">
+			<button class="step" onclick={() => step(-1)} disabled={qty === 0} aria-label="Weniger">
+				&minus;
+			</button>
+			<span class="value">{qty}</span>
+			<button class="step" onclick={() => step(1)} aria-label="Mehr">+</button>
+		</div>
+	{/if}
 
 	<label class="field">
 		<span>Sonderwunsch</span>
@@ -101,16 +126,24 @@
 		{/if}
 	{/if}
 
-	<p class="line-total">{(qty * effectiveUnitPrice).toFixed(2)}&nbsp;€</p>
+	{#if qty > 1}
+		<label class="split-toggle">
+			<input type="checkbox" bind:checked={splitOne} />
+			Nur eine Einheit mit diesen Angaben abspalten (Rest bleibt unverändert)
+		</label>
+	{/if}
+
+	<p class="line-total">
+		{#if splitOne}
+			Preis für diese 1 Einheit: {effectiveUnitPrice.toFixed(2)}&nbsp;€
+		{:else}
+			{(qty * effectiveUnitPrice).toFixed(2)}&nbsp;€
+		{/if}
+	</p>
 
 	<div class="actions">
 		<button class="remove" onclick={onRemove}>Entfernen</button>
-		{#if line.qty > 1}
-			<button class="apply-one" onclick={() => apply('one')}>Für 1 übernehmen</button>
-			<button class="apply" onclick={() => apply('all')}>Für alle {line.qty}</button>
-		{:else}
-			<button class="apply" onclick={() => apply('all')}>Übernehmen</button>
-		{/if}
+		<button class="apply" onclick={apply}>{splitOne ? 'Für 1 übernehmen' : 'Übernehmen'}</button>
 	</div>
 </div>
 
@@ -129,7 +162,7 @@
 		bottom: var(--tap-min);
 		max-height: calc(90vh - var(--tap-min));
 		overflow-y: auto;
-		background: var(--color-surface);
+		/* Hintergrund kommt von .scroll-shadows (tokens.css). */
 		border-radius: var(--radius) var(--radius) 0 0;
 		padding: var(--space-5) var(--space-4);
 		box-shadow: 0 -4px 20px rgb(0 0 0 / 15%);
@@ -137,9 +170,39 @@
 		text-align: center;
 	}
 
-	h2 {
+	.header {
+		display: flex;
+		align-items: flex-start;
+		justify-content: center;
+		position: relative;
 		margin: 0 0 var(--space-1);
+	}
+
+	h2 {
+		margin: 0;
 		font-size: 1.2rem;
+	}
+
+	/* Kleiner, eigener Schließen-Button -- ohne den gab es keinen Weg, den
+	   Dialog bei versehentlichem Öffnen ohne Nebenwirkung (Entfernen/
+	   Übernehmen) wieder zu verlassen (Nutzerfeedback). Mit sichtbarem
+	   "Abbrechen"-Text statt eines bloßen Symbols, damit die Bedeutung auch
+	   ohne Icon-Konvention klar ist. */
+	.close {
+		position: absolute;
+		right: 0;
+		top: -0.25em;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25em;
+		min-height: 2.2em;
+		padding: 0 var(--space-2);
+		border: none;
+		background: none;
+		color: var(--color-text-muted);
+		font-size: 0.85rem;
+		font-weight: 600;
+		cursor: pointer;
 	}
 
 	.unit-price {
@@ -183,6 +246,15 @@
 		font-weight: 700;
 	}
 
+	.split-hint {
+		margin: 0 0 var(--space-4);
+		padding: var(--space-3);
+		border-radius: var(--radius-sm);
+		background: var(--color-accent-soft);
+		color: var(--color-text);
+		font-size: 0.9rem;
+	}
+
 	.field {
 		display: flex;
 		flex-direction: column;
@@ -215,6 +287,23 @@
 		font-weight: 600;
 	}
 
+	.split-toggle {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin-bottom: var(--space-3);
+		text-align: left;
+		font-size: 0.85rem;
+		color: var(--color-text-muted);
+		cursor: pointer;
+	}
+
+	.split-toggle input {
+		flex-shrink: 0;
+		width: 1.2em;
+		height: 1.2em;
+	}
+
 	.line-total {
 		margin: 0 0 var(--space-4);
 		font-weight: 700;
@@ -240,12 +329,6 @@
 		border: 1px solid var(--color-border);
 		background: var(--color-surface);
 		color: var(--color-crit);
-	}
-
-	.apply-one {
-		border: 1px solid var(--color-accent);
-		background: var(--color-surface);
-		color: var(--color-accent);
 	}
 
 	.apply {

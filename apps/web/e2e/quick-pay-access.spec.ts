@@ -37,9 +37,10 @@ test('Sitzplan: offener Betrag als Chip, Tap springt direkt in den Zahldialog', 
 
 	await page.getByRole('tab', { name: 'Biergarten', exact: true }).click();
 
-	// Vor der Bestellung: kein Betrags-Chip an diesem Tisch, nur die normale Zeile.
-	const tableRow = page.locator('.table-row', { hasText: TABLE });
-	await expect(tableRow).toHaveCount(0);
+	// Vor der Bestellung: kein Betrags-Chip an diesem Tisch (die Zeile selbst
+	// existiert immer, s. TableOverview mit activeCount/openTotal-Badges).
+	const tableRowBefore = page.locator('.table-row', { hasText: TABLE });
+	await expect(tableRowBefore.getByRole('button', { name: /€/ })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: TABLE })).toBeVisible();
 
 	await page.getByRole('button', { name: TABLE }).click();
@@ -52,9 +53,12 @@ test('Sitzplan: offener Betrag als Chip, Tap springt direkt in den Zahldialog', 
 	await page.waitForURL('**/tables');
 	await page.getByRole('tab', { name: 'Biergarten', exact: true }).click();
 
+	// Der Chip zeigt nur noch ein Symbol, keinen Betragstext mehr (Nutzerfeedback:
+	// der volle Eurobetrag pro Zeile wirkte unruhig) -- der genaue Betrag steht
+	// im aria-label/title statt im sichtbaren Text.
 	const payChip = page.locator('.table-row', { hasText: TABLE }).getByRole('button', { name: /€/ });
 	await expect(payChip).toBeVisible({ timeout: 15000 });
-	await expect(payChip).toContainText('2.50'); // 1× Wasser 0,5l à 2,50 €
+	await expect(payChip).toHaveAttribute('aria-label', /2\.50/); // 1× Wasser 0,5l à 2,50 €
 
 	await payChip.click();
 	await page.waitForURL(/\/tables\/.+\?pay=1/);

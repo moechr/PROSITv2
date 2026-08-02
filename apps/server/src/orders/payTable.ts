@@ -153,16 +153,37 @@ export async function payTableLines(
 	return { amount, tipAmount: roundedTip };
 }
 
-/** Summe der noch offenen Beträge je Tisch -- für den Direktzugriff aus dem Sitzplan (Ebene 1, Bassist-Vorbild). */
-export async function getOpenTotals(client: PoolClient): Promise<Record<string, number>> {
-	const { rows } = await client.query<{ table_id: string; total: string }>(
-		`select o.table_id, sum((ol.qty - ol.paid_qty) * ol.unit_price) as total
+export interface TableOverview {
+	/** Noch nicht bezahlter Betrag (unabhängig vom Zubereitungsstatus -- bei Sofortabrechnung z. B. schon bezahlt, aber noch nicht fertig). */
+	openTotal: number;
+	/** Anzahl Positionen, die noch in Bearbeitung sind (offen/in_arbeit) -- unabhängig vom Bezahlstatus. */
+	activeCount: number;
+}
+
+/**
+ * Auf-einen-Blick-Übersicht je Tisch für die Tischliste (Ebene 1): offener
+ * Betrag (Direktzugriff aus dem Sitzplan, Bassist-Vorbild) und Anzahl noch
+ * in Bearbeitung befindlicher Positionen, in einer Abfrage statt zwei --
+ * beide Kennzahlen sind unabhängig voneinander (eine Sofortabrechnung kann
+ * z. B. schon bezahlt, aber noch nicht fertig sein).
+ */
+export async function getTableOverview(client: PoolClient): Promise<Record<string, TableOverview>> {
+	const { rows } = await client.query<{ table_id: string; open_total: string | null; active_count: string }>(
+		`select
+			o.table_id,
+			sum((ol.qty - ol.paid_qty) * ol.unit_price) filter (where ol.status <> 'storniert' and ol.paid_qty < ol.qty) as open_total,
+			count(*) filter (where ol.status in ('offen', 'in_arbeit')) as active_count
 		from order_lines ol
 		join orders o on o.id = ol.order_id
-		where ol.result = 'gebucht' and ol.status <> 'storniert' and ol.paid_qty < ol.qty
+		where ol.result = 'gebucht'
 		group by o.table_id`
 	);
-	const totals: Record<string, number> = {};
-	for (const row of rows) totals[row.table_id] = round2(Number(row.total));
-	return totals;
+	const overview: Record<string, TableOverview> = {};
+	for (const row of rows) {
+		overview[row.table_id] = {
+			openTotal: round2(Number(row.open_total ?? 0)),
+			activeCount: Number(row.active_count)
+		};
+	}
+	return overview;
 }
