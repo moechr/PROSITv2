@@ -1,0 +1,92 @@
+import type { PoolClient } from 'pg';
+import { eventBus } from '../events/bus.js';
+import { LineNotFoundError } from './cancelLine.js';
+
+export class NotPrintableError extends Error {
+	constructor() {
+		super('Position ist bereits abgeschlossen oder storniert.');
+	}
+}
+
+export type PrintScope = 'one' | 'all';
+
+/**
+ * "Bon drucken" an der Station (Ebene 7/8) schließt die Position direkt ab —
+ * ein eigener "gestartet"-Zwischenschritt bringt keinen Mehrwert, wenn der
+ * Druck ohnehin der Abschluss ist (siehe die entsprechende Backlog-Notiz).
+ * Nur der Workflow-Effekt ist umgesetzt (Status/Zähler), kein echter
+ * ESC/POS-Druckaufruf — die lokale Druckanbindung ist ein separater,
+ * bewusst zurückgestellter Schritt (Ebene 8).
+ *
+ * `scope: 'one'` druckt/schließt nur eine Einheit einer mengenbasierten
+ * Position ab (z. B. "3× Pommes" → 2× bleibt offen, 1× wird als eigene,
+ * fertige Zeile abgespalten) statt zwingend die ganze Zeile — Auflösung der
+ * lange offenen Backlog-Frage "mehrere gleiche Positionen einzeln
+ * abarbeitbar". Bei `qty <= 1` verhält sich `scope: 'one'` wie `'all'`,
+ * es gibt nichts abzuspalten.
+ *
+ * `for update` sperrt die Zeile, bevor über Menge/Status entschieden wird —
+ * dasselbe Muster wie beim Buchen/Stornieren/Bearbeiten.
+ */
+async function applyPrint(client: PoolClient, lineId: string, scope: PrintScope): Promise<void> {
+	const { rows } = await client.query<{
+		qty: number;
+		status: string;
+		order_id: string;
+		product_id: string;
+		product_name: string;
+		unit_price: string;
+		note: string | null;
+		price_override: string | null;
+		result: string;
+	}>(
+		`select qty, status, order_id, product_id, product_name, unit_price, note, price_override, result
+		from order_lines where id = $1 for update`,
+		[lineId]
+	);
+	const line = rows[0];
+	if (!line) throw new LineNotFoundError(lineId);
+	if (line.status === 'fertig' || line.status === 'serviert' || line.status === 'storniert') {
+		throw new NotPrintableError();
+	}
+
+	if (scope === 'all' || line.qty <= 1) {
+		await client.query(
+			`update order_lines
+			set status = 'fertig', finished_at = now(), printed_at = now(), printed_count = printed_count + 1
+			where id = $1`,
+			[lineId]
+		);
+	} else {
+		await client.query('update order_lines set qty = qty - 1 where id = $1', [lineId]);
+		await client.query(
+			`insert into order_lines
+				(id, order_id, product_id, product_name, unit_price, qty, note, price_override, result,
+				 status, finished_at, printed_at, printed_count)
+			values
+				(gen_random_uuid(), $1, $2, $3, $4, 1, $5, $6, $7, 'fertig', now(), now(), 1)`,
+			[line.order_id, line.product_id, line.product_name, line.unit_price, line.note, line.price_override, line.result]
+		);
+	}
+}
+
+export async function printLine(client: PoolClient, lineId: string, scope: PrintScope): Promise<void> {
+	await applyPrint(client, lineId, scope);
+	eventBus.publish({ type: 'orders' });
+}
+
+/**
+ * Mehrere Positionen als eine Aktion abschließen ("Alle Bons drucken" für
+ * einen Tisch, oder "alle" für eine Produktgruppe in "Insgesamt
+ * herzustellen") — bewusst EINE Transaktion für alle Zeilen, nicht ein
+ * Request pro Zeile: Postgres' `now()` liefert innerhalb einer Transaktion
+ * für jeden Aufruf denselben Wert, alle so abgeschlossenen Zeilen bekommen
+ * also exakt denselben `finished_at`-Zeitstempel. Das ist die Grundlage für
+ * das gruppierte Zurückholen in "Zuletzt fertig" (Ebene 7) — der Client
+ * gruppiert dort per exakt gleichem `finishedAt`, ohne dass es dafür eine
+ * eigene Batch-ID/Spalte braucht.
+ */
+export async function printLines(client: PoolClient, lineIds: string[], scope: PrintScope): Promise<void> {
+	for (const lineId of lineIds) await applyPrint(client, lineId, scope);
+	eventBus.publish({ type: 'orders' });
+}

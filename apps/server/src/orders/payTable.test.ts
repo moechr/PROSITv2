@@ -34,7 +34,13 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 		return rows[0].id;
 	}
 
-	async function order(tableId: string, productId: string, qty: number, price: number): Promise<string> {
+	/**
+	 * Bucht `qty` Einheiten und gibt ALLE dabei entstandenen order_lines-IDs
+	 * zurück -- seit bookOrder.ts jede Einheit als eigene Zeile mit qty=1
+	 * anlegt (2026-08-04), reicht eine einzelne lineId nicht mehr, um "die
+	 * ganze bestellte Menge" anzusprechen.
+	 */
+	async function orderUnits(tableId: string, productId: string, qty: number, price: number): Promise<string[]> {
 		const incoming: IncomingOrder = {
 			id: randomUUID(),
 			tableId,
@@ -43,12 +49,15 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
-			const [result] = await bookOrder(client, incoming);
+			await bookOrder(client, incoming);
 			await client.query('commit');
-			return result.lineId;
 		} finally {
 			client.release();
 		}
+		const { rows } = await pool.query<{ id: string }>('select id from order_lines where order_id = $1 order by id', [
+			incoming.id
+		]);
+		return rows.map((r) => r.id);
 	}
 
 	beforeAll(async () => {
@@ -72,15 +81,15 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 		const tableId = await createTable();
 		const productA = await createProduct(3.5);
 		const productB = await createProduct(2);
-		await order(tableId, productA, 2, 3.5); // 7.00
-		await order(tableId, productB, 3, 2); // 6.00
+		await orderUnits(tableId, productA, 2, 3.5); // 2 Zeilen à 3.50 = 7.00
+		await orderUnits(tableId, productB, 3, 2); // 3 Zeilen à 2.00 = 6.00
 
 		const client = await pool.connect();
 		try {
 			const bill = await getTableBill(client, tableId);
-			expect(bill.lines).toHaveLength(2);
+			expect(bill.lines).toHaveLength(5); // 2 + 3 echte Pro-Einheit-Zeilen
 			expect(bill.total).toBe(13);
-			expect(bill.lines.every((l) => l.openQty > 0)).toBe(true);
+			expect(bill.lines.every((l) => l.openQty === 1)).toBe(true);
 		} finally {
 			client.release();
 		}
@@ -89,8 +98,8 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 	it('klammert stornierte und bereits bezahlte Positionen aus', async () => {
 		const tableId = await createTable();
 		const productId = await createProduct(4);
-		const cancelledLineId = await order(tableId, productId, 1, 4);
-		await order(tableId, productId, 2, 4); // bleibt offen, 8.00
+		const [cancelledLineId] = await orderUnits(tableId, productId, 1, 4);
+		await orderUnits(tableId, productId, 2, 4); // bleibt offen, 2 Zeilen à 4.00 = 8.00
 
 		const cancelClient = await pool.connect();
 		try {
@@ -104,22 +113,28 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 		const client = await pool.connect();
 		try {
 			const bill = await getTableBill(client, tableId);
-			expect(bill.lines).toHaveLength(1);
+			expect(bill.lines).toHaveLength(2);
 			expect(bill.total).toBe(8);
 		} finally {
 			client.release();
 		}
 	});
 
-	it('kassiert die volle Auswahl inkl. Trinkgeld und schließt die Zeile vollständig ab', async () => {
+	it('kassiert eine Mehrfach-Auswahl (mehrere Zeilen desselben Artikels) inkl. Trinkgeld auf einmal', async () => {
 		const tableId = await createTable();
 		const productId = await createProduct(5);
-		const lineId = await order(tableId, productId, 2, 5); // 10.00
+		const lineIds = await orderUnits(tableId, productId, 2, 5); // 2 Zeilen à 5.00 = 10.00
 
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
-			const result = await payTableLines(client, tableId, [{ lineId, qty: 2 }], 1.5, 'Manuel');
+			const result = await payTableLines(
+				client,
+				tableId,
+				lineIds.map((lineId) => ({ lineId, qty: 1 })),
+				1.5,
+				'Manuel'
+			);
 			await client.query('commit');
 			expect(result.amount).toBe(10);
 			expect(result.tipAmount).toBe(1.5);
@@ -128,11 +143,10 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 		}
 
 		const { rows } = await pool.query<{ paid_qty: number; qty: number; paid_at: string | null }>(
-			'select paid_qty, qty, paid_at from order_lines where id = $1',
-			[lineId]
+			'select paid_qty, qty, paid_at from order_lines where id = any($1::uuid[])',
+			[lineIds]
 		);
-		expect(rows[0].paid_qty).toBe(2);
-		expect(rows[0].paid_at).not.toBeNull();
+		expect(rows.every((r) => r.paid_qty === 1 && r.paid_at !== null)).toBe(true);
 
 		const { rows: paymentRows } = await pool.query<{ amount: string; tip_amount: string; waiter_name: string }>(
 			'select amount, tip_amount, waiter_name from payments where table_id = $1',
@@ -147,9 +161,9 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 		const client2 = await pool.connect();
 		try {
 			await client2.query('begin');
-			await expect(payTableLines(client2, tableId, [{ lineId, qty: 1 }], 0, null)).rejects.toThrow(
-				InvalidSelectionError
-			);
+			await expect(
+				payTableLines(client2, tableId, [{ lineId: lineIds[0], qty: 1 }], 0, null)
+			).rejects.toThrow(InvalidSelectionError);
 		} finally {
 			await client2.query('rollback');
 			client2.release();
@@ -164,15 +178,15 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 		}
 	});
 
-	it('erlaubt Teilbeträge: nur ein Teil einer Zeile in einem Vorgang kassieren, Rest bleibt offen', async () => {
+	it('erlaubt Teilbeträge: nur einen Teil der Zeilen eines Artikels in einem Vorgang kassieren, Rest bleibt offen', async () => {
 		const tableId = await createTable();
 		const productId = await createProduct(2.5);
-		const lineId = await order(tableId, productId, 4, 2.5); // 10.00 gesamt
+		const lineIds = await orderUnits(tableId, productId, 4, 2.5); // 4 Zeilen à 2.50 = 10.00 gesamt
 
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
-			const result = await payTableLines(client, tableId, [{ lineId, qty: 1 }], 0, null); // nur 1 von 4
+			const result = await payTableLines(client, tableId, [{ lineId: lineIds[0], qty: 1 }], 0, null); // nur 1 von 4 Zeilen
 			await client.query('commit');
 			expect(result.amount).toBe(2.5);
 		} finally {
@@ -182,25 +196,25 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 		const verifyClient = await pool.connect();
 		try {
 			const bill = await getTableBill(verifyClient, tableId);
-			expect(bill.lines).toHaveLength(1);
-			expect(bill.lines[0].openQty).toBe(3);
+			expect(bill.lines).toHaveLength(3);
+			expect(bill.lines.every((l) => l.openQty === 1)).toBe(true);
 			expect(bill.total).toBe(7.5);
 		} finally {
 			verifyClient.release();
 		}
 
-		const { rows } = await pool.query<{ paid_at: string | null }>('select paid_at from order_lines where id = $1', [
-			lineId
-		]);
-		// Noch nicht vollständig bezahlt -> kein Abschlusszeitpunkt.
-		expect(rows[0].paid_at).toBeNull();
+		const { rows } = await pool.query<{ paid_at: string | null }>(
+			'select paid_at from order_lines where id = $1',
+			[lineIds[0]]
+		);
+		expect(rows[0].paid_at).not.toBeNull(); // diese eine Zeile ist voll bezahlt (qty=1)
 	});
 
 	it('lehnt eine Auswahl ab, die zu einem anderen Tisch gehört, ohne etwas zu ändern', async () => {
 		const tableA = await createTable();
 		const tableB = await createTable();
 		const productId = await createProduct(3);
-		const lineId = await order(tableA, productId, 1, 3);
+		const [lineId] = await orderUnits(tableA, productId, 1, 3);
 
 		const client = await pool.connect();
 		try {
@@ -222,8 +236,8 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 	it('bündelt offenen Betrag und Anzahl noch aktiver Positionen je Tisch für die Tischübersicht', async () => {
 		const tableId = await createTable();
 		const productId = await createProduct(6);
-		await order(tableId, productId, 2, 6); // 12.00, noch offen
-		const lineB = await order(tableId, productId, 1, 6); // 6.00, wird gleich als Sofortabrechnung bezahlt
+		await orderUnits(tableId, productId, 2, 6); // 2 Zeilen à 6.00 = 12.00, noch offen
+		const [lineB] = await orderUnits(tableId, productId, 1, 6); // 1 Zeile, wird gleich als Sofortabrechnung bezahlt
 
 		const payClient = await pool.connect();
 		try {
@@ -237,10 +251,10 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 		const client = await pool.connect();
 		try {
 			const overview = await getTableOverview(client);
-			// Nur lineA ist noch unbezahlt -> 12.00, nicht 18.00.
+			// Nur die ersten beiden Zeilen sind noch unbezahlt -> 12.00, nicht 18.00.
 			expect(overview[tableId].openTotal).toBe(12);
-			// Beide Zeilen sind unabhängig vom Bezahlstatus noch 'offen' (in Bearbeitung) -> 2.
-			expect(overview[tableId].activeCount).toBe(2);
+			// Alle drei Zeilen sind unabhängig vom Bezahlstatus noch 'offen' (in Bearbeitung) -> 3.
+			expect(overview[tableId].activeCount).toBe(3);
 		} finally {
 			client.release();
 		}

@@ -87,10 +87,7 @@
 		}
 	}
 
-	async function editOrderLine(
-		lineId: string,
-		edit: { qty: number; note: string | null; priceOverride: number | null }
-	) {
+	async function editOrderLine(lineId: string, edit: { note: string | null; priceOverride: number | null }) {
 		try {
 			await editLine(lineId, edit);
 			await reloadHistory();

@@ -1,0 +1,83 @@
+import { expect, test } from '@playwright/test';
+
+/**
+ * Deckt einen real gemeldeten Bug ab (2026-08-04): "Insgesamt herzustellen"
+ * kappte die "Zuletzt fertig"-Liste auf die letzten 8 rohen ZEILEN, nicht auf
+ * die letzten 8 EREIGNISSE. Ein Batch-Abschluss ("alle drucken") von mehr als
+ * 8 Einheiten eines Produkts teilte sich zwar denselben finished_at, aber nur
+ * 8 davon waren überhaupt sichtbar/zurückholbar -- der Rest blieb serverseitig
+ * 'fertig', ohne dass die Bedienung das sehen oder rückgängig machen konnte.
+ *
+ * "Tisch 4"/Festzelt, Produkt "Spezi 0,5l" (Theke, sofort freigegeben) --
+ * beide werden in etlichen anderen Specs/manuellen Tests ebenfalls benutzt,
+ * die geteilte Dev-DB hat dadurch schon dreistellige Mengen an "Spezi 0,5l"
+ * angesammelt. Ein eindeutiger Sonderwunsch pro Testlauf (Zeitstempel) macht
+ * die eigenen Zeilen als eigene Produktgruppe unterscheidbar, statt sich auf
+ * "die erste Spezi-Gruppe" zu verlassen, die je nach Testverlauf etwas ganz
+ * anderes treffen kann.
+ */
+
+const TABLE = 'Tisch 4';
+const PRODUCT = 'Spezi 0,5l';
+const UNITS = 10; // > MAX_FINISHED_GROUPS (8) an rohen Zeilen wäre der alte Bug
+const NOTE = `e2e-batch-${Date.now()}`;
+
+test('Batch-Abschluss von mehr als 8 Einheiten bleibt als EIN Ereignis sicht- und zurückholbar', async ({
+	page
+}) => {
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/tables');
+
+	await page.getByRole('button', { name: TABLE }).click();
+	await page.waitForURL(/\/tables\/.+/);
+	await page.getByRole('tab', { name: 'Getränke', exact: true }).click();
+
+	for (let i = 0; i < UNITS; i++) {
+		await page.getByRole('button', { name: PRODUCT, exact: true }).click();
+		await page.getByRole('button', { name: 'Warenkorb' }).click();
+		// Letzte Zeile im Warenkorb bearbeiten: eindeutigen Sonderwunsch setzen,
+		// damit diese Einheit eine eigene Produktgruppe bildet (siehe oben).
+		await page.locator('.cart-line-actions .edit').last().click();
+		await page.getByLabel('Sonderwunsch').fill(NOTE);
+		await page.getByRole('button', { name: 'Übernehmen' }).click();
+		await page.getByRole('button', { name: 'Bestellung senden' }).click();
+		// Warten, bis der Warenkorb wirklich leer ist (Drawer schließt erst nach
+		// Bestätigung, siehe outbox.svelte.ts) -- sonst kann die nächste
+		// Iteration auf eine noch nicht vollständig geleerte Zeile treffen.
+		await expect(page.getByRole('button', { name: 'Warenkorb' })).not.toHaveText(/[1-9]/, { timeout: 10000 });
+	}
+
+	await page.goto('/station');
+	await page.getByRole('button', { name: 'Theke' }).click();
+	await page.waitForURL(/\/station\/.+/);
+
+	const row = page.locator('.row', { has: page.locator('.name', { hasText: NOTE }) });
+	await expect(row).toBeVisible({ timeout: 10000 });
+	await expect(row.locator('.qty')).toHaveText(`${UNITS}×`);
+
+	// UNITS erreicht CONFIRM_PRINT_ALL_THRESHOLD (10) in StationSummary.svelte
+	// -- ein natives confirm() sichert "alle drucken" ab einer zweistelligen
+	// Menge ab. Playwright bricht ein unbehandeltes Dialog sonst automatisch
+	// ab, deshalb hier explizit annehmen.
+	page.once('dialog', (dialog) => dialog.accept());
+	await row.locator('.print-all-group').click();
+
+	// "Zuletzt fertig" zeigt den Sonderwunsch nicht an (separate Lücke, nicht
+	// Teil dieses Bugs) -- der gerade abgeschlossene Batch ist aber garantiert
+	// das neueste Ereignis (Sortierung absteigend nach finished_at), .first()
+	// trifft ihn also zuverlässig.
+	const batch = page.locator('.finished-batch').first();
+	await expect(batch).toBeVisible({ timeout: 10000 });
+	await expect(batch.locator('.finished-row')).toHaveCount(UNITS);
+
+	const undoButton = batch.getByRole('button', { name: /zurückholen/ });
+	await expect(undoButton).toHaveText(`alle ${UNITS} zurückholen`);
+
+	await undoButton.click();
+
+	// Alle UNITS Einheiten stehen danach wieder als offene Zeile bei "Insgesamt herzustellen".
+	await expect(row.locator('.qty')).toHaveText(`${UNITS}×`, { timeout: 10000 });
+});

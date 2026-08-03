@@ -1,4 +1,5 @@
 import { apiBase } from '../api';
+import { clockSync } from '../clockSync.svelte';
 import type { LineStatus, ServerLine, ServerOrder } from './orderStatus';
 
 /**
@@ -27,6 +28,7 @@ export interface StationLine {
 
 export async function fetchTableOrders(tableId: string): Promise<ServerOrder[]> {
 	const res = await fetch(`${apiBase}/tables/${tableId}/orders`);
+	clockSync.fromResponse(res);
 	if (!res.ok) throw new Error(`Bestellstatus konnte nicht geladen werden (${res.status})`);
 	return res.json();
 }
@@ -34,6 +36,7 @@ export async function fetchTableOrders(tableId: string): Promise<ServerOrder[]> 
 /** Server-gestützte Bestellhistorie einer Bedienung (Freitext-Name) — für "Meine Bestellungen", übersteht Reload/Geräte-/App-Wechsel. */
 export async function fetchWaiterOrders(waiterName: string): Promise<ServerOrder[]> {
 	const res = await fetch(`${apiBase}/waiters/${encodeURIComponent(waiterName)}/orders`);
+	clockSync.fromResponse(res);
 	if (!res.ok) throw new Error(`Bestellhistorie konnte nicht geladen werden (${res.status})`);
 	return res.json();
 }
@@ -53,6 +56,48 @@ export async function setLineStatus(lineId: string, status: LineStatus): Promise
 	if (!res.ok) throw new Error(`Status konnte nicht gesetzt werden (${res.status})`);
 }
 
+export type PrintScope = 'one' | 'all';
+
+/**
+ * "Bon drucken" an der Station (Ebene 7/8) — schließt die Position direkt
+ * ab, kein separater "gestartet"-Zwischenschritt mehr nötig. Nur der
+ * Workflow-Effekt (Status/Zähler serverseitig), noch kein echter
+ * ESC/POS-Druckaufruf (siehe printLine.ts). `scope: 'one'` druckt/schließt
+ * bei einer mengenbasierten Position (z. B. "3× Pommes") nur eine Einheit
+ * ab, der Rest bleibt offen; `'all'` immer die ganze Zeile.
+ */
+export async function printLine(lineId: string, scope: PrintScope): Promise<void> {
+	const res = await fetch(`${apiBase}/order-lines/${lineId}/print`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ scope })
+	});
+	if (!res.ok) {
+		const body = await res.json().catch(() => null);
+		throw new Error(body?.message ?? `Drucken fehlgeschlagen (${res.status})`);
+	}
+}
+
+/**
+ * Mehrere Positionen als eine Aktion drucken/abschließen ("Alle Bons
+ * drucken" pro Tisch, "alle" pro Produktgruppe in "Insgesamt herzustellen")
+ * — eine Server-Transaktion für alle Zeilen statt einem Request pro Zeile,
+ * damit sie sich beim gruppierten Zurückholen in "Zuletzt fertig" wieder als
+ * zusammengehörig erkennen lassen (identischer finished_at-Zeitstempel,
+ * siehe printLine.ts auf dem Server).
+ */
+export async function printLinesBatch(lineIds: string[], scope: PrintScope): Promise<void> {
+	const res = await fetch(`${apiBase}/order-lines/print-batch`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ lineIds, scope })
+	});
+	if (!res.ok) {
+		const body = await res.json().catch(() => null);
+		throw new Error(body?.message ?? `Drucken fehlgeschlagen (${res.status})`);
+	}
+}
+
 /**
  * Bleibt immer möglich, auch nach der Freigabe an die Station (Ebene 1) —
  * gibt bei Bedarf serverseitig den Bestand zurück (apps/server/src/orders/cancelLine.ts).
@@ -63,7 +108,6 @@ export async function cancelLine(lineId: string): Promise<void> {
 }
 
 export interface LineEdit {
-	qty: number;
 	note: string | null;
 	priceOverride: number | null;
 }
@@ -72,10 +116,12 @@ export interface LineEdit {
  * Echtes In-Place-Bearbeiten einer bereits gesendeten, noch nicht
  * freigegebenen Position (Ebene 1) — im Unterschied zu `cancelLine` nur
  * innerhalb des Änderungsfensters möglich, siehe `isBeforeRelease` in
- * `orderStatus.ts`. Gibt bei Ablehnung (schon freigegeben/gestartet, oder
- * nicht genug Bestand für eine Mengenerhöhung) die konkrete Server-Meldung
- * weiter statt nur des Statuscodes — der Grund ist hier wichtig genug, um
- * ihn dem Kellner zu zeigen, nicht nur "hat nicht geklappt".
+ * `orderStatus.ts`. Kein `qty`-Feld mehr (2026-08-04): seit jede bestellte
+ * Einheit eine eigene Zeile ist (bookOrder.ts), ist "eine Einheit weniger"
+ * jetzt `cancelLine`, "eine Einheit mehr" ein normaler Nachbestellvorgang.
+ * Gibt bei Ablehnung (schon freigegeben/gestartet) die konkrete Server-
+ * Meldung weiter statt nur des Statuscodes — der Grund ist hier wichtig
+ * genug, um ihn dem Kellner zu zeigen, nicht nur "hat nicht geklappt".
  */
 export async function editLine(lineId: string, edit: LineEdit): Promise<void> {
 	const res = await fetch(`${apiBase}/order-lines/${lineId}/edit`, {

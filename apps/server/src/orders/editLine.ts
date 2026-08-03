@@ -1,6 +1,5 @@
 import type { PoolClient } from 'pg';
 import { eventBus } from '../events/bus.js';
-import { resolveLeafIngredientIds } from './bookOrder.js';
 import { LineNotFoundError } from './cancelLine.js';
 
 export class NotEditableError extends Error {
@@ -9,14 +8,7 @@ export class NotEditableError extends Error {
 	}
 }
 
-export class InsufficientStockError extends Error {
-	constructor() {
-		super('Nicht genug Bestand für die neue Menge.');
-	}
-}
-
 export interface LineEdit {
-	qty: number;
 	note: string | null;
 	priceOverride: number | null;
 }
@@ -24,25 +16,29 @@ export interface LineEdit {
 /**
  * Echtes In-Place-Bearbeiten einer bereits gesendeten Position, solange sie
  * noch im Änderungsfenster ist (vor der Freigabe an die Station, Ebene 1) —
- * bislang war Stornieren die einzige Möglichkeit, an einer gesendeten
- * Bestellung etwas zu ändern, was für "Kellner korrigiert nur die Menge"
- * unnötig grob war. Nach der Freigabe bleibt weiterhin nur Stornieren
- * möglich (die Station hat die Position dann schon gesehen) — dieselbe
- * Unterscheidung, die `isBeforeRelease`/`editHint` clientseitig schon zeigen.
+ * nach der Freigabe bleibt weiterhin nur Stornieren möglich (dieselbe
+ * Unterscheidung, die `isBeforeRelease`/`editHint` clientseitig schon zeigen).
  *
- * `for update` sperrt die Zeile, bevor über Änderungsfenster und Bestand
- * entschieden wird — derselbe Grund wie beim Buchen/Stornieren.
+ * Kein `qty`-Feld mehr (Bruch mit der früheren Fassung dieser Funktion,
+ * 2026-08-04): seit `bookOrder.ts` jede bestellte Einheit als eigene Zeile
+ * mit qty=1 anlegt statt einer Zeile mit qty=N, ist die Menge einer
+ * einzelnen Zeile keine sinnvoll editierbare Eigenschaft mehr -- "eine
+ * Einheit weniger" heißt jetzt schlicht "diese eine Zeile stornieren"
+ * (bestehendes `cancelLine`), "eine Einheit mehr" heißt "nachbestellen"
+ * (normaler Bestellvorgang). Damit entfällt hier auch die gesamte
+ * Bestands-Delta-Logik der Vorgängerversion -- eine Notiz/Preis-Änderung an
+ * einer bereits gebuchten Einheit rührt den Bestand nicht an.
+ *
+ * `for update` sperrt die Zeile, bevor über das Änderungsfenster entschieden
+ * wird — dasselbe Muster wie beim Buchen/Stornieren.
  */
 export async function editLine(client: PoolClient, lineId: string, edit: LineEdit): Promise<void> {
 	const { rows } = await client.query<{
-		product_id: string;
-		qty: number;
-		result: 'gebucht' | 'ausverkauft';
 		status: string;
 		list_price: string;
 		released_at: string;
 	}>(
-		`select ol.product_id, ol.qty, ol.result, ol.status, p.price as list_price,
+		`select ol.status, p.price as list_price,
 			o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval as released_at
 		from order_lines ol
 		join orders o on o.id = ol.order_id
@@ -61,39 +57,15 @@ export async function editLine(client: PoolClient, lineId: string, edit: LineEdi
 		throw new NotEditableError();
 	}
 
-	// Menge kann rauf oder runter gehen (anders als beim reinen Stornieren,
-	// das immer den vollen Bestand zurückbucht) — Differenz atomar auf den
-	// Bestand anwenden, mit derselben Zutaten-Traversal wie beim Buchen.
-	const qtyDelta = edit.qty - line.qty;
-	if (qtyDelta !== 0 && line.result === 'gebucht') {
-		const leafIds = await resolveLeafIngredientIds(client, line.product_id);
-		if (qtyDelta > 0) {
-			const locked = await client.query<{ id: string; stock: number | null }>(
-				'select id, stock from products where id = any($1::uuid[]) for update',
-				[leafIds]
-			);
-			const insufficient = locked.rows.some((r) => r.stock !== null && r.stock < qtyDelta);
-			if (insufficient) throw new InsufficientStockError();
-			await client.query(
-				'update products set stock = stock - $2 where id = any($1::uuid[]) and stock is not null',
-				[leafIds, qtyDelta]
-			);
-		} else {
-			await client.query(
-				'update products set stock = stock + $2 where id = any($1::uuid[]) and stock is not null',
-				[leafIds, -qtyDelta]
-			);
-		}
-	}
-
 	// price_override = null heißt "kein Override, Listenpreis" -> unit_price
 	// aus dem aktuellen Produktpreis neu ableiten, nicht den alten Wert stehen lassen.
 	const unitPrice = edit.priceOverride ?? Number(line.list_price);
-	await client.query(
-		'update order_lines set qty = $2, note = $3, price_override = $4, unit_price = $5 where id = $1',
-		[lineId, edit.qty, edit.note, edit.priceOverride, unitPrice]
-	);
+	await client.query('update order_lines set note = $2, price_override = $3, unit_price = $4 where id = $1', [
+		lineId,
+		edit.note,
+		edit.priceOverride,
+		unitPrice
+	]);
 
 	eventBus.publish({ type: 'orders' });
-	if (qtyDelta !== 0 && line.result === 'gebucht') eventBus.publish({ type: 'menu' });
 }

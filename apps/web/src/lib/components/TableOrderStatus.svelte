@@ -2,12 +2,14 @@
 	import ServerLineEditor from '$lib/components/ServerLineEditor.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import { catalog } from '$lib/catalog.svelte';
+	import { clockSync } from '$lib/clockSync.svelte';
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import {
 		compareByUrgency,
 		compareOrdersByNewest,
 		isBeforeRelease,
 		overallStatus,
+		shortLineId,
 		statusLabel,
 		statusVariant,
 		formatWaitTime,
@@ -28,7 +30,7 @@
 	}: {
 		orders: ServerOrder[];
 		onCancel: (lineId: string) => void;
-		onEdit: (lineId: string, edit: { qty: number; note: string | null; priceOverride: number | null }) => void;
+		onEdit: (lineId: string, edit: { note: string | null; priceOverride: number | null }) => void;
 		/** Aus/an je nach Kontext: in "Meine Bestellungen" sind ohnehin schon alle Bestellungen die eigenen — der Filter wäre dort ein wirkungsloses Bedienelement. */
 		showFilter?: boolean;
 		/** Tischname statt Kellnername in der Kopfzeile — in einer tischübergreifenden Ansicht ist der Tisch die relevante Zusatzinfo, nicht "ich selbst". */
@@ -39,10 +41,13 @@
 	} = $props();
 
 	// Sekündlich neu rendern, damit die Wartezeit-Anzeige und der
-	// Änderungsfenster-Hinweis mitlaufen.
-	let now = $state(Date.now());
+	// Änderungsfenster-Hinweis mitlaufen. clockSync.now() statt Date.now():
+	// eine nachgehende Geräteuhr zeigte den "bearbeiten"-Button sonst länger
+	// an, als das Fenster serverseitig tatsächlich noch offen war (echter
+	// hands-on gemeldeter Fall, siehe clockSync.ts).
+	let now = $state(clockSync.now());
 	$effect(() => {
-		const timer = setInterval(() => (now = Date.now()), 1000);
+		const timer = setInterval(() => (now = clockSync.now()), 1000);
 		return () => clearInterval(timer);
 	});
 
@@ -148,6 +153,7 @@
 					>
 						<div class="line-main">
 							<span class="qty-name">{line.qty}× {line.name}</span>
+							<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
 							{#if line.note}
 								<span class="note">{line.note}</span>
 							{/if}
@@ -306,6 +312,16 @@
 
 	.qty-name {
 		font-weight: 600;
+	}
+
+	/* Kurzkennung (hands-on gemeldet, 2026-08-04): gleiche Positionen an
+	   einem Tisch sehen sonst identisch aus, ohne sichtbare Unterscheidung
+	   lässt sich ein gedruckter Bon keiner bestimmten Position zuordnen. */
+	.line-id {
+		font-size: 0.78em;
+		font-family: monospace;
+		color: var(--color-text-muted);
+		opacity: 0.7;
 	}
 
 	.note {

@@ -5,7 +5,9 @@ import {
 	formatWaitTime,
 	isOpen,
 	overallStatus,
+	shortLineId,
 	waitMinutes,
+	waitVariant,
 	type LineStatus,
 	type ServerLine,
 	type ServerOrder
@@ -120,6 +122,36 @@ describe('Bestellstatus', () => {
 			expect(formatWaitTime(60)).toBe('1:00 h');
 			expect(formatWaitTime(65)).toBe('1:05 h');
 			expect(formatWaitTime(125)).toBe('2:05 h');
+		});
+	});
+
+	describe('Wartezeit-Einfärbung (waitVariant)', () => {
+		it('ist ok unter 5 Minuten', () => {
+			expect(waitVariant(0)).toBe('ok');
+			expect(waitVariant(4)).toBe('ok');
+		});
+
+		it('ist warn ab 5 Minuten', () => {
+			expect(waitVariant(5)).toBe('warn');
+			expect(waitVariant(14)).toBe('warn');
+		});
+
+		it('ist crit ab 15 Minuten', () => {
+			expect(waitVariant(15)).toBe('crit');
+			expect(waitVariant(90)).toBe('crit');
+		});
+	});
+
+	describe('Kurzkennung (shortLineId)', () => {
+		it('nimmt die letzten 4 Zeichen der lineId, groß geschrieben', () => {
+			expect(shortLineId('550e8400-e29b-41d4-a716-446655440000')).toBe('0000');
+			expect(shortLineId('550e8400-e29b-41d4-a716-4466554400ab')).toBe('00AB');
+		});
+
+		it('unterscheidet zwei unterschiedliche IDs im Regelfall', () => {
+			expect(shortLineId('550e8400-e29b-41d4-a716-446655440001')).not.toBe(
+				shortLineId('550e8400-e29b-41d4-a716-446655440002')
+			);
 		});
 	});
 });

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { StationLine } from '$lib/orderstate/api';
-	import { formatWaitTime, type LineStatus } from '$lib/orderstate/orderStatus';
+	import type { PrintScope, StationLine } from '$lib/orderstate/api';
+	import { formatWaitTime, shortLineId, waitVariant, type LineStatus } from '$lib/orderstate/orderStatus';
 
 	/**
 	 * `interactive` löst die Spannung aus der Backlog-Notiz (Ebene 7) auf: als
@@ -15,13 +15,19 @@
 		finished = [],
 		now,
 		interactive = false,
-		onSetStatus
+		onSetStatus,
+		onPrint,
+		onPrintBatch
 	}: {
 		open: StationLine[];
 		finished?: StationLine[];
 		now: number;
 		interactive?: boolean;
+		/** Nur noch für "zurückholen" bei zuletzt fertig/storniert -- der Abschluss selbst läuft über onPrint. */
 		onSetStatus?: (lineId: string, status: LineStatus) => void;
+		onPrint?: (lineId: string, scope: PrintScope) => void;
+		/** Für "alle" bei mehreren zugrunde liegenden Zeilen -- eine Transaktion, damit sie sich für das gruppierte Zurückholen als zusammengehörig erkennen lassen. */
+		onPrintBatch?: (lineIds: string[], scope: PrintScope) => void;
 	} = $props();
 
 	function minutesSince(timestamp: number) {
@@ -29,6 +35,7 @@
 	}
 
 	interface ProductGroup {
+		key: string;
 		name: string;
 		note?: string;
 		lines: StationLine[];
@@ -37,14 +44,14 @@
 	}
 
 	function groupByProduct(entries: StationLine[]): ProductGroup[] {
-		const byProduct = new Map<string, { name: string; note?: string; lines: StationLine[] }>();
+		const byProduct = new Map<string, { key: string; name: string; note?: string; lines: StationLine[] }>();
 		for (const entry of entries) {
 			// Sonderwünsche bewusst als eigene Zeile: "3× Pommes" und
 			// "1× Pommes ohne Salz" sind in der Küche zwei verschiedene Aufgaben.
 			const key = `${entry.line.productId}|${entry.line.note ?? ''}`;
 			const existing = byProduct.get(key);
 			if (existing) existing.lines.push(entry);
-			else byProduct.set(key, { name: entry.line.name, note: entry.line.note, lines: [entry] });
+			else byProduct.set(key, { key, name: entry.line.name, note: entry.line.note, lines: [entry] });
 		}
 		return [...byProduct.values()].map((group) => {
 			const sortedLines = [...group.lines].sort((a, b) => a.line.orderedAt - b.line.orderedAt);
@@ -57,17 +64,110 @@
 		});
 	}
 
+	/**
+	 * "Insgesamt herzustellen" gruppiert nach Produkt statt nach Tisch (genau
+	 * andersherum als `StationOpenOrders`) — per Antippen aufklappbar, welche
+	 * Tische diesen Posten noch bekommen, ohne dafür in die tischweise Ansicht
+	 * wechseln zu müssen. Nur im interaktiven Splitscreen (Touchscreen
+	 * vorhanden); die reine Vollbild-"Gesamt"-Ansicht bleibt unbedienbar.
+	 */
+	let expandedKeys = $state(new Set<string>());
+	function toggleExpanded(key: string) {
+		const next = new Set(expandedKeys);
+		if (next.has(key)) next.delete(key);
+		else next.add(key);
+		expandedKeys = next;
+	}
+
 	/** Sortiert nach der ältesten wartenden Position je Produkt — die dringendste Gruppe steht oben. */
 	let summary = $derived(groupByProduct(open).sort((a, b) => a.oldestOrderedAt - b.oldestOrderedAt));
 	let totalItems = $derived(summary.reduce((sum, entry) => sum + entry.qty, 0));
 
-	/** Ein Klick arbeitet immer die älteste Position der Gruppe ab — FIFO über alle Tische hinweg. */
-	function advanceOldest(group: ProductGroup) {
-		if (!onSetStatus) return;
-		const oldest = group.lines[0].line;
-		onSetStatus(oldest.lineId, oldest.status === 'offen' ? 'in_arbeit' : 'fertig');
+	/** "Einen drucken": druckt/schließt eine Einheit der ältesten Position der Gruppe ab (spaltet bei qty>1 serverseitig ab) — FIFO über alle Tische hinweg. */
+	function printOldest(group: ProductGroup) {
+		onPrint?.(group.lines[0].line.lineId, 'one');
 	}
 
+	/** Ab dieser Menge fragt "Alle drucken" sicherheitshalber nach — ein Fehltipp soll nicht versehentlich zweistellig viele Bons auf einmal auslösen. */
+	const CONFIRM_PRINT_ALL_THRESHOLD = 10;
+
+	/** "Alle drucken": druckt/schließt jede zugrunde liegende Zeile dieser Produktgruppe ab. */
+	function printAll(group: ProductGroup) {
+		if (!onPrint) return;
+		// Menge (Artikel), nicht Zeilenanzahl -- eine einzelne Zeile mit qty=15
+		// ist genauso "auf einmal 15 Stück abschließen" wie 15 einzelne Zeilen.
+		if (
+			group.qty >= CONFIRM_PRINT_ALL_THRESHOLD &&
+			!confirm(`Wirklich ${group.qty}× "${group.name}" auf einmal drucken?`)
+		) {
+			return;
+		}
+		// Mehrere echte Zeilen (aus unterschiedlichen Bestellungen): als eine
+		// Batch-Aktion, damit sie sich beim Zurückholen als zusammengehörig
+		// erkennen lassen. Nur eine Zeile (ggf. mit qty>1): ein normaler
+		// printLine-Aufruf reicht, keine Gruppierung nötig.
+		if (group.lines.length > 1 && onPrintBatch) {
+			onPrintBatch(
+				group.lines.map(({ line }) => line.lineId),
+				'all'
+			);
+		} else {
+			for (const { line } of group.lines) onPrint(line.lineId, 'all');
+		}
+	}
+
+	/** Großformatige Wanduhr für die eigenständige Vollbild-"Gesamt"-Ansicht — von Weitem lesbar, ohne dass jemand hingehen muss. */
+	let clock = $derived(new Date(now).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }));
+
+	function formatTimeShort(ts: number) {
+		return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+	}
+
+	interface FinishedGroup {
+		key: string;
+		entries: StationLine[];
+		/** Mehrere Zeilen mit exakt demselben finished_at -- gemeinsam per Batch gedruckt/abgeschlossen (siehe printLines auf dem Server). */
+		isBatch: boolean;
+	}
+
+	/** Wie viele der letzten Ereignisse angezeigt werden -- ein GRUPPIERTES Ereignis zählt als eines, egal wie viele Zeilen es zusammenfasst (siehe Kommentar unten). */
+	const MAX_FINISHED_GROUPS = 8;
+
+	/**
+	 * `finished` kommt bereits absteigend nach finishedAt/cancelledAt sortiert
+	 * (Elternkomponente) -- Einträge mit exakt demselben Zeitstempel liegen
+	 * also garantiert nebeneinander. Gruppieren statt gleiche Zeitstempel nur
+	 * zufällig nebeneinander zu erwarten.
+	 *
+	 * Die Deckelung auf `MAX_FINISHED_GROUPS` sitzt bewusst HIER, nach dem
+	 * Gruppieren, nicht als roher Zeilen-Cap vor der Elternkomponente -- ein
+	 * echter, hands-on gemeldeter Bug (2026-08-04): ein Batch-Abschluss von
+	 * z. B. 85 Einheiten teilt sich exakt denselben finished_at, ein roher
+	 * Zeilen-Cap von 8 zeigte (und erlaubte Zurückholen für) davon nur 8 --
+	 * unsichtbar für die übrigen 77, die serverseitig trotzdem als 'fertig'
+	 * stehen blieben. Jetzt zählt ein ganzer Batch als EIN Ereignis.
+	 */
+	let finishedGroups = $derived.by(() => {
+		const groups: FinishedGroup[] = [];
+		for (const entry of finished) {
+			const ts = entry.line.status === 'fertig' ? entry.line.finishedAt : undefined;
+			const last = groups.at(-1);
+			const lastEntry = last?.entries[0];
+			if (ts !== undefined && last && lastEntry?.line.status === 'fertig' && lastEntry.line.finishedAt === ts) {
+				last.entries.push(entry);
+				last.isBatch = true;
+			} else {
+				if (groups.length >= MAX_FINISHED_GROUPS) break;
+				groups.push({ key: entry.line.lineId, entries: [entry], isBatch: false });
+			}
+		}
+		return groups;
+	});
+
+	/** Holt eine ganze Batch-Gruppe auf einmal zurück, statt Zeile für Zeile. */
+	function undoGroup(group: FinishedGroup) {
+		for (const { line } of group.entries) onSetStatus?.(line.lineId, 'offen');
+	}
 </script>
 
 <h2 class:big={!interactive}>
@@ -77,28 +177,72 @@
 	{/if}
 </h2>
 
+{#if !interactive}
+	<p class="clock">{clock}</p>
+{/if}
+
 {#if summary.length === 0}
 	<p class="empty" class:big={!interactive}>Nichts offen.</p>
 {:else}
 	<div class="rows">
-		{#each summary as group (group.name + (group.note ?? ''))}
+		{#each summary as group (group.key)}
+			{@const expanded = expandedKeys.has(group.key)}
 			<div class="row" class:big={!interactive}>
-				{#if interactive}
-					<button class="row-main" onclick={() => advanceOldest(group)}>
+				<div class="row-main">
+					{#if interactive}
+						<button class="row-summary" onclick={() => toggleExpanded(group.key)} aria-expanded={expanded}>
+							<span class="qty">{group.qty}×</span>
+							<span class="name">
+								{group.name}
+								{#if group.note}<span class="note">{group.note}</span>{/if}
+							</span>
+							<span class="wait">seit {formatWaitTime(minutesSince(group.oldestOrderedAt))}</span>
+							<span class="chevron-badge" class:open={expanded}>
+								<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<path d="m6 9 6 6 6-6" />
+								</svg>
+							</span>
+						</button>
+						<div class="print-actions">
+							<button class="print-one" onclick={() => printOldest(group)} aria-label="Einen Bon drucken und abschließen" title="Einen Bon drucken und abschließen">
+								<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<path d="M20 6 9 17l-5-5" />
+								</svg>
+								1×
+							</button>
+							{#if group.qty > 1}
+								<button class="print-all-group" onclick={() => printAll(group)} aria-label="Alle Bons dieser Position drucken und abschließen" title="Alle Bons dieser Position drucken und abschließen">
+									<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+										<path d="M20 6 9 17l-5-5" />
+									</svg>
+									alle
+								</button>
+							{/if}
+						</div>
+					{:else}
 						<span class="qty">{group.qty}×</span>
 						<span class="name">
 							{group.name}
 							{#if group.note}<span class="note">{group.note}</span>{/if}
 						</span>
 						<span class="wait">seit {formatWaitTime(minutesSince(group.oldestOrderedAt))}</span>
-					</button>
-				{:else}
-					<span class="qty">{group.qty}×</span>
-					<span class="name">
-						{group.name}
-						{#if group.note}<span class="note">{group.note}</span>{/if}
-					</span>
-					<span class="wait">seit {formatWaitTime(minutesSince(group.oldestOrderedAt))}</span>
+					{/if}
+				</div>
+				{#if interactive && expanded}
+					<div class="table-breakdown">
+						{#each group.lines as { line, order } (line.lineId)}
+							{@const lineWait = minutesSince(line.orderedAt)}
+							<div class="breakdown-row">
+								<span class="breakdown-table">{order.tableLabel}</span>
+								<span>
+									{line.qty}×
+									<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
+									{#if order.waiterName}<span class="muted">· {order.waiterName}</span>{/if}
+								</span>
+								<span class="breakdown-wait variant-{waitVariant(lineWait)}">{formatWaitTime(lineWait)}</span>
+							</div>
+						{/each}
+					</div>
 				{/if}
 			</div>
 		{/each}
@@ -113,24 +257,53 @@
 	     "ein Storno verschwindet an der Station nie kommentarlos") — eine
 	     Aggregation nach Produkt würde das mit den fertigen Positionen vermischen. -->
 	<h2 class="finished-head" class:big={!interactive}>Zuletzt fertig / storniert</h2>
-	{#each finished as { order, line } (line.lineId)}
-		<div class="finished-row" class:cancelled={line.status === 'storniert'} class:big={!interactive}>
-			<span>
-				{line.qty}× {line.name}
-				<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
-			</span>
-			{#if line.status === 'storniert'}
-				<span class="storno-marker">storniert</span>
-			{:else if interactive}
-				<button class="undo" onclick={() => onSetStatus?.(line.lineId, 'offen')}>
-					<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<path d="M3 7v6h6" />
-						<path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" />
-					</svg>
-					zurückholen
-				</button>
-			{/if}
-		</div>
+	{#each finishedGroups as group (group.key)}
+		{#if group.isBatch}
+			<!-- Gemeinsam per Batch gedruckt/abgeschlossen (Ebene 7) -- als
+			     Klammer dargestellt, EIN "zurückholen" für die ganze Gruppe statt
+			     eines pro Zeile. -->
+			<div class="finished-batch" class:big={!interactive}>
+				{#each group.entries as { order, line } (line.lineId)}
+					<div class="finished-row">
+						<span>
+							<span class="finished-time">{formatTimeShort(line.finishedAt ?? line.orderedAt)}</span>
+							{line.qty}× {line.name}
+							<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
+							<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
+						</span>
+					</div>
+				{/each}
+				{#if interactive}
+					<button class="undo batch-undo" onclick={() => undoGroup(group)}>
+						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M3 7v6h6" />
+							<path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" />
+						</svg>
+						alle {group.entries.length} zurückholen
+					</button>
+				{/if}
+			</div>
+		{:else}
+			{@const { order, line } = group.entries[0]}
+			<div class="finished-row" class:cancelled={line.status === 'storniert'} class:big={!interactive}>
+				<span>
+					<span class="finished-time">{formatTimeShort(line.finishedAt ?? line.cancelledAt ?? line.orderedAt)}</span>
+					{line.qty}× {line.name}
+					<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
+				</span>
+				{#if line.status === 'storniert'}
+					<span class="storno-marker">storniert</span>
+				{:else if interactive}
+					<button class="undo" onclick={() => onSetStatus?.(line.lineId, 'offen')}>
+						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M3 7v6h6" />
+							<path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" />
+						</svg>
+						zurückholen
+					</button>
+				{/if}
+			</div>
+		{/if}
 	{/each}
 {/if}
 
@@ -186,8 +359,7 @@
 
 	.row {
 		display: flex;
-		align-items: center;
-		gap: var(--space-3);
+		flex-direction: column;
 		padding: var(--space-3);
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
@@ -199,19 +371,129 @@
 	}
 
 	.row-main {
-		flex: 1;
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		gap: var(--space-3);
+	}
+
+	.row-summary {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		flex: 1;
 		min-width: 0;
 		border: none;
 		background: none;
 		font: inherit;
 		color: inherit;
 		text-align: left;
-		cursor: pointer;
 		padding: 0;
 		min-height: var(--tap-min);
+		cursor: pointer;
+	}
+
+	/* Deutlich sichtbarer als ein bloßes Icon -- eigener runder Rahmen macht
+	   auf den ersten Blick klar, dass hier etwas antippbar/aufklappbar ist. */
+	.chevron-badge {
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2em;
+		height: 2em;
+		border-radius: 999px;
+		border: 1px solid var(--color-accent);
+		color: var(--color-accent);
+		transition: transform 0.15s ease;
+	}
+
+	.chevron-badge.open {
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		transform: rotate(180deg);
+	}
+
+	/* Aufklappbare Aufschlüsselung, welche Tische diesen Posten noch
+	   bekommen -- genau andersherum gruppiert als StationOpenOrders (dort
+	   Tisch -> Produkte, hier Produkt -> Tische). */
+	.table-breakdown {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		margin-top: var(--space-2);
+		padding-top: var(--space-2);
+		border-top: 1px solid var(--color-border);
+	}
+
+	.breakdown-row {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-2);
+		font-size: 0.88rem;
+		padding: 0 var(--space-1);
+	}
+
+	.breakdown-table {
+		font-weight: 600;
+	}
+
+	/* Schwellwerte noch nicht final (siehe waitVariant in orderStatus.ts) --
+	   Farblogik bewusst identisch zu statusVariant, damit sie sich wie der
+	   Rest der App liest. */
+	.breakdown-wait {
+		flex-shrink: 0;
+		font-weight: 700;
+	}
+
+	.breakdown-wait.variant-ok {
+		color: var(--color-text-muted);
+	}
+
+	.breakdown-wait.variant-warn {
+		color: var(--color-warn);
+	}
+
+	.breakdown-wait.variant-crit {
+		color: var(--color-crit);
+	}
+
+	.print-actions {
+		display: flex;
+		gap: var(--space-2);
+		flex-shrink: 0;
+	}
+
+	.print-one,
+	.print-all-group {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-accent);
+		background: var(--color-surface);
+		color: var(--color-accent);
+		font-size: 0.85rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	/* Wanduhr für die Vollbild-"Gesamt"-Ansicht -- von Weitem lesbar, ohne
+	   dass jemand an die Station herantreten muss, um die Uhrzeit zu sehen. */
+	.clock {
+		margin: 0 0 var(--space-4);
+		font-size: 3.5rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+		color: var(--color-text-muted);
+	}
+
+	.finished-time {
+		font-weight: 700;
+		color: var(--color-text-muted);
+		margin-right: 0.4em;
 	}
 
 	.qty {
@@ -250,12 +532,22 @@
 	}
 
 	.wait {
-		flex-shrink: 0;
+		/* `min-width` allein half nicht -- der Inhalt ("seit 118:12 h" u. Ä.)
+		   ist meist ohnehin breiter als jeder sinnvolle Mindestwert, dann hat
+		   text-align:right keine sichtbare Wirkung mehr. Feste Breite statt
+		   Mindestbreite macht daraus eine echte Spalte, die bei jeder Zeile
+		   gleich breit ist, unabhängig vom Namenstext davor. */
+		flex: 0 0 auto;
+		width: 5.5em;
+		white-space: nowrap;
+		text-align: right;
 		font-size: 0.82rem;
+		font-variant-numeric: tabular-nums;
 		color: var(--color-text-muted);
 	}
 
 	.row.big .wait {
+		width: 6.5em;
 		font-size: 1.3rem;
 	}
 
@@ -284,6 +576,16 @@
 		color: var(--color-text-muted);
 	}
 
+	/* Kurzkennung (hands-on gemeldet, 2026-08-04): gleiche Positionen an
+	   einem Tisch sehen sonst identisch aus, ohne sichtbare Unterscheidung
+	   lässt sich ein gedruckter Bon keiner bestimmten Position zuordnen. */
+	.line-id {
+		font-size: 0.78em;
+		font-family: monospace;
+		color: var(--color-text-muted);
+		opacity: 0.7;
+	}
+
 	.storno-marker {
 		flex-shrink: 0;
 		font-size: 0.8rem;
@@ -304,5 +606,33 @@
 		font-weight: 600;
 		cursor: pointer;
 		min-height: 2.2em;
+	}
+
+	/* Klammer für gemeinsam per Batch abgeschlossene Zeilen -- linker Rahmen
+	   statt einzelner Trennlinien macht auf einen Blick klar, dass diese
+	   Zeilen zusammengehören, auch ohne den geteilten Zeitstempel zu lesen. */
+	.finished-batch {
+		display: flex;
+		flex-direction: column;
+		margin: var(--space-1) 0;
+		padding-left: var(--space-3);
+		border-left: 3px solid var(--color-accent);
+		opacity: 0.75;
+	}
+
+	.finished-batch .finished-row {
+		border-bottom: none;
+		padding: var(--space-1) var(--space-3);
+	}
+
+	.finished-batch.big .finished-row {
+		font-size: 1.3rem;
+		padding: var(--space-2) var(--space-3);
+	}
+
+	.batch-undo {
+		align-self: flex-start;
+		padding: var(--space-1) var(--space-3);
+		font-size: 0.85rem;
 	}
 </style>

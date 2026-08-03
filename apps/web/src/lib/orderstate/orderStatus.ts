@@ -96,6 +96,34 @@ export function formatWaitTime(minutes: number): string {
 }
 
 /**
+ * Grobe Einfärbung nach Wartedauer (Backlog: "Wartezeit farblich einfärben"),
+ * dieselbe Farblogik/-variante wie `statusVariant`. Schwellwerte sind ein
+ * erster, plausibler Startwert (nicht final, wird laut Nutzer noch weiter
+ * definiert) -- an einer Stelle zentral, damit eine spätere Anpassung nicht
+ * an mehreren Orten synchron gehalten werden muss.
+ */
+export function waitVariant(minutes: number): 'ok' | 'warn' | 'crit' {
+	if (minutes >= 15) return 'crit';
+	if (minutes >= 5) return 'warn';
+	return 'ok';
+}
+
+/**
+ * Kurze, für Menschen unterscheidbare Kennung einer Position (hands-on
+ * gemeldet, 2026-08-04): mehrere gleiche Positionen an einem Tisch sehen
+ * sonst identisch aus, ein gedruckter Bon lässt sich dann nicht eindeutig
+ * einer bestimmten Position zuordnen. Bewusst die letzten 4 Zeichen der
+ * ohnehin vorhandenen `lineId` statt einer neuen fortlaufenden Nummer
+ * (Nutzer-Entscheidung) — keine Migration nötig, sofort verfügbar. Kein
+ * Anspruch auf Kollisionsfreiheit über das ganze Event hinweg, nur "auf den
+ * ersten Blick unterscheidbar", was für den Zweck (Zuordnung am selben
+ * Tisch/derselben Station) ausreicht.
+ */
+export function shortLineId(lineId: string): string {
+	return lineId.slice(-4).toUpperCase();
+}
+
+/**
  * Gesamtstatus einer Bestellung für die Kurzanzeige: der "schwächste" Status
  * aller noch relevanten Positionen. Alles fertig heißt fertig, sonst zählt
  * die langsamste Position. `storniert`-Positionen zählen dabei nicht mit —

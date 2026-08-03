@@ -59,7 +59,7 @@ describe.skipIf(!process.env.DATABASE_URL)('cancelLine', () => {
 
 	it('gibt den Bestand einer gebuchten Position beim Stornieren zurück', async () => {
 		const productId = await createProductWithStock(5);
-		const lineId = await bookedLine(productId, 2);
+		const lineId = await bookedLine(productId, 1);
 
 		const client = await pool.connect();
 		try {
@@ -74,8 +74,37 @@ describe.skipIf(!process.env.DATABASE_URL)('cancelLine', () => {
 			'select p.stock, ol.status from products p join order_lines ol on ol.product_id = p.id where ol.id = $1',
 			[lineId]
 		);
-		expect(rows[0].stock).toBe(5); // 5 - 2 gebucht, + 2 zurückgebucht
+		expect(rows[0].stock).toBe(5); // 5 - 1 gebucht, + 1 zurückgebucht
 		expect(rows[0].status).toBe('storniert');
+	});
+
+	it('storniert bei mehreren bestellten Einheiten nur die eine betroffene Zeile, Geschwister-Einheiten bleiben unangetastet', async () => {
+		// Seit der Aufteilung in echte Pro-Einheit-Zeilen (bookOrder.ts) erzeugt
+		// eine Warenkorb-Zeile mit qty=3 drei eigenständige order_lines-Zeilen
+		// mit je qty=1 -- cancelLine bekommt nur die ERSTE (die ID der
+		// ursprünglichen Warenkorb-Zeile) und darf nur diese eine stornieren.
+		const productId = await createProductWithStock(5);
+		const lineId = await bookedLine(productId, 3);
+
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await cancelLine(client, lineId);
+			await client.query('commit');
+		} finally {
+			client.release();
+		}
+
+		const { rows } = await pool.query<{ stock: number }>('select stock from products where id = $1', [productId]);
+		expect(rows[0].stock).toBe(3); // 5 - 3 gebucht, + 1 durch das eine Storno zurück
+
+		const siblings = await pool.query<{ status: string }>(
+			'select status from order_lines where product_id = $1 order by status',
+			[productId]
+		);
+		expect(siblings.rows).toHaveLength(3);
+		expect(siblings.rows.filter((r) => r.status === 'offen')).toHaveLength(2);
+		expect(siblings.rows.filter((r) => r.status === 'storniert')).toHaveLength(1);
 	});
 
 	it('bucht bei einer ausverkauften Position nichts zurück (es wurde nie dekrementiert)', async () => {

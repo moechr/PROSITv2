@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { eventBus } from '../events/bus.js';
 
@@ -93,21 +94,32 @@ async function bookLine(
 		);
 	}
 
-	await client.query(
-		`insert into order_lines (id, order_id, product_id, product_name, unit_price, qty, note, price_override, result)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-		[
-			line.id,
-			orderId,
-			line.productId,
-			line.name,
-			line.price,
-			line.qty,
-			line.note ?? null,
-			line.priceOverride ?? null,
-			result
-		]
-	);
+	// Jede bestellte Einheit als eigene Zeile (qty immer 1), nicht eine Zeile
+	// mit qty=N -- hands-on entschieden (2026-08-04), löst die alte
+	// "mehrere gleiche Positionen einzeln abarbeitbar"-Frage an der Wurzel:
+	// Küchen-/Stationsansichten und Kurzkennungen (shortLineId) brauchen
+	// dadurch keine Sonderbehandlung mehr für mengenbasierte Zeilen. Die
+	// erste Zeile behält `line.id` (die vom Client erzeugte, idempotenz-
+	// relevante ID der Warenkorb-Position); alle weiteren Einheiten bekommen
+	// eine serverseitig neu erzeugte ID -- rein intern, die Bestell-Antwort
+	// berichtet weiterhin nur ein Ergebnis pro ursprünglicher Warenkorb-Zeile
+	// (siehe bookOrder unten), nicht pro Einheit.
+	for (let unit = 0; unit < line.qty; unit++) {
+		await client.query(
+			`insert into order_lines (id, order_id, product_id, product_name, unit_price, qty, note, price_override, result)
+			values ($1, $2, $3, $4, $5, 1, $6, $7, $8)`,
+			[
+				unit === 0 ? line.id : randomUUID(),
+				orderId,
+				line.productId,
+				line.name,
+				line.price,
+				line.note ?? null,
+				line.priceOverride ?? null,
+				result
+			]
+		);
+	}
 
 	return result;
 }
@@ -125,9 +137,16 @@ async function bookLine(
 export async function bookOrder(client: PoolClient, order: IncomingOrder): Promise<BookedLineResult[]> {
 	const existing = await client.query('select id from orders where id = $1', [order.id]);
 	if (existing.rowCount) {
+		// Nur nach den ursprünglichen Warenkorb-Zeilen-IDs suchen, nicht nach
+		// allen order_lines dieser Bestellung -- seit der Aufteilung in
+		// echte Pro-Einheit-Zeilen (s.o.) hat eine mengenbasierte Warenkorb-
+		// Zeile mehr DB-Zeilen als ursprünglich übermittelte Zeilen; die
+		// Antwort soll trotzdem weiterhin genau ein Ergebnis pro Warenkorb-
+		// Zeile enthalten, exakt wie beim ersten (nicht-replay) Durchlauf.
+		const lineIds = order.lines.map((l) => l.id);
 		const lines = await client.query<{ id: string; result: 'gebucht' | 'ausverkauft' }>(
-			'select id, result from order_lines where order_id = $1',
-			[order.id]
+			'select id, result from order_lines where id = any($1::uuid[])',
+			[lineIds]
 		);
 		return lines.rows.map((r) => ({ lineId: r.id, result: r.result }));
 	}

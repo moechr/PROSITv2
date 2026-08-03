@@ -3,8 +3,9 @@ import { z } from 'zod';
 import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
 import { AlreadyServedError, cancelLine, LineNotFoundError } from '../orders/cancelLine.js';
-import { editLine, InsufficientStockError, NotEditableError } from '../orders/editLine.js';
+import { editLine, NotEditableError } from '../orders/editLine.js';
 import { getTableBill, getTableOverview, InvalidSelectionError, payTableLines, TableNotFoundError } from '../orders/payTable.js';
+import { NotPrintableError, printLine, printLines } from '../orders/printLine.js';
 
 /**
  * Response-Form bewusst deckungsgleich mit apps/web's ServerOrder/ServerLine
@@ -259,6 +260,66 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		return reply.send({ lineId: params.data.lineId, status: body.data.status });
 	});
 
+	/**
+	 * "Bon drucken" an der Station (Ebene 7/8) — schließt die Position direkt
+	 * ab, siehe printLine.ts. `scope: 'one'` druckt/schließt nur eine
+	 * Einheit einer mengenbasierten Position ab (spaltet den Rest als
+	 * weiterhin offene Zeile ab), `'all'` immer die ganze Zeile.
+	 */
+	app.post('/order-lines/:lineId/print', async (request, reply) => {
+		const params = z.object({ lineId: z.string().uuid() }).safeParse(request.params);
+		const body = z.object({ scope: z.enum(['one', 'all']) }).safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await printLine(client, params.data.lineId, body.data.scope);
+			await client.query('commit');
+			return reply.send({ lineId: params.data.lineId });
+		} catch (err) {
+			await client.query('rollback');
+			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message });
+			if (err instanceof NotPrintableError) return reply.code(409).send({ error: 'not_printable', message: err.message });
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		} finally {
+			client.release();
+		}
+	});
+
+	/**
+	 * Mehrere Positionen als eine Aktion drucken/abschließen ("Alle Bons
+	 * drucken" pro Tisch, "alle" pro Produktgruppe in "Insgesamt
+	 * herzustellen") — eine Transaktion für alle Zeilen, siehe printLines()
+	 * für den Grund (gemeinsamer finished_at-Zeitstempel fürs gruppierte
+	 * Zurückholen).
+	 */
+	app.post('/order-lines/print-batch', async (request, reply) => {
+		const body = z
+			.object({ lineIds: z.array(z.string().uuid()).min(1), scope: z.enum(['one', 'all']) })
+			.safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await printLines(client, body.data.lineIds, body.data.scope);
+			await client.query('commit');
+			return reply.send({ lineIds: body.data.lineIds });
+		} catch (err) {
+			await client.query('rollback');
+			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message });
+			if (err instanceof NotPrintableError) return reply.code(409).send({ error: 'not_printable', message: err.message });
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		} finally {
+			client.release();
+		}
+	});
+
 	app.post('/order-lines/:lineId/cancel', async (request, reply) => {
 		const params = z.object({ lineId: z.string().uuid() }).safeParse(request.params);
 		if (!params.success) return reply.code(400).send({ error: 'invalid_params' });
@@ -284,14 +345,16 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 	/**
 	 * Echtes In-Place-Bearbeiten (Ebene 1) statt nur Stornieren, solange die
 	 * Position noch im Änderungsfenster ist (vor der Freigabe an die
-	 * Station). qty muss weiterhin mindestens 1 sein — komplettes Entfernen
-	 * läuft bewusst über /cancel, nicht über qty=0 hier.
+	 * Station). Kein `qty`-Feld mehr (2026-08-04): seit jede bestellte
+	 * Einheit eine eigene Zeile ist (bookOrder.ts), heißt "eine Einheit
+	 * weniger" jetzt schlicht "diese Zeile stornieren" (/cancel), "eine
+	 * Einheit mehr" heißt nachbestellen — beides längst vorhanden, keine
+	 * eigene Mengenänderung mehr nötig.
 	 */
 	app.patch('/order-lines/:lineId/edit', async (request, reply) => {
 		const params = z.object({ lineId: z.string().uuid() }).safeParse(request.params);
 		const body = z
 			.object({
-				qty: z.number().int().positive(),
 				note: z.string().nullish(),
 				priceOverride: z.number().nonnegative().nullish()
 			})
@@ -303,7 +366,6 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		try {
 			await client.query('begin');
 			await editLine(client, params.data.lineId, {
-				qty: body.data.qty,
 				note: body.data.note ?? null,
 				priceOverride: body.data.priceOverride ?? null
 			});
@@ -313,9 +375,6 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			await client.query('rollback');
 			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message });
 			if (err instanceof NotEditableError) return reply.code(409).send({ error: 'not_editable', message: err.message });
-			if (err instanceof InsufficientStockError) {
-				return reply.code(409).send({ error: 'insufficient_stock', message: err.message });
-			}
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
 		} finally {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bookOrder, type IncomingOrder } from './bookOrder.js';
-import { editLine, InsufficientStockError, NotEditableError } from './editLine.js';
+import { editLine, NotEditableError } from './editLine.js';
 import { LineNotFoundError } from './cancelLine.js';
 
 describe.skipIf(!process.env.DATABASE_URL)('editLine', () => {
@@ -78,79 +78,14 @@ describe.skipIf(!process.env.DATABASE_URL)('editLine', () => {
 		await pool.end();
 	});
 
-	it('erhöht die Menge und dekrementiert den zusätzlichen Bestand atomar', async () => {
+	it('übernimmt Sonderwunsch und Preis-Override, ohne den Bestand anzurühren', async () => {
 		const productId = await createProductWithStock(5, openStationId);
-		const lineId = await bookedLine(productId, 2);
+		const lineId = await bookedLine(productId, 1);
 
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
-			await editLine(client, lineId, { qty: 5, note: null, priceOverride: null });
-			await client.query('commit');
-		} finally {
-			client.release();
-		}
-
-		const { rows } = await pool.query<{ stock: number; qty: number }>(
-			'select p.stock, ol.qty from products p join order_lines ol on ol.product_id = p.id where ol.id = $1',
-			[lineId]
-		);
-		expect(rows[0].stock).toBe(0); // 5 - 5
-		expect(rows[0].qty).toBe(5);
-	});
-
-	it('verringert die Menge und bucht die Differenz zurück', async () => {
-		const productId = await createProductWithStock(5, openStationId);
-		const lineId = await bookedLine(productId, 3);
-
-		const client = await pool.connect();
-		try {
-			await client.query('begin');
-			await editLine(client, lineId, { qty: 1, note: null, priceOverride: null });
-			await client.query('commit');
-		} finally {
-			client.release();
-		}
-
-		const { rows } = await pool.query<{ stock: number; qty: number }>(
-			'select p.stock, ol.qty from products p join order_lines ol on ol.product_id = p.id where ol.id = $1',
-			[lineId]
-		);
-		expect(rows[0].stock).toBe(4); // 5 - 3 gebucht, + 2 zurück
-		expect(rows[0].qty).toBe(1);
-	});
-
-	it('lehnt eine Mengenerhöhung ab, wenn nicht genug Bestand da ist, ohne etwas zu verändern', async () => {
-		const productId = await createProductWithStock(3, openStationId);
-		const lineId = await bookedLine(productId, 2); // Bestand jetzt 1
-
-		const client = await pool.connect();
-		try {
-			await client.query('begin');
-			await expect(editLine(client, lineId, { qty: 10, note: null, priceOverride: null })).rejects.toThrow(
-				InsufficientStockError
-			);
-		} finally {
-			await client.query('rollback');
-			client.release();
-		}
-
-		const { rows } = await pool.query<{ stock: number; qty: number }>(
-			'select p.stock, ol.qty from products p join order_lines ol on ol.product_id = p.id where ol.id = $1',
-			[lineId]
-		);
-		expect(rows[0].stock).toBe(1);
-		expect(rows[0].qty).toBe(2);
-	});
-
-	it('übernimmt Sonderwunsch und Preis-Override ohne Mengenänderung, ohne den Bestand anzurühren', async () => {
-		const productId = await createProductWithStock(5, openStationId);
-		const lineId = await bookedLine(productId, 2);
-
-		const client = await pool.connect();
-		try {
-			await client.query('begin');
-			await editLine(client, lineId, { qty: 2, note: 'ohne Zwiebeln', priceOverride: 3.5 });
+			await editLine(client, lineId, { note: 'ohne Zwiebeln', priceOverride: 3.5 });
 			await client.query('commit');
 		} finally {
 			client.release();
@@ -158,17 +93,62 @@ describe.skipIf(!process.env.DATABASE_URL)('editLine', () => {
 
 		const { rows } = await pool.query<{
 			stock: number;
+			qty: number;
 			note: string | null;
 			price_override: string | null;
 			unit_price: string;
 		}>(
-			'select p.stock, ol.note, ol.price_override, ol.unit_price from products p join order_lines ol on ol.product_id = p.id where ol.id = $1',
+			'select p.stock, ol.qty, ol.note, ol.price_override, ol.unit_price from products p join order_lines ol on ol.product_id = p.id where ol.id = $1',
 			[lineId]
 		);
-		expect(rows[0].stock).toBe(3); // unverändert bis auf die ursprüngliche Buchung
+		expect(rows[0].stock).toBe(4); // unverändert bis auf die ursprüngliche Buchung einer Einheit
+		expect(rows[0].qty).toBe(1); // Menge bleibt unangetastet -- editLine ändert sie nicht mehr
 		expect(rows[0].note).toBe('ohne Zwiebeln');
 		expect(Number(rows[0].price_override)).toBe(3.5);
 		expect(Number(rows[0].unit_price)).toBe(3.5);
+	});
+
+	it('leitet unit_price wieder vom aktuellen Listenpreis ab, wenn der Override entfernt wird (priceOverride: null)', async () => {
+		const productId = await createProductWithStock(5, openStationId);
+		const lineId = await bookedLine(productId, 1);
+
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await editLine(client, lineId, { note: null, priceOverride: null });
+			await client.query('commit');
+		} finally {
+			client.release();
+		}
+
+		const { rows } = await pool.query<{ price_override: string | null; unit_price: string }>(
+			'select price_override, unit_price from order_lines where id = $1',
+			[lineId]
+		);
+		expect(rows[0].price_override).toBeNull();
+		expect(Number(rows[0].unit_price)).toBe(5); // Listenpreis des Testprodukts
+	});
+
+	it('betrifft bei mehreren bestellten Einheiten nur die eine bearbeitete Zeile, Geschwister-Einheiten bleiben unverändert', async () => {
+		const productId = await createProductWithStock(5, openStationId);
+		const lineId = await bookedLine(productId, 3);
+
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await editLine(client, lineId, { note: 'extra scharf', priceOverride: null });
+			await client.query('commit');
+		} finally {
+			client.release();
+		}
+
+		const { rows } = await pool.query<{ id: string; note: string | null }>(
+			'select id, note from order_lines where product_id = $1',
+			[productId]
+		);
+		expect(rows).toHaveLength(3);
+		expect(rows.filter((r) => r.note === 'extra scharf')).toHaveLength(1);
+		expect(rows.filter((r) => r.note === null)).toHaveLength(2);
 	});
 
 	it('lehnt das Bearbeiten einer bereits freigegebenen (an der Station sichtbaren) Position ab', async () => {
@@ -178,9 +158,7 @@ describe.skipIf(!process.env.DATABASE_URL)('editLine', () => {
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
-			await expect(editLine(client, lineId, { qty: 2, note: null, priceOverride: null })).rejects.toThrow(
-				NotEditableError
-			);
+			await expect(editLine(client, lineId, { note: null, priceOverride: null })).rejects.toThrow(NotEditableError);
 		} finally {
 			await client.query('rollback');
 			client.release();
@@ -195,9 +173,7 @@ describe.skipIf(!process.env.DATABASE_URL)('editLine', () => {
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
-			await expect(editLine(client, lineId, { qty: 2, note: null, priceOverride: null })).rejects.toThrow(
-				NotEditableError
-			);
+			await expect(editLine(client, lineId, { note: null, priceOverride: null })).rejects.toThrow(NotEditableError);
 		} finally {
 			await client.query('rollback');
 			client.release();
@@ -208,7 +184,7 @@ describe.skipIf(!process.env.DATABASE_URL)('editLine', () => {
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
-			await expect(editLine(client, randomUUID(), { qty: 1, note: null, priceOverride: null })).rejects.toThrow(
+			await expect(editLine(client, randomUUID(), { note: null, priceOverride: null })).rejects.toThrow(
 				LineNotFoundError
 			);
 		} finally {

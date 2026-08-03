@@ -8,10 +8,12 @@
 	 * Bearbeitet eine bereits gesendete, noch nicht freigegebene Position
 	 * direkt (Ebene 1) — anders als `LineEditor.svelte` (Warenkorb vor dem
 	 * Senden) gibt es hier keine Mengen-Aufspaltung "für eine/alle Einheiten":
-	 * eine `order_lines`-Zeile ist serverseitig schon eine einzelne,
-	 * eindeutige Zeile, keine gruppierte Menge mehrerer Warenkorb-Einheiten.
-	 * Entfernen läuft bewusst weiterhin über "stornieren" (immer möglich,
-	 * auch nach Freigabe), nicht über diesen Dialog.
+	 * eine `order_lines`-Zeile ist serverseitig schon eine einzelne
+	 * bestellte Einheit (qty immer 1, siehe bookOrder.ts). Kein Mengenfeld
+	 * mehr hier (2026-08-04, Bruch mit einer früheren Fassung dieser
+	 * Komponente): "eine Einheit weniger" heißt "stornieren" (immer
+	 * möglich, auch nach Freigabe, nicht über diesen Dialog), "eine Einheit
+	 * mehr" heißt nachbestellen.
 	 */
 	let {
 		line,
@@ -22,15 +24,13 @@
 		line: ServerLine;
 		/** Preis-Override ist ein eigenes Recht, nicht jeder Kellner darf das. */
 		mayChangePrice?: boolean;
-		onApply: (edit: { qty: number; note: string | null; priceOverride: number | null }) => void;
+		onApply: (edit: { note: string | null; priceOverride: number | null }) => void;
 		onClose: () => void;
 	} = $props();
 
 	let listPrice = $derived(catalog.productById(line.productId)?.price ?? line.price);
 
 	// Lokale Arbeitskopie; die Komponente wird pro geöffneter Zeile frisch gemountet.
-	// svelte-ignore state_referenced_locally
-	let qty = $state(line.qty);
 	// svelte-ignore state_referenced_locally
 	let note = $state(line.note ?? '');
 	// svelte-ignore state_referenced_locally
@@ -42,10 +42,6 @@
 		const parsed = parseFloat(priceText.replace(',', '.'));
 		return Number.isFinite(parsed) ? parsed : listPrice;
 	});
-
-	function step(delta: number) {
-		qty = Math.max(1, qty + delta);
-	}
 
 	function parsePriceOverride(): number | null | 'error' {
 		const raw = priceText.trim().replace(',', '.');
@@ -64,7 +60,7 @@
 		}
 		priceError = '';
 		noteMemory.remember(note);
-		onApply({ qty, note: note.trim() || null, priceOverride: parsed });
+		onApply({ note: note.trim() || null, priceOverride: parsed });
 		onClose();
 	}
 </script>
@@ -78,14 +74,6 @@
 			<span class="original">statt {listPrice.toFixed(2)}&nbsp;€</span>
 		{/if}
 	</p>
-
-	<div class="stepper">
-		<button class="step" onclick={() => step(-1)} disabled={qty <= 1} aria-label="Weniger">
-			&minus;
-		</button>
-		<span class="value">{qty}</span>
-		<button class="step" onclick={() => step(1)} aria-label="Mehr">+</button>
-	</div>
 
 	<label class="field">
 		<span>Sonderwunsch</span>
@@ -109,8 +97,6 @@
 			<p class="error">{priceError}</p>
 		{/if}
 	{/if}
-
-	<p class="line-total">{(qty * effectiveUnitPrice).toFixed(2)}&nbsp;€</p>
 
 	<div class="actions">
 		<button class="cancel" onclick={onClose}>Abbrechen</button>
@@ -155,36 +141,6 @@
 		text-decoration: line-through;
 		margin-left: 0.4em;
 		opacity: 0.7;
-	}
-
-	.stepper {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: var(--space-5);
-		margin-bottom: var(--space-4);
-	}
-
-	.step {
-		width: var(--tap-min);
-		height: var(--tap-min);
-		border-radius: 999px;
-		border: 1px solid var(--color-border);
-		background: var(--color-bg);
-		font-size: 1.6rem;
-		font-weight: 700;
-		cursor: pointer;
-	}
-
-	.step:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-
-	.value {
-		min-width: 2.5ch;
-		font-size: 2rem;
-		font-weight: 700;
 	}
 
 	.field {
@@ -235,12 +191,6 @@
 		margin: 0 0 var(--space-3);
 		color: var(--color-crit);
 		font-weight: 600;
-	}
-
-	.line-total {
-		margin: 0 0 var(--space-4);
-		font-weight: 700;
-		font-size: 1.1rem;
 	}
 
 	.actions {

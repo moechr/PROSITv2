@@ -5,7 +5,15 @@
 	import StationSummary from '$lib/components/StationSummary.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
-	import { fetchStationLines, setLineStatus, POLL_INTERVAL_MS, type StationLine } from '$lib/orderstate/api';
+	import {
+		fetchStationLines,
+		printLine,
+		printLinesBatch,
+		setLineStatus,
+		POLL_INTERVAL_MS,
+		type PrintScope,
+		type StationLine
+	} from '$lib/orderstate/api';
 	import { isOpen, type LineStatus } from '$lib/orderstate/orderStatus';
 	import { startPolling } from '$lib/poll';
 	import { subscribeToEvents } from '$lib/sse';
@@ -69,6 +77,24 @@
 		}
 	}
 
+	async function handlePrint(lineId: string, scope: PrintScope) {
+		try {
+			await printLine(lineId, scope);
+			await reload();
+		} catch (err) {
+			loadError = friendlyError(err, 'Drucken fehlgeschlagen');
+		}
+	}
+
+	async function handlePrintBatch(lineIds: string[], scope: PrintScope) {
+		try {
+			await printLinesBatch(lineIds, scope);
+			await reload();
+		} catch (err) {
+			loadError = friendlyError(err, 'Drucken fehlgeschlagen');
+		}
+	}
+
 	// SSE (Ebene 4) treibt die Aktualisierung nahezu in Echtzeit; das lange
 	// Poll-Intervall bleibt als Fallback, falls die SSE-Verbindung dauerhaft
 	// nicht zustande kommt (siehe orderstate/api.ts).
@@ -82,11 +108,20 @@
 	let openLines = $derived(lines.filter(({ line }) => isOpen(line)));
 	// 'fertig' und 'storniert' teilen sich die "erledigt/zuletzt passiert"-Sektion —
 	// ein Storno bleibt sichtbar statt kommentarlos zu verschwinden (Ebene 1).
+	//
+	// Deckelung hier bewusst großzügig (Sicherheitsgrenze gegen unbegrenztes
+	// Wachstum über ein langes Fest hinweg), NICHT die eigentliche "wie viele
+	// zeigen wir an"-Grenze -- die sitzt gruppenbewusst in StationSummary
+	// (`finishedGroups`). Ein reiner Zeilen-Cap hier hatte einen echten Bug:
+	// ein Batch-Abschluss von z. B. 85 Einheiten teilt sich exakt denselben
+	// finished_at (siehe printLines), aber ein Cap von 8 rohen Zeilen zeigte
+	// (und erlaubte Zurückholen für) nur 8 der 85 Einheiten -- unsichtbar für
+	// die übrigen 77, die serverseitig trotzdem als 'fertig' stehen blieben.
 	let finishedLines = $derived(
 		lines
 			.filter(({ line }) => line.status === 'fertig' || line.status === 'storniert')
 			.sort((a, b) => (b.line.finishedAt ?? b.line.cancelledAt ?? 0) - (a.line.finishedAt ?? a.line.cancelledAt ?? 0))
-			.slice(0, 8)
+			.slice(0, 500)
 	);
 
 	$effect(() => {
@@ -158,7 +193,9 @@
 
 	<div class="columns" class:single={mode !== 'beide'}>
 		{#if mode === 'beide' || mode === 'tische'}
-			<section><StationOpenOrders open={openLines} {now} onSetStatus={handleSetStatus} /></section>
+			<section>
+				<StationOpenOrders open={openLines} {now} onPrint={handlePrint} onPrintBatch={handlePrintBatch} />
+			</section>
 		{/if}
 		{#if mode === 'beide' || mode === 'gesamt'}
 			<section>
@@ -168,6 +205,8 @@
 					{now}
 					interactive={mode !== 'gesamt'}
 					onSetStatus={handleSetStatus}
+					onPrint={handlePrint}
+					onPrintBatch={handlePrintBatch}
 				/>
 			</section>
 		{/if}

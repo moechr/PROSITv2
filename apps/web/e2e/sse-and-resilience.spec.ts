@@ -48,6 +48,11 @@ test('Bestellung erscheint per SSE fast live an der Station, nicht erst nach dem
 	// Tischen), die sonst mitgezählt würden. Gegen eine dynamische
 	// Baseline statt fester Zahlen prüfen, damit der Test auch bei
 	// bereits vorhandenen Alt-Bestellungen an Stammtisch wiederholbar bleibt.
+	//
+	// Jede Bestellung bleibt eine eigene .line (kein Zusammenfassen gleicher
+	// Artikel über mehrere Bestellungen hinweg — das wurde probeweise gebaut,
+	// dann wieder verworfen, siehe StationOpenOrders.svelte) — zwei separate
+	// Sendevorgänge erzeugen also zwei separate .line-Elemente.
 	const stammtischGroup = station.locator('.table-group', {
 		has: station.locator('.table-name', { hasText: TABLE })
 	});

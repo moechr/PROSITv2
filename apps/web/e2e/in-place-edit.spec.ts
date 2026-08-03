@@ -7,14 +7,17 @@ import { expect, test } from '@playwright/test';
  * erscheinen -- deshalb ein Produkt mit echter release_delay_seconds > 0
  * (Küche, 30s im Dev-Fest-Seed), nicht "Bier 0,5l" (Theke, 0s), das sofort
  * freigegeben wäre und den Button gar nicht erst zeigen würde.
+ *
+ * Kein Mengen-Editieren mehr (2026-08-04): seit jede bestellte Einheit eine
+ * eigene Zeile ist (bookOrder.ts), gibt es in ServerLineEditor keinen
+ * Mengen-Stepper mehr -- "bearbeiten" ändert nur noch Sonderwunsch/Preis,
+ * "eine Einheit weniger" heißt jetzt stornieren, "mehr" heißt nachbestellen.
  */
 
 const TABLE = 'Stammtisch';
 const PRODUCT = 'Portion Pommes';
 
-test('Eine noch nicht freigegebene Position lässt sich in-place bearbeiten (Menge, Sonderwunsch)', async ({
-	page
-}) => {
+test('Eine noch nicht freigegebene Position lässt sich in-place bearbeiten (Sonderwunsch)', async ({ page }) => {
 	await page.goto('/');
 	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
@@ -47,11 +50,8 @@ test('Eine noch nicht freigegebene Position lässt sich in-place bearbeiten (Men
 	await expect(line).toBeVisible({ timeout: 10000 });
 
 	await line.getByRole('button', { name: 'bearbeiten' }).click();
-	await page.getByRole('button', { name: 'Mehr' }).click();
-	await page.getByRole('button', { name: 'Mehr' }).click();
 	await page.getByLabel('Sonderwunsch').fill('extra knusprig');
 	await page.getByRole('button', { name: 'Übernehmen' }).click();
 
-	await expect(line.getByText('3× Portion Pommes')).toBeVisible({ timeout: 10000 });
-	await expect(line.getByText('extra knusprig')).toBeVisible();
+	await expect(line.getByText('extra knusprig')).toBeVisible({ timeout: 10000 });
 });

@@ -1,15 +1,19 @@
 <script lang="ts">
-	import type { StationLine } from '$lib/orderstate/api';
-	import { formatWaitTime, statusLabel, waitMinutes, type LineStatus, type ServerLine } from '$lib/orderstate/orderStatus';
+	import type { PrintScope, StationLine } from '$lib/orderstate/api';
+	import { formatWaitTime, shortLineId, waitMinutes, type ServerLine } from '$lib/orderstate/orderStatus';
 
 	let {
 		open,
 		now,
-		onSetStatus
+		onPrint,
+		onPrintBatch
 	}: {
 		open: StationLine[];
 		now: number;
-		onSetStatus: (lineId: string, status: LineStatus) => void;
+		/** "Bon drucken" schließt die Position direkt ab (Festzelt-Modus/Ebene 7) — kein separater "gestartet"-Zwischenschritt mehr. */
+		onPrint: (lineId: string, scope: PrintScope) => void;
+		/** Für "Alle Bons drucken" (mehrere Zeilen auf einmal) -- eine Transaktion, damit sie sich für das gruppierte Zurückholen als zusammengehörig erkennen lassen. */
+		onPrintBatch: (lineIds: string[], scope: PrintScope) => void;
 	} = $props();
 
 	interface GroupedLine {
@@ -18,14 +22,24 @@
 	}
 
 	/**
-	 * Nach Tisch gruppiert, aber die Reihenfolge der Tische richtet sich nach der
-	 * am längsten wartenden Position darin — der dringendste Tisch steht oben.
+	 * Ein Balken pro echter Zeile, kein Zusammenfassen gleicher Artikel über
+	 * mehrere Bestellungen hinweg (probeweise gebaut, wieder verworfen: pro
+	 * Bestellung einzeln aufgelistet ist für die Küche klarer). Seit
+	 * `bookOrder.ts` jede bestellte Einheit als eigene Zeile mit qty=1
+	 * anlegt (2026-08-04), zeigt jeder Balken damit ohnehin schon genau
+	 * einen Artikel -- keine client-seitige Aufspaltung nach Menge mehr
+	 * nötig. Der Haken ruft immer `scope: 'all'` auf: bei den jetzt
+	 * üblichen qty=1-Zeilen identisch zu `'one'`, bei einer alten,
+	 * vor-migrierten qty>1-Zeile (Abwärtskompatibilität) schließt er sie
+	 * komplett ab, statt nur eine Einheit abzuspalten -- für diesen seltenen
+	 * Altfall bewusst einfach gehalten, keine 1×/alle-Auswahl mehr hier.
 	 *
-	 * Die Kellner-Zuordnung hängt bewusst an jeder einzelnen Zeile, nicht am
-	 * Tisch: Haben zwei Bedienungen gleichzeitig offene Bestellungen an
-	 * demselben Tisch, gehören die Zeilen zu unterschiedlichen `order`-Objekten
-	 * mit unterschiedlichem `waiterName` — ein einzelner "Tisch gehört
-	 * Kellner X"-Wert wäre hier schlicht falsch.
+	 * Nach Tisch gruppiert, die Tisch-Reihenfolge richtet sich nach der am
+	 * längsten wartenden Position darin — der dringendste Tisch steht oben.
+	 * Die Kellner-Zuordnung hängt an jeder Zeile, nicht am Tisch: Haben zwei
+	 * Bedienungen gleichzeitig offene Bestellungen an demselben Tisch,
+	 * gehören die Zeilen zu unterschiedlichen `order`-Objekten mit
+	 * unterschiedlichem `waiterName`.
 	 */
 	let groups = $derived.by(() => {
 		const byTable = new Map<string, { tableLabel: string; lines: GroupedLine[] }>();
@@ -46,6 +60,14 @@
 				return oldestA - oldestB;
 			});
 	});
+
+	/** "Alle Bons drucken" (ganzer Tisch): druckt/schließt jede Zeile des Tisches in einer Aktion ab. */
+	function printAllInTable(lines: GroupedLine[]) {
+		onPrintBatch(
+			lines.map(({ line }) => line.lineId),
+			'all'
+		);
+	}
 </script>
 
 <h2>Offene Bestellungen</h2>
@@ -57,15 +79,12 @@
 		<div class="table-group">
 			<div class="lines">
 				{#each group.lines as { line, waiterName } (line.lineId)}
-					<div class="line" class:working={line.status === 'in_arbeit'}>
-						<button
-							class="line-main"
-							onclick={() =>
-								onSetStatus(line.lineId, line.status === 'offen' ? 'in_arbeit' : 'fertig')}
-						>
+					<div class="line">
+						<div class="line-info">
 							<span class="wait">{formatWaitTime(waitMinutes(line, now))}</span>
+							<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
 							<span class="name">
-								{line.qty}× {line.name}
+								{#if line.qty > 1}{line.qty}× {/if}{line.name}
 								{#if line.note}
 									<span class="note">{line.note}</span>
 								{/if}
@@ -73,9 +92,16 @@
 									<span class="waiter">{waiterName}</span>
 								{/if}
 							</span>
-							<span class="action">
-								{line.status === 'offen' ? 'starten' : 'fertig'}
-							</span>
+						</div>
+						<button
+							class="print-one"
+							onclick={() => onPrint(line.lineId, 'all')}
+							aria-label="Bon drucken und abschließen"
+							title="Bon drucken und abschließen"
+						>
+							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<path d="M20 6 9 17l-5-5" />
+							</svg>
 						</button>
 					</div>
 				{/each}
@@ -86,11 +112,11 @@
 			     ihn zusätzlich sichtbar. -->
 			<div class="table-side">
 				<span class="table-name">{group.tableLabel}</span>
-				<button
-					class="finish-all"
-					onclick={() => group.lines.forEach(({ line }) => onSetStatus(line.lineId, 'fertig'))}
-				>
-					Tisch fertig
+				<button class="print-all" onclick={() => printAllInTable(group.lines)}>
+					<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M20 6 9 17l-5-5" />
+					</svg>
+					Alle Bons drucken
 				</button>
 			</div>
 		</div>
@@ -146,40 +172,55 @@
 		text-align: right;
 	}
 
-	.finish-all {
+	.print-all {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.4em;
 		min-height: var(--tap-min);
 		padding: 0 var(--space-3);
 		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-border);
+		/* Drucken ist der primäre "damit ist die Position fertig"-Weg -- optisch
+		   hervorgehoben (Akzentfarbe) statt neutral wie ein reiner Status-Button. */
+		border: 1px solid var(--color-accent);
 		background: var(--color-surface);
+		color: var(--color-accent);
 		font-size: 0.82rem;
 		font-weight: 600;
 		cursor: pointer;
 	}
 
 	.line {
-		margin-bottom: 0;
-	}
-
-	.line-main {
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
-		width: 100%;
 		min-height: var(--tap-min);
 		padding: var(--space-2) var(--space-3);
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-sm);
-		font: inherit;
-		color: inherit;
-		text-align: left;
-		cursor: pointer;
 	}
 
-	.line.working .line-main {
-		border-color: var(--color-warn);
-		background: var(--color-warn-bg);
+	.line-info {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		flex: 1;
+		min-width: 0;
+	}
+
+	.print-one {
+		flex-shrink: 0;
+		width: var(--tap-min);
+		min-height: var(--tap-min);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-accent);
+		background: var(--color-surface);
+		color: var(--color-accent);
+		cursor: pointer;
 	}
 
 	.wait {
@@ -188,6 +229,17 @@
 		font-weight: 700;
 		color: var(--color-text-muted);
 		min-width: 4.5ch;
+	}
+
+	/* Kurzkennung (hands-on gemeldet, 2026-08-04): gleiche Positionen an
+	   einem Tisch sehen sonst identisch aus, ohne sichtbare Unterscheidung
+	   lässt sich ein gedruckter Bon keiner bestimmten Position zuordnen. */
+	.line-id {
+		flex-shrink: 0;
+		font-size: 0.72rem;
+		font-family: monospace;
+		color: var(--color-text-muted);
+		opacity: 0.7;
 	}
 
 	.name {
@@ -211,14 +263,4 @@
 		font-weight: 600;
 		color: var(--color-accent);
 	}
-
-	.action {
-		flex-shrink: 0;
-		font-size: 0.85rem;
-		font-weight: 700;
-		color: var(--color-accent);
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-	}
-
 </style>
