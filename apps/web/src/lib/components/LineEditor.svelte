@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { CartLine } from '$lib/cart';
+	import { noteMemory } from '$lib/noteMemory.svelte';
 	import { scrollLock } from '$lib/scrollLock';
 
 	let {
@@ -72,6 +73,7 @@
 		// + von 1 auf 2 erhöhen und dabei abspalten), nicht mehr nur "wie
 		// viele werden abgespalten" (siehe cart.ts).
 		const scope = splitOne ? 'one' : 'all';
+		noteMemory.remember(note);
 		onApply({ qty, note: note.trim(), priceOverride: parsed }, scope);
 		onClose();
 	}
@@ -110,6 +112,14 @@
 		<span>Sonderwunsch</span>
 		<input type="text" bind:value={note} placeholder="z. B. ohne Zwiebeln" />
 	</label>
+
+	{#if noteMemory.recent.length > 0}
+		<div class="note-chips">
+			{#each noteMemory.recent as suggestion (suggestion)}
+				<button class="note-chip" onclick={() => (note = suggestion)}>{suggestion}</button>
+			{/each}
+		</div>
+	{/if}
 
 	{#if mayChangePrice}
 		<label class="field">
@@ -279,6 +289,24 @@
 		border-radius: var(--radius);
 		border: 1px solid var(--color-border);
 		background: var(--color-bg);
+	}
+
+	.note-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+	}
+
+	.note-chip {
+		border: 1px solid var(--color-border);
+		background: var(--color-bg);
+		color: var(--color-text-muted);
+		border-radius: 999px;
+		padding: 0.3em 0.9em;
+		font-size: 0.85rem;
+		font-weight: 500;
+		cursor: pointer;
 	}
 
 	.error {

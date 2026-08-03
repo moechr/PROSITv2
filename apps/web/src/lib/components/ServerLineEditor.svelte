@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { catalog } from '$lib/catalog.svelte';
+	import { noteMemory } from '$lib/noteMemory.svelte';
 	import type { ServerLine } from '$lib/orderstate/orderStatus';
 	import { scrollLock } from '$lib/scrollLock';
 
@@ -62,6 +63,7 @@
 			return;
 		}
 		priceError = '';
+		noteMemory.remember(note);
 		onApply({ qty, note: note.trim() || null, priceOverride: parsed });
 		onClose();
 	}
@@ -89,6 +91,14 @@
 		<span>Sonderwunsch</span>
 		<input type="text" bind:value={note} placeholder="z. B. ohne Zwiebeln" />
 	</label>
+
+	{#if noteMemory.recent.length > 0}
+		<div class="note-chips">
+			{#each noteMemory.recent as suggestion (suggestion)}
+				<button class="note-chip" onclick={() => (note = suggestion)}>{suggestion}</button>
+			{/each}
+		</div>
+	{/if}
 
 	{#if mayChangePrice}
 		<label class="field">
@@ -201,6 +211,24 @@
 		border-radius: var(--radius);
 		border: 1px solid var(--color-border);
 		background: var(--color-bg);
+	}
+
+	.note-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+	}
+
+	.note-chip {
+		border: 1px solid var(--color-border);
+		background: var(--color-bg);
+		color: var(--color-text-muted);
+		border-radius: 999px;
+		padding: 0.3em 0.9em;
+		font-size: 0.85rem;
+		font-weight: 500;
+		cursor: pointer;
 	}
 
 	.error {
