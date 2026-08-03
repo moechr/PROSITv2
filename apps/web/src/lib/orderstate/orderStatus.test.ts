@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	compareByUrgency,
-	compareOrdersByUrgency,
+	compareOrdersByNewest,
 	formatWaitTime,
 	isOpen,
 	overallStatus,
@@ -74,19 +74,20 @@ describe('Bestellstatus', () => {
 		});
 	});
 
-	describe('Dringlichkeit über mehrere Bestellungen', () => {
-		it('stellt Bestellungen mit unerledigten Positionen vor abgeschlossene', () => {
-			const done = order('o-done', 100, [line('serviert', 100)]);
-			const open = order('o-open', 900, [line('offen', 900)]);
-			const sorted = [done, open].sort(compareOrdersByUrgency);
-			expect(sorted[0].id).toBe('o-open');
+	describe('Sortierung mehrerer Bestellungen (neueste zuerst)', () => {
+		it('stellt die zuletzt aufgegebene Bestellung ganz oben, unabhängig vom Status', () => {
+			const done = order('o-done', 900, [line('serviert', 900)]);
+			const open = order('o-open', 100, [line('offen', 100)]);
+			const sorted = [open, done].sort(compareOrdersByNewest);
+			expect(sorted[0].id).toBe('o-done');
 		});
 
-		it('sortiert bei gleicher Dringlichkeit die ältere Bestellung zuerst', () => {
+		it('sortiert danach chronologisch absteigend weiter', () => {
 			const newer = order('o-new', 900, [line('offen', 900)]);
 			const older = order('o-old', 100, [line('offen', 100)]);
-			const sorted = [newer, older].sort(compareOrdersByUrgency);
-			expect(sorted[0].id).toBe('o-old');
+			const sorted = [older, newer].sort(compareOrdersByNewest);
+			expect(sorted[0].id).toBe('o-new');
+			expect(sorted[1].id).toBe('o-old');
 		});
 	});
 

@@ -113,8 +113,13 @@ export function overallStatus(lines: ServerLine[]): LineStatus {
 	);
 }
 
-/** Für "unerledigte Bestellungen oben" in der Kellner-Statusansicht — dieselbe Dringlichkeits-Logik wie compareByUrgency, nur pro Bestellung statt pro Position. */
-export function compareOrdersByUrgency(a: ServerOrder, b: ServerOrder): number {
-	const byStatus = statusRank[overallStatus(a.lines)] - statusRank[overallStatus(b.lines)];
-	return byStatus !== 0 ? byStatus : a.createdAt - b.createdAt;
+/**
+ * Für die Kellner-Statusansicht: die zuletzt aufgegebene Bestellung ganz
+ * oben, darunter chronologisch absteigend weiter. Ersetzt die frühere
+ * Dringlichkeits-Sortierung (unerledigt vor abgeschlossen) — die wirkte im
+ * hands-on-Betrieb "wirr" (Bestellungen sprangen abhängig vom Stationsstatus
+ * in der Liste umher, statt an einem vorhersagbaren Platz zu bleiben).
+ */
+export function compareOrdersByNewest(a: ServerOrder, b: ServerOrder): number {
+	return b.createdAt - a.createdAt;
 }

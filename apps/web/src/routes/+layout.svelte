@@ -2,7 +2,9 @@
 	import { onMount } from 'svelte';
 	import { preloadCode } from '$app/navigation';
 	import '$lib/styles/tokens.css';
+	import ConnectionBanner from '$lib/components/ConnectionBanner.svelte';
 	import { catalog } from '$lib/catalog.svelte';
+	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import { theme } from '$lib/theme.svelte';
 
 	let { children } = $props();
@@ -28,12 +30,18 @@
 	}
 
 	// App-weit statt nur in (bedienung): die Login-Ansicht braucht die
-	// Stationsliste bereits fürs Springen zu /station/:id.
+	// Stationsliste bereits fürs Springen zu /station/:id, und ein
+	// gescheiterter Login/Katalog-Ladeversuch ohne Verbindung soll nicht mehr
+	// stillschweigend passieren (Backlog: "kein Hinweis beim Anmelden
+	// offline", v. a. auf iOS beobachtet) -- ConnectionBanner lief bisher nur
+	// im (bedienung)-Layout, hatte also für die Login-Ansicht (außerhalb
+	// dieser Route-Gruppe) gar keinen Slot.
 	onMount(() => {
 		document.addEventListener('gesturestart', preventGesture, { passive: false });
 		document.addEventListener('gesturechange', preventGesture, { passive: false });
 		document.addEventListener('touchmove', preventPinchMove, { passive: false });
 
+		connectionStatus.init();
 		catalog.init();
 
 		// Service-Worker-Registrierung (Ebene 9): @vite-pwa/sveltekit injiziert
@@ -66,4 +74,5 @@
 	});
 </script>
 
+<ConnectionBanner />
 {@render children()}

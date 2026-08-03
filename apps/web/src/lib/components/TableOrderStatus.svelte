@@ -2,9 +2,10 @@
 	import ServerLineEditor from '$lib/components/ServerLineEditor.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import { catalog } from '$lib/catalog.svelte';
+	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import {
 		compareByUrgency,
-		compareOrdersByUrgency,
+		compareOrdersByNewest,
 		isBeforeRelease,
 		overallStatus,
 		statusLabel,
@@ -58,17 +59,26 @@
 	}
 
 	let filter = $state<'alle' | 'meine'>('alle');
-	// Unerledigte Positionen zuerst, sowohl auf Bestell- als auch auf Positionsebene —
-	// beim schnellen Überblick soll nicht erst gescrollt werden müssen.
+	// Bestellungen: neueste zuerst, dann chronologisch absteigend (siehe
+	// compareOrdersByNewest). Positionen innerhalb einer Bestellung bleiben
+	// dringlichkeitssortiert (sortedLines) — das betrifft eine andere Frage
+	// ("was zuerst tun") als "wo steht die Bestellung in der Liste".
 	let visibleOrders = $derived(
 		[...(filter === 'alle' || !showFilter ? orders : orders.filter((o) => o.waiterName === session.currentUser))].sort(
-			compareOrdersByUrgency
+			compareOrdersByNewest
 		)
 	);
 
 	function sortedLines(order: ServerOrder) {
 		return [...order.lines].sort(compareByUrgency);
 	}
+
+	// "Leer" und "gerade nicht ladbar" sehen für die Bedienung sonst gleich
+	// aus (Backlog: Gast fragt nach Bestellstatus, Antwort könnte auf
+	// veralteten Daten beruhen, ohne dass das sichtbar wäre). Betrifft nur
+	// den Fall "gar keine Bestellungen bekannt" -- ein leeres Ergebnis vom
+	// "Nur meine"-Filter bei vorhandenen Daten ist nicht ambig.
+	let connectionUnstable = $derived(!connectionStatus.online || !connectionStatus.sseConnected);
 
 	function editHint(line: ServerLine): string | null {
 		// 'fertig' zählt hier schon als abgeschlossen: die Auslieferung läuft bei
@@ -102,7 +112,16 @@
 
 {#if visibleOrders.length === 0}
 	<p class="empty">
-		{orders.length === 0 ? emptyMessage : 'Keine eigenen Bestellungen an diesem Tisch.'}
+		{#if orders.length === 0}
+			{emptyMessage}
+			{#if connectionUnstable}
+				<br /><span class="stale-hint">
+					Verbindung gerade instabil — dieser leere Stand ist evtl. nicht aktuell.
+				</span>
+			{/if}
+		{:else}
+			Keine eigenen Bestellungen an diesem Tisch.
+		{/if}
 	</p>
 {:else}
 	<div class="orders">
@@ -216,6 +235,14 @@
 	.empty {
 		color: var(--color-text-muted);
 		margin: 0;
+	}
+
+	.stale-hint {
+		display: inline-block;
+		margin-top: var(--space-1);
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: var(--color-warn);
 	}
 
 	.orders {

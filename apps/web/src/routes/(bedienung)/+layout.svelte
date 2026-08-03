@@ -1,16 +1,18 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
-	import ConnectionBanner from '$lib/components/ConnectionBanner.svelte';
 	import SettingsSheet from '$lib/components/SettingsSheet.svelte';
-	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import { outbox } from '$lib/outbox/outbox.svelte';
+	import { initWakeLock } from '$lib/wakeLock';
 
 	let { children } = $props();
 
+	// connectionStatus.init() läuft inzwischen im Root-Layout (Ebene 1: auch
+	// die Login-Ansicht braucht den Banner), hier nur noch das, was
+	// tatsächlich Bedienung-spezifisch ist.
 	onMount(() => {
 		outbox.init();
-		connectionStatus.init();
+		return initWakeLock();
 	});
 
 	let waitingCount = $derived(outbox.orders.filter((o) => o.state !== 'bestaetigt').length);
@@ -21,7 +23,6 @@
 </script>
 
 <div class="shell">
-	<ConnectionBanner />
 	<div class="content">
 		{@render children()}
 	</div>
