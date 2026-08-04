@@ -18,27 +18,25 @@
 	} = $props();
 
 	/**
-	 * Deutlicherer Scroll-Hinweis (hands-on gemeldet, 2026-08-04): die reine
-	 * CSS-Verlaufsschatten-Andeutung (`.scroll-shadows`, tokens.css) war zu
-	 * subtil, damit man wirklich bemerkt, dass oben noch etwas wartet. Statt
-	 * die Scroll-Fläche selbst zu übernehmen (die gehört weiter der
-	 * Elternseite, `(station)/station/[id]/+page.svelte`), wird hier per
-	 * `.closest()` auf deren scrollenden Container zugegriffen -- kein
-	 * Umbau der bestehenden, schon funktionierenden Layout-Struktur nötig,
-	 * nur ein zusätzlicher, eingeblendeter Hinweistext obendrauf.
+	 * "Offene Bestellungen" bleibt als Kopfzeile fest oben stehen (hands-on
+	 * gemeldet, 2026-08-04, wie schon der frühere reine Scroll-Hinweis) --
+	 * nur der eigentliche Positions-Bereich darunter scrollt. Die Komponente
+	 * besitzt dafür ihre eigene Scrollfläche (`.panel-body`) statt sich auf
+	 * die der Elternseite zu verlassen (Details siehe deren Style-Block) --
+	 * eigener `bind:this`-Ref statt `.closest()`, seit die Fläche jetzt hier
+	 * lebt statt beim Elternteil.
 	 */
-	let anchorEl: HTMLElement | null = $state(null);
+	let scrollEl: HTMLDivElement | null = $state(null);
 	let scrolledAway = $state(false);
 
-	$effect(() => {
-		const scrollContainer = anchorEl?.closest('.scroll-shadows');
-		if (!scrollContainer) return;
-		const onScroll = () => {
-			scrolledAway = scrollContainer.scrollTop > 40;
-		};
-		scrollContainer.addEventListener('scroll', onScroll);
-		return () => scrollContainer.removeEventListener('scroll', onScroll);
-	});
+	function handleScroll() {
+		scrolledAway = (scrollEl?.scrollTop ?? 0) > 40;
+	}
+
+	/** Der Hinweis ist selbst der schnellste Weg zurück nach oben -- ein Tap erledigt beides. */
+	function scrollToTop() {
+		scrollEl?.scrollTo({ top: 0, behavior: 'smooth' });
+	}
 
 	interface GroupedLine {
 		line: ServerLine;
@@ -94,69 +92,102 @@
 	}
 </script>
 
-<h2 bind:this={anchorEl}>Offene Bestellungen</h2>
-
-{#if scrolledAway}
-	<div class="scroll-hint" transition:fade={{ duration: 150 }}>
-		<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-			<path d="M12 19V5M5 12l7-7 7 7" />
-		</svg>
-		weitere Tische oberhalb
+<div class="panel">
+	<div class="panel-header">
+		<h2>Offene Bestellungen</h2>
 	</div>
-{/if}
 
-{#if groups.length === 0}
-	<p class="empty">Nichts offen.</p>
-{:else}
-	{#each groups as group (group.tableId)}
-		<div class="table-group">
-			<div class="lines">
-				{#each group.lines as { line, waiterName } (line.lineId)}
-					<div class="line">
-						<div class="line-info">
-							<span class="wait">{formatWaitTime(waitMinutes(line, now))}</span>
-							<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
-							<span class="name">
-								{#if line.qty > 1}{line.qty}× {/if}{line.name}
-								{#if line.note}
-									<span class="note">{line.note}</span>
-								{/if}
-								{#if waiterName}
-									<span class="waiter">{waiterName}</span>
-								{/if}
-							</span>
-						</div>
-						<button
-							class="print-one"
-							onclick={() => onPrint(line.lineId, 'all')}
-							aria-label="Bon drucken und abschließen"
-							title="Bon drucken und abschließen"
-						>
-							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+	<div class="panel-body scroll-shadows" bind:this={scrollEl} onscroll={handleScroll}>
+		{#if scrolledAway}
+			<button class="scroll-hint" onclick={scrollToTop} transition:fade={{ duration: 150 }}>
+				<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M12 19V5M5 12l7-7 7 7" />
+				</svg>
+				weitere Tische oberhalb
+			</button>
+		{/if}
+
+		{#if groups.length === 0}
+			<p class="empty">Nichts offen.</p>
+		{:else}
+			{#each groups as group (group.tableId)}
+				<div class="table-group">
+					<div class="lines">
+						{#each group.lines as { line, waiterName } (line.lineId)}
+							<div class="line">
+								<div class="line-info">
+									<span class="wait">{formatWaitTime(waitMinutes(line, now))}</span>
+									<!-- ID direkt neben dem Besteller statt getrennt oben (hands-on
+									     gemeldet, 2026-08-04) -- beides zusammen beantwortet "welche
+									     Position, von wem" auf einen Blick, auch etwas größer als
+									     vorher für bessere Lesbarkeit. -->
+									<span class="identity" title="Kennung dieser Position">
+										<span class="line-id">#{shortLineId(line.lineId)}</span>
+										{#if waiterName}<span class="waiter">· {waiterName}</span>{/if}
+									</span>
+									<span class="name">
+										{#if line.qty > 1}{line.qty}× {/if}{line.name}
+										{#if line.note}
+											<span class="note">{line.note}</span>
+										{/if}
+									</span>
+								</div>
+								<button
+									class="print-one"
+									onclick={() => onPrint(line.lineId, 'all')}
+									aria-label="Bon drucken und abschließen"
+									title="Bon drucken und abschließen"
+								>
+									<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+										<path d="M20 6 9 17l-5-5" />
+									</svg>
+								</button>
+							</div>
+						{/each}
+					</div>
+					<!-- Eigene rechte Spalte statt Kopfzeile über den Positionen — bei vielen
+					     Bestellungen für einen Tisch wird die Positionsliste lang, ein "Tisch
+					     fertig" oben würde beim Scrollen aus dem Blick geraten. `sticky` hält
+					     ihn zusätzlich sichtbar. -->
+					<div class="table-side">
+						<span class="table-name">{group.tableLabel}</span>
+						<button class="print-all" onclick={() => printAllInTable(group.lines)}>
+							<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 								<path d="M20 6 9 17l-5-5" />
 							</svg>
+							Alle Bons drucken
 						</button>
 					</div>
-				{/each}
-			</div>
-			<!-- Eigene rechte Spalte statt Kopfzeile über den Positionen — bei vielen
-			     Bestellungen für einen Tisch wird die Positionsliste lang, ein "Tisch
-			     fertig" oben würde beim Scrollen aus dem Blick geraten. `sticky` hält
-			     ihn zusätzlich sichtbar. -->
-			<div class="table-side">
-				<span class="table-name">{group.tableLabel}</span>
-				<button class="print-all" onclick={() => printAllInTable(group.lines)}>
-					<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<path d="M20 6 9 17l-5-5" />
-					</svg>
-					Alle Bons drucken
-				</button>
-			</div>
-		</div>
-	{/each}
-{/if}
+				</div>
+			{/each}
+		{/if}
+	</div>
+</div>
 
 <style>
+	/* Kopfzeile fest oben, nur der Positions-Bereich darunter scrollt (hands-on
+	   gemeldet, 2026-08-04) -- die Komponente füllt die volle Höhe ihres
+	   Platzes in der Elternseite (siehe deren `.columns section`). */
+	.panel {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+	}
+
+	.panel-header {
+		flex-shrink: 0;
+	}
+
+	.panel-body {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		/* Seiten-Hintergrund statt des scroll-shadows-Defaults (Sheet-Oberfläche
+		   --color-surface) -- hier keine Karte auf der Seite, sondern die
+		   Komponente füllt die Seite selbst. */
+		--scroll-shadow-bg: var(--color-bg);
+	}
+
 	h2 {
 		font-size: 1.05rem;
 		margin: 0 0 var(--space-3);
@@ -170,6 +201,9 @@
 	   (`.scroll-shadows`) -- `sticky` hält ihn oben am Rand der Scrollfläche
 	   fest, solange man nicht ganz oben ist, statt nur einmal kurz
 	   einzublenden und wieder zu verschwinden. */
+	/* Ein `<button>`, kein reiner Hinweis-`<div>` (hands-on gemeldet,
+	   2026-08-04): Antippen scrollt gleich mit nach ganz oben, statt nur zu
+	   informieren, dass dort noch etwas wartet. */
 	.scroll-hint {
 		position: sticky;
 		top: 0;
@@ -179,12 +213,15 @@
 		gap: 0.4em;
 		margin-bottom: var(--space-3);
 		padding: 0.4em var(--space-3);
+		border: none;
 		border-radius: 999px;
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);
 		font-size: 0.8rem;
 		font-weight: 700;
+		font-family: inherit;
 		box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+		cursor: pointer;
 	}
 
 	/* Deutlicher eigener Rahmen pro Tisch statt nur eines Abstands — in der
@@ -293,18 +330,33 @@
 
 	/* Kurzkennung (hands-on gemeldet, 2026-08-04): gleiche Positionen an
 	   einem Tisch sehen sonst identisch aus, ohne sichtbare Unterscheidung
-	   lässt sich ein gedruckter Bon keiner bestimmten Position zuordnen. */
-	.line-id {
+	   lässt sich ein gedruckter Bon keiner bestimmten Position zuordnen. Steht
+	   jetzt direkt neben dem Besteller statt separat (siehe Template) und
+	   etwas größer als der ursprüngliche Erstwurf, für bessere Lesbarkeit. */
+	.identity {
 		flex-shrink: 0;
-		font-size: 0.72rem;
-		font-family: monospace;
-		color: var(--color-text-muted);
-		opacity: 0.7;
+		font-size: 0.85rem;
+		white-space: nowrap;
 	}
 
+	.identity .line-id {
+		font-family: monospace;
+		color: var(--color-text-muted);
+	}
+
+	.identity .waiter {
+		font-weight: 700;
+		color: var(--color-accent);
+		margin-left: 0.3em;
+	}
+
+	/* Menge + Artikelname sind die wichtigsten Infos auf den ersten Blick
+	   (hands-on gemeldet, 2026-08-04: einfache Sichtbarkeit aus der Distanz
+	   in der Küche) -- beide stecken hier in einem Textfluss (Menge als
+	   Präfix), deshalb zusammen größer statt einer eigenen .qty-Klasse. */
 	.name {
 		flex: 1;
-		font-size: 1.05rem;
+		font-size: 1.25rem;
 		font-weight: 600;
 		min-width: 0;
 	}
@@ -315,12 +367,5 @@
 		font-style: italic;
 		font-weight: 400;
 		color: var(--color-text-muted);
-	}
-
-	.waiter {
-		display: block;
-		font-size: 0.78rem;
-		font-weight: 600;
-		color: var(--color-accent);
 	}
 </style>

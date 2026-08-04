@@ -209,12 +209,12 @@
 
 	<div class="columns" class:single={mode !== 'beide'}>
 		{#if mode === 'beide' || mode === 'tische'}
-			<section class="scroll-shadows">
+			<section>
 				<StationOpenOrders open={openLines} {now} onPrint={handlePrint} onPrintBatch={handlePrintBatch} />
 			</section>
 		{/if}
 		{#if mode === 'beide' || mode === 'gesamt'}
-			<section class="scroll-shadows">
+			<section>
 				<StationSummary
 					open={openLines}
 					finished={finishedLines}
@@ -278,26 +278,37 @@
 		font-size: 1.4rem;
 	}
 
+	/* Ein zusammenhängender Segment-Schalter statt drei einzelner Pillen mit
+	   Lücken dazwischen (hands-on gemeldet, 2026-08-04: zu viel Platz, wirkte
+	   unaufgeräumt) -- ein gemeinsamer Rahmen, dünne Trenner zwischen den
+	   Segmenten statt vollem Button-Look pro Option, insgesamt deutlich
+	   schmaler bei gleicher Tapfläche. */
 	.modeswitch {
 		display: flex;
-		gap: var(--space-1);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		overflow: hidden;
 	}
 
 	.modeswitch button {
 		min-height: var(--tap-min);
 		padding: 0 var(--space-3);
-		border-radius: var(--radius);
-		border: 1px solid var(--color-border);
+		border: none;
+		border-left: 1px solid var(--color-border);
 		background: var(--color-surface);
 		font-weight: 600;
+		font-size: 0.9rem;
 		color: var(--color-text-muted);
 		cursor: pointer;
+	}
+
+	.modeswitch button:first-child {
+		border-left: none;
 	}
 
 	.modeswitch button.active {
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);
-		border-color: transparent;
 	}
 
 	.stale-toggle {
@@ -354,14 +365,14 @@
 			max-width: 46rem;
 		}
 
+		/* Scrollt nicht mehr selbst (hands-on gemeldet, 2026-08-04) -- jede
+		   Komponente darin (StationOpenOrders/StationSummary) besitzt jetzt
+		   ihre eigene, in Kopf-/Scroll-/Fuß-Bereich aufgeteilte Fläche, siehe
+		   deren eigenen Style-Block. Diese Sektion gibt nur noch die Höhe vor. */
 		.columns section {
 			min-height: 0;
 			height: 100%;
-			overflow-y: auto;
-			/* Seiten-Hintergrund statt des scroll-shadows-Defaults (Sheet-Oberfläche
-			   --color-surface) -- hier keine Karte auf der Seite, sondern die Seite
-			   selbst scrollt. */
-			--scroll-shadow-bg: var(--color-bg);
+			overflow: hidden;
 		}
 	}
 </style>

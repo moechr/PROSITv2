@@ -71,6 +71,11 @@ test('Batch-Abschluss von mehr als 8 Einheiten bleibt als EIN Ereignis sicht- un
 	// trifft ihn also zuverlässig.
 	const batch = page.locator('.finished-batch').first();
 	await expect(batch).toBeVisible({ timeout: 10000 });
+	// Batches über COLLAPSED_BATCH_ROWS (5) zeigen standardmäßig nur die
+	// ersten 5 Zeilen hinter einem eigenen Ausklapper (hands-on gemeldet,
+	// 2026-08-04) -- erst nach dem Ausklappen sind alle UNITS sichtbar.
+	await expect(batch.locator('.batch-row-expander')).toBeVisible();
+	await batch.locator('.batch-row-expander').click();
 	await expect(batch.locator('.finished-row')).toHaveCount(UNITS);
 
 	const undoButton = batch.getByRole('button', { name: /zurückholen/ });

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fade } from 'svelte/transition';
 	import type { PrintScope, StationLine } from '$lib/orderstate/api';
 	import { formatWaitTime, shortLineId, waitVariant, type LineStatus } from '$lib/orderstate/orderStatus';
 
@@ -32,6 +33,43 @@
 		/** Für "alle" bei mehreren zugrunde liegenden Zeilen -- eine Transaktion, damit sie sich für das gruppierte Zurückholen als zusammengehörig erkennen lassen. */
 		onPrintBatch?: (lineIds: string[], scope: PrintScope) => void;
 	} = $props();
+
+	/**
+	 * "Insgesamt herzustellen" (+ Sortierung) bleibt als Kopfzeile fest oben
+	 * stehen, "Zuletzt fertig / storniert" fest unten -- nur der mittlere
+	 * Produkt-Bereich scrollt (hands-on gemeldet, 2026-08-04, dieselbe Idee
+	 * wie schon der frühere reine Scroll-Hinweis). Eigene Scrollfläche
+	 * (`.panel-body`) statt der Elternseite, siehe StationOpenOrders.svelte
+	 * für dasselbe Muster.
+	 */
+	let scrollEl: HTMLDivElement | null = $state(null);
+	let scrolledAway = $state(false);
+
+	function handleScroll() {
+		scrolledAway = (scrollEl?.scrollTop ?? 0) > 40;
+	}
+
+	/**
+	 * "Zuletzt fertig" springt bei einer echten Aktualisierung immer wieder
+	 * nach oben (hands-on gemeldet, 2026-08-04) -- die Liste ist absteigend
+	 * sortiert, ein neues Ereignis landet also oben, und genau dorthin soll
+	 * der Blick automatisch zurückkehren, statt irgendwo weiter unten in
+	 * älteren Einträgen stehen zu bleiben. Reagiert bewusst auf `finished`
+	 * (die rohen Server-Daten von der Elternkomponente), nicht auf
+	 * `finishedGroups`/`visibleFinishedGroups` -- die ändern sich auch durch
+	 * ein bloßes Auf-/Zuklappen der Bedienung selbst, das soll NICHT
+	 * zurückspringen.
+	 */
+	let finishedScrollEl: HTMLDivElement | null = $state(null);
+	$effect(() => {
+		finished;
+		finishedScrollEl?.scrollTo({ top: 0 });
+	});
+
+	/** Der Hinweis ist selbst der schnellste Weg zurück nach oben -- ein Tap erledigt beides. */
+	function scrollToTop() {
+		scrollEl?.scrollTo({ top: 0, behavior: 'smooth' });
+	}
 
 	function minutesSince(timestamp: number) {
 		return Math.max(0, Math.round((now - timestamp) / 60000));
@@ -82,8 +120,34 @@
 		expandedKeys = next;
 	}
 
-	/** Sortiert nach der ältesten wartenden Position je Produkt — die dringendste Gruppe steht oben. */
-	let summary = $derived(groupByProduct(open).sort((a, b) => a.oldestOrderedAt - b.oldestOrderedAt));
+	/**
+	 * Sortierung ist reine Anzeige-Reihenfolge (hands-on gemeldet, 2026-08-04)
+	 * -- die Abarbeitung selbst bleibt davon unberührt: `printOldest()`/
+	 * `printAll()` unten greifen auf `group.lines`, das unabhängig vom
+	 * gewählten `sortMode` immer nach `orderedAt` sortiert ist (siehe
+	 * `groupByProduct()`), "1×" trifft also immer die älteste Einheit,
+	 * egal wonach die Liste gerade angezeigt wird.
+	 */
+	type SortMode = 'wait' | 'qty' | 'name';
+	let sortMode = $state<SortMode>('wait');
+	const SORT_MODES: { id: SortMode; label: string }[] = [
+		{ id: 'wait', label: 'Wartezeit' },
+		{ id: 'qty', label: 'Anzahl' },
+		{ id: 'name', label: 'Name' }
+	];
+
+	let summary = $derived.by(() => {
+		const groups = groupByProduct(open);
+		switch (sortMode) {
+			case 'qty':
+				return groups.sort((a, b) => b.qty - a.qty);
+			case 'name':
+				return groups.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+			case 'wait':
+			default:
+				return groups.sort((a, b) => a.oldestOrderedAt - b.oldestOrderedAt);
+		}
+	});
 	let totalItems = $derived(summary.reduce((sum, entry) => sum + entry.qty, 0));
 
 	/** "Einen drucken": druckt/schließt eine Einheit der ältesten Position der Gruppe ab (spaltet bei qty>1 serverseitig ab) — FIFO über alle Tische hinweg. */
@@ -119,8 +183,16 @@
 		}
 	}
 
-	/** Großformatige Wanduhr für die eigenständige Vollbild-"Gesamt"-Ansicht — von Weitem lesbar, ohne dass jemand hingehen muss. */
-	let clock = $derived(new Date(now).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }));
+	/**
+	 * Großformatige Wanduhr für die eigenständige Vollbild-"Gesamt"-Ansicht —
+	 * von Weitem lesbar, ohne dass jemand hingehen muss. Mit Sekunden (hands-on
+	 * gemeldet, 2026-08-04) -- ohne wirkte die Anzeige leicht wie eingefroren,
+	 * die Sekunden sind der sichtbare Beweis, dass hier laufend aktualisiert
+	 * wird, nicht nur ein statisches Bild.
+	 */
+	let clock = $derived(
+		new Date(now).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+	);
 
 	function formatTimeShort(ts: number) {
 		return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -168,6 +240,39 @@
 	});
 
 	/**
+	 * "Zuletzt fertig" konnte bei vielen Ereignissen (bis zu MAX_FINISHED_GROUPS
+	 * = 8) selbst schon lang und unübersichtlich werden (hands-on gemeldet,
+	 * 2026-08-04) -- standardmäßig werden deshalb nur die neuesten
+	 * COLLAPSED_FINISHED_GROUPS gezeigt, der Rest hinter einem "… N weitere"
+	 * Ausklapper. Bewusst nicht die Obergrenze selbst gesenkt, nur die
+	 * Standardanzeige -- alles bis MAX_FINISHED_GROUPS bleibt erreichbar.
+	 */
+	const COLLAPSED_FINISHED_GROUPS = 3;
+	let finishedExpanded = $state(false);
+	let visibleFinishedGroups = $derived(
+		finishedExpanded ? finishedGroups : finishedGroups.slice(0, COLLAPSED_FINISHED_GROUPS)
+	);
+
+	/**
+	 * Deckelt zusätzlich die Zeilen INNERHALB einer einzelnen Batch-Klammer --
+	 * die Gruppen-Deckelung oben allein reichte nicht: ein einzelner Batch
+	 * von z. B. 50 gemeinsam abgeschlossenen Einheiten zählt zwar nur als
+	 * EIN Ereignis/eine Gruppe, zeigte aber trotzdem alle 50 Einzelzeilen
+	 * ungekürzt (hands-on per Screenshot gemeldet, 2026-08-04). Eigener,
+	 * pro Batch gemerkter Ausklapp-Zustand (wie `expandedKeys` oben bei der
+	 * Tisch-Aufschlüsselung), nicht ein globaler Schalter -- mehrere große
+	 * Batches sollen unabhängig voneinander auf-/zuklappbar sein.
+	 */
+	const COLLAPSED_BATCH_ROWS = 5;
+	let expandedBatchKeys = $state(new Set<string>());
+	function toggleBatchExpanded(key: string) {
+		const next = new Set(expandedBatchKeys);
+		if (next.has(key)) next.delete(key);
+		else next.add(key);
+		expandedBatchKeys = next;
+	}
+
+	/**
 	 * Holt eine ganze Batch-Gruppe auf einmal zurück, statt Zeile für Zeile --
 	 * wirklich als eine Aktion (`onSetStatusBatch`, eine Transaktion/ein
 	 * SSE-Event serverseitig), nicht nur N ungebremst nacheinander gefeuerte
@@ -181,153 +286,244 @@
 	}
 </script>
 
-<h2 class:big={!interactive}>
-	Insgesamt herzustellen
-	{#if totalItems > 0}
-		<span class="total" class:big={!interactive}>{totalItems}</span>
-	{/if}
-</h2>
+<div class="panel">
+	<div class="panel-header">
+		<h2 class:big={!interactive}>
+			Insgesamt herzustellen
+			{#if totalItems > 0}
+				<span class="total" class:big={!interactive}>{totalItems}</span>
+			{/if}
+		</h2>
 
-{#if !interactive}
-	<p class="clock">{clock}</p>
-{:else}
-	<!-- Kurze, immer sichtbare Erklärung statt nur eines Hover-Titels an den
-	     Buttons -- auf einem Touchscreen gibt es kein Hover, ein "title"
-	     wird dort nie gesehen (hands-on gemeldet, 2026-08-04). -->
-	<p class="hint">
-		<strong>1×</strong> schließt die älteste Einheit ab, <strong>alle</strong> die ganze Menge —
-		beides druckt zugleich den Bon und räumt die Position aus dieser Liste.
-	</p>
-{/if}
+		{#if !interactive}
+			<p class="clock-hint">Aktuelle Uhrzeit</p>
+			<p class="clock">{clock}</p>
+		{:else}
+			<!-- Kurze, immer sichtbare Erklärung statt nur eines Hover-Titels an den
+			     Buttons -- auf einem Touchscreen gibt es kein Hover, ein "title"
+			     wird dort nie gesehen (hands-on gemeldet, 2026-08-04). -->
+			<p class="hint">
+				<strong>1×</strong> schließt die älteste Einheit ab, <strong>alle</strong> die ganze Menge —
+				beides druckt zugleich den Bon und räumt die Position aus dieser Liste.
+			</p>
+			{#if summary.length > 1}
+				<div class="sort-switch" role="group" aria-label="Sortierung">
+					{#each SORT_MODES as mode (mode.id)}
+						<button class:active={sortMode === mode.id} onclick={() => (sortMode = mode.id)}>{mode.label}</button>
+					{/each}
+				</div>
+			{/if}
+		{/if}
+	</div>
 
-{#if summary.length === 0}
-	<p class="empty" class:big={!interactive}>Nichts offen.</p>
-{:else}
-	<div class="rows">
-		{#each summary as group (group.key)}
-			{@const expanded = expandedKeys.has(group.key)}
-			<div class="row" class:big={!interactive}>
-				<div class="row-main">
-					{#if interactive}
-						<button class="row-summary" onclick={() => toggleExpanded(group.key)} aria-expanded={expanded}>
-							<span class="qty">{group.qty}×</span>
-							<span class="name">
-								{group.name}
-								{#if group.note}<span class="note">{group.note}</span>{/if}
-							</span>
-							<span class="wait">seit {formatWaitTime(minutesSince(group.oldestOrderedAt))}</span>
-							<span class="chevron-badge" class:open={expanded}>
-								<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-									<path d="m6 9 6 6 6-6" />
-								</svg>
-							</span>
-						</button>
-						<div class="print-actions">
-							<button class="print-one" onclick={() => printOldest(group)} aria-label="Einen Bon drucken und abschließen" title="Einen Bon drucken und abschließen">
-								<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-									<path d="M20 6 9 17l-5-5" />
-								</svg>
-								1×
-							</button>
-							{#if group.qty > 1}
-								<button class="print-all-group" onclick={() => printAll(group)} aria-label="Alle Bons dieser Position drucken und abschließen" title="Alle Bons dieser Position drucken und abschließen">
-									<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										<path d="M20 6 9 17l-5-5" />
+	<div class="panel-body scroll-shadows" bind:this={scrollEl} onscroll={handleScroll}>
+		{#if scrolledAway}
+			<button class="scroll-hint" onclick={scrollToTop} transition:fade={{ duration: 150 }}>
+				<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M12 19V5M5 12l7-7 7 7" />
+				</svg>
+				weitere Artikel oberhalb
+			</button>
+		{/if}
+
+		{#if summary.length === 0}
+			<p class="empty" class:big={!interactive}>Nichts offen.</p>
+		{:else}
+			<div class="rows">
+				{#each summary as group (group.key)}
+					{@const expanded = expandedKeys.has(group.key)}
+					<div class="row" class:big={!interactive}>
+						<div class="row-main">
+							{#if interactive}
+								<button class="row-summary" onclick={() => toggleExpanded(group.key)} aria-expanded={expanded}>
+									<span class="qty">{group.qty}×</span>
+									<span class="name">
+										{group.name}
+										{#if group.note}<span class="note">{group.note}</span>{/if}
+									</span>
+									<span class="wait">seit {formatWaitTime(minutesSince(group.oldestOrderedAt))}</span>
+									<span class="chevron-badge" class:open={expanded}>
+										<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="m6 9 6 6 6-6" />
+										</svg>
+									</span>
+								</button>
+								<div class="print-actions">
+									<button class="print-one" onclick={() => printOldest(group)} aria-label="Einen Bon drucken und abschließen" title="Einen Bon drucken und abschließen">
+										<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="M20 6 9 17l-5-5" />
+										</svg>
+										1×
+									</button>
+									{#if group.qty > 1}
+										<button class="print-all-group" onclick={() => printAll(group)} aria-label="Alle Bons dieser Position drucken und abschließen" title="Alle Bons dieser Position drucken und abschließen">
+											<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+												<path d="M20 6 9 17l-5-5" />
+											</svg>
+											alle
+										</button>
+									{/if}
+								</div>
+							{:else}
+								<span class="qty">{group.qty}×</span>
+								<span class="name">
+									{group.name}
+									{#if group.note}<span class="note">{group.note}</span>{/if}
+								</span>
+								<span class="wait">seit {formatWaitTime(minutesSince(group.oldestOrderedAt))}</span>
+							{/if}
+						</div>
+						{#if interactive && expanded}
+							<div class="table-breakdown">
+								{#each group.lines as { line, order } (line.lineId)}
+									{@const lineWait = minutesSince(line.orderedAt)}
+									<div class="breakdown-row">
+										<span class="breakdown-table">{order.tableLabel}</span>
+										<span>
+											{line.qty}×
+											<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
+											{#if order.waiterName}<span class="muted">· {order.waiterName}</span>{/if}
+										</span>
+										<span class="breakdown-wait variant-{waitVariant(lineWait)}">{formatWaitTime(lineWait)}</span>
+									</div>
+								{/each}
+							</div>
+						{/if}
+					</div>
+				{/each}
+			</div>
+		{/if}
+	</div>
+
+	{#if finished.length > 0}
+		<!-- Fest unten statt im normalen Fluss (hands-on gemeldet, 2026-08-04) --
+		     nimmt immer einen festen Teil der Höhe ein, mit eigener Scrollfläche
+		     falls der Inhalt (trotz Deckelung/Ausklappern unten) mehr Platz
+		     braucht, als der Bereich hergibt. Bewusst nur hier (rechte/Gesamt-
+		     Seite), nicht zusätzlich in StationOpenOrders — sonst taucht
+		     dieselbe Historie im Splitscreen zweimal auf. Pro Position statt
+		     pro Produkt gruppiert (anders als die Liste oben), weil hier auch
+		     Stornos sichtbar bleiben müssen (Ebene 1: "ein Storno verschwindet
+		     an der Station nie kommentarlos") — eine Aggregation nach Produkt
+		     würde das mit den fertigen Positionen vermischen. -->
+		<div class="panel-footer">
+			<h2 class="finished-head" class:big={!interactive}>Zuletzt fertig / storniert</h2>
+			<div class="finished-scroll" bind:this={finishedScrollEl}>
+				{#each visibleFinishedGroups as group (group.key)}
+					{#if group.isBatch}
+						{@const batchExpanded = expandedBatchKeys.has(group.key)}
+						{@const visibleEntries = batchExpanded ? group.entries : group.entries.slice(0, COLLAPSED_BATCH_ROWS)}
+						<!-- Gemeinsam per Batch gedruckt/abgeschlossen (Ebene 7) -- als
+						     Klammer dargestellt, EIN "zurückholen" für die ganze Gruppe statt
+						     eines pro Zeile. -->
+						<div class="finished-batch" class:big={!interactive}>
+							{#each visibleEntries as { order, line } (line.lineId)}
+								<div class="finished-row">
+									<span>
+										<span class="finished-time">{formatTimeShort(line.finishedAt ?? line.orderedAt)}</span>
+										{line.qty}× {line.name}
+										<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
+										<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
+									</span>
+								</div>
+							{/each}
+							{#if group.entries.length > COLLAPSED_BATCH_ROWS}
+								<button class="batch-row-expander" onclick={() => toggleBatchExpanded(group.key)}>
+									{#if batchExpanded}
+										einklappen
+									{:else}
+										… {group.entries.length - COLLAPSED_BATCH_ROWS} weitere in dieser Gruppe
+									{/if}
+								</button>
+							{/if}
+							{#if interactive}
+								<button class="undo batch-undo" onclick={() => undoGroup(group)}>
+									<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+										<path d="M3 7v6h6" />
+										<path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" />
 									</svg>
-									alle
+									alle {group.entries.length} zurückholen
 								</button>
 							{/if}
 						</div>
 					{:else}
-						<span class="qty">{group.qty}×</span>
-						<span class="name">
-							{group.name}
-							{#if group.note}<span class="note">{group.note}</span>{/if}
-						</span>
-						<span class="wait">seit {formatWaitTime(minutesSince(group.oldestOrderedAt))}</span>
+						{@const { order, line } = group.entries[0]}
+						<div class="finished-row" class:cancelled={line.status === 'storniert'} class:big={!interactive}>
+							<span>
+								<span class="finished-time">{formatTimeShort(line.finishedAt ?? line.cancelledAt ?? line.orderedAt)}</span>
+								{line.qty}× {line.name}
+								<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
+								<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
+							</span>
+							{#if line.status === 'storniert'}
+								<span class="storno-marker">storniert</span>
+							{:else if interactive}
+								<button class="undo" onclick={() => onSetStatus?.(line.lineId, 'offen')}>
+									<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+										<path d="M3 7v6h6" />
+										<path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" />
+									</svg>
+									zurückholen
+								</button>
+							{/if}
+						</div>
 					{/if}
-				</div>
-				{#if interactive && expanded}
-					<div class="table-breakdown">
-						{#each group.lines as { line, order } (line.lineId)}
-							{@const lineWait = minutesSince(line.orderedAt)}
-							<div class="breakdown-row">
-								<span class="breakdown-table">{order.tableLabel}</span>
-								<span>
-									{line.qty}×
-									<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
-									{#if order.waiterName}<span class="muted">· {order.waiterName}</span>{/if}
-								</span>
-								<span class="breakdown-wait variant-{waitVariant(lineWait)}">{formatWaitTime(lineWait)}</span>
-							</div>
-						{/each}
-					</div>
-				{/if}
-			</div>
-		{/each}
-	</div>
-{/if}
-
-{#if finished.length > 0}
-	<!-- Bewusst nur hier (rechte/Gesamt-Seite), nicht zusätzlich in
-	     StationOpenOrders — sonst taucht dieselbe Historie im Splitscreen
-	     zweimal auf. Pro Position statt pro Produkt gruppiert (anders als die
-	     Liste oben), weil hier auch Stornos sichtbar bleiben müssen (Ebene 1:
-	     "ein Storno verschwindet an der Station nie kommentarlos") — eine
-	     Aggregation nach Produkt würde das mit den fertigen Positionen vermischen. -->
-	<h2 class="finished-head" class:big={!interactive}>Zuletzt fertig / storniert</h2>
-	{#each finishedGroups as group (group.key)}
-		{#if group.isBatch}
-			<!-- Gemeinsam per Batch gedruckt/abgeschlossen (Ebene 7) -- als
-			     Klammer dargestellt, EIN "zurückholen" für die ganze Gruppe statt
-			     eines pro Zeile. -->
-			<div class="finished-batch" class:big={!interactive}>
-				{#each group.entries as { order, line } (line.lineId)}
-					<div class="finished-row">
-						<span>
-							<span class="finished-time">{formatTimeShort(line.finishedAt ?? line.orderedAt)}</span>
-							{line.qty}× {line.name}
-							<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
-							<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
-						</span>
-					</div>
 				{/each}
-				{#if interactive}
-					<button class="undo batch-undo" onclick={() => undoGroup(group)}>
-						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-							<path d="M3 7v6h6" />
-							<path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" />
-						</svg>
-						alle {group.entries.length} zurückholen
+				{#if finishedGroups.length > COLLAPSED_FINISHED_GROUPS}
+					<button class="finished-expander" onclick={() => (finishedExpanded = !finishedExpanded)}>
+						{#if finishedExpanded}
+							einklappen
+						{:else}
+							… {finishedGroups.length - COLLAPSED_FINISHED_GROUPS} weitere anzeigen
+						{/if}
 					</button>
 				{/if}
 			</div>
-		{:else}
-			{@const { order, line } = group.entries[0]}
-			<div class="finished-row" class:cancelled={line.status === 'storniert'} class:big={!interactive}>
-				<span>
-					<span class="finished-time">{formatTimeShort(line.finishedAt ?? line.cancelledAt ?? line.orderedAt)}</span>
-					{line.qty}× {line.name}
-					<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
-					<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
-				</span>
-				{#if line.status === 'storniert'}
-					<span class="storno-marker">storniert</span>
-				{:else if interactive}
-					<button class="undo" onclick={() => onSetStatus?.(line.lineId, 'offen')}>
-						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-							<path d="M3 7v6h6" />
-							<path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" />
-						</svg>
-						zurückholen
-					</button>
-				{/if}
-			</div>
-		{/if}
-	{/each}
-{/if}
+		</div>
+	{/if}
+</div>
 
 <style>
+	.panel {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+	}
+
+	.panel-header {
+		flex-shrink: 0;
+	}
+
+	.panel-body {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		/* Seiten-Hintergrund statt des scroll-shadows-Defaults (Sheet-Oberfläche
+		   --color-surface) -- hier keine Karte auf der Seite, sondern die
+		   Komponente füllt die Seite selbst. */
+		--scroll-shadow-bg: var(--color-bg);
+	}
+
+	/* Immer sichtbarer, statisch Platz einnehmender unterer Bereich (hands-on
+	   gemeldet, 2026-08-04) -- "Zuletzt fertig" soll nicht mit der eigentlichen
+	   Arbeitsliste mitscrollen und aus dem Blick geraten können. Eigene
+	   Scrollfläche für den Fall, dass selbst die gedeckelte/eingeklappte
+	   Historie mehr Höhe braucht, als der reservierte Anteil hergibt. */
+	.panel-footer {
+		flex-shrink: 0;
+		display: flex;
+		flex-direction: column;
+		max-height: 38%;
+		margin-top: var(--space-2);
+		padding-top: var(--space-3);
+		border-top: 2px solid var(--color-border);
+	}
+
+	.finished-scroll {
+		overflow-y: auto;
+		min-height: 0;
+	}
+
 	h2 {
 		display: flex;
 		align-items: center;
@@ -343,7 +539,10 @@
 	}
 
 	.finished-head {
-		margin-top: var(--space-5);
+		/* Kein extra margin-top mehr nötig -- `.panel-footer` (siehe oben) hat
+		   bereits einen eigenen oberen Trennrand/Abstand, seit "Zuletzt fertig"
+		   ein fest stehender Fußbereich statt Teil des normalen Flusses ist. */
+		flex-shrink: 0;
 	}
 
 	/* Rein rund (border-radius: 999px + min-width == height) sah bei
@@ -512,6 +711,13 @@
 
 	/* Wanduhr für die Vollbild-"Gesamt"-Ansicht -- von Weitem lesbar, ohne
 	   dass jemand an die Station herantreten muss, um die Uhrzeit zu sehen. */
+	.clock-hint {
+		margin: 0;
+		font-size: 1rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+	}
+
 	.clock {
 		margin: 0 0 var(--space-4);
 		font-size: 3.5rem;
@@ -530,14 +736,71 @@
 		color: var(--color-text);
 	}
 
+	.sort-switch {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		margin: 0 0 var(--space-4);
+	}
+
+	.sort-switch::before {
+		content: 'Sortieren:';
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
+		margin-right: var(--space-1);
+	}
+
+	.sort-switch button {
+		min-height: 2rem;
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		font-size: 0.8rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+		cursor: pointer;
+	}
+
+	.sort-switch button.active {
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		border-color: transparent;
+	}
+
+	/* Ein `<button>`, kein reiner Hinweis-`<div>` (hands-on gemeldet,
+	   2026-08-04): Antippen scrollt gleich mit nach ganz oben. */
+	.scroll-hint {
+		position: sticky;
+		top: 0;
+		z-index: 6;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4em;
+		margin-bottom: var(--space-3);
+		padding: 0.4em var(--space-3);
+		border: none;
+		border-radius: 999px;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font-size: 0.8rem;
+		font-weight: 700;
+		font-family: inherit;
+		box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+		cursor: pointer;
+	}
+
 	.finished-time {
 		font-weight: 700;
 		color: var(--color-text-muted);
 		margin-right: 0.4em;
 	}
 
+	/* Anzahl und Artikelname sind die wichtigsten Infos auf den ersten Blick
+	   (hands-on gemeldet, 2026-08-04: einfache Sichtbarkeit aus der Distanz
+	   in der Küche) -- deutlich größer als der Rest der Zeile. */
 	.qty {
-		font-size: 1.4rem;
+		font-size: 1.7rem;
 		font-weight: 700;
 		min-width: 2.5ch;
 		flex-shrink: 0;
@@ -550,7 +813,7 @@
 
 	.name {
 		flex: 1;
-		font-size: 1.1rem;
+		font-size: 1.3rem;
 		font-weight: 600;
 		min-width: 0;
 	}
@@ -619,11 +882,13 @@
 	/* Kurzkennung (hands-on gemeldet, 2026-08-04): gleiche Positionen an
 	   einem Tisch sehen sonst identisch aus, ohne sichtbare Unterscheidung
 	   lässt sich ein gedruckter Bon keiner bestimmten Position zuordnen. */
+	/* Etwas größer als der ursprüngliche Erstwurf (hands-on gemeldet,
+	   2026-08-04) -- stand hier ohnehin schon direkt neben dem Besteller. */
 	.line-id {
-		font-size: 0.78em;
+		font-size: 0.85em;
 		font-family: monospace;
 		color: var(--color-text-muted);
-		opacity: 0.7;
+		opacity: 0.85;
 	}
 
 	.storno-marker {
@@ -648,6 +913,39 @@
 		min-height: 2.2em;
 	}
 
+	/* "Zuletzt fertig" zeigt standardmäßig nur die neuesten paar Ereignisse
+	   (hands-on gemeldet, 2026-08-04) -- der Rest bleibt einen Tap entfernt
+	   statt die Liste bei vielen Ereignissen unübersichtlich lang zu machen. */
+	.finished-expander {
+		display: block;
+		width: 100%;
+		margin-top: var(--space-2);
+		padding: 0.5em;
+		border: 1px dashed var(--color-border);
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--color-text-muted);
+		font-size: 0.82rem;
+		font-weight: 600;
+		text-align: center;
+		cursor: pointer;
+	}
+
+	/* Dieselbe Idee wie .finished-expander, aber innerhalb einer einzelnen
+	   Batch-Klammer -- schlanker/linksbündig statt eines vollen Balkens,
+	   damit klar bleibt, dass es zu DIESER Gruppe gehört, nicht zur ganzen Liste. */
+	.batch-row-expander {
+		align-self: flex-start;
+		margin: 0.2em 0 0.4em;
+		padding: 0.2em 0;
+		border: none;
+		background: none;
+		color: var(--color-accent);
+		font-size: 0.8rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
 	/* Klammer für gemeinsam per Batch abgeschlossene Zeilen -- linker Rahmen
 	   statt einzelner Trennlinien macht auf einen Blick klar, dass diese
 	   Zeilen zusammengehören, auch ohne den geteilten Zeitstempel zu lesen. */
@@ -656,7 +954,13 @@
 		flex-direction: column;
 		margin: var(--space-1) 0;
 		padding-left: var(--space-3);
+		padding-bottom: var(--space-2);
 		border-left: 3px solid var(--color-accent);
+		/* Fehlte bisher (hands-on gemeldet, 2026-08-04): einzelne Zeilen haben
+		   eine untere Trennlinie zum nächsten Eintrag, eine ganze Batch-Klammer
+		   endete dagegen übergangslos -- jetzt derselbe Abschluss wie bei
+		   .finished-row. */
+		border-bottom: 1px solid var(--color-border);
 		opacity: 0.75;
 	}
 
