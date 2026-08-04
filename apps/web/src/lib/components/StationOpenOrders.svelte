@@ -2,6 +2,7 @@
 	import { fade } from 'svelte/transition';
 	import type { PrintScope, StationLine } from '$lib/orderstate/api';
 	import { formatWaitTime, shortLineId, waitMinutes, waitVariant, type ServerLine } from '$lib/orderstate/orderStatus';
+	import { createPendingTracker } from '$lib/pendingActions.svelte';
 
 	let {
 		open,
@@ -12,10 +13,13 @@
 		open: StationLine[];
 		now: number;
 		/** "Bon drucken" schließt die Position direkt ab (Festzelt-Modus/Ebene 7) — kein separater "gestartet"-Zwischenschritt mehr. */
-		onPrint: (lineId: string, scope: PrintScope) => void;
+		onPrint: (lineId: string, scope: PrintScope) => void | Promise<void>;
 		/** Für "Alle Bons drucken" (mehrere Zeilen auf einmal) -- eine Transaktion, damit sie sich für das gruppierte Zurückholen als zusammengehörig erkennen lassen. */
-		onPrintBatch: (lineIds: string[], scope: PrintScope) => void;
+		onPrintBatch: (lineIds: string[], scope: PrintScope) => void | Promise<void>;
 	} = $props();
+
+	/** Sperrt den jeweiligen Button, solange seine eigene Anfrage läuft -- siehe pendingActions.svelte.ts. */
+	const pending = createPendingTracker();
 
 	/**
 	 * "Offene Bestellungen" bleibt als Kopfzeile fest oben stehen (hands-on
@@ -135,7 +139,8 @@
 								</div>
 								<button
 									class="print-one"
-									onclick={() => onPrint(line.lineId, 'all')}
+									disabled={pending.has(line.lineId)}
+									onclick={() => pending.run(line.lineId, () => onPrint(line.lineId, 'all'))}
 									aria-label="Bon drucken und abschließen"
 									title="Bon drucken und abschließen"
 								>
@@ -152,7 +157,11 @@
 					     ihn zusätzlich sichtbar. -->
 					<div class="table-side">
 						<span class="table-name">{group.tableLabel}</span>
-						<button class="print-all" onclick={() => printAllInTable(group.lines)}>
+						<button
+							class="print-all"
+							disabled={pending.has(`table:${group.tableId}`)}
+							onclick={() => pending.run(`table:${group.tableId}`, () => printAllInTable(group.lines))}
+						>
 							<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 								<path d="M20 6 9 17l-5-5" />
 							</svg>
@@ -313,6 +322,15 @@
 		background: var(--color-surface);
 		color: var(--color-accent);
 		cursor: pointer;
+	}
+
+	/* Gesperrt, solange die eigene Anfrage läuft (hands-on gemeldet,
+	   2026-08-05) -- verhindert Doppel-Tap bei langsamer Verbindung, siehe
+	   pendingActions.svelte.ts. */
+	.print-one:disabled,
+	.print-all:disabled {
+		opacity: 0.5;
+		cursor: default;
 	}
 
 	.wait {

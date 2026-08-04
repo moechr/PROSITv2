@@ -2,6 +2,7 @@
 	import { fade } from 'svelte/transition';
 	import type { PrintScope, StationLine } from '$lib/orderstate/api';
 	import { formatWaitTime, shortLineId, waitVariant, type LineStatus } from '$lib/orderstate/orderStatus';
+	import { createPendingTracker } from '$lib/pendingActions.svelte';
 
 	/**
 	 * `interactive` löst die Spannung aus der Backlog-Notiz (Ebene 7) auf: als
@@ -26,13 +27,16 @@
 		now: number;
 		interactive?: boolean;
 		/** Nur noch für "zurückholen" bei zuletzt fertig/storniert -- der Abschluss selbst läuft über onPrint. */
-		onSetStatus?: (lineId: string, status: LineStatus) => void;
+		onSetStatus?: (lineId: string, status: LineStatus) => void | Promise<void>;
 		/** Für "alle N zurückholen" bei einer Batch-Gruppe -- eine Transaktion statt N Einzelaufrufen, siehe undoGroup() unten. */
-		onSetStatusBatch?: (lineIds: string[], status: LineStatus) => void;
-		onPrint?: (lineId: string, scope: PrintScope) => void;
+		onSetStatusBatch?: (lineIds: string[], status: LineStatus) => void | Promise<void>;
+		onPrint?: (lineId: string, scope: PrintScope) => void | Promise<void>;
 		/** Für "alle" bei mehreren zugrunde liegenden Zeilen -- eine Transaktion, damit sie sich für das gruppierte Zurückholen als zusammengehörig erkennen lassen. */
-		onPrintBatch?: (lineIds: string[], scope: PrintScope) => void;
+		onPrintBatch?: (lineIds: string[], scope: PrintScope) => void | Promise<void>;
 	} = $props();
+
+	/** Sperrt den jeweiligen Button, solange seine eigene Anfrage läuft -- siehe pendingActions.svelte.ts. */
+	const pending = createPendingTracker();
 
 	/**
 	 * "Insgesamt herzustellen" (+ Sortierung) bleibt als Kopfzeile fest oben
@@ -152,14 +156,14 @@
 
 	/** "Einen drucken": druckt/schließt eine Einheit der ältesten Position der Gruppe ab (spaltet bei qty>1 serverseitig ab) — FIFO über alle Tische hinweg. */
 	function printOldest(group: ProductGroup) {
-		onPrint?.(group.lines[0].line.lineId, 'one');
+		return onPrint?.(group.lines[0].line.lineId, 'one');
 	}
 
 	/** Ab dieser Menge fragt "Alle drucken" sicherheitshalber nach — ein Fehltipp soll nicht versehentlich zweistellig viele Bons auf einmal auslösen. */
 	const CONFIRM_PRINT_ALL_THRESHOLD = 10;
 
 	/** "Alle drucken": druckt/schließt jede zugrunde liegende Zeile dieser Produktgruppe ab. */
-	function printAll(group: ProductGroup) {
+	async function printAll(group: ProductGroup) {
 		if (!onPrint) return;
 		// Menge (Artikel), nicht Zeilenanzahl -- eine einzelne Zeile mit qty=15
 		// ist genauso "auf einmal 15 Stück abschließen" wie 15 einzelne Zeilen.
@@ -174,12 +178,12 @@
 		// erkennen lassen. Nur eine Zeile (ggf. mit qty>1): ein normaler
 		// printLine-Aufruf reicht, keine Gruppierung nötig.
 		if (group.lines.length > 1 && onPrintBatch) {
-			onPrintBatch(
+			await onPrintBatch(
 				group.lines.map(({ line }) => line.lineId),
 				'all'
 			);
 		} else {
-			for (const { line } of group.lines) onPrint(line.lineId, 'all');
+			for (const { line } of group.lines) await onPrint(line.lineId, 'all');
 		}
 	}
 
@@ -345,14 +349,29 @@
 									</span>
 								</button>
 								<div class="print-actions">
-									<button class="print-one" onclick={() => printOldest(group)} aria-label="Einen Bon drucken und abschließen" title="Einen Bon drucken und abschließen">
+									<!-- "1×" und "alle" teilen sich eine Sperre (group.key), nicht je eine
+									     eigene -- beide würden sonst potenziell dieselbe älteste Zeile
+									     gleichzeitig anfassen können. -->
+									<button
+										class="print-one"
+										disabled={pending.has(group.key)}
+										onclick={() => pending.run(group.key, () => printOldest(group))}
+										aria-label="Einen Bon drucken und abschließen"
+										title="Einen Bon drucken und abschließen"
+									>
 										<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 											<path d="M20 6 9 17l-5-5" />
 										</svg>
 										1×
 									</button>
 									{#if group.qty > 1}
-										<button class="print-all-group" onclick={() => printAll(group)} aria-label="Alle Bons dieser Position drucken und abschließen" title="Alle Bons dieser Position drucken und abschließen">
+										<button
+											class="print-all-group"
+											disabled={pending.has(group.key)}
+											onclick={() => pending.run(group.key, () => printAll(group))}
+											aria-label="Alle Bons dieser Position drucken und abschließen"
+											title="Alle Bons dieser Position drucken und abschließen"
+										>
 											<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 												<path d="M20 6 9 17l-5-5" />
 											</svg>
@@ -433,7 +452,11 @@
 								</button>
 							{/if}
 							{#if interactive}
-								<button class="undo batch-undo" onclick={() => undoGroup(group)}>
+								<button
+									class="undo batch-undo"
+									disabled={pending.has(group.key)}
+									onclick={() => pending.run(group.key, () => undoGroup(group))}
+								>
 									<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 										<path d="M3 7v6h6" />
 										<path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" />
@@ -454,7 +477,11 @@
 							{#if line.status === 'storniert'}
 								<span class="storno-marker">storniert</span>
 							{:else if interactive}
-								<button class="undo" onclick={() => onSetStatus?.(line.lineId, 'offen')}>
+								<button
+									class="undo"
+									disabled={pending.has(line.lineId)}
+									onclick={() => pending.run(line.lineId, () => onSetStatus?.(line.lineId, 'offen'))}
+								>
 									<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 										<path d="M3 7v6h6" />
 										<path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" />
@@ -703,6 +730,16 @@
 		font-size: 0.85rem;
 		font-weight: 600;
 		cursor: pointer;
+	}
+
+	/* Gesperrt, solange die eigene Anfrage läuft (hands-on gemeldet,
+	   2026-08-05) -- verhindert Doppel-Tap bei langsamer Verbindung, siehe
+	   pendingActions.svelte.ts. */
+	.print-one:disabled,
+	.print-all-group:disabled,
+	.undo:disabled {
+		opacity: 0.5;
+		cursor: default;
 	}
 
 	/* Wanduhr für die Vollbild-"Gesamt"-Ansicht -- von Weitem lesbar, ohne
