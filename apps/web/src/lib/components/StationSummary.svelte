@@ -205,22 +205,19 @@
 		isBatch: boolean;
 	}
 
-	/** Wie viele der letzten Ereignisse angezeigt werden -- ein GRUPPIERTES Ereignis zählt als eines, egal wie viele Zeilen es zusammenfasst (siehe Kommentar unten). */
-	const MAX_FINISHED_GROUPS = 8;
-
 	/**
 	 * `finished` kommt bereits absteigend nach finishedAt/cancelledAt sortiert
 	 * (Elternkomponente) -- Einträge mit exakt demselben Zeitstempel liegen
 	 * also garantiert nebeneinander. Gruppieren statt gleiche Zeitstempel nur
 	 * zufällig nebeneinander zu erwarten.
 	 *
-	 * Die Deckelung auf `MAX_FINISHED_GROUPS` sitzt bewusst HIER, nach dem
-	 * Gruppieren, nicht als roher Zeilen-Cap vor der Elternkomponente -- ein
-	 * echter, hands-on gemeldeter Bug (2026-08-04): ein Batch-Abschluss von
-	 * z. B. 85 Einheiten teilt sich exakt denselben finished_at, ein roher
-	 * Zeilen-Cap von 8 zeigte (und erlaubte Zurückholen für) davon nur 8 --
-	 * unsichtbar für die übrigen 77, die serverseitig trotzdem als 'fertig'
-	 * stehen blieben. Jetzt zählt ein ganzer Batch als EIN Ereignis.
+	 * Kein Gruppen-Limit mehr hier (hands-on gemeldet, 2026-08-05): ein
+	 * früherer harter Deckel (`MAX_FINISHED_GROUPS = 8`) verhinderte, dass der
+	 * "… N weitere anzeigen"-Ausklapper unten je mehr als 8 Ereignisse zeigen
+	 * konnte -- ein Deckel VOR dem Ausklappen widerspricht dem Sinn eines
+	 * Ausklappers. Die einzige verbleibende Grenze ist die großzügige,
+	 * rohe Sicherheitsgrenze in der Elternkomponente (`finishedLines.slice(0,
+	 * 500)`), nicht mehr eine zusätzliche hier.
 	 */
 	let finishedGroups = $derived.by(() => {
 		const groups: FinishedGroup[] = [];
@@ -232,7 +229,6 @@
 				last.entries.push(entry);
 				last.isBatch = true;
 			} else {
-				if (groups.length >= MAX_FINISHED_GROUPS) break;
 				groups.push({ key: entry.line.lineId, entries: [entry], isBatch: false });
 			}
 		}
@@ -240,12 +236,11 @@
 	});
 
 	/**
-	 * "Zuletzt fertig" konnte bei vielen Ereignissen (bis zu MAX_FINISHED_GROUPS
-	 * = 8) selbst schon lang und unübersichtlich werden (hands-on gemeldet,
-	 * 2026-08-04) -- standardmäßig werden deshalb nur die neuesten
-	 * COLLAPSED_FINISHED_GROUPS gezeigt, der Rest hinter einem "… N weitere"
-	 * Ausklapper. Bewusst nicht die Obergrenze selbst gesenkt, nur die
-	 * Standardanzeige -- alles bis MAX_FINISHED_GROUPS bleibt erreichbar.
+	 * "Zuletzt fertig" könnte bei vielen Ereignissen selbst schon lang und
+	 * unübersichtlich werden (hands-on gemeldet, 2026-08-04) -- standardmäßig
+	 * werden deshalb nur die neuesten COLLAPSED_FINISHED_GROUPS gezeigt, der
+	 * Rest hinter einem "… N weitere" Ausklapper -- jetzt ohne Obergrenze,
+	 * wie viele davon insgesamt erreichbar sind.
 	 */
 	const COLLAPSED_FINISHED_GROUPS = 3;
 	let finishedExpanded = $state(false);
@@ -332,6 +327,7 @@
 			<div class="rows">
 				{#each summary as group (group.key)}
 					{@const expanded = expandedKeys.has(group.key)}
+					{@const groupWait = minutesSince(group.oldestOrderedAt)}
 					<div class="row" class:big={!interactive}>
 						<div class="row-main">
 							{#if interactive}
@@ -341,7 +337,7 @@
 										{group.name}
 										{#if group.note}<span class="note">{group.note}</span>{/if}
 									</span>
-									<span class="wait">seit {formatWaitTime(minutesSince(group.oldestOrderedAt))}</span>
+									<span class="wait variant-{waitVariant(groupWait)}">seit {formatWaitTime(groupWait)}</span>
 									<span class="chevron-badge" class:open={expanded}>
 										<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 											<path d="m6 9 6 6 6-6" />
@@ -370,7 +366,7 @@
 									{group.name}
 									{#if group.note}<span class="note">{group.note}</span>{/if}
 								</span>
-								<span class="wait">seit {formatWaitTime(minutesSince(group.oldestOrderedAt))}</span>
+								<span class="wait variant-{waitVariant(groupWait)}">seit {formatWaitTime(groupWait)}</span>
 							{/if}
 						</div>
 						{#if interactive && expanded}
@@ -846,7 +842,22 @@
 		text-align: right;
 		font-size: 0.82rem;
 		font-variant-numeric: tabular-nums;
+	}
+
+	/* Farblich nach Wartedauer (hands-on gemeldet, 2026-08-05) -- dieselben
+	   Schwellwerte/Farben wie schon in der aufgeklappten Tisch-Aufschlüsselung
+	   (`.breakdown-wait`), jetzt auch auf der eigentlich sichtbaren
+	   Zeitangabe pro Produktgruppe. */
+	.wait.variant-ok {
 		color: var(--color-text-muted);
+	}
+
+	.wait.variant-warn {
+		color: var(--color-warn);
+	}
+
+	.wait.variant-crit {
+		color: var(--color-crit);
 	}
 
 	.row.big .wait {

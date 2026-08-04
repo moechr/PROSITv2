@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { fade } from 'svelte/transition';
 	import type { PrintScope, StationLine } from '$lib/orderstate/api';
-	import { formatWaitTime, shortLineId, waitMinutes, type ServerLine } from '$lib/orderstate/orderStatus';
+	import { formatWaitTime, shortLineId, waitMinutes, waitVariant, type ServerLine } from '$lib/orderstate/orderStatus';
 
 	let {
 		open,
@@ -114,9 +114,10 @@
 				<div class="table-group">
 					<div class="lines">
 						{#each group.lines as { line, waiterName } (line.lineId)}
+							{@const lineWait = waitMinutes(line, now)}
 							<div class="line">
 								<div class="line-info">
-									<span class="wait">{formatWaitTime(waitMinutes(line, now))}</span>
+									<span class="wait variant-{waitVariant(lineWait)}">{formatWaitTime(lineWait)}</span>
 									<!-- ID direkt neben dem Besteller statt getrennt oben (hands-on
 									     gemeldet, 2026-08-04) -- beides zusammen beantwortet "welche
 									     Position, von wem" auf einen Blick, auch etwas größer als
@@ -325,7 +326,22 @@
 		text-align: right;
 		font-size: 0.85rem;
 		font-weight: 700;
+	}
+
+	/* Farblich nach Wartedauer (hands-on gemeldet, 2026-08-05) -- dieselbe
+	   Farblogik/Schwellwerte wie schon in StationSummary.svelte, jetzt auch
+	   hier auf der eigentlich sichtbaren Zeitangabe, nicht nur in einer
+	   aufgeklappten Aufschlüsselung. */
+	.wait.variant-ok {
 		color: var(--color-text-muted);
+	}
+
+	.wait.variant-warn {
+		color: var(--color-warn);
+	}
+
+	.wait.variant-crit {
+		color: var(--color-crit);
 	}
 
 	/* Kurzkennung (hands-on gemeldet, 2026-08-04): gleiche Positionen an
