@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fade } from 'svelte/transition';
 	import type { PrintScope, StationLine } from '$lib/orderstate/api';
 	import { formatWaitTime, shortLineId, waitMinutes, type ServerLine } from '$lib/orderstate/orderStatus';
 
@@ -15,6 +16,29 @@
 		/** Für "Alle Bons drucken" (mehrere Zeilen auf einmal) -- eine Transaktion, damit sie sich für das gruppierte Zurückholen als zusammengehörig erkennen lassen. */
 		onPrintBatch: (lineIds: string[], scope: PrintScope) => void;
 	} = $props();
+
+	/**
+	 * Deutlicherer Scroll-Hinweis (hands-on gemeldet, 2026-08-04): die reine
+	 * CSS-Verlaufsschatten-Andeutung (`.scroll-shadows`, tokens.css) war zu
+	 * subtil, damit man wirklich bemerkt, dass oben noch etwas wartet. Statt
+	 * die Scroll-Fläche selbst zu übernehmen (die gehört weiter der
+	 * Elternseite, `(station)/station/[id]/+page.svelte`), wird hier per
+	 * `.closest()` auf deren scrollenden Container zugegriffen -- kein
+	 * Umbau der bestehenden, schon funktionierenden Layout-Struktur nötig,
+	 * nur ein zusätzlicher, eingeblendeter Hinweistext obendrauf.
+	 */
+	let anchorEl: HTMLElement | null = $state(null);
+	let scrolledAway = $state(false);
+
+	$effect(() => {
+		const scrollContainer = anchorEl?.closest('.scroll-shadows');
+		if (!scrollContainer) return;
+		const onScroll = () => {
+			scrolledAway = scrollContainer.scrollTop > 40;
+		};
+		scrollContainer.addEventListener('scroll', onScroll);
+		return () => scrollContainer.removeEventListener('scroll', onScroll);
+	});
 
 	interface GroupedLine {
 		line: ServerLine;
@@ -70,7 +94,16 @@
 	}
 </script>
 
-<h2>Offene Bestellungen</h2>
+<h2 bind:this={anchorEl}>Offene Bestellungen</h2>
+
+{#if scrolledAway}
+	<div class="scroll-hint" transition:fade={{ duration: 150 }}>
+		<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<path d="M12 19V5M5 12l7-7 7 7" />
+		</svg>
+		weitere Tische oberhalb
+	</div>
+{/if}
 
 {#if groups.length === 0}
 	<p class="empty">Nichts offen.</p>
@@ -131,6 +164,27 @@
 
 	.empty {
 		color: var(--color-text-muted);
+	}
+
+	/* Deutlicherer Scroll-Hinweis, zusätzlich zum subtilen Verlaufsschatten
+	   (`.scroll-shadows`) -- `sticky` hält ihn oben am Rand der Scrollfläche
+	   fest, solange man nicht ganz oben ist, statt nur einmal kurz
+	   einzublenden und wieder zu verschwinden. */
+	.scroll-hint {
+		position: sticky;
+		top: 0;
+		z-index: 6;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4em;
+		margin-bottom: var(--space-3);
+		padding: 0.4em var(--space-3);
+		border-radius: 999px;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font-size: 0.8rem;
+		font-weight: 700;
+		box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
 	}
 
 	/* Deutlicher eigener Rahmen pro Tisch statt nur eines Abstands — in der

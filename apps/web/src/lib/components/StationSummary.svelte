@@ -190,6 +190,14 @@
 
 {#if !interactive}
 	<p class="clock">{clock}</p>
+{:else}
+	<!-- Kurze, immer sichtbare Erklärung statt nur eines Hover-Titels an den
+	     Buttons -- auf einem Touchscreen gibt es kein Hover, ein "title"
+	     wird dort nie gesehen (hands-on gemeldet, 2026-08-04). -->
+	<p class="hint">
+		<strong>1×</strong> schließt die älteste Einheit ab, <strong>alle</strong> die ganze Menge —
+		beides druckt zugleich den Bon und räumt die Position aus dieser Liste.
+	</p>
 {/if}
 
 {#if summary.length === 0}
@@ -510,6 +518,16 @@
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 		color: var(--color-text-muted);
+	}
+
+	.hint {
+		margin: 0 0 var(--space-4);
+		font-size: 0.85rem;
+		color: var(--color-text-muted);
+	}
+
+	.hint strong {
+		color: var(--color-text);
 	}
 
 	.finished-time {
