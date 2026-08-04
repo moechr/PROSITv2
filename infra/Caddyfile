@@ -16,6 +16,17 @@ prosit.moehome.de {
 		propagation_delay 30s
 	}
 
+	# Gemessen an echten Dev-Payloads (2026-08-04): /api/menu -70%,
+	# /api/sitzplan -60%, /api/stations/:id/open-lines je nach angesammelten
+	# Testdaten -83% bis -89% (bei einer über Monate gewachsenen Station
+	# ~409 KB -> ~46 KB) — genau der Endpunkt, dessen unbegrenztes Wachstum
+	# diesen Eintrag ausgelöst hat. Ausgenommen /api/events: SSE ist ein
+	# offener, dauerhaft fließender Stream einzelner kleiner Events, Encoding
+	# würde hier nur puffern/verzögern (widerspricht dem `flush_interval -1`
+	# unten), ohne nennenswert etwas einzusparen.
+	@compressible not path /api/events
+	encode @compressible zstd gzip
+
 	handle_path /api/* {
 		reverse_proxy localhost:3000 {
 			# Sofort weiterreichen statt zu puffern — sonst kommen SSE-Events

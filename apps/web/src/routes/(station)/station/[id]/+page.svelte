@@ -193,12 +193,12 @@
 
 	<div class="columns" class:single={mode !== 'beide'}>
 		{#if mode === 'beide' || mode === 'tische'}
-			<section>
+			<section class="scroll-shadows">
 				<StationOpenOrders open={openLines} {now} onPrint={handlePrint} onPrintBatch={handlePrintBatch} />
 			</section>
 		{/if}
 		{#if mode === 'beide' || mode === 'gesamt'}
-			<section>
+			<section class="scroll-shadows">
 				<StationSummary
 					open={openLines}
 					finished={finishedLines}
@@ -307,14 +307,44 @@
 		padding: 0 var(--space-4) var(--space-4);
 	}
 
+	/*
+	 * Ab hier (Stations-Displays, feste Querformat-Fläche laut architecture.md
+	 * Ebene 7) bekommt jede Spalte eine eigene, feststehende Scroll-Höhe statt
+	 * die ganze Seite scrollen zu lassen -- Voraussetzung für den
+	 * Scroll-Schatten unten: er zeigt an, dass oberhalb noch etwas wartet, das
+	 * man beim Scrollen sonst vergisst (hands-on gemeldet, 2026-08-04). Auf
+	 * schmalen Bildschirmen (Handy-Testzugriff) bleibt bewusst die einfache
+	 * Ganzseiten-Scroll ohne diesen Effekt -- die Stationsdisplays selbst
+	 * laufen nie schmaler als diese Grenze.
+	 */
 	@media (min-width: 800px) {
+		.station {
+			height: 100vh;
+			display: flex;
+			flex-direction: column;
+			overflow: hidden;
+		}
+
 		.columns {
+			flex: 1;
+			min-height: 0;
+			overflow: hidden;
 			grid-template-columns: 1fr 1fr;
 		}
 
 		.columns.single {
 			grid-template-columns: 1fr;
 			max-width: 46rem;
+		}
+
+		.columns section {
+			min-height: 0;
+			height: 100%;
+			overflow-y: auto;
+			/* Seiten-Hintergrund statt des scroll-shadows-Defaults (Sheet-Oberfläche
+			   --color-surface) -- hier keine Karte auf der Seite, sondern die Seite
+			   selbst scrollt. */
+			--scroll-shadow-bg: var(--color-bg);
 		}
 	}
 </style>

@@ -289,6 +289,7 @@
 				<span>
 					<span class="finished-time">{formatTimeShort(line.finishedAt ?? line.cancelledAt ?? line.orderedAt)}</span>
 					{line.qty}× {line.name}
+					<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
 					<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
 				</span>
 				{#if line.status === 'storniert'}
@@ -326,21 +327,31 @@
 		margin-top: var(--space-5);
 	}
 
+	/* Rein rund (border-radius: 999px + min-width == height) sah bei
+	   dreistelligen Werten gequetscht aus (hands-on gemeldet, in der
+	   geteilten Dev-DB durch reinen Testverlauf real erreicht: "393") --
+	   feste Breite gegen eine Mindesthöhe getauscht, damit 3 Stellen
+	   bequem Platz haben, statt einen perfekten Kreis erzwingen zu wollen. */
 	.total {
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);
-		border-radius: 999px;
-		min-width: 1.8em;
+		border-radius: var(--radius);
+		min-width: 2.2em;
 		height: 1.8em;
+		padding: 0 0.5em;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		font-size: 0.85rem;
+		font-size: 1rem;
 		font-weight: 700;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.total.big {
-		font-size: 1.4rem;
+		min-width: 3.2em;
+		height: 2.6em;
+		padding: 0 0.6em;
+		font-size: 1.6rem;
 	}
 
 	.empty {

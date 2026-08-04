@@ -224,11 +224,17 @@
 	}
 
 	.wait {
-		flex-shrink: 0;
+		/* Feste statt Mindestbreite -- bei "seit 118:12 h" u. Ä. ist der Inhalt
+		   ohnehin breiter als jeder sinnvolle Mindestwert, dann hat
+		   text-align:right ohne echte Spaltenbreite keine Wirkung mehr (siehe
+		   StationSummary.svelte, gleicher Fix). */
+		flex: 0 0 auto;
+		width: 5em;
+		white-space: nowrap;
+		text-align: right;
 		font-size: 0.85rem;
 		font-weight: 700;
 		color: var(--color-text-muted);
-		min-width: 4.5ch;
 	}
 
 	/* Kurzkennung (hands-on gemeldet, 2026-08-04): gleiche Positionen an
