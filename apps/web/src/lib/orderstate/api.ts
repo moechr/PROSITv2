@@ -56,6 +56,23 @@ export async function setLineStatus(lineId: string, status: LineStatus): Promise
 	if (!res.ok) throw new Error(`Status konnte nicht gesetzt werden (${res.status})`);
 }
 
+/**
+ * Mehrere Zeilen in einer Aktion auf einen Status setzen (v. a. "alle N
+ * zurückholen" bei einer Batch-Gruppe) -- eine Transaktion/ein SSE-Event
+ * serverseitig statt N einzelner `setLineStatus`-Aufrufe, die sonst bei
+ * einer großen Gruppe ebenso viele fast gleichzeitige Reloads auf jedem
+ * verbundenen Client auslösen (hands-on gemeldet, 2026-08-04, per HAR
+ * gemessen: >200 Ladungen in ~3s).
+ */
+export async function setLineStatusBatch(lineIds: string[], status: LineStatus): Promise<void> {
+	const res = await fetch(`${apiBase}/order-lines/status-batch`, {
+		method: 'PATCH',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ lineIds, status })
+	});
+	if (!res.ok) throw new Error(`Status konnte nicht gesetzt werden (${res.status})`);
+}
+
 export type PrintScope = 'one' | 'all';
 
 /**

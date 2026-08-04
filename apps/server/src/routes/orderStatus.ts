@@ -219,35 +219,34 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		return reply.send(lines);
 	});
 
+	// Rückgängig (status 'offen'/'in_arbeit') räumt spätere Zeitstempel wieder ab,
+	// sonst friert die Wartezeit-Anzeige auf einem alten Wert ein — spiegelt
+	// exakt mockServer.svelte.ts's setLineStatus. Gemeinsam für den Einzel- und
+	// den Batch-Endpunkt unten, damit beide garantiert dieselbe Zeitstempel-Logik
+	// anwenden.
+	function statusSetClauses(status: (typeof LINE_STATUS)[number]): string[] {
+		const timestampColumn =
+			status === 'in_arbeit' ? 'started_at' : status === 'fertig' ? 'finished_at' : status === 'serviert' ? 'served_at' : null;
+		const clears =
+			status === 'offen'
+				? ['started_at', 'finished_at', 'served_at']
+				: status === 'in_arbeit'
+					? ['finished_at', 'served_at']
+					: status === 'fertig'
+						? ['served_at']
+						: [];
+		const setClauses = ['status = $2', ...clears.map((c) => `${c} = null`)];
+		if (timestampColumn) setClauses.push(`${timestampColumn} = now()`);
+		return setClauses;
+	}
+
 	app.patch('/order-lines/:lineId', async (request, reply) => {
 		const params = z.object({ lineId: z.string().uuid() }).safeParse(request.params);
 		const body = z.object({ status: z.enum(LINE_STATUS) }).safeParse(request.body);
 		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
 
 		const pool = getPool();
-		const timestampColumn =
-			body.data.status === 'in_arbeit'
-				? 'started_at'
-				: body.data.status === 'fertig'
-					? 'finished_at'
-					: body.data.status === 'serviert'
-						? 'served_at'
-						: null;
-
-		// Rückgängig (status 'offen'/'in_arbeit') räumt spätere Zeitstempel wieder ab,
-		// sonst friert die Wartezeit-Anzeige auf einem alten Wert ein — spiegelt
-		// exakt mockServer.svelte.ts's setLineStatus.
-		const clears =
-			body.data.status === 'offen'
-				? ['started_at', 'finished_at', 'served_at']
-				: body.data.status === 'in_arbeit'
-					? ['finished_at', 'served_at']
-					: body.data.status === 'fertig'
-						? ['served_at']
-						: [];
-
-		const setClauses = ['status = $2', ...clears.map((c) => `${c} = null`)];
-		if (timestampColumn) setClauses.push(`${timestampColumn} = now()`);
+		const setClauses = statusSetClauses(body.data.status);
 
 		const { rowCount } = await pool.query(
 			`update order_lines set ${setClauses.join(', ')} where id = $1`,
@@ -258,6 +257,47 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		eventBus.publish({ type: 'orders' });
 
 		return reply.send({ lineId: params.data.lineId, status: body.data.status });
+	});
+
+	/**
+	 * Mehrere Positionen als eine Aktion auf einen Status setzen -- v. a. für
+	 * "alle N zurückholen" bei einer gruppiert abgeschlossenen Batch (siehe
+	 * printLines() oben für dasselbe Muster beim Drucken). Vorher rief
+	 * `undoGroup()` im Frontend den Einzel-Endpunkt N-mal ungebremst
+	 * hintereinander auf -- bei einer großen Gruppe (in einem hands-on
+	 * gemeldeten Fall >200 Zeilen) löste das ebenso viele fast gleichzeitige
+	 * SSE-"orders"-Events aus, jedes davon einen vollen Reload des
+	 * (unbegrenzt wachsenden) Stations-Snapshots auf jedem verbundenen Client
+	 * -- gemessen: >200 Ladungen à mehrere hundert KB in ~3 Sekunden. Eine
+	 * Transaktion + ein Publish löst das an der Wurzel, exakt wie beim
+	 * Batch-Druck.
+	 */
+	app.patch('/order-lines/status-batch', async (request, reply) => {
+		const body = z
+			.object({ lineIds: z.array(z.string().uuid()).min(1), status: z.enum(LINE_STATUS) })
+			.safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			const setClauses = statusSetClauses(body.data.status);
+			for (const lineId of body.data.lineIds) {
+				await client.query(`update order_lines set ${setClauses.join(', ')} where id = $1`, [lineId, body.data.status]);
+			}
+			await client.query('commit');
+		} catch (err) {
+			await client.query('rollback');
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		} finally {
+			client.release();
+		}
+
+		eventBus.publish({ type: 'orders' });
+
+		return reply.send({ lineIds: body.data.lineIds, status: body.data.status });
 	});
 
 	/**

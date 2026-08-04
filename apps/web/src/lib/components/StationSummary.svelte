@@ -16,6 +16,7 @@
 		now,
 		interactive = false,
 		onSetStatus,
+		onSetStatusBatch,
 		onPrint,
 		onPrintBatch
 	}: {
@@ -25,6 +26,8 @@
 		interactive?: boolean;
 		/** Nur noch für "zurückholen" bei zuletzt fertig/storniert -- der Abschluss selbst läuft über onPrint. */
 		onSetStatus?: (lineId: string, status: LineStatus) => void;
+		/** Für "alle N zurückholen" bei einer Batch-Gruppe -- eine Transaktion statt N Einzelaufrufen, siehe undoGroup() unten. */
+		onSetStatusBatch?: (lineIds: string[], status: LineStatus) => void;
 		onPrint?: (lineId: string, scope: PrintScope) => void;
 		/** Für "alle" bei mehreren zugrunde liegenden Zeilen -- eine Transaktion, damit sie sich für das gruppierte Zurückholen als zusammengehörig erkennen lassen. */
 		onPrintBatch?: (lineIds: string[], scope: PrintScope) => void;
@@ -164,9 +167,17 @@
 		return groups;
 	});
 
-	/** Holt eine ganze Batch-Gruppe auf einmal zurück, statt Zeile für Zeile. */
+	/**
+	 * Holt eine ganze Batch-Gruppe auf einmal zurück, statt Zeile für Zeile --
+	 * wirklich als eine Aktion (`onSetStatusBatch`, eine Transaktion/ein
+	 * SSE-Event serverseitig), nicht nur N ungebremst nacheinander gefeuerte
+	 * Einzelaufrufe (das war hier vorher der Fall und hat bei einer großen
+	 * Gruppe einen echten Traffic-/Reload-Sturm ausgelöst, hands-on per HAR
+	 * gefunden 2026-08-04). `onSetStatus` bleibt der Fallback für den
+	 * Einzeleintrag-Fall weiter unten im Template.
+	 */
 	function undoGroup(group: FinishedGroup) {
-		for (const { line } of group.entries) onSetStatus?.(line.lineId, 'offen');
+		onSetStatusBatch?.(group.entries.map(({ line }) => line.lineId), 'offen');
 	}
 </script>
 

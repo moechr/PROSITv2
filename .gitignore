@@ -1,6 +1,7 @@
 node_modules/
 dist/
 build/
+build-verify*/
 .env
 .env.*
 !.env.example

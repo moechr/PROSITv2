@@ -76,8 +76,25 @@ test('Batch-Abschluss von mehr als 8 Einheiten bleibt als EIN Ereignis sicht- un
 	const undoButton = batch.getByRole('button', { name: /zurückholen/ });
 	await expect(undoButton).toHaveText(`alle ${UNITS} zurückholen`);
 
+	// Regression (2026-08-04, per HAR gefunden): "alle N zurückholen" rief
+	// früher onSetStatus einzeln pro Zeile auf (N ungebremste PATCH-Aufrufe),
+	// jeder löste sein eigenes SSE-"orders"-Event aus -- bei einer großen
+	// Gruppe (im gemeldeten Fall >200 Zeilen) ergab das einen Sturm aus fast
+	// gleichzeitigen vollen open-lines-Reloads (gemessen: >200 Ladungen in
+	// ~3s). Seit dem Fix (setLineStatusBatch, eine Transaktion/ein Event) darf
+	// die Anzahl der open-lines-Aufrufe nicht mit UNITS mitwachsen.
+	let openLinesRequests = 0;
+	page.on('request', (req) => {
+		if (req.url().includes('/open-lines')) openLinesRequests++;
+	});
+
 	await undoButton.click();
 
 	// Alle UNITS Einheiten stehen danach wieder als offene Zeile bei "Insgesamt herzustellen".
 	await expect(row.locator('.qty')).toHaveText(`${UNITS}×`, { timeout: 10000 });
+
+	// Ein paar Reloads sind normal (eigener SSE-Reconnect-Refetch, Poll-Tick) --
+	// deutlich weniger als UNITS (10). Der alte Bug hätte hier >= UNITS Aufrufe
+	// allein durchs Undo ausgelöst, plus die schon vorhandenen.
+	expect(openLinesRequests).toBeLessThan(UNITS);
 });

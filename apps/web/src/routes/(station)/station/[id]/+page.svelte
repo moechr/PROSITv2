@@ -10,6 +10,7 @@
 		printLine,
 		printLinesBatch,
 		setLineStatus,
+		setLineStatusBatch,
 		POLL_INTERVAL_MS,
 		type PrintScope,
 		type StationLine
@@ -66,10 +67,19 @@
 		}
 	}
 
+	// Kein eigenes `reload()` mehr direkt nach der Aktion (hands-on gemeldet,
+	// 2026-08-04, HAR-Analyse): der Server löst nach jeder dieser Aktionen
+	// ohnehin ein SSE-"orders"-Event aus, das über `subscribeToEvents` unten
+	// auf DERSELBEN Seite ein zweites `reload()` auslöst -- jede einzelne
+	// Bestätigung lud den kompletten (unbegrenzt wachsenden) Stations-
+	// Snapshot dadurch zweimal neu. Bei vielen Bestätigungen kurz hintereinander
+	// (ganze Warteschlange schnell abhaken) summierte sich das zu einem
+	// gemessenen Burst von ~200 Ladungen à ~410 KB in wenigen Sekunden. Der
+	// SSE-Push kommt schnell genug, um allein zu reichen; der Poll (oben)
+	// bleibt als Fallback, falls SSE gerade kurz weg ist.
 	async function handleSetStatus(lineId: string, status: LineStatus) {
 		try {
 			await setLineStatus(lineId, status);
-			await reload();
 		} catch (err) {
 			// Ohne das hier würde ein Fetch-Fehler unsichtbar verpuffen — der Klick
 			// hätte scheinbar "nichts gemacht", ohne dass irgendwas davon zu sehen wäre.
@@ -77,10 +87,17 @@
 		}
 	}
 
+	async function handleSetStatusBatch(lineIds: string[], status: LineStatus) {
+		try {
+			await setLineStatusBatch(lineIds, status);
+		} catch (err) {
+			loadError = friendlyError(err, 'Status konnte nicht gesetzt werden');
+		}
+	}
+
 	async function handlePrint(lineId: string, scope: PrintScope) {
 		try {
 			await printLine(lineId, scope);
-			await reload();
 		} catch (err) {
 			loadError = friendlyError(err, 'Drucken fehlgeschlagen');
 		}
@@ -89,7 +106,6 @@
 	async function handlePrintBatch(lineIds: string[], scope: PrintScope) {
 		try {
 			await printLinesBatch(lineIds, scope);
-			await reload();
 		} catch (err) {
 			loadError = friendlyError(err, 'Drucken fehlgeschlagen');
 		}
@@ -205,6 +221,7 @@
 					{now}
 					interactive={mode !== 'gesamt'}
 					onSetStatus={handleSetStatus}
+					onSetStatusBatch={handleSetStatusBatch}
 					onPrint={handlePrint}
 					onPrintBatch={handlePrintBatch}
 				/>
