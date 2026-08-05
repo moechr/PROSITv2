@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { get } from 'svelte/store';
 	import { page } from '$app/stores';
 	import { goto, replaceState } from '$app/navigation';
 	import StationOpenOrders from '$lib/components/StationOpenOrders.svelte';
@@ -30,26 +30,27 @@
 	 */
 	type ViewMode = 'beide' | 'tische' | 'gesamt';
 
-	let mode = $state<ViewMode>('beide');
+	function readModeFromUrl(url: URL): ViewMode | null {
+		const fromUrl = url.searchParams.get('ansicht');
+		return fromUrl === 'tische' || fromUrl === 'gesamt' || fromUrl === 'beide' ? fromUrl : null;
+	}
 
 	/**
-	 * Startwert aus der URL übernehmen (?ansicht=tische) und externe Änderungen
-	 * (Browser-Zurück/Vorwärts, Lesezeichen) zurückspiegeln. `mode` bewusst nur
-	 * `untrack`ed gelesen, NICHT als Abhängigkeit dieses Effekts (hands-on
-	 * gemeldet, 2026-08-05: "Umschaltung ... funktioniert nicht, erst F5"):
-	 * `setMode` unten setzt `mode` synchron, das `replaceState` danach schlägt
-	 * aber erst asynchron in den `$page`-Store durch -- wäre `mode` hier eine
-	 * echte Abhängigkeit, würde JEDE Änderung durch `setMode` diesen Effekt
-	 * erneut auslösen, der dann die noch alte URL liest und `mode` sofort
-	 * wieder zurücksetzt (sichtbar: Klick tut scheinbar nichts, erst ein
-	 * Reload zeigt den neuen Modus).
+	 * Startwert EINMALIG aus der URL übernehmen (?ansicht=tische), nicht als
+	 * fortlaufend synchronisierender `$effect` (hands-on gemeldet,
+	 * 2026-08-05: "Umschaltung ... funktioniert immer noch nicht", reproduziert
+	 * und nachverfolgt per Debug-Logging): `replaceState()` unten aktualisiert
+	 * den `$page`-Store aus `$app/stores` nicht rechtzeitig synchron -- ein
+	 * Effekt, der `$page.url` als Abhängigkeit liest, sieht beim nächsten Lauf
+	 * u. U. noch die ALTE URL und setzt `mode` sofort wieder zurück (sichtbar:
+	 * Klick tut scheinbar nichts, erst ein Reload zeigt den neuen Modus). Ein
+	 * echtes Zurückspiegeln ist ohnehin unnötig: `replaceState` (im Gegensatz
+	 * zu `pushState`) erzeugt bewusst KEINEN Browser-Verlaufseintrag, "Vor/
+	 * Zurück" hätte hier also nie zwischen Modi umgeschaltet — nur der
+	 * Erstaufruf (Lesezeichen/Deep-Link) muss die URL lesen, danach ist die
+	 * URL rein schreibend (siehe `setMode`).
 	 */
-	$effect(() => {
-		const fromUrl = $page.url.searchParams.get('ansicht');
-		if (fromUrl === 'tische' || fromUrl === 'gesamt' || fromUrl === 'beide') {
-			if (untrack(() => mode) !== fromUrl) mode = fromUrl;
-		}
-	});
+	let mode = $state<ViewMode>(readModeFromUrl(get(page).url) ?? 'beide');
 
 	function setMode(next: ViewMode) {
 		mode = next;
