@@ -19,11 +19,16 @@ const LINE_STATUS = ['offen', 'in_arbeit', 'fertig', 'serviert'] as const;
 /**
  * Zeitfenster für "Zuletzt fertig/storniert" an der Station -- begrenzt, wie
  * weit /stations/:id/open-lines in die Vergangenheit zurückfragt (siehe dort).
- * Als SQL-Fragment statt Parameter, weil `interval` sich in Postgres nicht
- * sauber parametrisieren lässt (derselbe Grund, aus dem release_delay_seconds
- * oben per String-Konkatenation ins Intervall eingebaut wird).
+ * Noch eine feste Zahl, kein `bon_settings`-artiges Event-Setting (hands-on
+ * gemeldet, 2026-08-05: "sowas wird auch mal konfigurierbar werden") -- bis
+ * dahin bekommt der Client den tatsächlichen Wert über einen Response-Header
+ * mit (`X-Finished-History-Hours`, siehe `/open-lines` unten), damit die
+ * Anzeige "Verlauf der letzten X Stunden" nicht als separat gepflegte, leicht
+ * abweichende Zahl im Client dupliziert werden muss -- diese eine Stelle
+ * bleibt die Quelle der Wahrheit, auch für die künftige echte Konfiguration.
  */
-const FINISHED_HISTORY_WINDOW = `interval '3 hours'`;
+const FINISHED_HISTORY_HOURS = 3;
+const FINISHED_HISTORY_WINDOW = `interval '${FINISHED_HISTORY_HOURS} hours'`;
 
 interface LineRow {
 	line_id: string;
@@ -256,6 +261,11 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			}
 		}));
 
+		// Header statt Body-Feld, damit die Antwort ein einfaches Array bleibt
+		// (siehe StationLine[] auf dem Client) -- die Station zeigt damit an,
+		// wie weit "Zuletzt fertig/storniert" tatsächlich zurückreicht, statt
+		// diese Zahl separat und potenziell abweichend im Client zu pflegen.
+		reply.header('X-Finished-History-Hours', String(FINISHED_HISTORY_HOURS));
 		return reply.send(lines);
 	});
 

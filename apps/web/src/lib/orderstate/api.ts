@@ -41,10 +41,26 @@ export async function fetchWaiterOrders(waiterName: string): Promise<ServerOrder
 	return res.json();
 }
 
-export async function fetchStationLines(stationId: string): Promise<StationLine[]> {
+export interface StationLinesResult {
+	lines: StationLine[];
+	/**
+	 * Wie viele Stunden "Zuletzt fertig/storniert" tatsächlich zurückreicht
+	 * (`FINISHED_HISTORY_WINDOW` in orderStatus.ts, noch fest, kein Setting --
+	 * hands-on gemeldet, 2026-08-05: "sowas wird auch mal konfigurierbar
+	 * werden") -- als Response-Header statt Body-Feld, damit die Antwort
+	 * selbst ein einfaches Array bleibt. `null`, falls der Header fehlt
+	 * (ältere/andere Serverversion), der Client zeigt dann einfach nichts an.
+	 */
+	finishedHistoryHours: number | null;
+}
+
+export async function fetchStationLines(stationId: string): Promise<StationLinesResult> {
 	const res = await fetch(`${apiBase}/stations/${stationId}/open-lines`);
 	if (!res.ok) throw new Error(`Stationsdaten konnten nicht geladen werden (${res.status})`);
-	return res.json();
+	const hoursHeader = res.headers.get('X-Finished-History-Hours');
+	const finishedHistoryHours = hoursHeader !== null && hoursHeader !== '' ? Number(hoursHeader) : null;
+	const lines: StationLine[] = await res.json();
+	return { lines, finishedHistoryHours: Number.isFinite(finishedHistoryHours) ? finishedHistoryHours : null };
 }
 
 /**

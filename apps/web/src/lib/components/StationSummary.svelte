@@ -17,6 +17,7 @@
 		finished = [],
 		now,
 		lineErrors,
+		finishedHistoryHours = null,
 		interactive = false,
 		onSetStatus,
 		onSetStatusBatch,
@@ -28,6 +29,13 @@
 		now: number;
 		/** Fehler direkt an der betroffenen Zeile statt nur im allgemeinen Banner, siehe +page.svelte. */
 		lineErrors?: Map<string, string>;
+		/**
+		 * Wie viele Stunden "Zuletzt fertig/storniert" tatsächlich zurückreicht
+		 * (vom Server mitgeteilt, siehe fetchStationLines) -- noch eine feste
+		 * Zahl, kein Setting (hands-on gemeldet, 2026-08-05: "sowas wird auch
+		 * mal konfigurierbar werden"). `null` blendet den Hinweis aus.
+		 */
+		finishedHistoryHours?: number | null;
 		interactive?: boolean;
 		/** Nur noch für "zurückholen" bei zuletzt fertig/storniert -- der Abschluss selbst läuft über onPrint. */
 		onSetStatus?: (lineId: string, status: LineStatus) => void | Promise<void>;
@@ -433,7 +441,12 @@
 		     an der Station nie kommentarlos") — eine Aggregation nach Produkt
 		     würde das mit den fertigen Positionen vermischen. -->
 		<div class="panel-footer">
-			<h2 class="finished-head" class:big={!interactive}>Zuletzt fertig / storniert</h2>
+			<h2 class="finished-head" class:big={!interactive}>
+				Zuletzt fertig / storniert
+				{#if finishedHistoryHours !== null}
+					<span class="history-hint">— Verlauf der letzten {finishedHistoryHours} Stunden</span>
+				{/if}
+			</h2>
 			<div class="finished-scroll" bind:this={finishedScrollEl}>
 				{#each visibleFinishedGroups as group (group.key)}
 					{#if group.isBatch}
@@ -614,6 +627,14 @@
 		   bereits einen eigenen oberen Trennrand/Abstand, seit "Zuletzt fertig"
 		   ein fest stehender Fußbereich statt Teil des normalen Flusses ist. */
 		flex-shrink: 0;
+	}
+
+	/* Zeigt, wie weit die Liste tatsächlich zurückreicht (hands-on gemeldet,
+	   2026-08-05) -- noch eine feste Zahl vom Server, kein Setting. */
+	.history-hint {
+		font-size: 0.75em;
+		font-weight: 500;
+		color: var(--color-text-muted);
 	}
 
 	/* Rein rund (border-radius: 999px + min-width == height) sah bei

@@ -87,6 +87,8 @@
 
 	let lines = $state<StationLine[]>([]);
 	let loadError = $state<string | null>(null);
+	/** Vom Server mitgeteilt, siehe fetchStationLines -- "Verlauf der letzten X Stunden" bei "Zuletzt fertig". */
+	let finishedHistoryHours = $state<number | null>(null);
 
 	/**
 	 * Fehler direkt an der betroffenen Position statt nur im allgemeinen
@@ -119,7 +121,9 @@
 	async function reload() {
 		if (!stationId) return;
 		try {
-			lines = await fetchStationLines(stationId);
+			const result = await fetchStationLines(stationId);
+			lines = result.lines;
+			finishedHistoryHours = result.finishedHistoryHours;
 			loadError = null;
 		} catch (err) {
 			loadError = friendlyError(err);
@@ -299,6 +303,7 @@
 					finished={finishedLines}
 					{now}
 					{lineErrors}
+					{finishedHistoryHours}
 					interactive={mode !== 'gesamt'}
 					onSetStatus={handleSetStatus}
 					onSetStatusBatch={handleSetStatusBatch}
