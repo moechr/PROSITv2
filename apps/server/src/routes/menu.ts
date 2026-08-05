@@ -21,8 +21,16 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
 		const [products, edges, stations] = await Promise.all([
-			pool.query<{ id: string; name: string; category: string; price: string; stock: number | null; is_pseudo: boolean }>(
-				'select id, name, category, price, stock, is_pseudo from products where event_id = $1 order by sort_order, name',
+			pool.query<{
+				id: string;
+				name: string;
+				category: string;
+				price: string;
+				stock: number | null;
+				is_pseudo: boolean;
+				avg_prep_seconds: string | null;
+			}>(
+				'select id, name, category, price, stock, is_pseudo, avg_prep_seconds from products where event_id = $1 order by sort_order, name',
 				[eventId]
 			),
 			pool.query<{ product_id: string; ingredient_id: string }>(
@@ -65,7 +73,10 @@ export function registerMenuRoutes(app: FastifyInstance) {
 					price: Number(p.price),
 					available: stock === null || stock > 0,
 					stock,
-					stationId: stationByProduct.get(p.id) ?? null
+					stationId: stationByProduct.get(p.id) ?? null,
+					// Ebene 7 "geschätzte Wartezeit pro Gericht" -- null, solange noch
+					// nie eine Position dieses Produkts abgeschlossen wurde.
+					avgPrepSeconds: p.avg_prep_seconds === null ? null : Number(p.avg_prep_seconds)
 				};
 			});
 
@@ -114,11 +125,18 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		const eventId = await currentEventId(pool);
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
-		const { rows } = await pool.query<{ id: string; name: string; print_timing: string }>(
-			'select id, name, print_timing from stations where event_id = $1 order by sort_order, name',
+		const { rows } = await pool.query<{ id: string; name: string; print_timing: string; print_instance_id: string | null }>(
+			'select id, name, print_timing, print_instance_id from stations where event_id = $1 order by sort_order, name',
 			[eventId]
 		);
-		return reply.send({ stations: rows.map((s) => ({ id: s.id, name: s.name, printTiming: s.print_timing })) });
+		return reply.send({
+			stations: rows.map((s) => ({
+				id: s.id,
+				name: s.name,
+				printTiming: s.print_timing,
+				printInstanceId: s.print_instance_id
+			}))
+		});
 	});
 
 	/**

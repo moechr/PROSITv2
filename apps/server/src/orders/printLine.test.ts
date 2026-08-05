@@ -150,6 +150,60 @@ describe.skipIf(!process.env.DATABASE_URL)('printLine', () => {
 	it('wirft für eine unbekannte Position', async () => {
 		await expect(withClient((client) => printLine(client, randomUUID(), 'all'))).rejects.toThrow(LineNotFoundError);
 	});
+
+	it('aktualisiert avg_prep_seconds des Produkts beim Abschließen', async () => {
+		// Bewusst nicht "vorher null" angenommen -- andere Tests in diesem Block
+		// teilen sich denselben productId und schließen ihrerseits schon
+		// Positionen ab, avg_prep_seconds kann also schon gesetzt sein. Die
+		// eigentliche Invariante: nach einem weiteren Abschluss ist ein Wert
+		// vorhanden und nicht negativ.
+		const lineId = await bookedLine(1);
+		await withClient((client) => printLine(client, lineId, 'all'));
+
+		const after = await pool.query<{ avg_prep_seconds: string | null }>(
+			'select avg_prep_seconds from products where id = $1',
+			[productId]
+		);
+		expect(after.rows[0].avg_prep_seconds).not.toBeNull();
+		expect(Number(after.rows[0].avg_prep_seconds)).toBeGreaterThanOrEqual(0);
+	});
+
+	it('reiht einen Druck-Job ein, wenn die Station einen Drucker zugewiesen hat -- sonst nicht', async () => {
+		const instanceId = (
+			await pool.query<{ id: string }>('insert into print_instances (event_id, name) values ($1, $2) returning id', [
+				eventId,
+				'Testdrucker'
+			])
+		).rows[0].id;
+		const stationWithPrinter = (
+			await pool.query<{ id: string }>(
+				'insert into stations (event_id, name, print_instance_id) values ($1, $2, $3) returning id',
+				[eventId, 'Station mit Drucker', instanceId]
+			)
+		).rows[0].id;
+		const stationWithoutPrinter = (
+			await pool.query<{ id: string }>('insert into stations (event_id, name) values ($1, $2) returning id', [
+				eventId,
+				'Station ohne Drucker'
+			])
+		).rows[0].id;
+		await pool.query('insert into product_stations (product_id, station_id) values ($1, $2), ($1, $3)', [
+			productId,
+			stationWithPrinter,
+			stationWithoutPrinter
+		]);
+
+		const lineId = await bookedLine(1);
+		await withClient((client) => printLine(client, lineId, 'all'));
+
+		const { rows } = await pool.query<{ print_instance_id: string }>(
+			'select print_instance_id from print_jobs where order_line_id = $1',
+			[lineId]
+		);
+		// Genau ein Job -- für die Station MIT Drucker, keiner für die ohne.
+		expect(rows).toHaveLength(1);
+		expect(rows[0].print_instance_id).toBe(instanceId);
+	});
 });
 
 describe.skipIf(!process.env.DATABASE_URL)('printLines (Batch)', () => {

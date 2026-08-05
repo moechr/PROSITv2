@@ -12,7 +12,7 @@
 	const views: { id: ViewOption; label: string; disabled?: boolean }[] = [
 		{ id: 'bedienung', label: 'Bedienung' },
 		{ id: 'station', label: 'Ausgabestelle' },
-		{ id: 'verwaltung', label: 'Verwaltung', disabled: true }
+		{ id: 'verwaltung', label: 'Verwaltung' }
 	];
 
 	function login() {
@@ -21,6 +21,7 @@
 
 		if (view === 'bedienung') goto('/tables');
 		else if (view === 'station') goto('/station');
+		else if (view === 'verwaltung') goto('/verwaltung');
 	}
 </script>
 

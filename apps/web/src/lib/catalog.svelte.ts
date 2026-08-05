@@ -19,6 +19,8 @@ export interface Product {
 	/** null = keine Bestandsführung (unbegrenzt), z. B. Fassbier. */
 	stock: number | null;
 	stationId: string | null;
+	/** Gleitender Mittelwert der Zubereitungsdauer in Sekunden (Ebene 7) -- null, solange noch nie eine Position dieses Produkts abgeschlossen wurde. */
+	avgPrepSeconds: number | null;
 }
 
 export function isLowStock(product: Pick<Product, 'stock' | 'available'>): boolean {
@@ -42,6 +44,8 @@ export interface Station {
 	id: string;
 	name: string;
 	printTiming: string;
+	/** Ebene 8: welcher Drucker-Instanz diese Station zugeordnet ist -- null = noch kein Drucker konfiguriert. */
+	printInstanceId: string | null;
 }
 
 /**
@@ -210,6 +214,16 @@ class Catalog {
 	setTableBillingMode(tableId: string, billingMode: string) {
 		const found = this.tableById(tableId);
 		if (found) found.table.billingMode = billingMode;
+	}
+
+	/**
+	 * Dieselbe Ausnahme wie `setTableBillingMode` oben, jetzt für die neue
+	 * Verwaltung (Ebene 8/11): Stationen ändern sich zur Laufzeit sonst nie,
+	 * die Drucker-Zuordnung ist der eine Fall, der es tut.
+	 */
+	setStationPrintInstance(stationId: string, printInstanceId: string | null) {
+		const station = this.stations.find((s) => s.id === stationId);
+		if (station) station.printInstanceId = printInstanceId;
 	}
 }
 

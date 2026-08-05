@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/stores';
-	import { replaceState } from '$app/navigation';
+	import { goto, replaceState } from '$app/navigation';
 	import StationOpenOrders from '$lib/components/StationOpenOrders.svelte';
 	import StationSummary from '$lib/components/StationSummary.svelte';
 	import { catalog } from '$lib/catalog.svelte';
@@ -43,6 +43,23 @@
 		const url = new URL($page.url);
 		url.searchParams.set('ansicht', next);
 		replaceState(url, {});
+	}
+
+	/**
+	 * Direkter Wechsel zu einer anderen Ausgabestelle (hands-on gemeldet,
+	 * 2026-08-05): bisher ging das nur über den Umweg "zurück zur
+	 * Stationsliste, dort erneut auswählen" -- an einem Gerät, das mehrere
+	 * Stationen abdeckt (oder zum kurzen Reinschauen bei einer Nachbarstation),
+	 * unnötig umständlich. Behält den gewählten Anzeigemodus (`?ansicht=`) über
+	 * den Wechsel hinweg bei, da der eher am Bildschirm/Gerät hängt als an der
+	 * konkreten Station.
+	 */
+	function switchStation(event: Event) {
+		const newId = (event.target as HTMLSelectElement).value;
+		if (!newId || newId === stationId) return;
+		const url = new URL(`/station/${newId}`, window.location.href);
+		url.searchParams.set('ansicht', mode);
+		goto(url);
 	}
 
 	// Uhrzeit für Wartezeiten, sekündlich.
@@ -186,7 +203,18 @@
 
 <div class="station" class:stale class:flash>
 	<header class="topbar">
-		<h1>{catalog.loaded ? catalog.stationLabel(stationId) : 'Lädt…'}</h1>
+		{#if catalog.loaded && catalog.stations.length > 1}
+			<label class="station-switch">
+				<span class="sr-only">Ausgabestelle wechseln</span>
+				<select value={stationId} onchange={switchStation}>
+					{#each catalog.stations as s (s.id)}
+						<option value={s.id}>{s.name}</option>
+					{/each}
+				</select>
+			</label>
+		{:else}
+			<h1>{catalog.loaded ? catalog.stationLabel(stationId) : 'Lädt…'}</h1>
+		{/if}
 		<div class="modeswitch">
 			{#each modes as m (m.id)}
 				<button class:active={mode === m.id} onclick={() => setMode(m.id)}>{m.label}</button>
@@ -276,6 +304,34 @@
 	h1 {
 		margin: 0;
 		font-size: 1.4rem;
+	}
+
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+
+	/* Direkter Stationswechsel (hands-on gemeldet, 2026-08-05) -- optisch wie
+	   die vorherige <h1>, aber ein echtes <select> statt reinem Text, sobald
+	   es mehr als eine Ausgabestelle gibt (bei nur einer bleibt die schlichte
+	   Überschrift, ein Umschalter mit einer einzigen Option wäre sinnlos). */
+	.station-switch select {
+		margin: 0;
+		padding: 0;
+		border: none;
+		background: none;
+		font-family: inherit;
+		font-size: 1.4rem;
+		font-weight: 700;
+		color: inherit;
+		cursor: pointer;
 	}
 
 	/* Ein zusammenhängender Segment-Schalter statt drei einzelner Pillen mit

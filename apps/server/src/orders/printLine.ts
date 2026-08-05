@@ -1,5 +1,7 @@
 import type { PoolClient } from 'pg';
 import { eventBus } from '../events/bus.js';
+import { updateAvgPrepTime } from '../menu/avgPrepTime.js';
+import { enqueuePrintJob } from '../printing/enqueuePrintJob.js';
 import { LineNotFoundError } from './cancelLine.js';
 
 export class NotPrintableError extends Error {
@@ -50,6 +52,7 @@ async function applyPrint(client: PoolClient, lineId: string, scope: PrintScope)
 		throw new NotPrintableError();
 	}
 
+	let finishedLineId: string;
 	if (scope === 'all' || line.qty <= 1) {
 		await client.query(
 			`update order_lines
@@ -57,17 +60,27 @@ async function applyPrint(client: PoolClient, lineId: string, scope: PrintScope)
 			where id = $1`,
 			[lineId]
 		);
+		finishedLineId = lineId;
 	} else {
 		await client.query('update order_lines set qty = qty - 1 where id = $1', [lineId]);
-		await client.query(
+		const { rows: inserted } = await client.query<{ id: string }>(
 			`insert into order_lines
 				(id, order_id, product_id, product_name, unit_price, qty, note, price_override, result,
 				 status, finished_at, printed_at, printed_count)
 			values
-				(gen_random_uuid(), $1, $2, $3, $4, 1, $5, $6, $7, 'fertig', now(), now(), 1)`,
+				(gen_random_uuid(), $1, $2, $3, $4, 1, $5, $6, $7, 'fertig', now(), now(), 1)
+			returning id`,
 			[line.order_id, line.product_id, line.product_name, line.unit_price, line.note, line.price_override, line.result]
 		);
+		finishedLineId = inserted[0].id;
 	}
+
+	// Ebene 7 ("geschätzte Wartezeit pro Gericht") + Ebene 8 (Druck-Warteschlange)
+	// -- beides additiv zum eigentlichen Workflow-Abschluss oben, kein Effekt
+	// auf dessen Erfolg/Misserfolg. Dieselbe Transaktion, damit ein Rollback
+	// (z. B. bei einem gleichzeitigen Konflikt) auch diese beiden mitnimmt.
+	await updateAvgPrepTime(client, line.product_id, line.order_id);
+	await enqueuePrintJob(client, finishedLineId, line.product_id);
 }
 
 export async function printLine(client: PoolClient, lineId: string, scope: PrintScope): Promise<void> {

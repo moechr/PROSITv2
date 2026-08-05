@@ -4,6 +4,7 @@ import { registerEventRoutes } from './routes/events.js';
 import { registerMenuRoutes } from './routes/menu.js';
 import { registerOrderRoutes } from './routes/orders.js';
 import { registerOrderStatusRoutes } from './routes/orderStatus.js';
+import { registerPrintingRoutes } from './routes/printing.js';
 
 /** Getrennt von index.ts, damit Tests eine Instanz bauen können, ohne einen Port zu binden. */
 export function buildApp() {
@@ -21,6 +22,7 @@ export function buildApp() {
 	registerOrderStatusRoutes(app);
 	registerMenuRoutes(app);
 	registerEventRoutes(app);
+	registerPrintingRoutes(app);
 
 	return app;
 }

@@ -74,9 +74,30 @@
 		)
 	);
 
-	function sortedLines(order: ServerOrder) {
-		return [...order.lines].sort(compareByUrgency);
+	/**
+	 * Zusätzlicher Status-Filter (hands-on gemeldet, 2026-08-05): "in Arbeit"
+	 * bündelt offen+in_arbeit (noch nicht abholbereit), "fertig" bündelt
+	 * fertig+serviert+storniert (nicht mehr aktiv zu bearbeiten) -- dieselbe
+	 * Zweiteilung, die `editHint()`/`.line.done` unten schon für "bearbeitbar
+	 * vs. abgeschlossen" verwenden. Bewusst nur diese zwei Gruppen statt aller
+	 * fünf Rohstati einzeln -- "ist es fertig oder nicht" ist die Frage, die
+	 * die Bedienung am Tisch tatsächlich schnell beantwortet haben will.
+	 * Filtert Zeilen aus, keine ganzen Bestellungen -- eine Bestellung mit
+	 * gemischtem Status bleibt mit ihren passenden Zeilen sichtbar.
+	 */
+	let statusFilter = $state<'alle' | 'offen' | 'fertig'>('alle');
+	function matchesStatusFilter(line: ServerLine): boolean {
+		if (statusFilter === 'alle') return true;
+		const isDone = line.status === 'fertig' || line.status === 'serviert' || line.status === 'storniert';
+		return statusFilter === 'fertig' ? isDone : !isDone;
 	}
+
+	function sortedLines(order: ServerOrder) {
+		return [...order.lines].filter(matchesStatusFilter).sort(compareByUrgency);
+	}
+
+	/** Bestellungen, die nach dem Status-Filter keine einzige passende Zeile mehr haben, verschwinden ganz -- kein leerer Kartenrahmen ohne Inhalt. */
+	let filteredOrders = $derived(visibleOrders.filter((order) => order.lines.some(matchesStatusFilter)));
 
 	// "Leer" und "gerade nicht ladbar" sehen für die Bedienung sonst gleich
 	// aus (Backlog: Gast fragt nach Bestellstatus, Antwort könnte auf
@@ -84,6 +105,21 @@
 	// den Fall "gar keine Bestellungen bekannt" -- ein leeres Ergebnis vom
 	// "Nur meine"-Filter bei vorhandenen Daten ist nicht ambig.
 	let connectionUnstable = $derived(!connectionStatus.online || !connectionStatus.sseConnected);
+
+	/**
+	 * Geschätzte Zubereitungsdauer (Ebene 7, Modell in docs/architecture.md
+	 * skizziert) -- bewusst nur der rohe gleitende Mittelwert je Produkt
+	 * ("dauert normalerweise ~X Min"), keine warteschlangen-bewusste
+	 * Hochrechnung ("noch X Min für dich") -- letzteres ist als Verfeinerung
+	 * explizit zurückgestellt, siehe dortige Notiz. Nur für noch nicht
+	 * fertige Positionen sinnvoll.
+	 */
+	function estimatedPrepText(line: ServerLine): string | null {
+		if (line.status === 'fertig' || line.status === 'serviert' || line.status === 'storniert') return null;
+		const seconds = catalog.productById(line.productId)?.avgPrepSeconds;
+		if (seconds == null) return null;
+		return `dauert normalerweise ~${Math.max(1, Math.round(seconds / 60))} Min`;
+	}
 
 	function editHint(line: ServerLine): string | null {
 		// 'fertig' zählt hier schon als abgeschlossen: die Auslieferung läuft bei
@@ -115,7 +151,13 @@
 	</div>
 {/if}
 
-{#if visibleOrders.length === 0}
+<div class="filter-switch status-filter">
+	<button class:active={statusFilter === 'alle'} onclick={() => (statusFilter = 'alle')}>Jeder Status</button>
+	<button class:active={statusFilter === 'offen'} onclick={() => (statusFilter = 'offen')}>In Arbeit</button>
+	<button class:active={statusFilter === 'fertig'} onclick={() => (statusFilter = 'fertig')}>Fertig</button>
+</div>
+
+{#if filteredOrders.length === 0}
 	<p class="empty">
 		{#if orders.length === 0}
 			{emptyMessage}
@@ -124,13 +166,15 @@
 					Verbindung gerade instabil — dieser leere Stand ist evtl. nicht aktuell.
 				</span>
 			{/if}
-		{:else}
+		{:else if visibleOrders.length === 0}
 			Keine eigenen Bestellungen an diesem Tisch.
+		{:else}
+			Nichts mit diesem Status.
 		{/if}
 	</p>
 {:else}
 	<div class="orders">
-		{#each visibleOrders as order (order.id)}
+		{#each filteredOrders as order (order.id)}
 			{@const overall = overallStatus(order.lines)}
 			<section class="order">
 				<header class="order-head">
@@ -167,6 +211,9 @@
 							</span>
 							<span class="meta">
 								{catalog.stationLabel(line.stationId)} · wartet {formatWaitTime(waitMinutes(line, now))}
+								{#if estimatedPrepText(line)}
+									· {estimatedPrepText(line)}
+								{/if}
 								{#if editHint(line)}
 									· {editHint(line)}
 								{/if}
