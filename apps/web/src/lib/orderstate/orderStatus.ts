@@ -30,6 +30,13 @@ export interface ServerLine {
 	 * dort mit Markierung sichtbar — vgl. OrderSprinter-Arbeitsablauf.
 	 */
 	releasedAt: number;
+	/**
+	 * null = für diese Position wurde nie ein Druck-Job angelegt (keine
+	 * zuständige Station mit Drucker) -- 'queued' wartet noch auf einen
+	 * lokalen Druck-Client, 'printed' wurde bestätigt (Ebene 8). Fehlt das
+	 * Feld ganz (ältere gecachte Antwort), wird es wie `null` behandelt.
+	 */
+	printStatus?: 'queued' | 'printed' | null;
 }
 
 export interface ServerOrder {

@@ -3,8 +3,11 @@ import { eventBus } from '../events/bus.js';
 import { resolveLeafIngredientIds } from './bookOrder.js';
 
 export class LineNotFoundError extends Error {
+	readonly lineId: string;
+
 	constructor(lineId: string) {
 		super(`Position ${lineId} existiert nicht.`);
+		this.lineId = lineId;
 	}
 }
 

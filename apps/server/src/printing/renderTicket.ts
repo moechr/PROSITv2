@@ -16,7 +16,10 @@ export interface TicketData {
 	tableLabel: string;
 	waiterName: string | null;
 	shortLineId: string;
-	finishedAt: Date | null;
+	/** Wann die Bestellung aufgegeben wurde (o.created_at) -- auf dem Bon von "gedruckt" unterschieden (hands-on gemeldet, 2026-08-05). */
+	orderedAt: Date;
+	/** Wann diese Position abgeschlossen/gedruckt wurde (ol.finished_at). Bei der Bon-Layout-Vorschau ohne echte Position: die aktuelle Zeit. */
+	printedAt: Date | null;
 }
 
 export interface BonSettings {
@@ -52,10 +55,11 @@ export async function loadTicketData(client: Queryable, orderLineId: string): Pr
 		table_label: string;
 		waiter_name: string | null;
 		id: string;
+		ordered_at: Date;
 		finished_at: Date | null;
 	}>(
 		`select ol.id, ol.product_name, ol.note, ol.unit_price, ol.finished_at,
-			t.label as table_label, o.waiter_name
+			t.label as table_label, o.waiter_name, o.created_at as ordered_at
 		from order_lines ol
 		join orders o on o.id = ol.order_id
 		join tables t on t.id = o.table_id
@@ -71,7 +75,8 @@ export async function loadTicketData(client: Queryable, orderLineId: string): Pr
 		tableLabel: row.table_label,
 		waiterName: row.waiter_name,
 		shortLineId: shortLineId(row.id),
-		finishedAt: row.finished_at
+		orderedAt: row.ordered_at,
+		printedAt: row.finished_at
 	};
 }
 
@@ -92,9 +97,15 @@ export async function loadBonSettings(client: Queryable, eventId: string): Promi
 	};
 }
 
-function formatTime(ts: Date | null): string {
+/**
+ * Datum + Uhrzeit statt nur Uhrzeit (hands-on gemeldet, 2026-08-05: "auf die
+ * Bons soll noch das Bestell- und Druckdatum als Zeitstempel mit drauf") --
+ * ein Vereinsfest kann sich über mehrere Tage erstrecken, eine reine Uhrzeit
+ * wäre dann mehrdeutig.
+ */
+function formatDateTime(ts: Date | null): string {
 	if (!ts) return '';
-	return ts.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+	return ts.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
 /**
@@ -125,10 +136,15 @@ export function renderTicket(data: TicketData, settings: BonSettings): EscPosOp[
 	if (data.note) ops.push({ type: 'text', value: `Anmerkung: ${data.note}` });
 	if (settings.showPrices) ops.push({ type: 'text', value: `${data.unitPrice.toFixed(2)} EUR` });
 
-	const metaLine = [`#${data.shortLineId}`, settings.showWaiter && data.waiterName ? data.waiterName : null, formatTime(data.finishedAt)]
+	const metaLine = [`#${data.shortLineId}`, settings.showWaiter && data.waiterName ? data.waiterName : null]
 		.filter(Boolean)
 		.join(' · ');
 	ops.push({ type: 'text', value: metaLine });
+	// Bestellt/Gedruckt getrennt (hands-on gemeldet, 2026-08-05) -- bei einer
+	// Position, die lange in der Küche/Warteschlange lag, können beide Zeiten
+	// deutlich auseinanderliegen, das war bisher am Bon nicht ablesbar.
+	ops.push({ type: 'text', value: `bestellt ${formatDateTime(data.orderedAt)}` });
+	ops.push({ type: 'text', value: `gedruckt ${formatDateTime(data.printedAt)}` });
 
 	if (settings.footerText) {
 		ops.push({ type: 'rule' }, { type: 'align', value: 'center' }, { type: 'text', value: settings.footerText });

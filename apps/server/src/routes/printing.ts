@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
+import { eventBus } from '../events/bus.js';
 import { buildEscPosBytes } from '../printing/escpos.js';
 import { renderPreviewText } from '../printing/escposPreview.js';
 import { DEFAULT_BON_SETTINGS, loadBonSettings, loadTicketData, renderTicket, type BonSettings } from '../printing/renderTicket.js';
@@ -133,6 +134,16 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 			params.data.id
 		]);
 		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+
+		// Ohne das hier hätte die Station kein Signal, dass sich ihr Druckstatus
+		// geändert hat (hands-on gemeldet, 2026-08-05: "der Status des
+		// erfolgreichen Drucks wird erst bei einem Reload aktualisiert") --
+		// das Bestätigen passiert typischerweise auf einem ANDEREN Gerät (der
+		// Verwaltung), die Station selbst weiß von diesem Request nichts, ohne
+		// dass hier dasselbe "orders"-Event wie bei jeder anderen
+		// Statusänderung ausgelöst wird.
+		eventBus.publish({ type: 'orders' });
+
 		return reply.send({ id: params.data.id });
 	});
 
@@ -184,6 +195,7 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
 
 		const settings: BonSettings = { ...DEFAULT_BON_SETTINGS, ...body.data };
+		const now = new Date();
 		const ops = renderTicket(
 			{
 				productName: 'Currywurst mit Pommes',
@@ -192,7 +204,11 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 				tableLabel: 'Tisch 7',
 				waiterName: 'Manuel',
 				shortLineId: 'A3F2',
-				finishedAt: new Date()
+				// Beispieldaten ohne echte Position -- "bestellt" ein paar Minuten
+				// vor "gedruckt", damit die Vorschau auch zeigt, dass beide Zeiten
+				// unterschiedlich sein können, nicht nur zwei identische Stempel.
+				orderedAt: new Date(now.getTime() - 6 * 60_000),
+				printedAt: now
 			},
 			settings
 		);

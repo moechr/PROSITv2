@@ -1,12 +1,16 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import {
+		ackPrintJob,
 		assignStationPrinter,
 		createPrintInstance,
 		deletePrintInstance,
+		fetchNextPrintJobs,
 		fetchPrintInstances,
-		type PrintInstance
+		type PrintInstance,
+		type QueuedPrintJob
 	} from '$lib/admin/api';
 
 	/**
@@ -24,6 +28,67 @@
 	let newInstanceName = $state('');
 	let saving = $state(new Set<string>());
 
+	/**
+	 * Warteschlangen-Vorschau je Drucker (hands-on gemeldet, 2026-08-05:
+	 * "wie sehe ich die Vorschau der Bons?") -- immer nur EIN Drucker
+	 * gleichzeitig aufgeklappt, dessen Warteschlange dann pollt (dieselbe
+	 * Route, die auch ein echter Druck-Client abfragen würde, siehe
+	 * printing.ts). Solange es keinen echten lokalen Druck-Client gibt (siehe
+	 * docs/architecture.md), ist "bestätigen" hier zugleich der einzige Weg,
+	 * die Warteschlange abzuarbeiten.
+	 */
+	let expandedQueue = $state<string | null>(null);
+	let queueJobs = $state<QueuedPrintJob[]>([]);
+	let queueLoading = $state(false);
+	let queueError = $state<string | null>(null);
+	let ackingJobs = $state(new Set<string>());
+	let queuePollTimer: ReturnType<typeof setInterval> | null = null;
+
+	async function refreshQueue(instanceId: string) {
+		try {
+			queueJobs = await fetchNextPrintJobs(instanceId);
+			queueError = null;
+		} catch (err) {
+			queueError = friendlyError(err, 'Warteschlange konnte nicht geladen werden');
+		} finally {
+			queueLoading = false;
+		}
+	}
+
+	function toggleQueue(instanceId: string) {
+		if (queuePollTimer) {
+			clearInterval(queuePollTimer);
+			queuePollTimer = null;
+		}
+		if (expandedQueue === instanceId) {
+			expandedQueue = null;
+			queueJobs = [];
+			return;
+		}
+		expandedQueue = instanceId;
+		queueJobs = [];
+		queueLoading = true;
+		queueError = null;
+		refreshQueue(instanceId);
+		queuePollTimer = setInterval(() => refreshQueue(instanceId), 4000);
+	}
+
+	async function ackJob(jobId: string) {
+		const next = new Set(ackingJobs);
+		next.add(jobId);
+		ackingJobs = next;
+		try {
+			await ackPrintJob(jobId);
+			queueJobs = queueJobs.filter((j) => j.id !== jobId);
+		} catch (err) {
+			queueError = friendlyError(err, 'Druck-Job konnte nicht bestätigt werden');
+		} finally {
+			const cleared = new Set(ackingJobs);
+			cleared.delete(jobId);
+			ackingJobs = cleared;
+		}
+	}
+
 	async function load() {
 		loading = true;
 		try {
@@ -37,6 +102,10 @@
 	}
 
 	load();
+
+	onDestroy(() => {
+		if (queuePollTimer) clearInterval(queuePollTimer);
+	});
 
 	async function addInstance() {
 		const name = newInstanceName.trim();
@@ -58,6 +127,7 @@
 			for (const station of catalog.stations) {
 				if (station.printInstanceId === id) catalog.setStationPrintInstance(station.id, null);
 			}
+			if (expandedQueue === id) toggleQueue(id);
 		} catch (err) {
 			error = friendlyError(err, 'Drucker konnte nicht gelöscht werden');
 		}
@@ -102,9 +172,48 @@
 	{:else}
 		<ul class="instance-list">
 			{#each instances as instance (instance.id)}
-				<li>
-					<span>{instance.name}</span>
-					<button class="remove" onclick={() => removeInstance(instance.id)} aria-label="Drucker entfernen">✕</button>
+				<li class="instance-item" class:expanded={expandedQueue === instance.id}>
+					<div class="instance-row">
+						<span>{instance.name}</span>
+						<div class="instance-actions">
+							<button class="queue-toggle" onclick={() => toggleQueue(instance.id)}>
+								{expandedQueue === instance.id ? 'Warteschlange ausblenden' : 'Warteschlange anzeigen'}
+							</button>
+							<button class="remove" onclick={() => removeInstance(instance.id)} aria-label="Drucker entfernen">✕</button>
+						</div>
+					</div>
+					{#if expandedQueue === instance.id}
+						<div class="queue">
+							{#if queueError}
+								<p class="error">{queueError}</p>
+							{/if}
+							{#if queueLoading}
+								<p class="muted">Lädt…</p>
+							{:else if queueJobs.length === 0}
+								<p class="muted">Nichts in der Warteschlange.</p>
+							{:else}
+								<ul class="job-list">
+									{#each queueJobs as job (job.id)}
+										<li class="job">
+											<pre class="job-preview">{job.preview}</pre>
+											<button
+												class="ack"
+												disabled={ackingJobs.has(job.id)}
+												onclick={() => ackJob(job.id)}
+											>
+												als gedruckt bestätigen
+											</button>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+							<p class="hint queue-hint">
+								Aktualisiert sich automatisch alle paar Sekunden. Solange es noch keinen echten Druck-Client gibt (nur
+								Software-Vorschau, siehe Architekturdoku), ist "bestätigen" der einzige Weg, einen Job aus der
+								Warteschlange zu entfernen.
+							</p>
+						</div>
+					{/if}
 				</li>
 			{/each}
 			{#if instances.length === 0}
@@ -175,7 +284,6 @@
 		gap: var(--space-2);
 	}
 
-	.instance-list li,
 	.station-list li {
 		display: flex;
 		align-items: center;
@@ -185,6 +293,92 @@
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-sm);
+	}
+
+	.instance-item {
+		padding: var(--space-2) var(--space-3);
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+	}
+
+	.instance-item.expanded {
+		border-color: var(--color-accent);
+	}
+
+	.instance-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+	}
+
+	.instance-actions {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	.queue-toggle {
+		border: 1px solid var(--color-border);
+		background: none;
+		border-radius: var(--radius-sm);
+		padding: 0.3em 0.7em;
+		font-size: 0.8rem;
+		font-weight: 600;
+		color: var(--color-accent);
+		cursor: pointer;
+		min-height: 2.2em;
+	}
+
+	.queue {
+		margin-top: var(--space-3);
+		padding-top: var(--space-3);
+		border-top: 1px dashed var(--color-border);
+	}
+
+	.job-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	.job {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--space-2);
+		background: var(--color-bg);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+	}
+
+	.job-preview {
+		margin: 0;
+		font-family: monospace;
+		font-size: 0.8rem;
+		white-space: pre-wrap;
+		word-break: break-word;
+	}
+
+	.ack {
+		align-self: flex-start;
+		border: none;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		border-radius: var(--radius-sm);
+		padding: 0.4em 0.8em;
+		font-size: 0.8rem;
+		font-weight: 600;
+		cursor: pointer;
+		min-height: var(--tap-min);
+	}
+
+	.queue-hint {
+		margin: var(--space-2) 0 0;
 	}
 
 	.station-name {

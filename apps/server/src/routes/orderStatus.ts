@@ -16,6 +16,15 @@ import { NotPrintableError, printLine, printLines } from '../orders/printLine.js
 
 const LINE_STATUS = ['offen', 'in_arbeit', 'fertig', 'serviert'] as const;
 
+/**
+ * Zeitfenster für "Zuletzt fertig/storniert" an der Station -- begrenzt, wie
+ * weit /stations/:id/open-lines in die Vergangenheit zurückfragt (siehe dort).
+ * Als SQL-Fragment statt Parameter, weil `interval` sich in Postgres nicht
+ * sauber parametrisieren lässt (derselbe Grund, aus dem release_delay_seconds
+ * oben per String-Konkatenation ins Intervall eingebaut wird).
+ */
+const FINISHED_HISTORY_WINDOW = `interval '3 hours'`;
+
 interface LineRow {
 	line_id: string;
 	product_id: string;
@@ -36,6 +45,8 @@ interface LineRow {
 	table_label: string;
 	staff_name: string | null;
 	order_created_at: string;
+	print_job_id: string | null;
+	print_job_printed_at: string | null;
 }
 
 function toEpochMs(value: string): number {
@@ -60,7 +71,13 @@ function mapRowToLine(row: LineRow) {
 		// Ab wann die Station diese Position sehen kann/konnte (release_delay_seconds
 		// der zugeordneten Station, 0 falls keine zugeordnet) — der Client zeigt
 		// damit "noch änderbar" vs. "schon an der Station, nur stornierbar" an.
-		releasedAt: toEpochMs(row.released_at)
+		releasedAt: toEpochMs(row.released_at),
+		// null = für diese Position wurde nie ein Druck-Job angelegt (z. B. der
+		// Station ist kein Drucker zugeordnet) -- der Client zeigt das Drucker-Icon
+		// dann gar nicht erst (hands-on gemeldet, 2026-08-05: "nur im aktuellen
+		// Arbeitsablauf mit den Bons"). 'queued' = Job wartet noch auf einen
+		// lokalen Druck-Client, 'printed' = per DELETE /print-jobs/:id bestätigt.
+		printStatus: row.print_job_id === null ? null : row.print_job_printed_at !== null ? 'printed' : 'queued'
 	};
 }
 
@@ -82,7 +99,8 @@ const lineSelect = `
 		-- staff_id/echtes Login kommt später (Migration 0002); bis dahin ist waiter_name
 		-- der Freitext-Name aus apps/web's session.currentUser.
 		coalesce(o.waiter_name, staff.name) as staff_name,
-		station.station_id
+		station.station_id,
+		print_job.id as print_job_id, print_job.printed_at as print_job_printed_at
 	from order_lines ol
 	join orders o on o.id = ol.order_id
 	join tables t on t.id = o.table_id
@@ -91,6 +109,11 @@ const lineSelect = `
 		select ps.station_id from product_stations ps where ps.product_id = ol.product_id limit 1
 	) station on true
 	left join stations st on st.id = station.station_id
+	-- Neuester Druck-Job dieser Position, falls einer existiert (Ebene 8) --
+	-- treibt das Drucker-Icon bei "Zuletzt fertig" an der Station.
+	left join lateral (
+		select pj.id, pj.printed_at from print_jobs pj where pj.order_line_id = ol.id order by pj.created_at desc limit 1
+	) print_job on true
 `;
 
 export function registerOrderStatusRoutes(app: FastifyInstance) {
@@ -191,6 +214,18 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		// die Station die Position nie gesehen, ein Geister-Storno wäre nur verwirrend).
 		// 'serviert' bleibt draußen, endgültig abgeschlossen. result = 'ausverkauft'
 		// ebenfalls draußen — nie tatsächlich gebucht, siehe Kommentar bei /tables/:id/orders.
+		//
+		// 'fertig'/'storniert' sind zusätzlich auf FINISHED_HISTORY_WINDOW begrenzt
+		// (hands-on gemeldet, 2026-08-05: "gibt es ... ein lazy load?") -- ohne
+		// dieses Fenster würde diese Abfrage über einen ganzen Festivaltag hinweg
+		// JEDE je fertiggestellte/stornierte Position seit Eventbeginn mitschleppen,
+		// bei jedem SSE-Reload neu, obwohl "Zuletzt fertig" ohnehin nur die
+		// letzten paar Einträge anzeigt (COLLAPSED_FINISHED_GROUPS in
+		// StationSummary.svelte). Kein echtes Nachladen älterer Einträge ("load
+		// more") -- das wäre zusätzliche Pagination-UI, die für den eigentlichen
+		// Zweck ("was ist gerade fertig geworden") nicht gebraucht wird; offene/in
+		// Arbeit befindliche Positionen bleiben bewusst unbegrenzt, die sind durch
+		// die tatsächliche Auslastung der Station natürlich klein.
 		const pool = getPool();
 		const { rows } = await pool.query<LineRow>(
 			`${lineSelect}
@@ -198,8 +233,13 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			and ol.result = 'gebucht'
 			and now() >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
 			and (
-				ol.status in ('offen', 'in_arbeit', 'fertig')
-				or (ol.status = 'storniert' and ol.cancelled_at >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval)
+				ol.status in ('offen', 'in_arbeit')
+				or (ol.status = 'fertig' and ol.finished_at >= now() - ${FINISHED_HISTORY_WINDOW})
+				or (
+					ol.status = 'storniert'
+					and ol.cancelled_at >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
+					and ol.cancelled_at >= now() - ${FINISHED_HISTORY_WINDOW}
+				)
 			)
 			order by o.created_at asc`,
 			[params.data.stationId]
@@ -320,8 +360,8 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			return reply.send({ lineId: params.data.lineId });
 		} catch (err) {
 			await client.query('rollback');
-			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message });
-			if (err instanceof NotPrintableError) return reply.code(409).send({ error: 'not_printable', message: err.message });
+			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message, lineId: err.lineId });
+			if (err instanceof NotPrintableError) return reply.code(409).send({ error: 'not_printable', message: err.message, lineId: err.lineId });
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
 		} finally {
@@ -351,8 +391,8 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			return reply.send({ lineIds: body.data.lineIds });
 		} catch (err) {
 			await client.query('rollback');
-			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message });
-			if (err instanceof NotPrintableError) return reply.code(409).send({ error: 'not_printable', message: err.message });
+			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message, lineId: err.lineId });
+			if (err instanceof NotPrintableError) return reply.code(409).send({ error: 'not_printable', message: err.message, lineId: err.lineId });
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
 		} finally {
@@ -373,7 +413,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			return reply.send({ lineId: params.data.lineId, status: 'storniert' });
 		} catch (err) {
 			await client.query('rollback');
-			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message });
+			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message, lineId: err.lineId });
 			if (err instanceof AlreadyServedError) return reply.code(409).send({ error: 'already_served', message: err.message });
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
@@ -413,7 +453,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			return reply.send({ lineId: params.data.lineId });
 		} catch (err) {
 			await client.query('rollback');
-			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message });
+			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message, lineId: err.lineId });
 			if (err instanceof NotEditableError) return reply.code(409).send({ error: 'not_editable', message: err.message });
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });

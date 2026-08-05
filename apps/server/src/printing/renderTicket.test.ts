@@ -9,7 +9,8 @@ const baseData: TicketData = {
 	tableLabel: 'Tisch 4',
 	waiterName: 'Manuel',
 	shortLineId: 'A3F2',
-	finishedAt: new Date('2026-08-05T20:15:00')
+	orderedAt: new Date('2026-08-05T20:02:00'),
+	printedAt: new Date('2026-08-05T20:15:00')
 };
 
 describe('renderTicket', () => {
@@ -55,5 +56,17 @@ describe('renderTicket', () => {
 	it('endet mit Vorschub und Schnitt', () => {
 		const ops = renderTicket(baseData, DEFAULT_BON_SETTINGS);
 		expect(ops.at(-1)).toEqual({ type: 'cut' });
+	});
+
+	it('zeigt Bestell- und Druckzeitstempel getrennt', () => {
+		const preview = renderPreviewText(renderTicket(baseData, DEFAULT_BON_SETTINGS));
+		expect(preview).toContain('bestellt 05.08., 20:02');
+		expect(preview).toContain('gedruckt 05.08., 20:15');
+	});
+
+	it('zeigt "gedruckt" ohne Zeit, wenn printedAt fehlt (z. B. noch nicht abgeschlossen)', () => {
+		const preview = renderPreviewText(renderTicket({ ...baseData, printedAt: null }, DEFAULT_BON_SETTINGS));
+		expect(preview).toContain('gedruckt');
+		expect(preview).not.toContain('gedruckt 05.08.');
 	});
 });

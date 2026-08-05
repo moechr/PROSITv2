@@ -47,13 +47,35 @@ export async function fetchStationLines(stationId: string): Promise<StationLine[
 	return res.json();
 }
 
+/**
+ * Trägt (falls vom Server mitgeliefert) die konkrete Zeile, die eine
+ * Aktion hat scheitern lassen (hands-on gemeldet, 2026-08-05, per HAR
+ * belegt: ein 409 "bereits abgeschlossen" landete bisher nur als
+ * allgemeiner Banner oben auf der Seite -- bei vielen offenen Positionen
+ * war nicht erkennbar, welche gemeint war). Bei einer Batch-Aktion ist es
+ * die eine Zeile, die den ganzen Batch hat scheitern lassen (printLines()
+ * bricht beim ersten Fehler ab, siehe printLine.ts auf dem Server).
+ */
+export class LineActionError extends Error {
+	readonly lineId?: string;
+	constructor(message: string, lineId?: string) {
+		super(message);
+		this.lineId = lineId;
+	}
+}
+
+async function throwLineActionError(res: Response, fallback: string): Promise<never> {
+	const body = await res.json().catch(() => null);
+	throw new LineActionError(body?.message ?? `${fallback} (${res.status})`, body?.lineId);
+}
+
 export async function setLineStatus(lineId: string, status: LineStatus): Promise<void> {
 	const res = await fetch(`${apiBase}/order-lines/${lineId}`, {
 		method: 'PATCH',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ status })
 	});
-	if (!res.ok) throw new Error(`Status konnte nicht gesetzt werden (${res.status})`);
+	if (!res.ok) await throwLineActionError(res, 'Status konnte nicht gesetzt werden');
 }
 
 /**
@@ -70,7 +92,7 @@ export async function setLineStatusBatch(lineIds: string[], status: LineStatus):
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ lineIds, status })
 	});
-	if (!res.ok) throw new Error(`Status konnte nicht gesetzt werden (${res.status})`);
+	if (!res.ok) await throwLineActionError(res, 'Status konnte nicht gesetzt werden');
 }
 
 export type PrintScope = 'one' | 'all';
@@ -89,10 +111,7 @@ export async function printLine(lineId: string, scope: PrintScope): Promise<void
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ scope })
 	});
-	if (!res.ok) {
-		const body = await res.json().catch(() => null);
-		throw new Error(body?.message ?? `Drucken fehlgeschlagen (${res.status})`);
-	}
+	if (!res.ok) await throwLineActionError(res, 'Drucken fehlgeschlagen');
 }
 
 /**
@@ -109,10 +128,7 @@ export async function printLinesBatch(lineIds: string[], scope: PrintScope): Pro
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ lineIds, scope })
 	});
-	if (!res.ok) {
-		const body = await res.json().catch(() => null);
-		throw new Error(body?.message ?? `Drucken fehlgeschlagen (${res.status})`);
-	}
+	if (!res.ok) await throwLineActionError(res, 'Drucken fehlgeschlagen');
 }
 
 /**

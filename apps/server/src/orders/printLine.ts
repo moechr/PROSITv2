@@ -5,8 +5,12 @@ import { enqueuePrintJob } from '../printing/enqueuePrintJob.js';
 import { LineNotFoundError } from './cancelLine.js';
 
 export class NotPrintableError extends Error {
-	constructor() {
+	/** Welche Zeile das Problem hat -- v. a. für printLines() (Batch) wichtig: nur so lässt sich die eine Position, die den ganzen Batch scheitern lässt, in der UI konkret benennen statt nur "irgendwas ging schief". */
+	readonly lineId: string;
+
+	constructor(lineId: string) {
 		super('Position ist bereits abgeschlossen oder storniert.');
+		this.lineId = lineId;
 	}
 }
 
@@ -49,7 +53,7 @@ async function applyPrint(client: PoolClient, lineId: string, scope: PrintScope)
 	const line = rows[0];
 	if (!line) throw new LineNotFoundError(lineId);
 	if (line.status === 'fertig' || line.status === 'serviert' || line.status === 'storniert') {
-		throw new NotPrintableError();
+		throw new NotPrintableError(lineId);
 	}
 
 	let finishedLineId: string;

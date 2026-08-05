@@ -79,3 +79,35 @@ export async function previewBonSettings(settings: Partial<BonSettings>): Promis
 	const data = (await res.json()) as { preview: string };
 	return data.preview;
 }
+
+export interface QueuedPrintJob {
+	id: string;
+	createdAt: number;
+	preview: string;
+}
+
+/**
+ * Die echte Warteschlange eines Druckers -- dieselbe Route, die auch ein
+ * lokaler Druck-Client abfragen würde (siehe printing.ts auf dem Server),
+ * hier aber nur gelesen, um dem Betreiber zu zeigen, was gerade ansteht
+ * (hands-on gemeldet, 2026-08-05: "wie sehe ich die Vorschau der Bons?").
+ * `escposBase64` wird hier bewusst ignoriert -- für die Admin-Ansicht zählt
+ * nur die Klartext-Vorschau.
+ */
+export async function fetchNextPrintJobs(printInstanceId: string): Promise<QueuedPrintJob[]> {
+	const res = await ok(
+		await fetch(`${apiBase}/print-instances/${printInstanceId}/next-jobs`),
+		'Warteschlange konnte nicht geladen werden'
+	);
+	const data = (await res.json()) as { jobs: (QueuedPrintJob & { escposBase64: string })[] };
+	return data.jobs.map(({ id, createdAt, preview }) => ({ id, createdAt, preview }));
+}
+
+/**
+ * Bestätigt einen Druck-Job manuell als erledigt -- solange es noch keinen
+ * echten lokalen Druck-Client gibt (siehe docs/architecture.md), ist das
+ * hier der einzige Weg, die Warteschlange abzuarbeiten/zu leeren.
+ */
+export async function ackPrintJob(jobId: string): Promise<void> {
+	await ok(await fetch(`${apiBase}/print-jobs/${jobId}`, { method: 'DELETE' }), 'Druck-Job konnte nicht bestätigt werden');
+}

@@ -16,6 +16,7 @@
 		open,
 		finished = [],
 		now,
+		lineErrors,
 		interactive = false,
 		onSetStatus,
 		onSetStatusBatch,
@@ -25,6 +26,8 @@
 		open: StationLine[];
 		finished?: StationLine[];
 		now: number;
+		/** Fehler direkt an der betroffenen Zeile statt nur im allgemeinen Banner, siehe +page.svelte. */
+		lineErrors?: Map<string, string>;
 		interactive?: boolean;
 		/** Nur noch für "zurückholen" bei zuletzt fertig/storniert -- der Abschluss selbst läuft über onPrint. */
 		onSetStatus?: (lineId: string, status: LineStatus) => void | Promise<void>;
@@ -332,7 +335,8 @@
 				{#each summary as group (group.key)}
 					{@const expanded = expandedKeys.has(group.key)}
 					{@const groupWait = minutesSince(group.oldestOrderedAt)}
-					<div class="row" class:big={!interactive}>
+					{@const groupError = lineErrors && group.lines.find(({ line }) => lineErrors?.has(line.lineId))}
+					<div class="row" class:big={!interactive} class:has-error={groupError}>
 						<div class="row-main">
 							{#if interactive}
 								<button class="row-summary" onclick={() => toggleExpanded(group.key)} aria-expanded={expanded}>
@@ -388,6 +392,13 @@
 								<span class="wait variant-{waitVariant(groupWait)}">seit {formatWaitTime(groupWait)}</span>
 							{/if}
 						</div>
+						<!-- Direkt an der Produktgruppe statt nur im allgemeinen Banner
+						     (hands-on gemeldet, 2026-08-05, per HAR belegt) -- die konkrete
+						     Zeile, die das Problem hatte, steckt in der Gruppe drin, auch
+						     wenn die Gruppe selbst nach Produkt aggregiert ist. -->
+						{#if groupError}
+							<p class="row-error" transition:fade={{ duration: 150 }}>⚠ {lineErrors?.get(groupError.line.lineId)}</p>
+						{/if}
 						{#if interactive && expanded}
 							<div class="table-breakdown">
 								{#each group.lines as { line, order } (line.lineId)}
@@ -428,16 +439,29 @@
 					{#if group.isBatch}
 						{@const batchExpanded = expandedBatchKeys.has(group.key)}
 						{@const visibleEntries = batchExpanded ? group.entries : group.entries.slice(0, COLLAPSED_BATCH_ROWS)}
+						{@const batchError = lineErrors && group.entries.find(({ line }) => lineErrors?.has(line.lineId))}
 						<!-- Gemeinsam per Batch gedruckt/abgeschlossen (Ebene 7) -- als
 						     Klammer dargestellt, EIN "zurückholen" für die ganze Gruppe statt
 						     eines pro Zeile. -->
-						<div class="finished-batch" class:big={!interactive}>
+						<div class="finished-batch" class:big={!interactive} class:has-error={batchError}>
 							{#each visibleEntries as { order, line } (line.lineId)}
-								<div class="finished-row">
+								<div class="finished-row" class:has-error={lineErrors?.has(line.lineId)}>
 									<span>
 										<span class="finished-time">{formatTimeShort(line.finishedAt ?? line.orderedAt)}</span>
 										{line.qty}× {line.name}
 										<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
+										{#if line.printStatus}
+											<span
+												class="print-status {line.printStatus}"
+												title={line.printStatus === 'printed' ? 'Bon gedruckt' : 'Bon in der Druck-Warteschlange'}
+											>
+												<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+													<path d="M6 9V2h12v7" />
+													<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+													<path d="M6 14h12v8H6z" />
+												</svg>
+											</span>
+										{/if}
 										<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
 									</span>
 								</div>
@@ -464,14 +488,35 @@
 									alle {group.entries.length} zurückholen
 								</button>
 							{/if}
+							{#if batchError}
+								<p class="row-error" transition:fade={{ duration: 150 }}>⚠ {lineErrors?.get(batchError.line.lineId)}</p>
+							{/if}
 						</div>
 					{:else}
 						{@const { order, line } = group.entries[0]}
-						<div class="finished-row" class:cancelled={line.status === 'storniert'} class:big={!interactive}>
+						{@const rowError = lineErrors?.get(line.lineId)}
+						<div
+							class="finished-row"
+							class:cancelled={line.status === 'storniert'}
+							class:big={!interactive}
+							class:has-error={rowError}
+						>
 							<span>
 								<span class="finished-time">{formatTimeShort(line.finishedAt ?? line.cancelledAt ?? line.orderedAt)}</span>
 								{line.qty}× {line.name}
 								<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
+								{#if line.printStatus}
+									<span
+										class="print-status {line.printStatus}"
+										title={line.printStatus === 'printed' ? 'Bon gedruckt' : 'Bon in der Druck-Warteschlange'}
+									>
+										<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="M6 9V2h12v7" />
+											<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+											<path d="M6 14h12v8H6z" />
+										</svg>
+									</span>
+								{/if}
 								<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
 							</span>
 							{#if line.status === 'storniert'}
@@ -490,6 +535,9 @@
 								</button>
 							{/if}
 						</div>
+						{#if rowError}
+							<p class="row-error" transition:fade={{ duration: 150 }}>⚠ {rowError}</p>
+						{/if}
 					{/if}
 				{/each}
 				{#if finishedGroups.length > COLLAPSED_FINISHED_GROUPS}
@@ -923,6 +971,30 @@
 		background: var(--color-crit-bg);
 	}
 
+	/* Gleiche Behandlung wie bei den offenen Positionen (StationOpenOrders) --
+	   roter Rand plus Fließtext-Meldung direkt an der betroffenen Zeile, nicht
+	   nur im allgemeinen Banner (hands-on gemeldet, 2026-08-05, per HAR belegt). */
+	.row.has-error,
+	.finished-row.has-error,
+	.finished-batch.has-error {
+		border-color: var(--color-crit);
+	}
+
+	.row.has-error {
+		border-width: 2px;
+	}
+
+	.row-error {
+		margin: var(--space-1) 0 0;
+		font-size: 0.82rem;
+		font-weight: 700;
+		color: var(--color-crit);
+	}
+
+	.finished-batch .row-error {
+		padding: 0 var(--space-3);
+	}
+
 	.muted {
 		color: var(--color-text-muted);
 	}
@@ -937,6 +1009,23 @@
 		font-family: monospace;
 		color: var(--color-text-muted);
 		opacity: 0.85;
+	}
+
+	/* Drucker-Icon bei "Zuletzt fertig" (hands-on gemeldet, 2026-08-05) -- nur
+	   sichtbar, wenn für diese Position überhaupt ein Druck-Job existiert
+	   (line.printStatus ist sonst null, siehe orderStatus.ts), also nur im
+	   tatsächlichen Bon-Arbeitsablauf, nicht bei jeder x-beliebigen Position. */
+	.print-status {
+		display: inline-flex;
+		vertical-align: -0.15em;
+		margin-left: 0.3em;
+		color: var(--color-text-muted);
+		opacity: 0.55;
+	}
+
+	.print-status.printed {
+		color: var(--color-ok);
+		opacity: 1;
 	}
 
 	.storno-marker {

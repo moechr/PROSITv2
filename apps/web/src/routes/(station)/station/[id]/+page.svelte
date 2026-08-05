@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { page } from '$app/stores';
 	import { goto, replaceState } from '$app/navigation';
 	import StationOpenOrders from '$lib/components/StationOpenOrders.svelte';
@@ -7,6 +8,7 @@
 	import { friendlyError } from '$lib/friendlyError';
 	import {
 		fetchStationLines,
+		LineActionError,
 		printLine,
 		printLinesBatch,
 		setLineStatus,
@@ -30,11 +32,22 @@
 
 	let mode = $state<ViewMode>('beide');
 
-	// Startwert aus der URL übernehmen (?ansicht=tische) und Änderungen zurückschreiben.
+	/**
+	 * Startwert aus der URL übernehmen (?ansicht=tische) und externe Änderungen
+	 * (Browser-Zurück/Vorwärts, Lesezeichen) zurückspiegeln. `mode` bewusst nur
+	 * `untrack`ed gelesen, NICHT als Abhängigkeit dieses Effekts (hands-on
+	 * gemeldet, 2026-08-05: "Umschaltung ... funktioniert nicht, erst F5"):
+	 * `setMode` unten setzt `mode` synchron, das `replaceState` danach schlägt
+	 * aber erst asynchron in den `$page`-Store durch -- wäre `mode` hier eine
+	 * echte Abhängigkeit, würde JEDE Änderung durch `setMode` diesen Effekt
+	 * erneut auslösen, der dann die noch alte URL liest und `mode` sofort
+	 * wieder zurücksetzt (sichtbar: Klick tut scheinbar nichts, erst ein
+	 * Reload zeigt den neuen Modus).
+	 */
 	$effect(() => {
 		const fromUrl = $page.url.searchParams.get('ansicht');
 		if (fromUrl === 'tische' || fromUrl === 'gesamt' || fromUrl === 'beide') {
-			if (mode !== fromUrl) mode = fromUrl;
+			if (untrack(() => mode) !== fromUrl) mode = fromUrl;
 		}
 	});
 
@@ -74,6 +87,34 @@
 	let lines = $state<StationLine[]>([]);
 	let loadError = $state<string | null>(null);
 
+	/**
+	 * Fehler direkt an der betroffenen Position statt nur im allgemeinen
+	 * Banner oben (hands-on gemeldet, 2026-08-05, per HAR belegt: ein 409
+	 * "bereits abgeschlossen" landete bisher nur als Banner, bei vielen
+	 * offenen Positionen war nicht erkennbar, welche gemeint war). Läuft
+	 * nach einer Weile von selbst ab, statt dauerhaft am Button zu kleben.
+	 */
+	const LINE_ERROR_TIMEOUT_MS = 6000;
+	let lineErrors = $state(new Map<string, string>());
+
+	function setLineError(lineId: string, message: string) {
+		const next = new Map(lineErrors);
+		next.set(lineId, message);
+		lineErrors = next;
+		setTimeout(() => {
+			if (lineErrors.get(lineId) !== message) return; // inzwischen neuer Fehler oder schon gelöscht
+			const cleared = new Map(lineErrors);
+			cleared.delete(lineId);
+			lineErrors = cleared;
+		}, LINE_ERROR_TIMEOUT_MS);
+	}
+
+	/** lineId aus der Fehlerantwort, sonst (Netzwerkfehler ohne Antwort o. Ä.) die Zeile, auf die die Aktion selbst zielte. */
+	function reportLineError(err: unknown, fallbackLineId: string, fallbackMessage: string) {
+		const lineId = err instanceof LineActionError && err.lineId ? err.lineId : fallbackLineId;
+		setLineError(lineId, friendlyError(err, fallbackMessage));
+	}
+
 	async function reload() {
 		if (!stationId) return;
 		try {
@@ -98,9 +139,11 @@
 		try {
 			await setLineStatus(lineId, status);
 		} catch (err) {
-			// Ohne das hier würde ein Fetch-Fehler unsichtbar verpuffen — der Klick
-			// hätte scheinbar "nichts gemacht", ohne dass irgendwas davon zu sehen wäre.
-			loadError = friendlyError(err, 'Status konnte nicht gesetzt werden');
+			// Direkt an der Zeile statt nur im allgemeinen Banner — ohne das hier
+			// würde ein Fetch-Fehler unsichtbar verpuffen, der Klick hätte
+			// scheinbar "nichts gemacht", ohne erkennbar zu machen, welche
+			// Position betroffen war.
+			reportLineError(err, lineId, 'Status konnte nicht gesetzt werden');
 		}
 	}
 
@@ -108,7 +151,10 @@
 		try {
 			await setLineStatusBatch(lineIds, status);
 		} catch (err) {
+			// Zusätzlich zum Banner (Batch als Ganzes gescheitert) die konkrete
+			// Zeile markieren, falls der Server sie benennen konnte.
 			loadError = friendlyError(err, 'Status konnte nicht gesetzt werden');
+			reportLineError(err, lineIds[0], 'Status konnte nicht gesetzt werden');
 		}
 	}
 
@@ -116,7 +162,7 @@
 		try {
 			await printLine(lineId, scope);
 		} catch (err) {
-			loadError = friendlyError(err, 'Drucken fehlgeschlagen');
+			reportLineError(err, lineId, 'Drucken fehlgeschlagen');
 		}
 	}
 
@@ -125,6 +171,7 @@
 			await printLinesBatch(lineIds, scope);
 		} catch (err) {
 			loadError = friendlyError(err, 'Drucken fehlgeschlagen');
+			reportLineError(err, lineIds[0], 'Drucken fehlgeschlagen');
 		}
 	}
 
@@ -211,6 +258,9 @@
 						<option value={s.id}>{s.name}</option>
 					{/each}
 				</select>
+				<svg class="chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="m6 9 6 6 6-6" />
+				</svg>
 			</label>
 		{:else}
 			<h1>{catalog.loaded ? catalog.stationLabel(stationId) : 'Lädt…'}</h1>
@@ -238,7 +288,7 @@
 	<div class="columns" class:single={mode !== 'beide'}>
 		{#if mode === 'beide' || mode === 'tische'}
 			<section>
-				<StationOpenOrders open={openLines} {now} onPrint={handlePrint} onPrintBatch={handlePrintBatch} />
+				<StationOpenOrders open={openLines} {now} {lineErrors} onPrint={handlePrint} onPrintBatch={handlePrintBatch} />
 			</section>
 		{/if}
 		{#if mode === 'beide' || mode === 'gesamt'}
@@ -247,6 +297,7 @@
 					open={openLines}
 					finished={finishedLines}
 					{now}
+					{lineErrors}
 					interactive={mode !== 'gesamt'}
 					onSetStatus={handleSetStatus}
 					onSetStatusBatch={handleSetStatusBatch}
@@ -318,20 +369,40 @@
 		border: 0;
 	}
 
-	/* Direkter Stationswechsel (hands-on gemeldet, 2026-08-05) -- optisch wie
-	   die vorherige <h1>, aber ein echtes <select> statt reinem Text, sobald
-	   es mehr als eine Ausgabestelle gibt (bei nur einer bleibt die schlichte
-	   Überschrift, ein Umschalter mit einer einzigen Option wäre sinnlos). */
+	/* Direkter Stationswechsel (hands-on gemeldet, 2026-08-05), sobald es mehr
+	   als eine Ausgabestelle gibt (bei nur einer bleibt die schlichte
+	   Überschrift, ein Umschalter mit einer einzigen Option wäre sinnlos).
+	   Deutlich als Umschalter erkennbar statt wie reiner Text auszusehen
+	   (hands-on gemeldet, 2026-08-05: "ausklappmenü ... noch besser sichtbar")
+	   -- Rahmen, hinterlegte Fläche und ein eigener, größerer Pfeil statt nur
+	   dem winzigen nativen Browser-Pfeil. */
+	.station-switch {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+	}
+
 	.station-switch select {
+		appearance: none;
+		-webkit-appearance: none;
 		margin: 0;
-		padding: 0;
-		border: none;
-		background: none;
+		padding: 0.35em 2.6em 0.35em 0.9em;
+		border: 2px solid var(--color-accent);
+		border-radius: var(--radius-sm);
+		background: var(--color-accent-soft);
 		font-family: inherit;
 		font-size: 1.4rem;
 		font-weight: 700;
 		color: inherit;
 		cursor: pointer;
+		min-height: var(--tap-min);
+	}
+
+	.station-switch .chevron {
+		position: absolute;
+		right: 0.7em;
+		color: var(--color-accent);
+		pointer-events: none;
 	}
 
 	/* Ein zusammenhängender Segment-Schalter statt drei einzelner Pillen mit

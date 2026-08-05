@@ -7,11 +7,14 @@
 	let {
 		open,
 		now,
+		lineErrors,
 		onPrint,
 		onPrintBatch
 	}: {
 		open: StationLine[];
 		now: number;
+		/** Fehler direkt an der betroffenen Zeile statt nur im allgemeinen Banner, siehe +page.svelte. */
+		lineErrors?: Map<string, string>;
 		/** "Bon drucken" schließt die Position direkt ab (Festzelt-Modus/Ebene 7) — kein separater "gestartet"-Zwischenschritt mehr. */
 		onPrint: (lineId: string, scope: PrintScope) => void | Promise<void>;
 		/** Für "Alle Bons drucken" (mehrere Zeilen auf einmal) -- eine Transaktion, damit sie sich für das gruppierte Zurückholen als zusammengehörig erkennen lassen. */
@@ -119,7 +122,8 @@
 					<div class="lines">
 						{#each group.lines as { line, waiterName } (line.lineId)}
 							{@const lineWait = waitMinutes(line, now)}
-							<div class="line">
+							{@const lineError = lineErrors?.get(line.lineId)}
+							<div class="line" class:has-error={lineError}>
 								<div class="line-info">
 									<span class="wait variant-{waitVariant(lineWait)}">{formatWaitTime(lineWait)}</span>
 									<!-- ID direkt neben dem Besteller statt getrennt oben (hands-on
@@ -136,6 +140,12 @@
 											<span class="note">{line.note}</span>
 										{/if}
 									</span>
+									<!-- Direkt an der Zeile statt nur im allgemeinen Banner (hands-on
+									     gemeldet, 2026-08-05, per HAR belegt) -- sonst bei vielen offenen
+									     Positionen nicht erkennbar, welche gemeint war. -->
+									{#if lineError}
+										<span class="line-error" transition:fade={{ duration: 150 }}>⚠ {lineError}</span>
+									{/if}
 								</div>
 								<button
 									class="print-one"
@@ -304,10 +314,25 @@
 
 	.line-info {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-3);
 		flex: 1;
 		min-width: 0;
+	}
+
+	/* Roter Rand statt nur des Textes -- fällt auch auf, ohne die Meldung
+	   selbst erst lesen zu müssen (hands-on gemeldet, 2026-08-05). */
+	.line.has-error {
+		border-color: var(--color-crit);
+		border-width: 2px;
+	}
+
+	.line-error {
+		flex-basis: 100%;
+		font-size: 0.82rem;
+		font-weight: 700;
+		color: var(--color-crit);
 	}
 
 	.print-one {
