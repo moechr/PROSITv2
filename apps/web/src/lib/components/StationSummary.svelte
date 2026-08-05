@@ -86,6 +86,72 @@
 		scrollEl?.scrollTo({ top: 0, behavior: 'smooth' });
 	}
 
+	/**
+	 * Auf einem unbedienten Wandmonitor (Kiosk-"Gesamt") ist Scrollen selbst
+	 * schon eine Interaktion, die dort niemand ausführen kann (hands-on
+	 * gemeldet, 2026-08-05: "scrollen kann man auch nicht und das muss ich
+	 * noch, wenn ich alles sehen will") -- das reine Vergrößern/Entkappen
+	 * allein reicht deshalb nicht, wenn der Inhalt trotzdem nicht auf einmal
+	 * passt. Ein erster Versuch war automatisches, zeitgesteuertes
+	 * Weiterscrollen -- auf Nachfrage ("vor dem gescrollt wird würde ich eher
+	 * ein dynamisches Zoomen bevorzugen") stattdessen durch echtes
+	 * Verkleinern ersetzt: passt der natürlich gerenderte Inhalt nicht in die
+	 * verfügbare Höhe, wird `kioskFitEl` per `zoom` so weit heruntergezoomt,
+	 * bis er passt (nach unten begrenzt durch `KIOSK_MIN_ZOOM`, damit Text
+	 * nicht bis zur Unlesbarkeit schrumpft) -- alles bleibt so auf einen
+	 * Blick sichtbar, ganz ohne Scrollen oder Klicken. `zoom` (kein
+	 * Web-Standard, aber von jedem Chromium-Kiosk-Browser unterstützt) statt
+	 * `transform: scale`, weil `zoom` das Layout wirklich neu fließen lässt
+	 * -- mit `transform` bliebe der eingenommene Platz trotz kleinerer
+	 * Darstellung unverändert groß.
+	 */
+	const KIOSK_MIN_ZOOM = 0.5;
+	let kioskFitEl: HTMLDivElement | null = $state(null);
+	$effect(() => {
+		if (interactive) return;
+		// Neu berechnen, wenn sich der Inhalt selbst ändert (mehr/weniger
+		// Positionen) -- nicht nur einmalig beim Mount.
+		summary;
+		const container = scrollEl;
+		const content = kioskFitEl;
+		if (!container || !content) return;
+
+		let cancelled = false;
+		// Mehrere Durchläufe statt eines einzelnen Schätzwerts: das Karten-Raster
+		// (`.rows.kiosk`, `auto-fill`) kann bei einem neuen Zoom-Faktor eine
+		// andere Spaltenzahl bekommen (z. B. 3 statt 4 Spalten passen plötzlich
+		// nebeneinander) -- das ändert die Gesamthöhe sprunghaft, nicht linear
+		// zum Zoom-Faktor. Ein einzelner Rechenschritt traf die Zielgröße
+		// deshalb oft nur ungefähr (Messung ergab z. B. noch ~90px Überstand).
+		// Wiederholtes Messen+Nachjustieren konvergiert stattdessen auf einen
+		// tatsächlich passenden Wert.
+		const MAX_FIT_ATTEMPTS = 5;
+		function fit(attempt = 0) {
+			if (cancelled || !container || !content) return;
+			// Erst nach dem nächsten Frame messen -- `scrollHeight` bräuchte
+			// sonst noch den alten (gezoomten) Layoutstand.
+			requestAnimationFrame(() => {
+				if (cancelled || !container || !content) return;
+				const currentZoom = Number(content.style.zoom) || 1;
+				const natural = content.scrollHeight / currentZoom; // auf "ungezoomt" zurückgerechnet
+				const available = container.clientHeight;
+				const factor = natural > available && natural > 0 ? Math.max(KIOSK_MIN_ZOOM, available / natural) : 1;
+				content.style.zoom = String(factor);
+				if (attempt < MAX_FIT_ATTEMPTS && Math.abs(factor - currentZoom) > 0.01) fit(attempt + 1);
+			});
+		}
+		content.style.zoom = '1';
+		fit();
+		// Größenänderung der Fläche (Fenster/Monitor-Auflösung) soll ebenfalls
+		// neu einpassen, nicht nur ein Inhaltswechsel.
+		const ro = new ResizeObserver(() => fit());
+		ro.observe(container);
+		return () => {
+			cancelled = true;
+			ro.disconnect();
+		};
+	});
+
 	function minutesSince(timestamp: number) {
 		return Math.max(0, Math.round((now - timestamp) / 60000));
 	}
@@ -259,8 +325,15 @@
 	 */
 	const COLLAPSED_FINISHED_GROUPS = 3;
 	let finishedExpanded = $state(false);
+	/**
+	 * Die Vollbild-"Gesamt"-Ansicht hat keine Maus/Touch (hands-on gemeldet,
+	 * 2026-08-05: "ohne Mausinteraktion immer alles möglichst groß angezeigt")
+	 * -- ein Ausklapper wäre dort nie erreichbar, alles dahinter bliebe
+	 * dauerhaft unsichtbar. Dort deshalb immer alles zeigen, die Deckelung
+	 * gilt nur noch im bedienbaren Splitscreen.
+	 */
 	let visibleFinishedGroups = $derived(
-		finishedExpanded ? finishedGroups : finishedGroups.slice(0, COLLAPSED_FINISHED_GROUPS)
+		!interactive || finishedExpanded ? finishedGroups : finishedGroups.slice(0, COLLAPSED_FINISHED_GROUPS)
 	);
 
 	/**
@@ -298,17 +371,31 @@
 
 <div class="panel">
 	<div class="panel-header">
-		<h2 class:big={!interactive}>
-			Insgesamt herzustellen
-			{#if totalItems > 0}
-				<span class="total" class:big={!interactive}>{totalItems}</span>
-			{/if}
-		</h2>
-
 		{#if !interactive}
-			<p class="clock-hint">Aktuelle Uhrzeit</p>
-			<p class="clock">{clock}</p>
+			<!-- Kiosk-Kopf als echte Zeile über die volle Breite (hands-on
+			     gemeldet, 2026-08-05, per Screenshot: Titel/Zähler saßen nur oben
+			     links, der ganze Rest der Kopfzeilen-Breite blieb komplett leer)
+			     -- Uhr rechtsbündig statt darunter gestapelt, nutzt genau den
+			     Platz, der sonst ungenutzt geblieben wäre. -->
+			<div class="kiosk-header-row">
+				<h2 class="big">
+					Insgesamt herzustellen
+					{#if totalItems > 0}
+						<span class="total big">{totalItems}</span>
+					{/if}
+				</h2>
+				<div class="clock-block">
+					<p class="clock-hint">Aktuelle Uhrzeit</p>
+					<p class="clock">{clock}</p>
+				</div>
+			</div>
 		{:else}
+			<h2>
+				Insgesamt herzustellen
+				{#if totalItems > 0}
+					<span class="total">{totalItems}</span>
+				{/if}
+			</h2>
 			<!-- Kurze, immer sichtbare Erklärung statt nur eines Hover-Titels an den
 			     Buttons -- auf einem Touchscreen gibt es kein Hover, ein "title"
 			     wird dort nie gesehen (hands-on gemeldet, 2026-08-04). -->
@@ -327,7 +414,7 @@
 	</div>
 
 	<div class="panel-body scroll-shadows" bind:this={scrollEl} onscroll={handleScroll}>
-		{#if scrolledAway}
+		{#if interactive && scrolledAway}
 			<button class="scroll-hint" onclick={scrollToTop} transition:fade={{ duration: 150 }}>
 				<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="M12 19V5M5 12l7-7 7 7" />
@@ -336,10 +423,11 @@
 			</button>
 		{/if}
 
+		<div class="kiosk-fit" bind:this={kioskFitEl}>
 		{#if summary.length === 0}
 			<p class="empty" class:big={!interactive}>Nichts offen.</p>
 		{:else}
-			<div class="rows">
+			<div class="rows" class:kiosk={!interactive}>
 				{#each summary as group (group.key)}
 					{@const expanded = expandedKeys.has(group.key)}
 					{@const groupWait = minutesSince(group.oldestOrderedAt)}
@@ -397,9 +485,20 @@
 									{group.name}
 									{#if group.note}<span class="note">{group.note}</span>{/if}
 								</span>
-								<span class="wait variant-{waitVariant(groupWait)}">seit {formatWaitTime(groupWait)}</span>
 							{/if}
 						</div>
+						{#if !interactive}
+							<!-- Eigene Zeile statt Flex-Spalte neben `.name` (hands-on
+							     gemeldet, 2026-08-05, per Screenshot: die Wartezeit lag über
+							     dem mehrzeilig umgebrochenen Namen) -- bei großer Schrift auf
+							     schmaleren Kiosk-Karten bricht der Produktname regelmäßig auf
+							     mehrere Zeilen um; eine Flex-Spalte daneben, vertikal
+							     zentriert auf die ganze (dadurch gewachsene) Zeilenhöhe, landet
+							     dann mitten im Text statt sauber daneben. Im normalen Fluss
+							     danach kann nichts mehr überlappen, unabhängig davon, wie viele
+							     Zeilen der Name braucht. -->
+							<span class="wait-line variant-{waitVariant(groupWait)}">seit {formatWaitTime(groupWait)}</span>
+						{/if}
 						<!-- Direkt an der Produktgruppe statt nur im allgemeinen Banner
 						     (hands-on gemeldet, 2026-08-05, per HAR belegt) -- die konkrete
 						     Zeile, die das Problem hatte, steckt in der Gruppe drin, auch
@@ -427,9 +526,10 @@
 				{/each}
 			</div>
 		{/if}
+		</div>
 	</div>
 
-	{#if finished.length > 0}
+	{#if interactive && finished.length > 0}
 		<!-- Fest unten statt im normalen Fluss (hands-on gemeldet, 2026-08-04) --
 		     nimmt immer einen festen Teil der Höhe ein, mit eigener Scrollfläche
 		     falls der Inhalt (trotz Deckelung/Ausklappern unten) mehr Platz
@@ -439,7 +539,14 @@
 		     pro Produkt gruppiert (anders als die Liste oben), weil hier auch
 		     Stornos sichtbar bleiben müssen (Ebene 1: "ein Storno verschwindet
 		     an der Station nie kommentarlos") — eine Aggregation nach Produkt
-		     würde das mit den fertigen Positionen vermischen. -->
+		     würde das mit den fertigen Positionen vermischen.
+
+		     Nur im bedienbaren Splitscreen (`interactive`), NICHT in der reinen
+		     Kiosk-"Gesamt"-Ansicht (hands-on gemeldet, 2026-08-05: "Zuletzt
+		     fertig/storniert braucht es bei der Ansicht nicht") -- dort zählt
+		     nur, was noch zu tun ist, "schon erledigt" ist für einen Blick von
+		     der Seite auf einen Wandmonitor unwichtig und kostet dort nur
+		     Fläche, die die eigentliche Arbeitsliste besser nutzen kann. -->
 		<div class="panel-footer">
 			<h2 class="finished-head" class:big={!interactive}>
 				Zuletzt fertig / storniert
@@ -451,7 +558,7 @@
 				{#each visibleFinishedGroups as group (group.key)}
 					{#if group.isBatch}
 						{@const batchExpanded = expandedBatchKeys.has(group.key)}
-						{@const visibleEntries = batchExpanded ? group.entries : group.entries.slice(0, COLLAPSED_BATCH_ROWS)}
+						{@const visibleEntries = !interactive || batchExpanded ? group.entries : group.entries.slice(0, COLLAPSED_BATCH_ROWS)}
 						{@const batchError = lineErrors && group.entries.find(({ line }) => lineErrors?.has(line.lineId))}
 						<!-- Gemeinsam per Batch gedruckt/abgeschlossen (Ebene 7) -- als
 						     Klammer dargestellt, EIN "zurückholen" für die ganze Gruppe statt
@@ -479,7 +586,7 @@
 									</span>
 								</div>
 							{/each}
-							{#if group.entries.length > COLLAPSED_BATCH_ROWS}
+							{#if interactive && group.entries.length > COLLAPSED_BATCH_ROWS}
 								<button class="batch-row-expander" onclick={() => toggleBatchExpanded(group.key)}>
 									{#if batchExpanded}
 										einklappen
@@ -553,7 +660,7 @@
 						{/if}
 					{/if}
 				{/each}
-				{#if finishedGroups.length > COLLAPSED_FINISHED_GROUPS}
+				{#if interactive && finishedGroups.length > COLLAPSED_FINISHED_GROUPS}
 					<button class="finished-expander" onclick={() => (finishedExpanded = !finishedExpanded)}>
 						{#if finishedExpanded}
 							einklappen
@@ -588,6 +695,15 @@
 		--scroll-shadow-bg: var(--color-bg);
 	}
 
+	/* Ziel des dynamischen Kiosk-Zooms (siehe $effect oben) -- eigener
+	   Wrapper statt direkt auf `.panel-body`, damit `container.clientHeight`
+	   beim Messen die feste, vom Layout vorgegebene Fläche bleibt und nicht
+	   selbst durch den `zoom` des eigenen Inhalts verändert wird. Im
+	   bedienbaren Splitscreen bleibt er unangetastet (kein `zoom` gesetzt). */
+	.kiosk-fit {
+		height: 100%;
+	}
+
 	/* Immer sichtbarer, statisch Platz einnehmender unterer Bereich (hands-on
 	   gemeldet, 2026-08-04) -- "Zuletzt fertig" soll nicht mit der eigentlichen
 	   Arbeitsliste mitscrollen und aus dem Blick geraten können. Eigene
@@ -617,9 +733,11 @@
 	}
 
 	/* Standalone "Gesamt"-Ansicht: reine Infoanzeige für einen entfernten Monitor,
-	   entsprechend groß und bildschirmfüllend statt für Fingertipp-Bedienung. */
+	   entsprechend groß und bildschirmfüllend statt für Fingertipp-Bedienung
+	   (hands-on gemeldet, 2026-08-05: "immer alles möglichst groß angezeigt"
+	   -- nochmal deutlich vergrößert gegenüber dem ersten Entwurf). */
 	h2.big {
-		font-size: 2.2rem;
+		font-size: 2.6rem;
 	}
 
 	.finished-head {
@@ -661,7 +779,7 @@
 		min-width: 3.2em;
 		height: 2.6em;
 		padding: 0 0.6em;
-		font-size: 1.6rem;
+		font-size: 2rem;
 	}
 
 	.empty {
@@ -669,13 +787,39 @@
 	}
 
 	.empty.big {
-		font-size: 1.8rem;
+		font-size: 2.2rem;
 	}
 
 	.rows {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
+	}
+
+	/* Kiosk-Übersicht ("Gesamt", hands-on gemeldet, 2026-08-05: "immer alles
+	   möglichst groß ... für einen großen Monitor") -- auf einem breiten
+	   Wandmonitor bleibt eine einzelne Spalte reine Platzverschwendung an den
+	   Rändern und macht jede Karte dadurch unnötig schmaler/kleiner, als sie
+	   sein könnte. `auto-fill` statt einer festen Spaltenzahl, damit sich das
+	   Raster automatisch an die tatsächliche Bildschirmbreite anpasst, ohne
+	   einen Breakpoint pro Monitorgröße pflegen zu müssen.
+	   `align-content: start` ist hier der eigentlich wichtige Teil (hands-on
+	   gemeldet, 2026-08-05, per Screenshot: "der Platz wird schlichtweg
+	   schlecht genutzt, wenig Text für den vielen Platz") -- ohne das
+	   verteilt Grid übrig bleibende Höhe standardmäßig auf alle Zeilen
+	   (`align-content: normal` verhält sich hier wie `stretch`), jede Karte
+	   wurde dadurch künstlich aufgeblasen bis sie den ganzen verfügbaren
+	   Platz ausfüllt, mit viel Leerraum unter dem eigentlichen Inhalt.
+	   Kleinere Mindestbreite (war 26rem) für mehr, dichter gepackte Spalten
+	   statt weniger, breiterer. */
+	@media (min-width: 1100px) {
+		.rows.kiosk {
+			display: grid;
+			grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+			align-items: start;
+			align-content: start;
+			gap: var(--space-3);
+		}
 	}
 
 	.row {
@@ -687,8 +831,17 @@
 		border-radius: var(--radius-sm);
 	}
 
+	/* Feste Mindesthöhe statt reinem Inhalts-Schrumpfen (hands-on gemeldet,
+	   2026-08-05: "die Kacheln sind noch ungleichmäßig groß") -- eine Karte
+	   ohne Anmerkung war spürbar kürzer als eine mit, wirkte neben ihr wie
+	   zufällig unterschiedlich groß. Knapp am typischen Inhalt bemessen (Name
+	   bis zwei Zeilen + Wartezeit), keine willkürliche Zahl -- eine Karte MIT
+	   Anmerkung wird dadurch bewusst weiterhin etwas höher als der Rest (hat ja
+	   tatsächlich mehr Inhalt), aber der Regelfall sieht jetzt einheitlich aus
+	   statt beliebig zu variieren. */
 	.row.big {
 		padding: var(--space-5) var(--space-4);
+		min-height: 11rem;
 	}
 
 	.row-main {
@@ -811,6 +964,22 @@
 		cursor: default;
 	}
 
+	/* Kiosk-Kopfzeile als echte Zeile über die volle Breite (hands-on
+	   gemeldet, 2026-08-05, per Screenshot) -- Titel links, Uhr rechtsbündig,
+	   statt beides übereinander nur in der linken oberen Ecke zu stapeln und
+	   den Rest der Breite leer zu lassen. */
+	.kiosk-header-row {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: var(--space-4);
+	}
+
+	.clock-block {
+		text-align: right;
+	}
+
 	/* Wanduhr für die Vollbild-"Gesamt"-Ansicht -- von Weitem lesbar, ohne
 	   dass jemand an die Station herantreten muss, um die Uhrzeit zu sehen. */
 	.clock-hint {
@@ -821,8 +990,8 @@
 	}
 
 	.clock {
-		margin: 0 0 var(--space-4);
-		font-size: 3.5rem;
+		margin: 0;
+		font-size: 4.5rem;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 		color: var(--color-text-muted);
@@ -909,7 +1078,7 @@
 	}
 
 	.row.big .qty {
-		font-size: 3rem;
+		font-size: 3.6rem;
 		min-width: 3ch;
 	}
 
@@ -921,7 +1090,7 @@
 	}
 
 	.row.big .name {
-		font-size: 2rem;
+		font-size: 2.4rem;
 	}
 
 	.note {
@@ -933,7 +1102,7 @@
 	}
 
 	.row.big .note {
-		font-size: 1.2rem;
+		font-size: 1.4rem;
 	}
 
 	.wait {
@@ -953,22 +1122,32 @@
 	/* Farblich nach Wartedauer (hands-on gemeldet, 2026-08-05) -- dieselben
 	   Schwellwerte/Farben wie schon in der aufgeklappten Tisch-Aufschlüsselung
 	   (`.breakdown-wait`), jetzt auch auf der eigentlich sichtbaren
-	   Zeitangabe pro Produktgruppe. */
-	.wait.variant-ok {
+	   Zeitangabe pro Produktgruppe. Gilt für beide Varianten (`.wait` als
+	   Flex-Spalte im Splitscreen, `.wait-line` als eigene Zeile im Kiosk). */
+	.wait.variant-ok,
+	.wait-line.variant-ok {
 		color: var(--color-text-muted);
 	}
 
-	.wait.variant-warn {
+	.wait.variant-warn,
+	.wait-line.variant-warn {
 		color: var(--color-warn);
 	}
 
-	.wait.variant-crit {
+	.wait.variant-crit,
+	.wait-line.variant-crit {
 		color: var(--color-crit);
 	}
 
-	.row.big .wait {
-		width: 6.5em;
-		font-size: 1.3rem;
+	/* Eigene Zeile statt Flex-Spalte im Kiosk-Modus (hands-on gemeldet,
+	   2026-08-05, per Screenshot: überlappte sonst mit einem mehrzeilig
+	   umgebrochenen Produktnamen, siehe Kommentar im Template). */
+	.wait-line {
+		display: block;
+		margin-top: 0.2em;
+		font-size: 1.4rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.finished-row {
@@ -983,7 +1162,7 @@
 	}
 
 	.finished-row.big {
-		font-size: 1.3rem;
+		font-size: 1.5rem;
 		padding: var(--space-3);
 	}
 
@@ -1128,7 +1307,7 @@
 	}
 
 	.finished-batch.big .finished-row {
-		font-size: 1.3rem;
+		font-size: 1.5rem;
 		padding: var(--space-2) var(--space-3);
 	}
 

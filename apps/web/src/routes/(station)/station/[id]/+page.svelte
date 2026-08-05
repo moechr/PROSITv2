@@ -290,7 +290,7 @@
 		<p class="stale-banner">{loadError}</p>
 	{/if}
 
-	<div class="columns" class:single={mode !== 'beide'}>
+	<div class="columns" class:single={mode !== 'beide'} class:kiosk={mode === 'gesamt'}>
 		{#if mode === 'beide' || mode === 'tische'}
 			<section>
 				<StationOpenOrders open={openLines} {now} {lineErrors} onPrint={handlePrint} onPrintBatch={handlePrintBatch} />
@@ -496,6 +496,19 @@
 		.columns.single {
 			grid-template-columns: 1fr;
 			max-width: 46rem;
+		}
+
+		/*
+		 * "Gesamt" ist keine bedienbare Liste, sondern eine reine Kiosk-Übersicht
+		 * für einen großen, fest montierten Monitor (hands-on gemeldet,
+		 * 2026-08-05: "immer alles möglichst groß angezeigt ... für einen
+		 * großen Monitor bei Küche/Theke") -- die schmale Lesespalte von
+		 * `.columns.single` (gedacht für die bedienbare "Nach Tisch"-Liste) wäre
+		 * hier nur verschenkter Platz an den Rändern. Volle Breite, StationSummary
+		 * nutzt sie selbst über ein Karten-Raster (siehe dort).
+		 */
+		.columns.kiosk {
+			max-width: none;
 		}
 
 		/* Scrollt nicht mehr selbst (hands-on gemeldet, 2026-08-04) -- jede
