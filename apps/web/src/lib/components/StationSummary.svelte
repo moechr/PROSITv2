@@ -1,8 +1,11 @@
 <script lang="ts">
-	import { fade } from 'svelte/transition';
+	import { fade, slide } from 'svelte/transition';
+	import { flip } from 'svelte/animate';
 	import type { PrintScope, StationLine } from '$lib/orderstate/api';
 	import { formatWaitTime, shortLineId, waitVariant, type LineStatus } from '$lib/orderstate/orderStatus';
 	import { createPendingTracker } from '$lib/pendingActions.svelte';
+	import { computeGraceDisplay } from '$lib/graceHold';
+	import { computeGridFit } from '$lib/gridFit';
 
 	/**
 	 * `interactive` löst die Spannung aus der Backlog-Notiz (Ebene 7) auf: als
@@ -107,8 +110,55 @@
 	 */
 	const KIOSK_MIN_ZOOM = 0.5;
 	let kioskFitEl: HTMLDivElement | null = $state(null);
+
+	/**
+	 * Wie viele Spalten das Karten-Raster bekommt und wie hoch eine Kachel
+	 * dabei wird -- berechnet statt einer festen `minmax(20rem, 1fr)`-Breite
+	 * (hands-on gemeldet, 2026-08-06: "warum werden die Kacheln nicht so
+	 * umgelegt, dass diese maximiert die gesamte Darstellungsfläche
+	 * einnehmen?"). Reine Rechenlogik in `$lib/gridFit.ts` (unit-getestet),
+	 * hier nur Messen (ResizeObserver auf denselben Container wie beim
+	 * Zoom-Fit unten) + Anwenden als CSS-Variablen. Läuft VOR dem Zoom-Fit
+	 * unten -- der bleibt als Sicherheitsnetz, falls echter Inhalt (z. B.
+	 * eine lange Anmerkung) trotz optimal berechneter Kachelgröße mehr Platz
+	 * braucht, als rechnerisch vorgesehen war.
+	 */
+	let kioskCols = $state(1);
+	let kioskTileHeight = $state<number | null>(null);
 	$effect(() => {
 		if (interactive) return;
+		const itemCount = summary.length;
+		const container = scrollEl;
+		if (!container) return;
+
+		function recompute() {
+			if (!container) return;
+			const width = container.clientWidth;
+			const height = container.clientHeight;
+			if (width <= 0 || height <= 0 || itemCount === 0) return;
+			const fit = computeGridFit(itemCount, width, height);
+			kioskCols = fit.columns;
+			kioskTileHeight = fit.tileHeight;
+		}
+		recompute();
+		const ro = new ResizeObserver(recompute);
+		ro.observe(container);
+		return () => ro.disconnect();
+	});
+
+	$effect(() => {
+		if (interactive) {
+			// Zurückgesetzt statt einfach nichts zu tun (hands-on gemeldet,
+			// 2026-08-06: "Umschaltung zwischen Beides und Gesamt ändert die
+			// Textgröße bei 'Insgesamt herzustellen', wenn ich wieder zu
+			// 'Beides' zurückwechsle") -- dieselbe `.kiosk-fit`-Instanz bleibt
+			// beim Moduswechsel im DOM erhalten (kein Remount), ein zuvor im
+			// Kiosk-Modus gesetzter `zoom`-Wert blieb bisher als Inline-Style
+			// einfach stehen und verkleinerte die eigentlich unbedienbare,
+			// unskalierte Splitscreen-Ansicht mit.
+			if (kioskFitEl) kioskFitEl.style.zoom = '1';
+			return;
+		}
 		// Neu berechnen, wenn sich der Inhalt selbst ändert (mehr/weniger
 		// Positionen) -- nicht nur einmalig beim Mount.
 		summary;
@@ -117,23 +167,27 @@
 		if (!container || !content) return;
 
 		let cancelled = false;
-		// Mehrere Durchläufe statt eines einzelnen Schätzwerts: das Karten-Raster
-		// (`.rows.kiosk`, `auto-fill`) kann bei einem neuen Zoom-Faktor eine
-		// andere Spaltenzahl bekommen (z. B. 3 statt 4 Spalten passen plötzlich
-		// nebeneinander) -- das ändert die Gesamthöhe sprunghaft, nicht linear
-		// zum Zoom-Faktor. Ein einzelner Rechenschritt traf die Zielgröße
-		// deshalb oft nur ungefähr (Messung ergab z. B. noch ~90px Überstand).
-		// Wiederholtes Messen+Nachjustieren konvergiert stattdessen auf einen
-		// tatsächlich passenden Wert.
-		const MAX_FIT_ATTEMPTS = 5;
+		// Echt gemessen statt theoretisch hergeleitet (hands-on gemeldet,
+		// 2026-08-06, per Debug-Logging nachverfolgt -- siehe damalige Notiz im
+		// Commit): `element.scrollHeight` eines Elements ändert sich NICHT mit
+		// dessen EIGENEM `zoom`-Wert (misst offenbar im eigenen, unskalierten
+		// Koordinatenraum) -- ein früherer Versuch, das rückzurechnen
+		// (`scrollHeight / currentZoom`), hat den "natürlichen" Wert dadurch
+		// bei jedem weiteren Durchlauf künstlich vergrößert und so einen
+		// Abwärts-Sog bis zum Minimum ausgelöst, obwohl der Inhalt oft schon
+		// nach der ersten Korrektur gepasst hätte. `scrollHeight` einfach direkt
+		// verwenden behebt das; ein zweiter Durchlauf bleibt trotzdem als
+		// Sicherheitsnetz, falls sich durch die neue verfügbare (Kachel-)Breite
+		// die Zeilenumbrüche im Text selbst ändern.
+		const MAX_FIT_ATTEMPTS = 2;
 		function fit(attempt = 0) {
 			if (cancelled || !container || !content) return;
 			// Erst nach dem nächsten Frame messen -- `scrollHeight` bräuchte
-			// sonst noch den alten (gezoomten) Layoutstand.
+			// sonst noch den alten Layoutstand.
 			requestAnimationFrame(() => {
 				if (cancelled || !container || !content) return;
 				const currentZoom = Number(content.style.zoom) || 1;
-				const natural = content.scrollHeight / currentZoom; // auf "ungezoomt" zurückgerechnet
+				const natural = content.scrollHeight;
 				const available = container.clientHeight;
 				const factor = natural > available && natural > 0 ? Math.max(KIOSK_MIN_ZOOM, available / natural) : 1;
 				content.style.zoom = String(factor);
@@ -231,6 +285,118 @@
 	});
 	let totalItems = $derived(summary.reduce((sum, entry) => sum + entry.qty, 0));
 
+	/**
+	 * Zwei verwandte, aber getrennte "nicht sofort" -Verzögerungen für die
+	 * Produktgruppen-Kacheln/-Zeilen, beide hands-on gemeldet (2026-08-06):
+	 *
+	 * 1. Verschwindet eine Produktgruppe komplett (letzte Einheit
+	 *    abgeschlossen/zurückgeholt -- egal ob durch den eigenen Tap oder
+	 *    eine fremde Aktion), bleibt sie noch `REMOVE_HOLD_MS` als leerer
+	 *    Platzhalter an ungefähr derselben Stelle stehen, bevor sie sichtbar
+	 *    kollabiert ("wenn der letzte Artikel weggedrückt wird, soll nicht
+	 *    sofort der nächste nachrücken ... um Fehltippen zu vermeiden").
+	 * 2. Ändert sich nur die REIHENFOLGE bestehender Gruppen (z. B. weil das
+	 *    schnelle Abhaken einer Einheit die verbleibende älteste Wartezeit
+	 *    der Gruppe verschiebt, `sortMode: 'wait'` sortiert danach neu), wird
+	 *    diese neue Sortierung NICHT sofort übernommen, sondern erst nach
+	 *    `REORDER_SETTLE_MS` Ruhe seit der letzten Änderung ("beim schnellen
+	 *    Tippen hintereinander dreht sich auf einmal die Sortierung ... soll
+	 *    etwas träger werden"). Neue Gruppen erscheinen davon unbeeinflusst
+	 *    sofort. `animate:flip` am `{#each}` unten macht eine tatsächliche
+	 *    Umsortierung als kleine Gleitbewegung sichtbar statt eines harten
+	 *    Sprungs.
+	 *
+	 * `renderOrder` ist die eine Quelle der Wahrheit für die angezeigte
+	 * Reihenfolge, `displaySummary` mischt sie nur noch mit den aktuellen
+	 * (immer live) Karteninhalten bzw. haltenden Platzhaltern zusammen. Reine
+	 * Positions-Logik dafür ausgelagert nach `$lib/graceHold.ts`
+	 * (unit-getestet).
+	 */
+	const REMOVE_HOLD_MS = 900;
+	const REORDER_SETTLE_MS = 1200;
+	let renderOrder = $state<string[]>([]);
+	/**
+	 * `$state`-verpackt, nicht nur eine rohe Map (hands-on gemeldet,
+	 * 2026-08-06: "das Abhaken des letzten Artikels klappt auch noch nicht
+	 * ... die Kacheln rücken sofort nach") -- ohne das war die Halte-Logik
+	 * zwar korrekt gedacht, griff aber nicht rechtzeitig: der `$effect`
+	 * unten, der einen verschwundenen Key als haltenden Platzhalter
+	 * registriert, lief bisher als normaler `$effect`, der erst NACH dem
+	 * DOM-Update feuert -- `displaySummary` hatte die Kachel für den ersten
+	 * Render-Durchlauf also schon entfernt, bevor der Platzhalter überhaupt
+	 * registriert war (kurzes Verschwinden+Wiederauftauchen, sichtbar als
+	 * sofortiges Nachrücken). Behoben durch `$effect.pre` (läuft VOR dem
+	 * DOM-Update) weiter unten, `$state` hier sorgt zusätzlich dafür, dass
+	 * eine reine Map-Mutation (`.set`/`.delete`) überhaupt als Änderung
+	 * erkannt wird.
+	 */
+	let holdingSummary = $state(new Map<string, ProductGroup>());
+	let summaryHoldTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	let previousReal: ProductGroup[] = [];
+	let reorderTimer: ReturnType<typeof setTimeout> | null = null;
+
+	let displaySummary = $derived.by(() => {
+		const byKey = new Map(summary.map((g) => [g.key, g]));
+		const result: ProductGroup[] = [];
+		for (const key of renderOrder) {
+			const item = byKey.get(key) ?? holdingSummary.get(key);
+			if (item) result.push(item);
+		}
+		return result;
+	});
+
+	$effect.pre(() => {
+		const real = summary;
+		const realKeys = real.map((g) => g.key);
+		const realKeySet = new Set(realKeys);
+		const previousByKey = new Map(previousReal.map((g) => [g.key, g]));
+
+		// Neu verschwundene Keys: Halte-Frist starten, letzten bekannten Inhalt sichern.
+		for (const key of renderOrder) {
+			if (realKeySet.has(key) || summaryHoldTimers.has(key)) continue;
+			const lastKnown = previousByKey.get(key);
+			if (!lastKnown) continue;
+			holdingSummary.set(key, lastKnown);
+			const timer = setTimeout(() => {
+				summaryHoldTimers.delete(key);
+				holdingSummary.delete(key);
+				renderOrder = renderOrder.filter((k) => k !== key);
+			}, REMOVE_HOLD_MS);
+			summaryHoldTimers.set(key, timer);
+		}
+		// Während der Halte-Frist zurückgekehrte Keys (z. B. Undo) brauchen keinen Platzhalter mehr.
+		for (const key of [...holdingSummary.keys()]) {
+			if (realKeySet.has(key)) {
+				clearTimeout(summaryHoldTimers.get(key));
+				summaryHoldTimers.delete(key);
+				holdingSummary.delete(key);
+			}
+		}
+
+		// Neue Keys sofort anhängen -- eine neue Bestellung soll direkt
+		// erscheinen, nicht erst nach der "träge"-Ruhephase unten.
+		const known = new Set(renderOrder);
+		const withNew = [...renderOrder];
+		let appendedSomething = false;
+		for (const key of realKeys) {
+			if (!known.has(key)) {
+				withNew.push(key);
+				appendedSomething = true;
+			}
+		}
+		if (appendedSomething) renderOrder = withNew;
+
+		// Tatsächliches Umsortieren erst nach einer ruhigen Phase -- der Timer
+		// wird bei jeder weiteren Änderung neu gestartet (debounced).
+		if (reorderTimer) clearTimeout(reorderTimer);
+		reorderTimer = setTimeout(() => {
+			reorderTimer = null;
+			renderOrder = computeGraceDisplay(real, renderOrder, holdingSummary).map((g) => g.key);
+		}, REORDER_SETTLE_MS);
+
+		previousReal = real;
+	});
+
 	/** "Einen drucken": druckt/schließt eine Einheit der ältesten Position der Gruppe ab (spaltet bei qty>1 serverseitig ab) — FIFO über alle Tische hinweg. */
 	function printOldest(group: ProductGroup) {
 		return onPrint?.(group.lines[0].line.lineId, 'one');
@@ -324,6 +490,15 @@
 	 * wie viele davon insgesamt erreichbar sind.
 	 */
 	const COLLAPSED_FINISHED_GROUPS = 3;
+	/**
+	 * Kompakte Kiosk-Fassung (siehe Template unten) -- nur noch ein
+	 * Sicherheitsnetz gegen unnötig viel DOM, keine feste Anzeige-Obergrenze
+	 * mehr (hands-on gemeldet, 2026-08-06: "so viele anzeigen wie auf der
+	 * Bildschirmbreite Platz haben") -- CSS (`flex-wrap: nowrap` +
+	 * `overflow: hidden` am Container) entscheidet selbst, wie viele davon
+	 * tatsächlich in eine Zeile passen.
+	 */
+	const KIOSK_FINISHED_COUNT = 40;
 	let finishedExpanded = $state(false);
 	/**
 	 * Die Vollbild-"Gesamt"-Ansicht hat keine Maus/Touch (hands-on gemeldet,
@@ -427,12 +602,37 @@
 		{#if summary.length === 0}
 			<p class="empty" class:big={!interactive}>Nichts offen.</p>
 		{:else}
-			<div class="rows" class:kiosk={!interactive}>
-				{#each summary as group (group.key)}
+			<div
+				class="rows"
+				class:kiosk={!interactive}
+				style={!interactive
+					? `--kiosk-cols: ${kioskCols}; ${kioskTileHeight !== null ? `--kiosk-tile-height: ${kioskTileHeight}px;` : ''}`
+					: undefined}
+			>
+				{#each displaySummary as group (group.key)}
+					{@const isHolding = !summary.some((g) => g.key === group.key)}
 					{@const expanded = expandedKeys.has(group.key)}
 					{@const groupWait = minutesSince(group.oldestOrderedAt)}
 					{@const groupError = lineErrors && group.lines.find(({ line }) => lineErrors?.has(line.lineId))}
-					<div class="row" class:big={!interactive} class:has-error={groupError}>
+					<!-- Erst leerer Platzhalter, dann sichtbar kollabieren (`out:slide`)
+					     statt sofortigem Verschwinden+Nachrücken (hands-on gemeldet,
+					     2026-08-06: "soll nicht sofort der nächste nachrücken ... um
+					     Fehltippen zu vermeiden") -- `isHolding` kommt aus dem
+					     `$effect`+`graceHold.ts`-Zusammenspiel oben, hält den Key noch
+					     REMOVE_HOLD_MS in `displaySummary`, obwohl er in `summary`
+					     (der echten Datengrundlage) schon fehlt. -->
+					<div
+						class="row"
+						class:big={!interactive}
+						class:has-error={groupError}
+						class:holding={isHolding}
+						out:slide={{ duration: 250 }}
+						animate:flip={{ duration: 350 }}
+					>
+						{#if isHolding}
+							<!-- Absichtlich leer: kein Inhalt, keine Buttons -- genau der
+							     "kurz nichts tippbares hier"-Effekt, der Fehltipps verhindern soll. -->
+						{:else}
 						<div class="row-main">
 							{#if interactive}
 								<button class="row-summary" onclick={() => toggleExpanded(group.key)} aria-expanded={expanded}>
@@ -464,20 +664,28 @@
 										</svg>
 										1×
 									</button>
-									{#if group.qty > 1}
-										<button
-											class="print-all-group"
-											disabled={pending.has(group.key)}
-											onclick={() => pending.run(group.key, () => printAll(group))}
-											aria-label="Alle Bons dieser Position drucken und abschließen"
-											title="Alle Bons dieser Position drucken und abschließen"
-										>
-											<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-												<path d="M20 6 9 17l-5-5" />
-											</svg>
-											alle
-										</button>
-									{/if}
+									<!-- Bei Menge 1 unsichtbar statt weggelassen (hands-on gemeldet,
+									     2026-08-06: "das sollte auch alles eher in einer Linie
+									     sein") -- `.row-summary` (flex:1 daneben) füllte sonst je
+									     nach An-/Abwesenheit dieses Buttons unterschiedlich viel
+									     Breite, wodurch Wartezeit-Spalte und Klapp-Pfeil zeilenweise
+									     an unterschiedlichen Stellen landeten. `.print-actions`
+									     behält so immer dieselbe Breite. -->
+									<button
+										class="print-all-group"
+										class:invisible={group.qty <= 1}
+										disabled={group.qty <= 1 || pending.has(group.key)}
+										tabindex={group.qty <= 1 ? -1 : 0}
+										aria-hidden={group.qty <= 1}
+										onclick={() => pending.run(group.key, () => printAll(group))}
+										aria-label="Alle Bons dieser Position drucken und abschließen"
+										title="Alle Bons dieser Position drucken und abschließen"
+									>
+										<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="M20 6 9 17l-5-5" />
+										</svg>
+										alle
+									</button>
 								</div>
 							{:else}
 								<span class="qty">{group.qty}×</span>
@@ -487,6 +695,29 @@
 								</span>
 							{/if}
 						</div>
+						{#if !interactive}
+							<!-- Absolut positioniert statt als Flex-Spalte in `.row-main`
+							     (hands-on gemeldet, 2026-08-06: "auch eine Option der
+							     Abarbeitung einzelner Posten ... für Tablets direkt an der
+							     Station") -- aus genau demselben Grund wie schon bei `.wait`
+							     NICHT inline neben dem Namen: der kann auf schmalen
+							     Kiosk-Karten mehrzeilig umbrechen, eine Flex-Spalte daneben
+							     würde dann wieder mitten im Text landen. Schließt/druckt genau
+							     wie "1×" im Splitscreen die älteste Einheit ab. Auf einem
+							     reinen Monitor ohne Touch tippt niemand darauf, macht dort also
+							     nichts kaputt. -->
+							<button
+								class="kiosk-check"
+								disabled={pending.has(group.key)}
+								onclick={() => pending.run(group.key, () => printOldest(group))}
+								aria-label="Eine Einheit abschließen"
+								title="Eine Einheit abschließen"
+							>
+								<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<path d="M20 6 9 17l-5-5" />
+								</svg>
+							</button>
+						{/if}
 						{#if !interactive}
 							<!-- Eigene Zeile statt Flex-Spalte neben `.name` (hands-on
 							     gemeldet, 2026-08-05, per Screenshot: die Wartezeit lag über
@@ -522,6 +753,7 @@
 								{/each}
 							</div>
 						{/if}
+					{/if}
 					</div>
 				{/each}
 			</div>
@@ -529,7 +761,8 @@
 		</div>
 	</div>
 
-	{#if interactive && finished.length > 0}
+	{#if finished.length > 0}
+		{#if interactive}
 		<!-- Fest unten statt im normalen Fluss (hands-on gemeldet, 2026-08-04) --
 		     nimmt immer einen festen Teil der Höhe ein, mit eigener Scrollfläche
 		     falls der Inhalt (trotz Deckelung/Ausklappern unten) mehr Platz
@@ -541,12 +774,12 @@
 		     an der Station nie kommentarlos") — eine Aggregation nach Produkt
 		     würde das mit den fertigen Positionen vermischen.
 
-		     Nur im bedienbaren Splitscreen (`interactive`), NICHT in der reinen
-		     Kiosk-"Gesamt"-Ansicht (hands-on gemeldet, 2026-08-05: "Zuletzt
-		     fertig/storniert braucht es bei der Ansicht nicht") -- dort zählt
-		     nur, was noch zu tun ist, "schon erledigt" ist für einen Blick von
-		     der Seite auf einen Wandmonitor unwichtig und kostet dort nur
-		     Fläche, die die eigentliche Arbeitsliste besser nutzen kann. -->
+		     Nur die ausführliche Fassung ist an den bedienbaren Splitscreen
+		     gebunden -- die reine Kiosk-"Gesamt"-Ansicht bekam sie zunächst
+		     ganz weggenommen (hands-on gemeldet, 2026-08-05: "braucht es bei
+		     der Ansicht nicht"), auf erneute Nachfrage (2026-08-06, nachdem
+		     auch dort einzelne Posten abgehakt werden können) aber als knappe
+		     Fassung mit wenig Höhe zurückgeholt, siehe `{:else}` unten. -->
 		<div class="panel-footer">
 			<h2 class="finished-head" class:big={!interactive}>
 				Zuletzt fertig / storniert
@@ -671,6 +904,66 @@
 				{/if}
 			</div>
 		</div>
+		{:else}
+			<!-- Kompakte Fassung fuer die Kiosk-"Gesamt"-Ansicht (hands-on
+			     gemeldet, 2026-08-06: "Zuletzt/Fertig-Info dann eher mit wenig
+			     Hoehe im unteren Bereich rein, mit wenigen Elementen") -- kein
+			     Gruppieren nach Batch, keine Ausklapper, nur eine kurze
+			     Bestaetigung "das ist gerade fertig geworden" fuer jemanden, der
+			     von einem Tablet direkt an der Station aus ueber die Kacheln
+			     oben abhakt. `finished` selbst reicht (bereits absteigend
+			     sortiert) ohne die Gruppierungslogik der ausfuehrlichen Fassung.
+
+			     Auf erneute Nachfrage (2026-08-06) um zwei Punkte erweitert:
+			     "so viele anzeigen wie auf der Bildschirmbreite Platz haben"
+			     -- statt einer festen Anzahl (KIOSK_FINISHED_COUNT) grosszuegig
+			     viele rendern (`slice`-Obergrenze nur als Sicherheitsnetz gegen
+			     unnoetig viel DOM) und CSS selbst entscheiden lassen, wie viele
+			     in eine Zeile passen (`flex-wrap: nowrap` + `overflow: hidden`
+			     am Container -- der Rest wird einfach nicht gerendert sichtbar,
+			     kein Scrollen noetig); "Option zum Zurueckholen ergaenzen und
+			     auch anzeigen, ob Druck iO war" -- derselbe Druckstatus-Icon
+			     wie in der ausfuehrlichen Fassung, plus ein kleiner
+			     Zurueckholen-Button (nur bei nicht storniert). -->
+			<div class="kiosk-finished">
+				<h2 class="kiosk-finished-head">Zuletzt fertig</h2>
+				<div class="kiosk-finished-strip">
+					{#each finished.slice(0, KIOSK_FINISHED_COUNT) as { order, line } (line.lineId)}
+						<span class="kiosk-finished-chip" class:cancelled={line.status === 'storniert'}>
+							{line.qty}× {line.name} <span class="muted">· {order.tableLabel}</span>
+							{#if line.printStatus}
+								<span
+									class="print-status {line.printStatus}"
+									title={line.printStatus === 'printed' ? 'Bon gedruckt' : 'Bon in der Druck-Warteschlange'}
+								>
+									<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+										<path d="M6 9V2h12v7" />
+										<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+										<path d="M6 14h12v8H6z" />
+									</svg>
+								</span>
+							{/if}
+							{#if line.status === 'storniert'}
+								<span class="storno-marker">storniert</span>
+							{:else}
+								<button
+									class="kiosk-finished-undo"
+									disabled={pending.has(line.lineId)}
+									onclick={() => pending.run(line.lineId, () => onSetStatus?.(line.lineId, 'offen'))}
+									aria-label="Zurückholen"
+									title="Zurückholen"
+								>
+									<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+										<path d="M3 7v6h6" />
+										<path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" />
+									</svg>
+								</button>
+							{/if}
+						</span>
+					{/each}
+				</div>
+			</div>
+		{/if}
 	{/if}
 </div>
 
@@ -722,6 +1015,82 @@
 	.finished-scroll {
 		overflow-y: auto;
 		min-height: 0;
+	}
+
+	/* Kompakte Kiosk-Fassung (hands-on gemeldet, 2026-08-06: "mit wenig Höhe
+	   ... mit wenigen Elementen") -- bewusst deutlich flacher als
+	   `.panel-footer` (kein `max-height: 38%`, keine eigene Scrollfläche),
+	   eine einzelne Zeile aus kleinen Chips statt einer Liste. */
+	.kiosk-finished {
+		flex-shrink: 0;
+		margin-top: var(--space-2);
+		padding-top: var(--space-2);
+		border-top: 2px solid var(--color-border);
+	}
+
+	.kiosk-finished-head {
+		margin: 0 0 var(--space-2);
+		font-size: 1rem;
+		font-weight: 700;
+		color: var(--color-text-muted);
+	}
+
+	/* `nowrap` + `overflow: hidden` statt `wrap` (hands-on gemeldet,
+	   2026-08-06: "so viele anzeigen wie auf der Bildschirmbreite Platz
+	   haben") -- eine Zeile bleibt "wenig Höhe", wie viele Chips tatsächlich
+	   hineinpassen, entscheidet allein die verfügbare Breite; überzählige
+	   werden einfach nicht sichtbar gerendert, kein Scrollen/Ausklappen nötig
+	   (KIOSK_FINISHED_COUNT oben ist nur noch ein DOM-Sicherheitsnetz). */
+	.kiosk-finished-strip {
+		display: flex;
+		flex-wrap: nowrap;
+		overflow: hidden;
+		gap: var(--space-2);
+	}
+
+	.kiosk-finished-chip {
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35em;
+		padding: 0.4em 0.5em 0.4em 0.8em;
+		border-radius: 999px;
+		background: var(--color-ok-bg);
+		color: var(--color-ok);
+		font-size: 1rem;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+
+	.kiosk-finished-chip.cancelled {
+		background: var(--color-crit-bg);
+		color: var(--color-crit);
+	}
+
+	.kiosk-finished-chip .muted {
+		font-weight: 500;
+	}
+
+	.kiosk-finished-chip .print-status {
+		margin: 0;
+	}
+
+	.kiosk-finished-undo {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.8em;
+		height: 1.8em;
+		border: none;
+		border-radius: 999px;
+		background: rgb(0 0 0 / 8%);
+		color: inherit;
+		cursor: pointer;
+	}
+
+	.kiosk-finished-undo:disabled {
+		opacity: 0.5;
+		cursor: default;
 	}
 
 	h2 {
@@ -797,25 +1166,24 @@
 	}
 
 	/* Kiosk-Übersicht ("Gesamt", hands-on gemeldet, 2026-08-05: "immer alles
-	   möglichst groß ... für einen großen Monitor") -- auf einem breiten
-	   Wandmonitor bleibt eine einzelne Spalte reine Platzverschwendung an den
-	   Rändern und macht jede Karte dadurch unnötig schmaler/kleiner, als sie
-	   sein könnte. `auto-fill` statt einer festen Spaltenzahl, damit sich das
-	   Raster automatisch an die tatsächliche Bildschirmbreite anpasst, ohne
-	   einen Breakpoint pro Monitorgröße pflegen zu müssen.
-	   `align-content: start` ist hier der eigentlich wichtige Teil (hands-on
-	   gemeldet, 2026-08-05, per Screenshot: "der Platz wird schlichtweg
-	   schlecht genutzt, wenig Text für den vielen Platz") -- ohne das
-	   verteilt Grid übrig bleibende Höhe standardmäßig auf alle Zeilen
-	   (`align-content: normal` verhält sich hier wie `stretch`), jede Karte
-	   wurde dadurch künstlich aufgeblasen bis sie den ganzen verfügbaren
-	   Platz ausfüllt, mit viel Leerraum unter dem eigentlichen Inhalt.
-	   Kleinere Mindestbreite (war 26rem) für mehr, dichter gepackte Spalten
-	   statt weniger, breiterer. */
+	   möglichst groß ... für einen großen Monitor") -- die Spaltenzahl kam
+	   zunächst aus einer festen `minmax(20rem, 1fr)`-Breite (`auto-fill`).
+	   Auf Nachfrage ("warum werden die Kacheln nicht so umgelegt, dass diese
+	   maximiert die gesamte Darstellungsfläche einnehmen?", 2026-08-06) durch
+	   eine tatsächlich berechnete Spaltenzahl ersetzt (`--kiosk-cols`, siehe
+	   `$lib/gridFit.ts` + der zugehörige `$effect` oben) -- die sucht die
+	   Spaltenzahl, die Breite×Höhe für die tatsächliche Kachelanzahl am besten
+	   ausfüllt, statt nur einer festen Mindestbreite zu folgen.
+	   `align-content: start` bleibt trotzdem wichtig (hands-on gemeldet,
+	   2026-08-05, per Screenshot: "der Platz wird schlichtweg schlecht
+	   genutzt, wenig Text für den vielen Platz") -- ohne das verteilt Grid
+	   übrig bleibende Höhe standardmäßig auf alle Zeilen (`align-content:
+	   normal` verhält sich hier wie `stretch`), jede Karte würde dadurch
+	   nochmal zusätzlich über die berechnete Höhe hinaus aufgebläht. */
 	@media (min-width: 1100px) {
 		.rows.kiosk {
 			display: grid;
-			grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+			grid-template-columns: repeat(var(--kiosk-cols, 4), 1fr);
 			align-items: start;
 			align-content: start;
 			gap: var(--space-3);
@@ -823,6 +1191,7 @@
 	}
 
 	.row {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		padding: var(--space-3);
@@ -831,17 +1200,51 @@
 		border-radius: var(--radius-sm);
 	}
 
-	/* Feste Mindesthöhe statt reinem Inhalts-Schrumpfen (hands-on gemeldet,
+	/* Leerer Platzhalter während der Halte-Frist (hands-on gemeldet,
+	   2026-08-06) -- bewusst kein "Fehler"-Look (kein Rand, kein Muster),
+	   nur ein blasser Rest der Fläche, der gleich sichtbar kollabiert
+	   (`out:slide` am Element selbst). */
+	.row.holding {
+		border-color: transparent;
+		background: color-mix(in srgb, var(--color-surface) 40%, transparent);
+	}
+
+	/* Kleiner Abhak-Button in der Kachel-Ansicht (hands-on gemeldet,
+	   2026-08-06) -- absolut in der Ecke statt in der Flex-Zeile neben dem
+	   (ggf. mehrzeiligen) Namen, siehe Kommentar im Template. */
+	.kiosk-check {
+		position: absolute;
+		bottom: var(--space-3);
+		right: var(--space-3);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2.6rem;
+		height: 2.6rem;
+		border: 2px solid var(--color-accent);
+		border-radius: 999px;
+		background: var(--color-surface);
+		color: var(--color-accent);
+		cursor: pointer;
+	}
+
+	.kiosk-check:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+
+	/* Mindesthöhe statt reinem Inhalts-Schrumpfen (hands-on gemeldet,
 	   2026-08-05: "die Kacheln sind noch ungleichmäßig groß") -- eine Karte
 	   ohne Anmerkung war spürbar kürzer als eine mit, wirkte neben ihr wie
-	   zufällig unterschiedlich groß. Knapp am typischen Inhalt bemessen (Name
-	   bis zwei Zeilen + Wartezeit), keine willkürliche Zahl -- eine Karte MIT
-	   Anmerkung wird dadurch bewusst weiterhin etwas höher als der Rest (hat ja
-	   tatsächlich mehr Inhalt), aber der Regelfall sieht jetzt einheitlich aus
-	   statt beliebig zu variieren. */
+	   zufällig unterschiedlich groß. `--kiosk-tile-height` (berechnet, siehe
+	   `$lib/gridFit.ts`) füllt jetzt gezielt die verfügbare Fläche statt einer
+	   festen 11rem-Zahl -- die bleibt nur noch als Fallback, bevor die erste
+	   Messung überhaupt greift. Eine Karte MIT Anmerkung darf weiterhin (zu
+	   Recht) etwas höher werden als die berechnete Zielgröße, sie hat ja
+	   tatsächlich mehr Inhalt -- deshalb `min-height`, keine feste `height`. */
 	.row.big {
 		padding: var(--space-5) var(--space-4);
-		min-height: 11rem;
+		min-height: var(--kiosk-tile-height, 11rem);
 	}
 
 	.row-main {
@@ -936,6 +1339,13 @@
 		display: flex;
 		gap: var(--space-2);
 		flex-shrink: 0;
+	}
+
+	/* Nimmt weiterhin Platz ein, ist aber weder sichtbar noch antippbar --
+	   siehe Kommentar im Template ("in einer Linie"-Ausrichtung). */
+	.print-all-group.invisible {
+		visibility: hidden;
+		pointer-events: none;
 	}
 
 	.print-one,

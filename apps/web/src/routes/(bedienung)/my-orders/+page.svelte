@@ -95,6 +95,17 @@
 			historyError = friendlyError(err, 'Bearbeiten fehlgeschlagen');
 		}
 	}
+
+	/**
+	 * Sicherheitsabfrage vor jedem Stornieren (hands-on gemeldet, 2026-08-06:
+	 * "das Stornieren soll immer eine Sicherheitsabfrage beinhalten") -- auch
+	 * hier, obwohl serverseitig noch nichts gebucht ist: ein Fehltipp würde
+	 * sonst eine echte, noch nicht gesendete Bestellung ungefragt endgültig
+	 * verwerfen.
+	 */
+	function confirmDismiss(order: (typeof needsAction)[number]) {
+		if (confirm('Diese noch nicht gesendete Bestellung wirklich verwerfen?')) outbox.dismiss(order.id);
+	}
 </script>
 
 <header class="topbar">
@@ -150,7 +161,7 @@
 							</span>
 						{/each}
 					</div>
-					<button class="cancel" onclick={() => outbox.dismiss(order.id)}>Stornieren</button>
+					<button class="cancel" onclick={() => confirmDismiss(order)}>Stornieren</button>
 				{/if}
 			</div>
 		{/each}

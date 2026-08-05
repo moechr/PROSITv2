@@ -642,8 +642,16 @@
 		font-weight: 600;
 	}
 
+	/* min-height, damit die Wischgeste (`use:swipeTabs`) im ganzen Bereich
+	   unterhalb der Reiter funktioniert, nicht nur dort, wo tatsächlich Text
+	   steht (hands-on gemeldet, 2026-08-06, zum wiederholten Mal) -- ohne das
+	   zieht sich `.list` nur so hoch wie die tatsächlichen Zeilen (bei wenigen
+	   Produkten in einer Kategorie deutlich weniger als der Bildschirm), ein
+	   Touch-Start außerhalb dieser Box löst den `touchstart`-Listener gar
+	   nicht erst aus. */
 	.list {
 		border-top: 1px solid var(--color-border);
+		min-height: 60vh;
 	}
 
 	.product-row {

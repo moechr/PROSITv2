@@ -121,6 +121,17 @@
 		return `dauert normalerweise ~${Math.max(1, Math.round(seconds / 60))} Min`;
 	}
 
+	/**
+	 * Sicherheitsabfrage vor jedem Stornieren (hands-on gemeldet, 2026-08-06:
+	 * "das Stornieren soll immer eine Sicherheitsabfrage beinhalten") -- ein
+	 * Storno gibt ggf. bereits reservierten Bestand zurück und ist an der
+	 * Station sichtbar (Ebene 1: "ein Storno verschwindet nie kommentarlos"),
+	 * ein Fehltipp soll das nicht ungefragt auslösen können.
+	 */
+	function confirmCancel(line: ServerLine) {
+		if (confirm(`${line.qty}× "${line.name}" wirklich stornieren?`)) onCancel(line.lineId);
+	}
+
 	function editHint(line: ServerLine): string | null {
 		// 'fertig' zählt hier schon als abgeschlossen: die Auslieferung läuft bei
 		// uns über einen Zuträger ohne Gerät, die Bedienung quittiert sie nicht
@@ -241,7 +252,7 @@
 							</button>
 							{/if}
 							{#if line.status !== 'serviert' && line.status !== 'storniert'}
-								<button class="cancel" onclick={() => onCancel(line.lineId)}>stornieren</button>
+								<button class="cancel" onclick={() => confirmCancel(line)}>stornieren</button>
 							{/if}
 						</div>
 					</div>

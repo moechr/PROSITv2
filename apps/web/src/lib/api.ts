@@ -4,8 +4,28 @@ import type { OrderLine, SubmitResult } from './outbox/types';
  * Basis-URL des Servers. Auf dem Handy im Festzelt-WLAN läuft das später über
  * dieselbe Domain wie das Frontend (Ebene 9 in docs/architecture.md); im
  * lokalen Dev-Setup zeigt es standardmäßig auf den Fastify-Dev-Server.
+ *
+ * Ohne gesetzte `VITE_API_BASE_URL` (der Normalfall in `.env`, siehe dortiger
+ * Kommentar) NICHT hart "localhost" annehmen, sondern denselben Host wie die
+ * Seite selbst gerade geladen wurde -- sonst laufen von einem Handy im WLAN
+ * (Seite lädt korrekt über die LAN-IP des Rechners, z. B. 192.168.x.x:5183,
+ * der Dev-Server läuft ja mit `--host`) alle API-/SSE-Aufrufe ins Leere:
+ * "localhost" bedeutet für das Handy sich selbst, nicht den PC mit dem
+ * Server (hands-on gemeldet, 2026-08-06: "Verbindung instabil" vom Handy
+ * aus, obwohl die Seite selbst erreichbar war -- der Server läuft zwar
+ * bereits mit `host: '0.0.0.0'`, erreichbar war er trotzdem nicht, weil gar
+ * nicht erst dorthin gefragt wurde). Auf dem PC selbst (`localhost:5183`)
+ * bleibt das Verhalten unverändert, `window.location.hostname` ist dort
+ * ebenfalls `localhost`.
  */
-export const apiBase: string = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000';
+function resolveApiBase(): string {
+	const configured = import.meta.env.VITE_API_BASE_URL;
+	if (configured) return configured;
+	if (typeof window !== 'undefined') return `http://${window.location.hostname}:3000`;
+	return 'http://localhost:3000';
+}
+
+export const apiBase: string = resolveApiBase();
 
 export interface SubmitContext {
 	tableId: string;
