@@ -40,7 +40,9 @@ test('Bestellung erscheint per SSE fast live an der Station, nicht erst nach dem
 	await station.goto('/station');
 	await station.getByRole('button', { name: STATION }).click();
 	await station.waitForURL(/\/station\/.+/);
-	await station.getByRole('button', { name: 'Nach Tisch' }).click();
+	// Kein eigener "Nach Tisch"-Modus mehr (hands-on gemeldet, 2026-08-06,
+	// "kann ganz raus") -- der Default-Modus "Beides" zeigt StationOpenOrders
+	// (inkl. .table-group/.line, siehe unten) direkt mit, kein Umschalten nötig.
 
 	// Auf die Stammtisch-Gruppe scopen, nicht global suchen: der Dev-Fest-
 	// Seed sammelt durch frühere manuelle/automatisierte Testsessions bereits
@@ -57,7 +59,26 @@ test('Bestellung erscheint per SSE fast live an der Station, nicht erst nach dem
 		has: station.locator('.table-name', { hasText: TABLE })
 	});
 	const lines = stammtischGroup.locator('.line .name', { hasText: PRODUCT });
-	const baseline = await lines.count();
+	// Nicht sofort als Baseline nehmen (hands-on gemeldet, 2026-08-06, per
+	// wiederholtem Testlauf reproduziert): der erste `/open-lines`-Abruf nach
+	// der Navigation ist noch nicht zwingend durch, ein zu früh gelesener
+	// Wert (oft 0) lässt den späteren Vergleich fehlschlagen, sobald der
+	// echte Abruf durchkommt. Vorher ein früherer, impliziter Klick auf den
+	// inzwischen entfernten "Nach Tisch"-Button hat dem zufällig genug Zeit
+	// gegeben -- jetzt explizit warten, bis sich die Anzahl über zwei
+	// Messungen hinweg nicht mehr ändert.
+	let baseline = await lines.count();
+	await expect
+		.poll(
+			async () => {
+				const current = await lines.count();
+				const stable = current === baseline;
+				baseline = current;
+				return stable;
+			},
+			{ timeout: 6000 }
+		)
+		.toBe(true);
 
 	await sendOneUnit(waiter);
 	await expect(lines).toHaveCount(baseline + 1, { timeout: 6000 });

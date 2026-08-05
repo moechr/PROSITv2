@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { fade } from 'svelte/transition';
+	import { fade, slide } from 'svelte/transition';
 	import type { PrintScope, StationLine } from '$lib/orderstate/api';
 	import { formatWaitTime, shortLineId, waitMinutes, waitVariant, type ServerLine } from '$lib/orderstate/orderStatus';
 	import { createPendingTracker } from '$lib/pendingActions.svelte';
+	import { computeGraceDisplay } from '$lib/graceHold';
+	import { stationSettings } from '$lib/stationSettings.svelte';
 
 	let {
 		open,
@@ -48,6 +50,8 @@
 	interface GroupedLine {
 		line: ServerLine;
 		waiterName: string | null;
+		tableId: string;
+		tableLabel: string;
 	}
 
 	/**
@@ -70,15 +74,97 @@
 	 * gehören die Zeilen zu unterschiedlichen `order`-Objekten mit
 	 * unterschiedlichem `waiterName`.
 	 */
-	let groups = $derived.by(() => {
-		const byTable = new Map<string, { tableLabel: string; lines: GroupedLine[] }>();
+	let realLines = $derived.by(() => {
+		const result: (GroupedLine & { key: string })[] = [];
 		for (const { order, line } of open) {
-			const entry: GroupedLine = { line, waiterName: order.waiterName };
-			const existing = byTable.get(order.tableId);
+			result.push({ line, waiterName: order.waiterName, tableId: order.tableId, tableLabel: order.tableLabel, key: line.lineId });
+		}
+		return result;
+	});
+
+	/**
+	 * Testweise übernommen aus `StationSummary.svelte` (hands-on gemeldet,
+	 * 2026-08-06: "die Haltelogik gerne noch testweise in die offenen
+	 * Bestellungen rein") -- verschwindet eine Zeile (abgeschlossen/
+	 * zurückgeholt, egal von wo aus), bleibt sie hier ebenso `REMOVE_HOLD_MS`
+	 * als leerer Platzhalter stehen, bevor sie sichtbar kollabiert (`out:slide`),
+	 * statt dass Nachbarzeilen/der ganze Tisch sofort nachrücken. Gleiche
+	 * Positions-Logik (`$lib/graceHold.ts`, unit-getestet), hier auf einzelne
+	 * Zeilen statt Produktgruppen angewendet -- ein Tisch verschwindet dadurch
+	 * implizit erst, wenn seine letzte (ggf. haltende) Zeile wirklich weg ist.
+	 * Bewusst (noch) OHNE das trägere Neusortieren aus StationSummary -- reiner
+	 * Test dieses einen Bausteins zunächst.
+	 *
+	 * Per Einstellungen ausschaltbar, standardmäßig AUS (hands-on gemeldet,
+	 * 2026-08-06, direkt im Anschluss: "optional wieder die Haltelogik
+	 * konfigurierbar für die offenen Bestellungen ausschalten, default aus")
+	 * -- `stationSettings.graceHoldEnabled` (localStorage, siehe dort). Bei
+	 * `false` liefert `displayLines` unten einfach `realLines` unverändert
+	 * durch, exakt das Verhalten von vor diesem Test. Das Nachführen von
+	 * `renderOrder` unten läuft trotzdem immer mit (billig, hält nur die
+	 * Key-Liste synchron) -- so ist beim späteren Einschalten sofort ein
+	 * konsistenter Ausgangszustand da, ohne Sonderfall dafür.
+	 */
+	const REMOVE_HOLD_MS = 900;
+	let renderOrder = $state<string[]>([]);
+	let holdingLines = $state(new Map<string, GroupedLine & { key: string }>());
+	let lineHoldTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	let previousReal: (GroupedLine & { key: string })[] = [];
+
+	$effect.pre(() => {
+		const real = realLines;
+		const realKeys = real.map((g) => g.key);
+		const realKeySet = new Set(realKeys);
+		const previousByKey = new Map(previousReal.map((g) => [g.key, g]));
+
+		if (stationSettings.graceHoldEnabled) {
+			for (const key of renderOrder) {
+				if (realKeySet.has(key) || lineHoldTimers.has(key)) continue;
+				const lastKnown = previousByKey.get(key);
+				if (!lastKnown) continue;
+				holdingLines.set(key, lastKnown);
+				const timer = setTimeout(() => {
+					lineHoldTimers.delete(key);
+					holdingLines.delete(key);
+					renderOrder = renderOrder.filter((k) => k !== key);
+				}, REMOVE_HOLD_MS);
+				lineHoldTimers.set(key, timer);
+			}
+			for (const key of [...holdingLines.keys()]) {
+				if (realKeySet.has(key)) {
+					clearTimeout(lineHoldTimers.get(key));
+					lineHoldTimers.delete(key);
+					holdingLines.delete(key);
+				}
+			}
+		}
+
+		const known = new Set(renderOrder);
+		const withNew = [...renderOrder];
+		let appendedSomething = false;
+		for (const key of realKeys) {
+			if (!known.has(key)) {
+				withNew.push(key);
+				appendedSomething = true;
+			}
+		}
+		if (appendedSomething) renderOrder = withNew;
+
+		previousReal = real;
+	});
+
+	let displayLines = $derived.by(() =>
+		stationSettings.graceHoldEnabled ? computeGraceDisplay(realLines, renderOrder, holdingLines) : realLines
+	);
+
+	let groups = $derived.by(() => {
+		const byTable = new Map<string, { tableLabel: string; lines: (GroupedLine & { key: string })[] }>();
+		for (const entry of displayLines) {
+			const existing = byTable.get(entry.tableId);
 			if (existing) {
 				existing.lines.push(entry);
 			} else {
-				byTable.set(order.tableId, { tableLabel: order.tableLabel, lines: [entry] });
+				byTable.set(entry.tableId, { tableLabel: entry.tableLabel, lines: [entry] });
 			}
 		}
 		return [...byTable.entries()]
@@ -90,10 +176,18 @@
 			});
 	});
 
-	/** "Alle Bons drucken" (ganzer Tisch): druckt/schließt jede Zeile des Tisches in einer Aktion ab. */
-	function printAllInTable(lines: GroupedLine[]) {
+	/**
+	 * "Alle Bons drucken" (ganzer Tisch): druckt/schließt jede Zeile des
+	 * Tisches in einer Aktion ab. `group.lines` kann inzwischen auch noch
+	 * haltende Platzhalter enthalten (siehe oben) -- die sind serverseitig
+	 * schon erledigt, nur hier noch sichtbar, deshalb explizit gegen die
+	 * echten Zeilen (`realLines`) gefiltert statt versehentlich nochmal
+	 * mitgeschickt zu werden.
+	 */
+	function printAllInTable(lines: (GroupedLine & { key: string })[]) {
+		const realKeys = new Set(realLines.map((g) => g.key));
 		onPrintBatch(
-			lines.map(({ line }) => line.lineId),
+			lines.filter((g) => realKeys.has(g.key)).map(({ line }) => line.lineId),
 			'all'
 		);
 	}
@@ -120,44 +214,52 @@
 			{#each groups as group (group.tableId)}
 				<div class="table-group">
 					<div class="lines">
-						{#each group.lines as { line, waiterName } (line.lineId)}
+						{#each group.lines as entry (entry.key)}
+							{@const { line, waiterName, key } = entry}
+							{@const isHolding = !realLines.some((g) => g.key === key)}
 							{@const lineWait = waitMinutes(line, now)}
 							{@const lineError = lineErrors?.get(line.lineId)}
-							<div class="line" class:has-error={lineError}>
-								<div class="line-info">
-									<span class="wait variant-{waitVariant(lineWait)}">{formatWaitTime(lineWait)}</span>
-									<!-- ID direkt neben dem Besteller statt getrennt oben (hands-on
-									     gemeldet, 2026-08-04) -- beides zusammen beantwortet "welche
-									     Position, von wem" auf einen Blick, auch etwas größer als
-									     vorher für bessere Lesbarkeit. -->
-									<span class="identity" title="Kennung dieser Position">
-										<span class="line-id">#{shortLineId(line.lineId)}</span>
-										{#if waiterName}<span class="waiter">· {waiterName}</span>{/if}
-									</span>
-									<span class="name">
-										{#if line.qty > 1}{line.qty}× {/if}{line.name}
-										{#if line.note}
-											<span class="note">{line.note}</span>
+							<!-- Erst leerer Platzhalter, dann sichtbar kollabieren (`out:slide`)
+							     statt sofortigem Nachrücken (testweise aus StationSummary.svelte
+							     übernommen, hands-on gemeldet, 2026-08-06) -- `isHolding` kommt aus
+							     dem `$effect.pre`+`graceHold.ts`-Zusammenspiel oben. -->
+							<div class="line" class:has-error={lineError} class:holding={isHolding} out:slide={{ duration: 250 }}>
+								{#if !isHolding}
+									<div class="line-info">
+										<span class="wait variant-{waitVariant(lineWait)}">{formatWaitTime(lineWait)}</span>
+										<!-- ID direkt neben dem Besteller statt getrennt oben (hands-on
+										     gemeldet, 2026-08-04) -- beides zusammen beantwortet "welche
+										     Position, von wem" auf einen Blick, auch etwas größer als
+										     vorher für bessere Lesbarkeit. -->
+										<span class="identity" title="Kennung dieser Position">
+											<span class="line-id">#{shortLineId(line.lineId)}</span>
+											{#if waiterName}<span class="waiter">· {waiterName}</span>{/if}
+										</span>
+										<span class="name">
+											{#if line.qty > 1}{line.qty}× {/if}{line.name}
+											{#if line.note}
+												<span class="note">{line.note}</span>
+											{/if}
+										</span>
+										<!-- Direkt an der Zeile statt nur im allgemeinen Banner (hands-on
+										     gemeldet, 2026-08-05, per HAR belegt) -- sonst bei vielen offenen
+										     Positionen nicht erkennbar, welche gemeint war. -->
+										{#if lineError}
+											<span class="line-error" transition:fade={{ duration: 150 }}>⚠ {lineError}</span>
 										{/if}
-									</span>
-									<!-- Direkt an der Zeile statt nur im allgemeinen Banner (hands-on
-									     gemeldet, 2026-08-05, per HAR belegt) -- sonst bei vielen offenen
-									     Positionen nicht erkennbar, welche gemeint war. -->
-									{#if lineError}
-										<span class="line-error" transition:fade={{ duration: 150 }}>⚠ {lineError}</span>
-									{/if}
-								</div>
-								<button
-									class="print-one"
-									disabled={pending.has(line.lineId)}
-									onclick={() => pending.run(line.lineId, () => onPrint(line.lineId, 'all'))}
-									aria-label="Bon drucken und abschließen"
-									title="Bon drucken und abschließen"
-								>
-									<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										<path d="M20 6 9 17l-5-5" />
-									</svg>
-								</button>
+									</div>
+									<button
+										class="print-one"
+										disabled={pending.has(line.lineId)}
+										onclick={() => pending.run(line.lineId, () => onPrint(line.lineId, 'all'))}
+										aria-label="Bon drucken und abschließen"
+										title="Bon drucken und abschließen"
+									>
+										<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="M20 6 9 17l-5-5" />
+										</svg>
+									</button>
+								{/if}
 							</div>
 						{/each}
 					</div>
@@ -310,6 +412,15 @@
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-sm);
+	}
+
+	/* Leerer Platzhalter während der Halte-Frist (testweise aus
+	   StationSummary.svelte übernommen, hands-on gemeldet, 2026-08-06) --
+	   bewusst kein "Fehler"-Look, nur ein blasser Rest der Fläche, der gleich
+	   sichtbar kollabiert (`out:slide` am Element selbst). */
+	.line.holding {
+		border-color: transparent;
+		background: color-mix(in srgb, var(--color-surface) 40%, transparent);
 	}
 
 	.line-info {

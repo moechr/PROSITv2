@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { scrollLock } from '$lib/scrollLock';
 	import { session } from '$lib/session.svelte';
+	import { stationSettings } from '$lib/stationSettings.svelte';
 	import { theme, type Theme } from '$lib/theme.svelte';
 
 	let { onClose }: { onClose: () => void } = $props();
@@ -44,6 +45,28 @@
 				</button>
 			{/each}
 		</div>
+	</div>
+
+	<!-- Testweise, standardmäßig aus (hands-on gemeldet, 2026-08-06:
+	     "optional wieder die Haltelogik konfigurierbar für die offenen
+	     Bestellungen ausschalten, default aus") -- betrifft "Offene
+	     Bestellungen" (StationOpenOrders), also nur relevant für die
+	     Ausgabestellen-Rolle, wird hier aber wie "Darstellung" allgemein in
+	     den Einstellungen angeboten statt an einer rollen-spezifischen
+	     Stelle versteckt. -->
+	<div class="field">
+		<span>Offene Bestellungen</span>
+		<label class="toggle-row">
+			<input
+				type="checkbox"
+				checked={stationSettings.graceHoldEnabled}
+				onchange={(e) => stationSettings.setGraceHoldEnabled(e.currentTarget.checked)}
+			/>
+			<span>
+				Kurze Halte-Pause vor dem Nachrücken
+				<span class="hint">Testweise -- verzögert, dass eine abgeschlossene Position sofort verschwindet, gegen Fehltipps beim schnellen Abarbeiten.</span>
+			</span>
+		</label>
 	</div>
 
 	<button class="logout" onclick={logout}>
@@ -124,6 +147,33 @@
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);
 		border-color: transparent;
+	}
+
+	.toggle-row {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-3);
+		padding: var(--space-3);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		background: var(--color-surface);
+		cursor: pointer;
+	}
+
+	.toggle-row input {
+		flex-shrink: 0;
+		width: 1.3em;
+		height: 1.3em;
+		margin-top: 0.15em;
+		accent-color: var(--color-accent);
+	}
+
+	.toggle-row .hint {
+		display: block;
+		margin-top: 0.2em;
+		font-size: 0.8rem;
+		font-weight: 400;
+		color: var(--color-text-muted);
 	}
 
 	.logout,

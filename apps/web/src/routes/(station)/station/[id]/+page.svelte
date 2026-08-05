@@ -24,19 +24,24 @@
 	let stationId = $derived($page.params.id ?? '');
 
 	/**
-	 * Beide Ansichten (Ebene 7): tischweise für die Essensausgabe, Gesamtübersicht
-	 * für alle am Herd. Per URL wählbar, damit zwei getrennte Bildschirme jeweils
-	 * ihre eigene Ansicht als Lesezeichen speichern können — nicht nur ein Toggle.
+	 * Nur noch zwei Ansichten (Ebene 7): Splitscreen (tischweise + Gesamtübersicht
+	 * nebeneinander) oder die reine Kiosk-Gesamtübersicht. Die frühere dritte
+	 * Option "Nach Tisch" (nur die tischweise Liste allein) ist raus (hands-on
+	 * gemeldet, 2026-08-06: "die Nach Tisch Ansicht kann ganz raus") --
+	 * `StationOpenOrders` selbst bleibt bestehen, nur der eigene Vollbild-Modus
+	 * dafür ist weg, sie ist jetzt ausschließlich Teil von "Beides". Per URL
+	 * wählbar, damit zwei getrennte Bildschirme jeweils ihre eigene Ansicht als
+	 * Lesezeichen speichern können — nicht nur ein Toggle.
 	 */
-	type ViewMode = 'beide' | 'tische' | 'gesamt';
+	type ViewMode = 'beide' | 'gesamt';
 
 	function readModeFromUrl(url: URL): ViewMode | null {
 		const fromUrl = url.searchParams.get('ansicht');
-		return fromUrl === 'tische' || fromUrl === 'gesamt' || fromUrl === 'beide' ? fromUrl : null;
+		return fromUrl === 'gesamt' || fromUrl === 'beide' ? fromUrl : null;
 	}
 
 	/**
-	 * Startwert EINMALIG aus der URL übernehmen (?ansicht=tische), nicht als
+	 * Startwert EINMALIG aus der URL übernehmen (?ansicht=gesamt), nicht als
 	 * fortlaufend synchronisierender `$effect` (hands-on gemeldet,
 	 * 2026-08-05: "Umschaltung ... funktioniert immer noch nicht", reproduziert
 	 * und nachverfolgt per Debug-Logging): `replaceState()` unten aktualisiert
@@ -248,7 +253,6 @@
 
 	const modes: { id: ViewMode; label: string }[] = [
 		{ id: 'beide', label: 'Beides' },
-		{ id: 'tische', label: 'Nach Tisch' },
 		{ id: 'gesamt', label: 'Gesamt' }
 	];
 </script>
@@ -290,8 +294,8 @@
 		<p class="stale-banner">{loadError}</p>
 	{/if}
 
-	<div class="columns" class:single={mode !== 'beide'} class:kiosk={mode === 'gesamt'}>
-		{#if mode === 'beide' || mode === 'tische'}
+	<div class="columns" class:kiosk={mode === 'gesamt'}>
+		{#if mode === 'beide'}
 			<section>
 				<StationOpenOrders open={openLines} {now} {lineErrors} onPrint={handlePrint} onPrintBatch={handlePrintBatch} />
 			</section>
@@ -493,21 +497,16 @@
 			grid-template-columns: 1fr 1fr;
 		}
 
-		.columns.single {
-			grid-template-columns: 1fr;
-			max-width: 46rem;
-		}
-
 		/*
-		 * "Gesamt" ist keine bedienbare Liste, sondern eine reine Kiosk-Übersicht
-		 * für einen großen, fest montierten Monitor (hands-on gemeldet,
-		 * 2026-08-05: "immer alles möglichst groß angezeigt ... für einen
-		 * großen Monitor bei Küche/Theke") -- die schmale Lesespalte von
-		 * `.columns.single` (gedacht für die bedienbare "Nach Tisch"-Liste) wäre
-		 * hier nur verschenkter Platz an den Rändern. Volle Breite, StationSummary
-		 * nutzt sie selbst über ein Karten-Raster (siehe dort).
+		 * "Gesamt" ist die einzige verbleibende Einzelspalten-Ansicht (die
+		 * frühere separate "Nach Tisch"-Ansicht ist raus, hands-on gemeldet
+		 * 2026-08-06) -- eine reine Kiosk-Übersicht für einen großen, fest
+		 * montierten Monitor, keine schmale Lesespalte wie eine bedienbare
+		 * Liste bräuchte. Volle Breite, StationSummary nutzt sie selbst über
+		 * ein Karten-Raster (siehe dort).
 		 */
 		.columns.kiosk {
+			grid-template-columns: 1fr;
 			max-width: none;
 		}
 
