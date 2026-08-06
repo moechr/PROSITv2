@@ -3,10 +3,12 @@
 # Projekt-Root) UND vom echten Produktivsystem (das läuft nativ auf der
 # Vereinsheim-Hardware, nicht containerisiert). Gedacht für eine Synology
 # NAS (Container Manager) oder jeden anderen Docker-fähigen Host, den man
-# nur per VPN erreicht -- kein Port-Forwarding/öffentliche IP nötig, das
-# TLS-Zertifikat kommt trotzdem per Hetzner-DNS-01 (derselbe Trick wie beim
-# echten Produktivsystem: der A-Record zeigt auf eine private IP,
-# "erreichbar" heißt hier "wer im VPN ist").
+# nur per VPN erreicht -- kein Port-Forwarding/öffentliche IP nötig. TLS
+# läuft über Caddys eigene interne CA (`tls internal` in Caddyfile.demo,
+# selbstsigniert) statt DNS-01 -- `caddy-dns/hetzner` v2 hat einen real
+# bestätigten, offenen Upstream-Bug (siehe Caddyfile.demo-Kommentar), und da
+# die Demo ohnehin nur per VPN läuft, reicht ein selbstsigniertes Zertifikat
+# völlig ("IP-Zugriff wäre mir auch recht", hands-on bestätigt 2026-08-07).
 #
 # Start: `docker compose -f infra/docker-compose.demo.yml --env-file infra/.env.demo up -d --build`
 # (siehe infra/.env.demo.example für die nötigen Werte, infra/demo-deploy.sh
@@ -44,30 +46,32 @@ services:
       args:
         # Same-Origin über Caddy (Pfad /api/*, siehe Caddyfile.demo unten) --
         # exakt dasselbe Muster wie apps/web/.env.production fürs echte
-        # Produktivsystem, hier nur mit der Demo-Subdomain.
-        VITE_API_BASE_URL: https://${DEMO_DOMAIN}/api
+        # Produktivsystem, hier nur mit der Demo-Subdomain. Port explizit mit
+        # angegeben (DEMO_HTTPS_PORT, Standard 8444) -- Caddy läuft
+        # containerintern zwar weiterhin auf 443, aber der Browser sieht
+        # nur den host-seitig veröffentlichten Port, ohne Portangabe würde
+        # der Client sonst (falsch) Port 443 annehmen.
+        VITE_API_BASE_URL: https://${DEMO_DOMAIN}:${DEMO_HTTPS_PORT:-8444}/api
     restart: unless-stopped
     environment:
       PORT: 5183
 
   caddy:
-    build:
-      context: .
-      dockerfile: Dockerfile.caddy
+    image: caddy:2-alpine
     restart: unless-stopped
     environment:
-      HETZNER_API_TOKEN: ${HETZNER_API_TOKEN}
       DEMO_DOMAIN: ${DEMO_DOMAIN}
+      DEMO_LAN_IP: ${DEMO_LAN_IP}
     ports:
       # Extern per DEMO_HTTPS_PORT konfigurierbar (Standard 8444) statt fix
       # 443 -- auf manchen Synology-NAS belegt DSMs eigener
       # Login-Portal-/Reverse-Proxy-Dienst bereits 443, "address already in
       # use" beim Container-Start (real auf der Ziel-NAS aufgetreten,
-      # 2026-08-07). TLS/Zertifikat betrifft das nicht (DNS-01 braucht
-      # keinen bestimmten Port) -- innerhalb des Containers hört Caddy
-      # weiterhin ganz normal auf 443, nur der host-seitig veröffentlichte
-      # Port ändert sich. Erreichbar dann unter https://$DEMO_DOMAIN:8444
-      # (oder dem gewählten Port) statt ohne Portangabe.
+      # 2026-08-07). Innerhalb des Containers hört Caddy weiterhin ganz
+      # normal auf 443 (`tls internal` braucht wie DNS-01 keinen bestimmten
+      # externen Port), nur der host-seitig veröffentlichte Port ändert
+      # sich. Erreichbar dann unter https://$DEMO_DOMAIN:8444 (oder dem
+      # gewählten Port) statt ohne Portangabe.
       - '${DEMO_HTTPS_PORT:-8444}:443'
     volumes:
       - ./Caddyfile.demo:/etc/caddy/Caddyfile:ro

@@ -1,18 +1,29 @@
-# Demo-Gegenstück zu infra/Caddyfile (echtes Produktivsystem) -- gleiches
-# Muster: TLS per DNS-01 über Hetzner (kein offener Port 80 fürs
-# HTTP-01-Challenge nötig), ein Origin für beide Container. Läuft selbst als
-# Container im Demo-Compose-Stack (siehe docker-compose.demo.yml), deshalb
-# Service-Namen (`server`/`web`) statt `localhost` als Proxy-Ziel.
+# Demo-Gegenstück zu infra/Caddyfile (echtes Produktivsystem), ein Origin für
+# beide Container. Läuft selbst als Container im Demo-Compose-Stack (siehe
+# docker-compose.demo.yml), deshalb Service-Namen (`server`/`web`) statt
+# `localhost` als Proxy-Ziel.
 #
 # Bewusst NUR per VPN erreichbar (siehe docs/architecture.md, Ebene 12,
-# Demo-Abschnitt) -- der A-Record von {$DEMO_DOMAIN} zeigt auf die private
-# VPN-/LAN-IP der NAS, nicht auf eine öffentliche Adresse. Kein
-# Port-Forwarding am Router, kein öffentlicher Zugriff.
-{$DEMO_DOMAIN} {
-	tls {
-		dns hetzner {env.HETZNER_API_TOKEN}
-		propagation_delay 30s
-	}
+# Demo-Abschnitt) -- {$DEMO_DOMAIN} zeigt (falls per DNS aufgelöst) auf die
+# private VPN-/LAN-IP der NAS, {$DEMO_LAN_IP} ist dieselbe IP nochmal direkt
+# als zweiter erlaubter Name -- kein Port-Forwarding am Router, kein
+# öffentlicher Zugriff.
+#
+# TLS per `tls internal` (Caddys eigene, selbstsignierte interne CA) statt
+# DNS-01 über Hetzner: `caddy-dns/hetzner` v2 hat einen real bestätigten,
+# offenen Bug (github.com/caddy-dns/hetzner Issue #32 -- exakt derselbe
+# Fehler "invalid character '<' looking for beginning of value" beim
+# Anlegen des TXT-Records, real hier aufgetreten am 2026-08-07), keine
+# Konfigurationssache unsererseits. Da die Demo ohnehin nur per VPN
+# erreichbar ist und kein öffentlich vertrauenswürdiges Zertifikat
+# gebraucht wird ("IP-Zugriff wäre mir auch recht", hands-on bestätigt),
+# ist ein selbstsigniertes internes Zertifikat die pragmatischere Wahl --
+# einmalige Browser-Warnung statt Abhängigkeit von einem kaputten
+# Drittanbieter-Plugin. Bei Bedarf später zurück auf DNS-01 wechselbar,
+# sobald der Upstream-Bug behoben ist (infra/Dockerfile.caddy-Muster dafür
+# in der Git-Historie, siehe docs/architecture.md).
+{$DEMO_DOMAIN}, {$DEMO_LAN_IP} {
+	tls internal
 
 	# /api/events ausgenommen -- SSE ist ein offener Dauerstream einzelner
 	# kleiner Events, Encoding würde hier nur puffern/verzögern (dasselbe
