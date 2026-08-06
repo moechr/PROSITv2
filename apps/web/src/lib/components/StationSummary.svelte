@@ -621,13 +621,27 @@
 					     `$effect`+`graceHold.ts`-Zusammenspiel oben, hält den Key noch
 					     REMOVE_HOLD_MS in `displaySummary`, obwohl er in `summary`
 					     (der echten Datengrundlage) schon fehlt. -->
+					<!-- animate:flip NUR im Splitscreen, NICHT im Kiosk-Modus (hands-on
+					     gemeldet, 2026-08-06: "die Animation der Kacheln bei Gesamt ist
+					     noch komisch, das hüpft so" / "zappelt manchmal einfach so") --
+					     im Kiosk-Modus ändert `$lib/gridFit.ts` laufend die berechnete
+					     Spaltenzahl/Kachelhöhe (`--kiosk-cols`/`--kiosk-tile-height`), auch
+					     OHNE dass sich die tatsächliche Reihenfolge ändert. `animate:flip`
+					     kann Größenänderung durch das Raster selbst nicht von einer echten
+					     Positionsvertauschung unterscheiden und animiert dann jede
+					     Neuberechnung als Sprung mit -- genau das "Hüpfen"/"Zappeln".
+					     `duration: 0` macht die Positionierung im Kiosk-Modus wieder
+					     augenblicklich, ohne die `animate:flip`-Direktive selbst bedingt
+					     entfernen zu müssen (in Svelte nicht direkt möglich). Im
+					     Splitscreen (fester Spaltenzahl/keine Rasterneuberechnung) bleibt
+					     die sanfte Animation wie gewünscht bestehen. -->
 					<div
 						class="row"
 						class:big={!interactive}
 						class:has-error={groupError}
 						class:holding={isHolding}
 						out:slide={{ duration: 250 }}
-						animate:flip={{ duration: 350 }}
+						animate:flip={{ duration: interactive ? 350 : 0 }}
 					>
 						{#if isHolding}
 							<!-- Absichtlich leer: kein Inhalt, keine Buttons -- genau der
@@ -1048,6 +1062,13 @@
 		gap: var(--space-2);
 	}
 
+	/* Neutraler Grauton statt Grün (hands-on gemeldet, 2026-08-06: "sonst
+	   sieht man das grüne Drucker-Icon schlecht") -- ein grüner Chip-
+	   Hintergrund ließ das ebenfalls grüne "gedruckt"-Icon (`.print-status.
+	   printed`) kaum noch hervortreten. "Fertig" ist hier ohnehin der
+	   Normalfall jeder Zeile in dieser Leiste, keine eigene Statusfarbe
+	   nötig -- nur `.cancelled` (siehe unten) markiert weiterhin farblich
+	   den abweichenden Fall. */
 	.kiosk-finished-chip {
 		flex-shrink: 0;
 		display: inline-flex;
@@ -1055,8 +1076,9 @@
 		gap: 0.35em;
 		padding: 0.4em 0.5em 0.4em 0.8em;
 		border-radius: 999px;
-		background: var(--color-ok-bg);
-		color: var(--color-ok);
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		color: var(--color-text);
 		font-size: 1rem;
 		font-weight: 600;
 		white-space: nowrap;
