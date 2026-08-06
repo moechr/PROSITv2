@@ -1,0 +1,30 @@
+# Demo-Gegenstück zu infra/Caddyfile (echtes Produktivsystem) -- gleiches
+# Muster: TLS per DNS-01 über Hetzner (kein offener Port 80 fürs
+# HTTP-01-Challenge nötig), ein Origin für beide Container. Läuft selbst als
+# Container im Demo-Compose-Stack (siehe docker-compose.demo.yml), deshalb
+# Service-Namen (`server`/`web`) statt `localhost` als Proxy-Ziel.
+#
+# Bewusst NUR per VPN erreichbar (siehe docs/architecture.md, Ebene 12,
+# Demo-Abschnitt) -- der A-Record von {$DEMO_DOMAIN} zeigt auf die private
+# VPN-/LAN-IP der NAS, nicht auf eine öffentliche Adresse. Kein
+# Port-Forwarding am Router, kein öffentlicher Zugriff.
+{$DEMO_DOMAIN} {
+	tls {
+		dns hetzner {env.HETZNER_API_TOKEN}
+		propagation_delay 30s
+	}
+
+	# /api/events ausgenommen -- SSE ist ein offener Dauerstream einzelner
+	# kleiner Events, Encoding würde hier nur puffern/verzögern (dasselbe
+	# Argument wie im echten Produktivsystem, siehe infra/Caddyfile).
+	@compressible not path /api/events
+	encode @compressible zstd gzip
+
+	handle_path /api/* {
+		reverse_proxy server:3000 {
+			flush_interval -1
+		}
+	}
+
+	reverse_proxy web:5183
+}

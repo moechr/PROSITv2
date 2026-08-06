@@ -5,7 +5,13 @@ import pg from 'pg';
  * Server — kein Ersatz für die spätere Event-Profil-GUI aus Ebene 11.
  * Idempotent: löscht vorherige Dev-Daten über denselben festen Event-Namen,
  * bevor neu angelegt wird, damit `npm run seed` beliebig oft laufen darf.
+ *
+ * Event-Name per `SEED_EVENT_NAME` überschreibbar (Standard weiterhin
+ * "Dev-Fest") -- genutzt vom periodischen Demo-Reset (Ebene 12,
+ * `infra/demo-deploy.sh`), der bewusst ein eigenes "Demo-Fest"-Event nutzt,
+ * getrennt vom lokalen Dev-/Produktivbetrieb (docs/architecture.md).
  */
+const EVENT_NAME = process.env.SEED_EVENT_NAME ?? 'Dev-Fest';
 
 async function main() {
 	const databaseUrl = process.env.DATABASE_URL;
@@ -13,10 +19,11 @@ async function main() {
 
 	const pool = new pg.Pool({ connectionString: databaseUrl });
 	try {
-		await pool.query("delete from events where name = 'Dev-Fest'");
+		await pool.query('delete from events where name = $1', [EVENT_NAME]);
 
 		const { rows: [event] } = await pool.query<{ id: string }>(
-			"insert into events (name) values ('Dev-Fest') returning id"
+			'insert into events (name) values ($1) returning id',
+			[EVENT_NAME]
 		);
 
 		const room = (label: string, sortOrder: number) =>
@@ -160,7 +167,7 @@ async function main() {
 			);
 		}
 
-		console.log(`Dev-Fest angelegt (event_id=${event.id}): 2 Räume, 10 Tische, 3 Stationen, 12 bestellbare Produkte.`);
+		console.log(`${EVENT_NAME} angelegt (event_id=${event.id}): 2 Räume, 10 Tische, 3 Stationen, 12 bestellbare Produkte.`);
 		console.log('Küche/Pizza-Ofen: release_delay_seconds=30 (Änderungsfenster). Theke: 0 (sofort sichtbar, wie OrderSprinter "Nur Arbeitsbons").');
 	} finally {
 		await pool.end();

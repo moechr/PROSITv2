@@ -1,0 +1,47 @@
+# Produktions-Image für den Fastify-Server (Ebene 12 / Demo-Deployment,
+# siehe docs/architecture.md und infra/docker-compose.demo.yml). Zweistufig:
+# Build-Stage mit devDependencies für `tsc`, Runtime-Stage nur mit den
+# tatsächlich gebrauchten Produktions-Abhängigkeiten -- kleineres Image,
+# kein TypeScript/Vitest/etc. im laufenden Container.
+FROM node:20-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY tsconfig.json ./
+COPY src ./src
+RUN npm run build
+
+FROM node:20-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY --from=build /app/dist ./dist
+COPY db ./db
+# migrate.ts/seed.ts laufen per `tsx` (siehe package.json) -- eine
+# devDependency, die `npm ci --omit=dev` oben bewusst ausgelassen hat.
+# `npm install tsx` HIER als Nachbesserung schlug fehl (real getestet, per
+# Docker-Build verifiziert): mit gesetztem `NODE_ENV=production` überspringt
+# npm ein bereits in package.json als devDependency gelistetes Paket
+# stillschweigend ("up to date"), auch bei explizitem Install -- kein
+# Fehler, aber auch kein `tsx`-Binary in node_modules/.bin. Stattdessen aus
+# der Build-Stage kopiert, die tsx über den normalen `npm ci` (ohne
+# `--omit=dev`, siehe oben) bereits vollständig samt Abhängigkeiten hat --
+# genau die Version, die auch package-lock.json vorschreibt.
+#
+# node_modules/.bin/tsx ist selbst nur ein Symlink auf
+# ../tsx/dist/cli.mjs -- `COPY --from=... .bin/tsx` dereferenziert diesen
+# Symlink stillschweigend (kopiert den Dateiinhalt statt des Links, real
+# per Docker-Build verifiziert). cli.mjs importiert relativ zu seinem
+# EIGENEN Pfad weitere generierte Helper-Dateien (z. B.
+# `package-<hash>.mjs`) -- als dereferenzierte Kopie direkt in .bin/ liegt
+# cli.mjs am falschen Ort, die relativen Imports zeigen ins Leere
+# (`ERR_MODULE_NOT_FOUND`). Fix: .bin/tsx NICHT kopieren, sondern den
+# Symlink hier frisch anlegen, nachdem node_modules/tsx an seinem
+# korrekten Pfad liegt.
+COPY --from=build /app/node_modules/tsx ./node_modules/tsx
+RUN ln -s ../tsx/dist/cli.mjs ./node_modules/.bin/tsx
+COPY --from=build /app/node_modules/esbuild ./node_modules/esbuild
+COPY --from=build /app/node_modules/@esbuild ./node_modules/@esbuild
+EXPOSE 3000
+CMD ["node", "dist/index.js"]

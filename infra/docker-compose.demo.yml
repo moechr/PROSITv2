@@ -1,0 +1,72 @@
+# Demo-Deployment (Ebene 12, siehe docs/architecture.md) -- eigenständiger
+# Stack, getrennt von der lokalen Dev-Postgres (docker-compose.yml im
+# Projekt-Root) UND vom echten Produktivsystem (das läuft nativ auf der
+# Vereinsheim-Hardware, nicht containerisiert). Gedacht für eine Synology
+# NAS (Container Manager) oder jeden anderen Docker-fähigen Host, den man
+# nur per VPN erreicht -- kein Port-Forwarding/öffentliche IP nötig, das
+# TLS-Zertifikat kommt trotzdem per Hetzner-DNS-01 (derselbe Trick wie beim
+# echten Produktivsystem: der A-Record zeigt auf eine private IP,
+# "erreichbar" heißt hier "wer im VPN ist").
+#
+# Start: `docker compose -f infra/docker-compose.demo.yml --env-file infra/.env.demo up -d --build`
+# (siehe infra/.env.demo.example für die nötigen Werte, infra/demo-deploy.sh
+# für den automatisierten nächtlichen Ablauf).
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: prosit
+      POSTGRES_PASSWORD: ${DEMO_POSTGRES_PASSWORD}
+      POSTGRES_DB: prosit
+    volumes:
+      - prosit-demo-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U prosit -d prosit']
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  server:
+    build:
+      context: ../apps/server
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://prosit:${DEMO_POSTGRES_PASSWORD}@postgres:5432/prosit
+      PORT: 3000
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ../apps/web
+      args:
+        # Same-Origin über Caddy (Pfad /api/*, siehe Caddyfile.demo unten) --
+        # exakt dasselbe Muster wie apps/web/.env.production fürs echte
+        # Produktivsystem, hier nur mit der Demo-Subdomain.
+        VITE_API_BASE_URL: https://${DEMO_DOMAIN}/api
+    restart: unless-stopped
+    environment:
+      PORT: 5183
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      HETZNER_API_TOKEN: ${HETZNER_API_TOKEN}
+      DEMO_DOMAIN: ${DEMO_DOMAIN}
+    ports:
+      - '443:443'
+    volumes:
+      - ./Caddyfile.demo:/etc/caddy/Caddyfile:ro
+      - prosit-demo-caddy-data:/data
+      - prosit-demo-caddy-config:/config
+    depends_on:
+      - server
+      - web
+
+volumes:
+  prosit-demo-postgres-data:
+  prosit-demo-caddy-data:
+  prosit-demo-caddy-config:
