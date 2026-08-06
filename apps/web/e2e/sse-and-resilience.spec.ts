@@ -38,8 +38,19 @@ test('Bestellung erscheint per SSE fast live an der Station, nicht erst nach dem
 	const stationCtx = await browser.newContext();
 	const station = await stationCtx.newPage();
 	await station.goto('/station');
+	// Auf die ECHTE Netzwerkantwort warten statt auf eine Zähl-Heuristik zu
+	// vertrauen (hands-on gemeldet, 2026-08-06, per wiederholtem Testlauf
+	// gefunden: eine vorherige "zwei aufeinanderfolgende gleiche Messungen
+	// gelten als stabil"-Schleife hielt fälschlich zwei aufeinanderfolgende
+	// `0`-Messungen -- BEVOR die Seite überhaupt geladen hatte -- schon für
+	// stabil, `baseline` blieb dadurch bei 0 hängen) -- registriert VOR dem
+	// Klick, der die Navigation zur Station (und damit den ersten
+	// `/open-lines`-Abruf) auslöst, dasselbe bewährte Muster wie schon in
+	// `table-overview-badge.spec.ts` bei `/tables/overview`.
+	const openLinesLoaded = station.waitForResponse((r) => r.url().includes('/open-lines') && r.ok());
 	await station.getByRole('button', { name: STATION }).click();
 	await station.waitForURL(/\/station\/.+/);
+	await openLinesLoaded;
 	// Kein eigener "Nach Tisch"-Modus mehr (hands-on gemeldet, 2026-08-06,
 	// "kann ganz raus") -- der Default-Modus "Beides" zeigt StationOpenOrders
 	// (inkl. .table-group/.line, siehe unten) direkt mit, kein Umschalten nötig.
@@ -59,26 +70,16 @@ test('Bestellung erscheint per SSE fast live an der Station, nicht erst nach dem
 		has: station.locator('.table-name', { hasText: TABLE })
 	});
 	const lines = stammtischGroup.locator('.line .name', { hasText: PRODUCT });
-	// Nicht sofort als Baseline nehmen (hands-on gemeldet, 2026-08-06, per
-	// wiederholtem Testlauf reproduziert): der erste `/open-lines`-Abruf nach
-	// der Navigation ist noch nicht zwingend durch, ein zu früh gelesener
-	// Wert (oft 0) lässt den späteren Vergleich fehlschlagen, sobald der
-	// echte Abruf durchkommt. Vorher ein früherer, impliziter Klick auf den
-	// inzwischen entfernten "Nach Tisch"-Button hat dem zufällig genug Zeit
-	// gegeben -- jetzt explizit warten, bis sich die Anzahl über zwei
-	// Messungen hinweg nicht mehr ändert.
-	let baseline = await lines.count();
-	await expect
-		.poll(
-			async () => {
-				const current = await lines.count();
-				const stable = current === baseline;
-				baseline = current;
-				return stable;
-			},
-			{ timeout: 6000 }
-		)
-		.toBe(true);
+	// `openLinesLoaded` oben ist bereits durch, die erste echte Antwort ist
+	// also im DOM angekommen -- die vorherige "zwei gleiche Messungen gelten
+	// als stabil"-Schleife (hands-on gemeldet, 2026-08-06) ist damit
+	// überflüssig UND war selbst fehleranfällig (zwei aufeinanderfolgende
+	// `0`-Messungen vor dem ersten Laden zählten dort fälschlich schon als
+	// "stabil"). Eine winzige Wartezeit bleibt trotzdem sinnvoll: zwischen
+	// "Response-Header da" und "Svelte hat den Body verarbeitet und neu
+	// gerendert" liegen noch ein paar Millisekunden.
+	await station.waitForTimeout(200);
+	const baseline = await lines.count();
 
 	await sendOneUnit(waiter);
 	await expect(lines).toHaveCount(baseline + 1, { timeout: 6000 });
