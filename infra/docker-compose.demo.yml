@@ -57,7 +57,16 @@ services:
       HETZNER_API_TOKEN: ${HETZNER_API_TOKEN}
       DEMO_DOMAIN: ${DEMO_DOMAIN}
     ports:
-      - '443:443'
+      # Extern per DEMO_HTTPS_PORT konfigurierbar (Standard 8443) statt fix
+      # 443 -- auf manchen Synology-NAS belegt DSMs eigener
+      # Login-Portal-/Reverse-Proxy-Dienst bereits 443, "address already in
+      # use" beim Container-Start (real auf der Ziel-NAS aufgetreten,
+      # 2026-08-07). TLS/Zertifikat betrifft das nicht (DNS-01 braucht
+      # keinen bestimmten Port) -- innerhalb des Containers hört Caddy
+      # weiterhin ganz normal auf 443, nur der host-seitig veröffentlichte
+      # Port ändert sich. Erreichbar dann unter https://$DEMO_DOMAIN:8443
+      # (oder dem gewählten Port) statt ohne Portangabe.
+      - '${DEMO_HTTPS_PORT:-8443}:443'
     volumes:
       - ./Caddyfile.demo:/etc/caddy/Caddyfile:ro
       - prosit-demo-caddy-data:/data
