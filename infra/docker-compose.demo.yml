@@ -51,7 +51,9 @@ services:
       PORT: 5183
 
   caddy:
-    image: caddy:2-alpine
+    build:
+      context: .
+      dockerfile: Dockerfile.caddy
     restart: unless-stopped
     environment:
       HETZNER_API_TOKEN: ${HETZNER_API_TOKEN}
