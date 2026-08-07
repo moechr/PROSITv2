@@ -483,7 +483,14 @@
 				{#each sortedCart as line (line.lineId)}
 					<div class="cart-line">
 						<div class="cart-line-info">
-							<span class="line-title">{line.qty}× {line.name}</span>
+							<!-- Name und Preis in einer Zeile, lange Artikelnamen werden
+							     abgeschnitten statt den Preis in eine eigene Zeile zu
+							     drängen (hands-on gemeldet, 2026-08-08); Sonderwunsch bleibt
+							     wie gehabt eine eigene Zeile darunter. -->
+							<span class="title-row">
+								<span class="line-title">{line.qty}× {line.name}</span>
+								<span class="price">{lineTotal(line).toFixed(2)}&nbsp;€</span>
+							</span>
 							{#if line.note}
 								<span class="note">{line.note}</span>
 							{/if}
@@ -493,7 +500,6 @@
 									{line.basePrice.toFixed(2)}&nbsp;€
 								</span>
 							{/if}
-							<span class="price">{lineTotal(line).toFixed(2)}&nbsp;€</span>
 						</div>
 						<!-- Zwei eigene, deutlich getrennte Buttons statt eines im Fließtext
 						     versteckten Stift-Icons (Nutzerfeedback: Bearbeiten-Affordanz war
@@ -854,13 +860,24 @@
 	.cart-line-info {
 		display: flex;
 		flex-direction: column;
-		align-items: flex-start;
 		gap: 0.15em;
 		flex: 1;
 		min-width: 0;
 	}
 
+	.title-row {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-2);
+		min-width: 0;
+	}
+
 	.line-title {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		font-weight: 600;
 	}
 
@@ -871,6 +888,7 @@
 	}
 
 	.price {
+		flex-shrink: 0;
 		font-weight: 600;
 	}
 

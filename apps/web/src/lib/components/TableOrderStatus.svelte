@@ -352,12 +352,24 @@
 					{:else}
 						{@const first = group.lines[0]}
 						{@const expanded = isGroupExpanded(group.key)}
-						<div
+						<!-- Die GANZE Zeile ist der Tap-Ziel, nicht nur der Textbereich
+						     (hands-on gemeldet, 2026-08-08: "das Ausklappen ... klappt
+						     beim Pfeil-Button gar nicht. Der Bereich ist nicht
+						     tippbar") -- vorher lag der Klick-Handler nur auf einem
+						     inneren `.group-summary`-Button, der Pfeil daneben (in
+						     `.line-right`, optisch inzwischen wie ein eigener Button
+						     gerahmt) gehörte gar nicht dazu und tat beim Antippen
+						     nichts. Jetzt ist die ganze `.line`/`.group-row` selbst ein
+						     `<button>`, StatusChip (reines `<span>`, keine eigene
+						     Interaktion) darf darin verschachtelt sein. -->
+						<button
 							class="line group-row"
 							class:done={first.status === 'fertig' || first.status === 'serviert'}
 							class:cancelled={first.status === 'storniert'}
+							onclick={() => toggleGroup(group.key)}
+							aria-expanded={expanded}
 						>
-							<button class="line-main group-summary" onclick={() => toggleGroup(group.key)} aria-expanded={expanded}>
+							<span class="line-main">
 								<span class="qty-name">{group.qty}× {first.name}</span>
 								<span class="line-ids" title="Kennungen dieser Positionen">
 									{#each group.lines as l (l.lineId)}<span class="line-id">#{shortLineId(l.lineId)}</span>{/each}
@@ -371,16 +383,16 @@
 										· {estimatedPrepText(first)}
 									{/if}
 								</span>
-							</button>
-							<div class="line-right">
+							</span>
+							<span class="line-right">
 								<StatusChip variant={statusVariant[first.status]} label={statusLabel[first.status]} />
 								<span class="chevron-badge" class:open={expanded}>
 									<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 										<path d="m6 9 6 6 6-6" />
 									</svg>
 								</span>
-							</div>
-						</div>
+							</span>
+						</button>
 						{#if expanded}
 							<div class="group-details">
 								{#each group.lines as line (line.lineId)}
@@ -607,16 +619,25 @@
 
 	/* Zusammengefasste Zeile für mehrere gleiche Positionen (hands-on
 	   gemeldet, 2026-08-07: "identische Artikel zusammengruppiert ...
-	   dennoch einzelne IDs bestehen bleiben") -- als <button> statt <div>,
-	   weil die ganze Kopfzeile antippbar ist (Ein-/Ausklappen), Reset der
-	   Button-Grundstile auf exakt das vorherige `.line-main`-Layout. */
-	.group-summary {
-		all: unset;
-		display: flex;
-		flex-direction: column;
-		gap: 0.2em;
-		min-width: 0;
-		flex: 1;
+	   dennoch einzelne IDs bestehen bleiben") -- die GANZE Zeile ist ein
+	   <button> (hands-on gemeldet, 2026-08-08: ein zunächst nur innen
+	   liegender Button ließ den Pfeil-Bereich daneben untippbar wirken).
+	   `display:flex`/`padding`/`border-bottom` etc. kommen weiterhin von
+	   `.line` (gemeinsame Klasse) -- hier nur die button-eigenen
+	   Browser-Vorgaben zurückgesetzt, NICHT per `all: unset` (das würde
+	   auch `.line`s Padding/Rahmen mit wegräumen). `border: none` gefolgt
+	   von `border-bottom` in derselben Regel gewinnt gezielt nur für die
+	   Unterkante zurück, unabhängig von der Regel-Reihenfolge im Stylesheet. */
+	.group-row {
+		width: 100%;
+		box-sizing: border-box;
+		border: none;
+		border-bottom: 1px solid var(--color-border);
+		background: none;
+		font: inherit;
+		color: inherit;
+		text-align: left;
+		margin: 0;
 		cursor: pointer;
 	}
 
