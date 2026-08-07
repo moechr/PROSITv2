@@ -135,10 +135,19 @@
 	let isFullSelection = $derived(bill ? bill.lines.every((l) => (selected[l.lineId] ?? 0) === l.openQty) : false);
 	let hasSelection = $derived(selectedTotal > 0);
 
-	/** Ein Tap auf die Summenzeile wählt alles aus (schnellster Weg zur ganzen Rechnung) bzw. wieder ab. */
+	/**
+	 * Ein Tap auf die Summenzeile wählt alles aus (schnellster Weg zur ganzen
+	 * Rechnung) -- kein Abwählen mehr, sobald schon alles ausgewählt ist
+	 * (hands-on gemeldet, 2026-08-08: "nach der Maximalauswahl [soll] nicht
+	 * auf abgewählt gesprungen werden, sondern einfach bei max stehen
+	 * bleiben") -- dasselbe Verhalten wie einzelne Positionen bereits hatten
+	 * (`incrementGroup` tut bei erreichtem Maximum ebenfalls einfach nichts
+	 * mehr). Reduzieren bleibt weiterhin über die einzelnen Minus-Buttons
+	 * pro Position möglich.
+	 */
 	function toggleAll() {
-		if (!bill) return;
-		selected = Object.fromEntries(bill.lines.map((l) => [l.lineId, isFullSelection ? 0 : l.openQty]));
+		if (!bill || isFullSelection) return;
+		selected = Object.fromEntries(bill.lines.map((l) => [l.lineId, l.openQty]));
 	}
 
 	/**
@@ -316,8 +325,8 @@
 	     nie aus dem Blick gerät. -->
 	{#if bill && bill.lines.length > 0}
 		<div class="footer">
-			<button class="total" onclick={toggleAll}>
-				<span>{isFullSelection ? 'Alles abwählen' : hasSelection ? 'Teilbetrag · alles auswählen' : 'Alles auswählen'}</span>
+			<button class="total" onclick={toggleAll} disabled={isFullSelection}>
+				<span>{isFullSelection ? 'Alles ausgewählt' : hasSelection ? 'Teilbetrag · alles auswählen' : 'Alles auswählen'}</span>
 				<span>{selectedTotal.toFixed(2)}&nbsp;€</span>
 			</button>
 
@@ -350,8 +359,13 @@
 			<!-- Fester Platzhalter, immer gerendert (auch leer): ohne das hier
 			     reservierte Mindesthöhe sprang der Bestätigen-Button beim Tippen im
 			     "Erhalten"-Feld ständig auf/ab, sobald der Rückgeldbereich erschien
-			     oder verschwand -- störend im produktiven Einsatz (Nutzerfeedback). -->
-			<div class="change-area">
+			     oder verschwand -- störend im produktiven Einsatz (Nutzerfeedback).
+			     Höhe richtet sich danach, ob überhaupt eine zweite Zeile (Trinkgeld-
+			     Checkbox) möglich ist (hands-on gemeldet, 2026-08-08: "warum ist ...
+			     so viel Platz" -- die feste Reserve war für zwei Zeilen bemessen,
+			     obwohl die Trinkgeld-Checkbox standardmäßig aus ist und dann nie
+			     erscheint). -->
+			<div class="change-area" class:tall={billingSettings.tipAsChangeEnabled}>
 				{#if givenTooLow}
 					<p class="error">Erhaltener Betrag ist niedriger als {isFullSelection ? 'die Gesamtsumme' : 'der Teilbetrag'}.</p>
 				{:else if difference > 0}
@@ -599,6 +613,14 @@
 		cursor: pointer;
 	}
 
+	/* Bereits alles ausgewählt -- der Tap tut jetzt nichts mehr (siehe
+	   `toggleAll`), sichtbar als deaktiviert statt weiter wie ein aktiver
+	   Button auszusehen. */
+	.total:disabled {
+		opacity: 0.7;
+		cursor: default;
+	}
+
 	.total span:first-child {
 		font-size: 0.85rem;
 		font-weight: 600;
@@ -711,10 +733,16 @@
 		opacity: 0.85;
 	}
 
-	/* Feste Mindesthöhe für zwei Zeilen (Rückgeld/Trinkgeld-Text + Checkbox-
-	   Zeile) -- bleibt leer, aber gleich hoch, wenn (noch) nichts einzutragen
-	   ist, damit der Bestätigen-Button darunter nicht ständig springt. */
+	/* Feste Mindesthöhe -- bleibt leer, aber gleich hoch, wenn (noch) nichts
+	   einzutragen ist, damit der Bestätigen-Button darunter nicht ständig
+	   springt. Nur eine Zeile (Rückgeld-Text) standardmäßig; die zweite
+	   Zeile (Trinkgeld-Checkbox) gibt es nur bei eingeschaltetem
+	   `billingSettings.tipAsChangeEnabled` -- die Reserve wächst dann mit. */
 	.change-area {
+		min-height: 1.6em;
+	}
+
+	.change-area.tall {
 		min-height: 3.4em;
 	}
 

@@ -28,6 +28,12 @@ test.beforeEach(async ({ request }) => {
 		const lines = bill.lines.map((l: { lineId: string; openQty: number }) => ({ lineId: l.lineId, qty: l.openQty }));
 		await request.post(`${API_BASE}/tables/${table.id}/pay`, { data: { lines, tipAmount: 0 } });
 	}
+	// Auf "tab" zurücksetzen, unabhängig vom bisherigen Stand (derselbe Grund
+	// wie in table-overview-badge.spec.ts) -- dieser Test öffnet den
+	// Zahldialog selbst über den neuen "Bezahlen"-Header-Button; steht der
+	// Tisch noch auf "sofort", poppt der Dialog schon automatisch nach
+	// "Bestellung senden" auf und blockiert den nachfolgenden manuellen Klick.
+	await request.patch(`${API_BASE}/tables/${table.id}/billing-mode`, { data: { billingMode: 'tab' } });
 });
 
 test('Zahldialog: Teilbetrag antippen, Trinkgeld eintragen, in zwei Runden fertig kassieren', async ({ page }) => {
@@ -102,11 +108,15 @@ test('Zahldialog: Teilbetrag antippen, Trinkgeld eintragen, in zwei Runden ferti
 	// Eingabe "5,00 €".
 	await expect(page.getByLabel('Erhaltenen Betrag eingeben')).not.toContainText('5,00');
 
-	// Summenzeile antippen wählt den Rest komplett aus -> "Alles abwählen"-Beschriftung, ganzer Restbetrag.
+	// Summenzeile antippen wählt den Rest komplett aus -> "Alles ausgewählt"-
+	// Beschriftung (kein Abwählen mehr möglich, hands-on gemeldet,
+	// 2026-08-08: "nach der Maximalauswahl ... einfach bei max stehen
+	// bleiben"), ganzer Restbetrag.
 	await page.locator('.total').click();
 	await expect(line).toContainText('2×');
-	await expect(page.locator('.total')).toContainText('Alles abwählen');
+	await expect(page.locator('.total')).toContainText('Alles ausgewählt');
 	await expect(page.locator('.total')).toContainText('6.00');
+	await expect(page.locator('.total')).toBeDisabled();
 
 	await page.getByRole('button', { name: 'Als bezahlt markieren' }).click();
 	await expect(page.getByRole('heading', { name: 'Bezahlen' })).not.toBeVisible();
