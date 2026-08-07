@@ -76,39 +76,62 @@ async function main() {
 			[event.id]
 		);
 
-		const product = (name: string, category: string, price: number, stock: number | null, isPseudo = false) =>
+		// Eigene Kategorien-Tabelle statt Freitext (Ebene 11, db/migrations/0008_categories.sql).
+		const category = (name: string, sortOrder: number) =>
+			pool
+				.query<{ id: string }>('insert into categories (event_id, name, sort_order) values ($1, $2, $3) returning id', [
+					event.id,
+					name,
+					sortOrder
+				])
+				.then((r) => r.rows[0].id);
+
+		// "Komponenten" statt "Basis" (hands-on gemeldet, 2026-08-08: reine
+		// Zutaten-Bausteine sind eigentlich keine Kategorie im Sinne der
+		// Bestellansicht -- is_pseudo-Produkte werden von GET /menu ohnehin
+		// komplett herausgefiltert, tauchen also nie als Kategorie-Reiter beim
+		// Kellner auf. Diese Kategorie existiert rein für die Übersicht in der
+		// Verwaltung; Kategorien sind seit Ebene 11 frei umbenennbar, dieser
+		// Name ist also nur ein sinnvoller Default, keine feste Vorgabe.
+		const catGetraenke = await category('Getränke', 0);
+		const catBasis = await category('Komponenten', 1);
+		const catBeilage = await category('Beilage', 2);
+		const catGerichte = await category('Gerichte', 3);
+		const catPizzen = await category('Pizzen', 4);
+
+		const product = (name: string, categoryId: string, price: number, stock: number | null, isPseudo = false) =>
 			pool
 				.query<{ id: string }>(
-					'insert into products (event_id, name, category, price, stock, is_pseudo) values ($1, $2, $3, $4, $5, $6) returning id',
-					[event.id, name, category, price, stock, isPseudo]
+					'insert into products (event_id, name, category_id, price, stock, is_pseudo) values ($1, $2, $3, $4, $5, $6) returning id',
+					[event.id, name, categoryId, price, stock, isPseudo]
 				)
 				.then((r) => r.rows[0].id);
 
 		// Getränke — unbegrenzt (kein Bestand, stock null), Theke.
-		const bier = await product('Bier 0,5l', 'Getränke', 4, null);
-		const radler = await product('Radler 0,5l', 'Getränke', 4, null);
-		const weizen = await product('Weizen 0,5l', 'Getränke', 4.2, null);
-		const spezi = await product('Spezi 0,5l', 'Getränke', 3, null);
-		const wasser = await product('Wasser 0,5l', 'Getränke', 2.5, null);
+		const bier = await product('Bier 0,5l', catGetraenke, 4, null);
+		const radler = await product('Radler 0,5l', catGetraenke, 4, null);
+		const weizen = await product('Weizen 0,5l', catGetraenke, 4.2, null);
+		const spezi = await product('Spezi 0,5l', catGetraenke, 3, null);
+		const wasser = await product('Wasser 0,5l', catGetraenke, 2.5, null);
 
 		// Basis-Zutaten — nicht selbst bestellbar (is_pseudo).
-		const currywurst = await product('Currywurst', 'Basis', 0, 8, true);
-		const schnitzelroh = await product('Schnitzel (roh)', 'Basis', 0, 6, true);
+		const currywurst = await product('Currywurst', catBasis, 0, 8, true);
+		const schnitzelroh = await product('Schnitzel (roh)', catBasis, 0, 6, true);
 
 		// Beilagen — selbst bestellbar UND Zutat in Kombigerichten.
-		const pommes = await product('Portion Pommes', 'Beilage', 3.5, 12);
-		const semmel = await product('Semmel', 'Beilage', 1, 20);
+		const pommes = await product('Portion Pommes', catBeilage, 3.5, 12);
+		const semmel = await product('Semmel', catBeilage, 1, 20);
 
 		// Gerichte — Küche.
-		const currywurstMitPommes = await product('Currywurst mit Pommes', 'Gerichte', 7.5, null);
-		const currywurstMitSemmel = await product('Currywurst mit Semmel', 'Gerichte', 6, null);
-		const schnitzelMitPommes = await product('Schnitzel mit Pommes', 'Gerichte', 9.5, null);
-		const currywurstMitSemmelUndPommes = await product('Currywurst-Teller (Semmel + Pommes)', 'Gerichte', 8.5, null);
+		const currywurstMitPommes = await product('Currywurst mit Pommes', catGerichte, 7.5, null);
+		const currywurstMitSemmel = await product('Currywurst mit Semmel', catGerichte, 6, null);
+		const schnitzelMitPommes = await product('Schnitzel mit Pommes', catGerichte, 9.5, null);
+		const currywurstMitSemmelUndPommes = await product('Currywurst-Teller (Semmel + Pommes)', catGerichte, 8.5, null);
 
 		// Pizzen — eigener Bestand, kein Zutatenmodell nötig (keine geteilte Basis).
-		const pizzaSalami = await product('Pizza Salami', 'Pizzen', 7.5, 10);
-		const pizzaMargherita = await product('Pizza Margherita', 'Pizzen', 6.5, 10);
-		const pizzaSchinken = await product('Pizza Schinken', 'Pizzen', 7.5, 0); // Demo: ausverkauft
+		const pizzaSalami = await product('Pizza Salami', catPizzen, 7.5, 10);
+		const pizzaMargherita = await product('Pizza Margherita', catPizzen, 6.5, 10);
+		const pizzaSchinken = await product('Pizza Schinken', catPizzen, 7.5, 0); // Demo: ausverkauft
 
 		await pool.query(
 			`insert into product_ingredients (product_id, ingredient_id) values

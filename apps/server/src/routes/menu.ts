@@ -37,13 +37,13 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			pool.query<{
 				id: string;
 				name: string;
-				category: string;
+				category_id: string | null;
 				price: string;
 				stock: number | null;
 				is_pseudo: boolean;
 				avg_prep_seconds: string | null;
 			}>(
-				'select id, name, category, price, stock, is_pseudo, avg_prep_seconds from products where event_id = $1 order by sort_order, name',
+				'select id, name, category_id, price, stock, is_pseudo, avg_prep_seconds from products where event_id = $1 order by sort_order, name',
 				[eventId]
 			),
 			pool.query<{ product_id: string; ingredient_id: string }>(
@@ -82,7 +82,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 				return {
 					id: p.id,
 					name: p.name,
-					category: p.category,
+					categoryId: p.category_id,
 					price: Number(p.price),
 					available: stock === null || stock > 0,
 					stock,
@@ -94,6 +94,118 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			});
 
 		return reply.send({ products: visible });
+	});
+
+	/**
+	 * Kategorien-Verwaltung (Ebene 11, hands-on gemeldet, 2026-08-08: "eigene
+	 * Kategorien-Tabelle mit fester Sortierung" statt reinem Freitext auf
+	 * `products.category`, siehe db/migrations/0008_categories.sql) -- leer
+	 * anlegbar, umbenennbar, per Auf/Ab-Tausch mit dem direkten Nachbarn neu
+	 * sortierbar (kein volles Drag&Drop-Neuindizieren nötig, reicht für die
+	 * bei einem Vereinsfest üblichen Handvoll Kategorien).
+	 */
+	app.get('/categories', async (_request, reply) => {
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const { rows } = await pool.query<{ id: string; name: string; sort_order: number }>(
+			'select id, name, sort_order from categories where event_id = $1 order by sort_order, name',
+			[eventId]
+		);
+		return reply.send({ categories: rows.map((c) => ({ id: c.id, name: c.name, sortOrder: c.sort_order })) });
+	});
+
+	app.post('/categories', async (request, reply) => {
+		const body = z.object({ name: z.string().min(1) }).safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const {
+			rows: [{ max }]
+		} = await pool.query<{ max: number | null }>('select max(sort_order) as max from categories where event_id = $1', [
+			eventId
+		]);
+		const {
+			rows: [category]
+		} = await pool.query<{ id: string }>(
+			'insert into categories (event_id, name, sort_order) values ($1, $2, $3) returning id',
+			[eventId, body.data.name, (max ?? -1) + 1]
+		);
+		eventBus.publish({ type: 'menu' });
+		return reply.code(201).send({ id: category.id });
+	});
+
+	app.patch('/categories/:id', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		const body = z.object({ name: z.string().min(1) }).safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rowCount } = await pool.query('update categories set name = $2 where id = $1', [
+			params.data.id,
+			body.data.name
+		]);
+		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+		eventBus.publish({ type: 'menu' });
+		return reply.send({ id: params.data.id });
+	});
+
+	/** Tauscht die Sortierposition mit dem direkten Nachbarn -- schon ganz oben/unten heißt einfach "nichts zu tun", kein Fehler. */
+	app.post('/categories/:id/move', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		const body = z.object({ direction: z.enum(['up', 'down']) }).safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const {
+			rows: [current]
+		} = await pool.query<{ event_id: string; sort_order: number }>(
+			'select event_id, sort_order from categories where id = $1',
+			[params.data.id]
+		);
+		if (!current) return reply.code(404).send({ error: 'not_found' });
+
+		const comparator = body.data.direction === 'up' ? '<' : '>';
+		const order = body.data.direction === 'up' ? 'desc' : 'asc';
+		const {
+			rows: [neighbor]
+		} = await pool.query<{ id: string; sort_order: number }>(
+			`select id, sort_order from categories where event_id = $1 and sort_order ${comparator} $2 order by sort_order ${order} limit 1`,
+			[current.event_id, current.sort_order]
+		);
+		if (!neighbor) return reply.send({ id: params.data.id });
+
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await client.query('update categories set sort_order = $2 where id = $1', [params.data.id, neighbor.sort_order]);
+			await client.query('update categories set sort_order = $2 where id = $1', [neighbor.id, current.sort_order]);
+			await client.query('commit');
+			eventBus.publish({ type: 'menu' });
+			return reply.send({ id: params.data.id });
+		} catch (err) {
+			await client.query('rollback');
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		} finally {
+			client.release();
+		}
+	});
+
+	/** `products.category_id … on delete set null` -- betroffene Produkte werden "ohne Kategorie" statt dass das Löschen blockiert, kein Vorab-Check nötig (anders als beim Löschen einer noch als Zutat verwendeten Produkt-Zeile weiter unten). */
+	app.delete('/categories/:id', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rowCount } = await pool.query('delete from categories where id = $1', [params.data.id]);
+		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+		eventBus.publish({ type: 'menu' });
+		return reply.send({ id: params.data.id });
 	});
 
 	app.get('/sitzplan', async (_request, reply) => {
@@ -165,8 +277,8 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
 		const [products, edges, stations] = await Promise.all([
-			pool.query<{ id: string; name: string; category: string; price: string; stock: number | null; is_pseudo: boolean }>(
-				'select id, name, category, price, stock, is_pseudo from products where event_id = $1 order by category, sort_order, name',
+			pool.query<{ id: string; name: string; category_id: string | null; price: string; stock: number | null; is_pseudo: boolean }>(
+				'select id, name, category_id, price, stock, is_pseudo from products where event_id = $1 order by sort_order, name',
 				[eventId]
 			),
 			pool.query<{ product_id: string; ingredient_id: string }>(
@@ -196,7 +308,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			products: products.rows.map((p) => ({
 				id: p.id,
 				name: p.name,
-				category: p.category,
+				categoryId: p.category_id,
 				price: Number(p.price),
 				stock: p.stock,
 				isPseudo: p.is_pseudo,
@@ -219,7 +331,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 	 */
 	const productBody = z.object({
 		name: z.string().min(1),
-		category: z.string(),
+		categoryId: z.string().uuid().nullable(),
 		price: z.number().min(0),
 		stock: z.number().int().nullable(),
 		stationId: z.string().uuid().nullable(),
@@ -241,8 +353,8 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			const {
 				rows: [product]
 			} = await client.query<{ id: string }>(
-				'insert into products (event_id, name, category, price, stock, is_pseudo) values ($1, $2, $3, $4, $5, $6) returning id',
-				[eventId, body.data.name, body.data.category, body.data.price, body.data.stock, body.data.isPseudo]
+				'insert into products (event_id, name, category_id, price, stock, is_pseudo) values ($1, $2, $3, $4, $5, $6) returning id',
+				[eventId, body.data.name, body.data.categoryId, body.data.price, body.data.stock, body.data.isPseudo]
 			);
 			if (body.data.stationId) {
 				await client.query('insert into product_stations (product_id, station_id) values ($1, $2)', [
@@ -278,8 +390,8 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		try {
 			await client.query('begin');
 			const { rowCount } = await client.query(
-				'update products set name = $2, category = $3, price = $4, stock = $5, is_pseudo = $6 where id = $1',
-				[params.data.id, body.data.name, body.data.category, body.data.price, body.data.stock, body.data.isPseudo]
+				'update products set name = $2, category_id = $3, price = $4, stock = $5, is_pseudo = $6 where id = $1',
+				[params.data.id, body.data.name, body.data.categoryId, body.data.price, body.data.stock, body.data.isPseudo]
 			);
 			if (rowCount === 0) {
 				await client.query('rollback');

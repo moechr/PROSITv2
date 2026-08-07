@@ -13,7 +13,8 @@ export const LOW_STOCK_THRESHOLD = 3;
 export interface Product {
 	id: string;
 	name: string;
-	category: string;
+	/** null = ohne Kategorie -- Kategorien sind seit Ebene 11 ein eigenes Objekt statt Freitext, siehe `Category` unten. */
+	categoryId: string | null;
 	price: number;
 	available: boolean;
 	/** null = keine Bestandsführung (unbegrenzt), z. B. Fassbier. */
@@ -21,6 +22,18 @@ export interface Product {
 	stationId: string | null;
 	/** Gleitender Mittelwert der Zubereitungsdauer in Sekunden (Ebene 7) -- null, solange noch nie eine Position dieses Produkts abgeschlossen wurde. */
 	avgPrepSeconds: number | null;
+}
+
+/**
+ * Eigenes Objekt statt reinem Freitext auf `products.category` (Ebene 11,
+ * hands-on gemeldet, 2026-08-08: "eigene Kategorien-Tabelle mit fester
+ * Sortierung") -- lässt sich leer anlegen, umbenennen und per fester
+ * `sortOrder` sortieren, siehe db/migrations/0008_categories.sql.
+ */
+export interface Category {
+	id: string;
+	name: string;
+	sortOrder: number;
 }
 
 export function isLowStock(product: Pick<Product, 'stock' | 'available'>): boolean {
@@ -56,6 +69,7 @@ export interface Station {
  */
 class Catalog {
 	products = $state<Product[]>([]);
+	categories = $state<Category[]>([]);
 	rooms = $state<Room[]>([]);
 	stations = $state<Station[]>([]);
 	loaded = $state(false);
@@ -91,12 +105,14 @@ class Catalog {
 
 	private async load() {
 		try {
-			const [menu, sitzplan, stations] = await Promise.all([
+			const [menu, categories, sitzplan, stations] = await Promise.all([
 				fetch(`${apiBase}/menu`).then((r) => r.json() as Promise<{ products: Product[] }>),
+				fetch(`${apiBase}/categories`).then((r) => r.json() as Promise<{ categories: Category[] }>),
 				fetch(`${apiBase}/sitzplan`).then((r) => r.json() as Promise<{ rooms: Room[] }>),
 				fetch(`${apiBase}/stations`).then((r) => r.json() as Promise<{ stations: Station[] }>)
 			]);
 			this.products = menu.products;
+			this.categories = categories.categories;
 			this.rooms = sitzplan.rooms;
 			this.stations = stations.stations;
 			this.error = null;
@@ -124,11 +140,21 @@ class Catalog {
 		}
 	}
 
-	/** Gezielter Nachlade-Pfad für SSE-"menu"-Events — nur der Bestand ändert sich zur Laufzeit, Sitzplan/Stationen nicht. */
+	/**
+	 * Gezielter Nachlade-Pfad für SSE-"menu"-Events -- ursprünglich nur der
+	 * Bestand, jetzt auch die Kategorien (Ebene 11: in der Verwaltung
+	 * umbenannt/umsortiert/gelöscht, dasselbe grobkörnige Event wie bei jeder
+	 * anderen Speisekarten-Änderung, siehe events/bus.ts). Sitzplan/Stationen
+	 * ändern sich zur Laufzeit weiterhin nie über diesen Pfad.
+	 */
 	private async refreshMenu() {
 		try {
-			const menu = await fetch(`${apiBase}/menu`).then((r) => r.json() as Promise<{ products: Product[] }>);
+			const [menu, categories] = await Promise.all([
+				fetch(`${apiBase}/menu`).then((r) => r.json() as Promise<{ products: Product[] }>),
+				fetch(`${apiBase}/categories`).then((r) => r.json() as Promise<{ categories: Category[] }>)
+			]);
 			this.products = menu.products;
+			this.categories = categories.categories;
 			this.persistCache();
 		} catch {
 			// Verbindung kurz weg/Server nicht erreichbar — kein eigener Retry
@@ -141,7 +167,12 @@ class Catalog {
 		try {
 			localStorage.setItem(
 				CACHE_KEY,
-				JSON.stringify({ products: this.products, rooms: this.rooms, stations: this.stations })
+				JSON.stringify({
+					products: this.products,
+					categories: this.categories,
+					rooms: this.rooms,
+					stations: this.stations
+				})
 			);
 		} catch {
 			// Speicher voll/gesperrt — kein Beinbruch, nur kein Fallback beim nächsten Kaltstart.
@@ -153,8 +184,14 @@ class Catalog {
 		try {
 			const raw = localStorage.getItem(CACHE_KEY);
 			if (!raw) return;
-			const cached = JSON.parse(raw) as { products: Product[]; rooms: Room[]; stations: Station[] };
+			const cached = JSON.parse(raw) as {
+				products: Product[];
+				categories?: Category[];
+				rooms: Room[];
+				stations: Station[];
+			};
 			this.products = cached.products;
+			this.categories = cached.categories ?? [];
 			this.rooms = cached.rooms;
 			this.stations = cached.stations;
 			this.loaded = true;
@@ -184,8 +221,14 @@ class Catalog {
 		this.load();
 	}
 
-	get categories(): string[] {
-		return [...new Set(this.products.map((p) => p.category))];
+	/**
+	 * Erzwingt ein sofortiges Nachladen von Speisekarte+Kategorien -- für die
+	 * Verwaltung (Ebene 11): nach einer eigenen Änderung dort nicht auf den
+	 * SSE-"menu"-Roundtrip warten müssen (kommt ohnehin gleich hinterher,
+	 * das hier macht nur die eigene Seite selbst spürbar schneller sichtbar).
+	 */
+	async refreshCatalog(): Promise<void> {
+		await this.refreshMenu();
 	}
 
 	productById(productId: string): Product | undefined {
@@ -195,6 +238,11 @@ class Catalog {
 	stationLabel(stationId: string | null): string {
 		if (!stationId) return '–';
 		return this.stations.find((s) => s.id === stationId)?.name ?? stationId;
+	}
+
+	categoryLabel(categoryId: string | null): string {
+		if (!categoryId) return 'Ohne Kategorie';
+		return this.categories.find((c) => c.id === categoryId)?.name ?? categoryId;
 	}
 
 	tableById(tableId: string): { table: Table; roomLabel: string } | undefined {

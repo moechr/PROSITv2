@@ -14,7 +14,8 @@ export interface PrintInstance {
 export interface AdminProduct {
 	id: string;
 	name: string;
-	category: string;
+	/** null = ohne Kategorie -- Kategorien sind ein eigenes Objekt, siehe `AdminCategory`/catalog.svelte.ts. */
+	categoryId: string | null;
 	price: number;
 	stock: number | null;
 	isPseudo: boolean;
@@ -53,7 +54,7 @@ export async function updateProduct(id: string, input: ProductInput): Promise<vo
 	);
 }
 
-/** Wirft bei 409 (Produkt schon bestellt, `on delete restrict`) den vom Server mitgelieferten verständlichen Text statt eines generischen Fallbacks. */
+/** Wirft bei 409 (Produkt schon bestellt, `on delete restrict`, oder noch als Zutat verwendet) den vom Server mitgelieferten verständlichen Text statt eines generischen Fallbacks. */
 export async function deleteProduct(id: string): Promise<void> {
 	const res = await fetch(`${apiBase}/products/${id}`, { method: 'DELETE' });
 	if (res.ok) return;
@@ -62,6 +63,50 @@ export async function deleteProduct(id: string): Promise<void> {
 		throw new Error(body?.message ?? 'Produkt kann nicht gelöscht werden.');
 	}
 	throw new Error(`Produkt konnte nicht gelöscht werden (${res.status})`);
+}
+
+/**
+ * Kategorien-Verwaltung (Ebene 11) -- eigenes Objekt statt reinem Freitext
+ * auf `products.category`, siehe `Category` in catalog.svelte.ts für die
+ * Begründung. `moveCategory` tauscht die Position mit dem direkten
+ * Nachbarn (Auf/Ab statt vollem Drag&Drop-Neuindizieren).
+ */
+export async function createCategory(name: string): Promise<{ id: string }> {
+	const res = await ok(
+		await fetch(`${apiBase}/categories`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ name })
+		}),
+		'Kategorie konnte nicht angelegt werden'
+	);
+	return res.json();
+}
+
+export async function renameCategory(id: string, name: string): Promise<void> {
+	await ok(
+		await fetch(`${apiBase}/categories/${id}`, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ name })
+		}),
+		'Kategorie konnte nicht umbenannt werden'
+	);
+}
+
+export async function moveCategory(id: string, direction: 'up' | 'down'): Promise<void> {
+	await ok(
+		await fetch(`${apiBase}/categories/${id}/move`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ direction })
+		}),
+		'Kategorie konnte nicht verschoben werden'
+	);
+}
+
+export async function deleteCategory(id: string): Promise<void> {
+	await ok(await fetch(`${apiBase}/categories/${id}`, { method: 'DELETE' }), 'Kategorie konnte nicht gelöscht werden');
 }
 
 export interface BonSettings {

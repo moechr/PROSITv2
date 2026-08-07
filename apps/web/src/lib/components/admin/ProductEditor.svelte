@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { scrollLock } from '$lib/scrollLock';
 	import type { AdminProduct, ProductInput } from '$lib/admin/api';
-	import type { Station } from '$lib/catalog.svelte';
+	import type { Category, Station } from '$lib/catalog.svelte';
 
 	/**
 	 * Voller Bearbeiten-/Anlegen-Dialog für ein Speisekarten-Produkt (Ebene
@@ -22,15 +22,35 @@
 		/** Für die Zutaten-Auswahl -- ohne das Produkt selbst (kann nicht eigene Zutat sein). */
 		products: AdminProduct[];
 		stations: Station[];
-		categories: string[];
+		categories: Category[];
 		onSave: (input: ProductInput) => Promise<void>;
 		onClose: () => void;
 	} = $props();
 
+	/**
+	 * Bei Neuanlage erst den Typ wählen lassen, bevor überhaupt Felder
+	 * gezeigt werden (hands-on gemeldet, 2026-08-08: "bei der Produktneuanlage
+	 * zuerst unterscheiden was angelegt werden soll, Zutat/Produkt/
+	 * Kombigericht") -- reine UI-Vereinfachung, technisch läuft am Ende immer
+	 * derselbe Datensatz (isPseudo + ingredientIds) durch, nur die Reihenfolge
+	 * der Fragen ändert sich. Beim Bearbeiten (`product` schon da) entfällt
+	 * der Schritt -- der Typ ist dann längst durch die vorhandenen Werte
+	 * festgelegt, direkt die vollen Felder zeigen wie zuvor.
+	 */
+	type ProductType = 'produkt' | 'kombigericht' | 'zutat';
+	let creationType = $state<ProductType | null>(null);
+	let showTypeStep = $derived(product === null && creationType === null);
+
+	function chooseType(type: ProductType) {
+		creationType = type;
+		isPseudo = type === 'zutat';
+		if (type !== 'kombigericht') ingredientIds = new Set();
+	}
+
 	// svelte-ignore state_referenced_locally
 	let name = $state(product?.name ?? '');
 	// svelte-ignore state_referenced_locally
-	let category = $state(product?.category ?? '');
+	let categoryId = $state(product?.categoryId ?? '');
 	// svelte-ignore state_referenced_locally
 	let priceText = $state(product ? product.price.toFixed(2) : '');
 	// svelte-ignore state_referenced_locally
@@ -48,6 +68,8 @@
 	let saving = $state(false);
 
 	let otherProducts = $derived(products.filter((p) => p.id !== product?.id));
+	/** Zutaten-Auswahl nur zeigen, wenn sie auch etwas bedeutet: beim Bearbeiten immer (der bisherige Typ ist offen), bei Neuanlage nur im Kombigericht-Zweig. */
+	let showIngredients = $derived(product !== null || creationType === 'kombigericht');
 
 	function toggleIngredient(id: string) {
 		const next = new Set(ingredientIds);
@@ -93,7 +115,7 @@
 		try {
 			await onSave({
 				name: name.trim(),
-				category: category.trim(),
+				categoryId: categoryId || null,
 				price,
 				stock,
 				stationId: stationId || null,
@@ -111,76 +133,103 @@
 
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet scroll-shadows">
-	<h2>{product ? 'Produkt bearbeiten' : 'Neues Produkt'}</h2>
-
-	<label class="field">
-		<span>Name</span>
-		<input type="text" bind:value={name} placeholder="z. B. Bier 0,5l" />
-	</label>
-
-	<label class="field">
-		<span>Kategorie</span>
-		<input type="text" bind:value={category} list="category-options" placeholder="z. B. Getränke" />
-		<datalist id="category-options">
-			{#each categories as c (c)}
-				<option value={c}></option>
-			{/each}
-		</datalist>
-	</label>
-
-	<label class="field">
-		<span>Preis</span>
-		<input type="text" inputmode="decimal" bind:value={priceText} placeholder="0.00" />
-	</label>
-
-	<div class="field">
-		<span>Bestand</span>
-		<label class="toggle-row">
-			<input type="checkbox" bind:checked={unlimitedStock} />
-			<span>Unbegrenzt (z. B. Fassbier)</span>
-		</label>
-		{#if !unlimitedStock}
-			<input type="text" inputmode="numeric" bind:value={stockText} placeholder="Anzahl" class="stock-input" />
+	{#if showTypeStep}
+		<h2>Neues Produkt</h2>
+		<p class="type-hint">Was möchtest du anlegen?</p>
+		<div class="type-choice">
+			<button class="type-option" onclick={() => chooseType('produkt')}>
+				<strong>Produkt</strong>
+				<span>Normal bestellbar, z. B. ein Getränk</span>
+			</button>
+			<button class="type-option" onclick={() => chooseType('kombigericht')}>
+				<strong>Kombigericht</strong>
+				<span>Bestellbar, setzt sich aus mehreren Zutaten zusammen</span>
+			</button>
+			<button class="type-option" onclick={() => chooseType('zutat')}>
+				<strong>Zutat</strong>
+				<span>Nur Baustein für Kombigerichte, selbst nicht bestellbar</span>
+			</button>
+		</div>
+		<div class="actions">
+			<button class="cancel" onclick={onClose}>Abbrechen</button>
+		</div>
+	{:else}
+		<h2>{product ? 'Produkt bearbeiten' : 'Neues Produkt'}</h2>
+		{#if !product}
+			<button class="back-link" onclick={() => (creationType = null)}>← Anderer Typ</button>
 		{/if}
-	</div>
 
-	<label class="field">
-		<span>Ausgabestelle</span>
-		<select bind:value={stationId}>
-			<option value="">Keine</option>
-			{#each stations as s (s.id)}
-				<option value={s.id}>{s.name}</option>
-			{/each}
-		</select>
-	</label>
+		<label class="field">
+			<span>Name</span>
+			<input type="text" bind:value={name} placeholder="z. B. Bier 0,5l" />
+		</label>
 
-	<label class="toggle-row standalone">
-		<input type="checkbox" bind:checked={isPseudo} />
-		<span>Nur Zutat, nicht selbst bestellbar (z. B. Basis für ein Kombigericht)</span>
-	</label>
-
-	{#if otherProducts.length > 0}
-		<div class="field">
-			<span>Zutaten (für Kombigerichte)</span>
-			<div class="ingredient-list">
-				{#each otherProducts as p (p.id)}
-					<label class="toggle-row compact">
-						<input type="checkbox" checked={ingredientIds.has(p.id)} onchange={() => toggleIngredient(p.id)} />
-						<span>{p.name}</span>
-					</label>
+		<label class="field">
+			<span>Kategorie</span>
+			<select bind:value={categoryId}>
+				<option value="">Ohne Kategorie</option>
+				{#each categories as c (c.id)}
+					<option value={c.id}>{c.name}</option>
 				{/each}
+			</select>
+		</label>
+
+		<label class="field">
+			<span>Preis</span>
+			<input type="text" inputmode="decimal" bind:value={priceText} placeholder="0.00" />
+		</label>
+
+		<div class="field">
+			<span>Bestand</span>
+			<label class="toggle-row">
+				<input type="checkbox" bind:checked={unlimitedStock} />
+				<span>Unbegrenzt (z. B. Fassbier)</span>
+			</label>
+			{#if !unlimitedStock}
+				<input type="text" inputmode="numeric" bind:value={stockText} placeholder="Anzahl" class="stock-input" />
+			{/if}
+		</div>
+
+		<label class="field">
+			<span>Ausgabestelle</span>
+			<select bind:value={stationId}>
+				<option value="">Keine</option>
+				{#each stations as s (s.id)}
+					<option value={s.id}>{s.name}</option>
+				{/each}
+			</select>
+		</label>
+
+		{#if product}
+			<label class="toggle-row standalone">
+				<input type="checkbox" bind:checked={isPseudo} />
+				<span>Nur Zutat, nicht selbst bestellbar (z. B. Basis für ein Kombigericht)</span>
+			</label>
+		{/if}
+
+		{#if showIngredients && otherProducts.length > 0}
+			<div class="field">
+				<span>Zutaten (für Kombigerichte)</span>
+				<div class="ingredient-list">
+					{#each otherProducts as p (p.id)}
+						<label class="toggle-row compact">
+							<input type="checkbox" checked={ingredientIds.has(p.id)} onchange={() => toggleIngredient(p.id)} />
+							<span>{p.name}</span>
+						</label>
+					{/each}
+				</div>
 			</div>
+		{/if}
+
+		{#if error}
+			<p class="error">{error}</p>
+		{/if}
+
+		<div class="actions">
+			<button class="cancel" onclick={onClose} disabled={saving}>Abbrechen</button>
+			<button class="apply" onclick={save} disabled={saving}>{saving ? 'Speichert …' : 'Speichern'}</button>
 		</div>
 	{/if}
-
-	{#if error}
-		<p class="error">{error}</p>
-	{/if}
-
-	<div class="actions">
-		<button class="cancel" onclick={onClose} disabled={saving}>Abbrechen</button>
-		<button class="apply" onclick={save} disabled={saving}>{saving ? 'Speichert …' : 'Speichern'}</button>
-	</div>
 </div>
 
 <style>
@@ -206,6 +255,51 @@
 	h2 {
 		margin: 0 0 var(--space-4);
 		font-size: 1.2rem;
+	}
+
+	.type-hint {
+		margin: 0 0 var(--space-3);
+		color: var(--color-text-muted);
+	}
+
+	.type-choice {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		margin-bottom: var(--space-4);
+	}
+
+	.type-option {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2em;
+		text-align: left;
+		padding: var(--space-3) var(--space-4);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-bg);
+		cursor: pointer;
+	}
+
+	.type-option strong {
+		font-size: 1.05rem;
+	}
+
+	.type-option span {
+		font-size: 0.85rem;
+		color: var(--color-text-muted);
+	}
+
+	.back-link {
+		display: inline-block;
+		margin-bottom: var(--space-3);
+		border: none;
+		background: none;
+		color: var(--color-accent);
+		font-weight: 600;
+		font-size: 0.9rem;
+		cursor: pointer;
+		padding: 0;
 	}
 
 	.field {

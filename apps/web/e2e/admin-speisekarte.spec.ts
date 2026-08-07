@@ -32,8 +32,15 @@ test('Verwaltung: neu angelegtes Produkt erscheint in der Bestellansicht der Bed
 	await page.waitForURL('**/verwaltung/speisekarte');
 
 	await page.getByRole('button', { name: '+ Neues Produkt' }).click();
+	// Erst der Typ (hands-on gemeldet, 2026-08-08: "bei der Produktneuanlage
+	// zuerst unterscheiden was angelegt werden soll") -- erst danach
+	// erscheinen die eigentlichen Felder.
+	await page.getByRole('button', { name: 'Produkt Normal bestellbar' }).click();
 	await page.getByLabel('Name').fill(PRODUCT_NAME);
-	await page.getByLabel('Kategorie').fill('E2E-Test');
+	// Kategorien sind seit Ebene 11 ein eigenes Objekt (Dropdown aus bereits
+	// angelegten Kategorien, kein Freitext mehr) -- "Getränke" existiert
+	// bereits im Dev-Fest-Seed.
+	await page.getByLabel('Kategorie').selectOption({ label: 'Getränke' });
 	await page.getByLabel('Preis').fill('1.23');
 	await page.getByRole('button', { name: 'Speichern' }).click();
 
@@ -52,6 +59,6 @@ test('Verwaltung: neu angelegtes Produkt erscheint in der Bestellansicht der Bed
 
 	await page.getByRole('button', { name: 'Stammtisch' }).click();
 	await page.waitForURL(/\/tables\/.+/);
-	await page.getByRole('tab', { name: 'E2E-Test', exact: true }).click();
+	await page.getByRole('tab', { name: 'Getränke', exact: true }).click();
 	await expect(page.getByRole('button', { name: PRODUCT_NAME, exact: true })).toBeVisible({ timeout: 10000 });
 });

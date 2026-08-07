@@ -55,15 +55,28 @@
 	});
 
 	// catalog.categories ist beim ersten Render evtl. noch leer (Fetch läuft im
-	// Root-Layout) — activeCategory zieht nach, sobald Daten da sind.
+	// Root-Layout) — activeCategory zieht nach, sobald Daten da sind. Hält
+	// jetzt eine Kategorie-ID (Ebene 11: Kategorien sind ein eigenes Objekt
+	// statt Freitext, siehe catalog.svelte.ts).
+	//
+	// Nur Kategorien mit tatsächlich bestellbaren Produkten werden als Reiter
+	// gezeigt (echter Bug, hands-on gemeldet, 2026-08-08 im selben Atemzug wie
+	// die Frage dazu: eine reine Komponenten-Kategorie -- nur is_pseudo-
+	// Produkte, von GET /menu ohnehin komplett gefiltert -- landete sonst als
+	// leerer erster Reiter, activeCategory zeigte dadurch standardmäßig auf
+	// eine Kategorie ganz ohne sichtbare Produkte).
+	let categoryTabs = $derived(
+		catalog.categories
+			.filter((c) => catalog.products.some((p) => p.categoryId === c.id))
+			.map((c) => ({ id: c.id, label: c.name }))
+	);
 	let activeCategory = $state('');
 	$effect(() => {
-		if (!activeCategory && catalog.categories.length > 0) {
-			activeCategory = catalog.categories[0];
+		if (!activeCategory && categoryTabs.length > 0) {
+			activeCategory = categoryTabs[0].id;
 		}
 	});
-	let categoryTabs = $derived(catalog.categories.map((c) => ({ id: c, label: c })));
-	let visibleProducts = $derived(catalog.products.filter((p) => p.category === activeCategory));
+	let visibleProducts = $derived(catalog.products.filter((p) => p.categoryId === activeCategory));
 
 	let serverOrders = $state<ServerOrder[]>([]);
 	let statusError = $state<string | null>(null);
@@ -173,10 +186,10 @@
 	// Reine Anzeigesortierung, `cart` selbst bleibt in Einfügereihenfolge
 	// (Sende-/Summenlogik ist davon unabhängig).
 	let sortedCart = $derived.by(() => {
-		const categoryRank = new Map(catalog.categories.map((c, i) => [c, i]));
+		const categoryRank = new Map(catalog.categories.map((c, i) => [c.id, i]));
 		return [...cart].sort((a, b) => {
-			const rankA = categoryRank.get(catalog.productById(a.productId)?.category ?? '') ?? Number.MAX_SAFE_INTEGER;
-			const rankB = categoryRank.get(catalog.productById(b.productId)?.category ?? '') ?? Number.MAX_SAFE_INTEGER;
+			const rankA = categoryRank.get(catalog.productById(a.productId)?.categoryId ?? '') ?? Number.MAX_SAFE_INTEGER;
+			const rankB = categoryRank.get(catalog.productById(b.productId)?.categoryId ?? '') ?? Number.MAX_SAFE_INTEGER;
 			if (rankA !== rankB) return rankA - rankB;
 			return a.name.localeCompare(b.name, 'de');
 		});

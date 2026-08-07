@@ -21,6 +21,7 @@
 	// konfigurieren können").
 	const tabs = [
 		{ href: '/verwaltung/speisekarte', label: 'Speisekarte' },
+		{ href: '/verwaltung/zuordnung', label: 'Zuordnung' },
 		{ href: '/verwaltung', label: 'Drucker' },
 		{ href: '/verwaltung/bon', label: 'Bon-Layout' }
 	];

@@ -2,14 +2,18 @@
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
 	import ProductEditor from '$lib/components/admin/ProductEditor.svelte';
 	import {
+		createCategory,
 		createProduct,
+		deleteCategory,
 		deleteProduct,
 		fetchProductsAdmin,
+		moveCategory,
+		renameCategory,
 		updateProduct,
 		type AdminProduct,
 		type ProductInput
 	} from '$lib/admin/api';
-	import { catalog, LOW_STOCK_THRESHOLD } from '$lib/catalog.svelte';
+	import { catalog, LOW_STOCK_THRESHOLD, type Category } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import { scrollLock } from '$lib/scrollLock';
 
@@ -17,10 +21,12 @@
 	 * Speisekarten-Verwaltung (Ebene 11, aus OrderSprinter/Bassist-Abgleich,
 	 * siehe docs/architecture.md) -- eigene Admin-Sicht (`fetchProductsAdmin`,
 	 * inkl. Zutaten-Basisprodukten) statt der schon vorhandenen, für die
-	 * Bestellansicht gefilterten `catalog.products`. Andere verbundene Geräte
-	 * bekommen eine Änderung hier ganz normal über das schon bestehende
-	 * SSE-"menu"-Event mit (siehe catalog.svelte.ts), diese Seite selbst lädt
-	 * nach jeder eigenen Aktion einfach direkt neu.
+	 * Bestellansicht gefilterten `catalog.products`. Kategorien kommen direkt
+	 * aus `catalog.categories` (ein eigenes Objekt seit Ebene 11, siehe dort)
+	 * -- andere verbundene Geräte bekommen eine Änderung hier ganz normal
+	 * über das schon bestehende SSE-"menu"-Event mit, diese Seite selbst
+	 * stößt nach jeder eigenen Aktion zusätzlich `catalog.refreshCatalog()`
+	 * an, um nicht auf den Roundtrip warten zu müssen.
 	 */
 	let products = $state<AdminProduct[]>([]);
 	let loading = $state(true);
@@ -38,22 +44,26 @@
 	}
 	load();
 
-	let categories = $derived([...new Set(products.map((p) => p.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')));
-
 	interface Group {
-		category: string;
+		categoryId: string | null;
 		items: AdminProduct[];
 	}
+	/** Reihenfolge nach `catalog.categories` (feste Sortierung, siehe dort), "ohne Kategorie" immer zuletzt. */
 	let groups = $derived.by((): Group[] => {
-		const byCategory = new Map<string, AdminProduct[]>();
+		const byCategory = new Map<string | null, AdminProduct[]>();
 		for (const p of products) {
-			const list = byCategory.get(p.category);
+			const list = byCategory.get(p.categoryId);
 			if (list) list.push(p);
-			else byCategory.set(p.category, [p]);
+			else byCategory.set(p.categoryId, [p]);
 		}
-		return [...byCategory.entries()]
-			.map(([category, items]) => ({ category, items }))
-			.sort((a, b) => (a.category || 'zzz').localeCompare(b.category || 'zzz', 'de'));
+		const ordered: Group[] = [];
+		for (const cat of catalog.categories) {
+			const items = byCategory.get(cat.id);
+			if (items) ordered.push({ categoryId: cat.id, items });
+		}
+		const uncategorized = byCategory.get(null);
+		if (uncategorized) ordered.push({ categoryId: null, items: uncategorized });
+		return ordered;
 	});
 
 	/** Farbcodierung wie bei Bassists Warenbestandsansicht, aber an PROSITs eigene Bestandsschwelle angelehnt statt Bassists festem ">10" (siehe LOW_STOCK_THRESHOLD, schon anderswo für "nur noch N×" in der Bestellansicht genutzt). */
@@ -109,11 +119,137 @@
 			stockSaving = false;
 		}
 	}
+
+	// Kategorien-Verwaltung (hands-on gemeldet, 2026-08-08: "eigene
+	// Kategorien-Tabelle mit fester Sortierung") -- Auf/Ab statt vollem
+	// Drag&Drop, reicht für die bei einem Vereinsfest üblichen paar Kategorien.
+	let categoryError = $state('');
+	let newCategoryName = $state('');
+	let renamingId = $state<string | null>(null);
+	let renameText = $state('');
+	let categoryBusy = $state(new Set<string>());
+
+	async function addCategory() {
+		const name = newCategoryName.trim();
+		if (!name) return;
+		try {
+			await createCategory(name);
+			newCategoryName = '';
+			categoryError = '';
+			await catalog.refreshCatalog();
+		} catch (err) {
+			categoryError = friendlyError(err, 'Kategorie konnte nicht angelegt werden');
+		}
+	}
+
+	function startRename(cat: Category) {
+		renamingId = cat.id;
+		renameText = cat.name;
+	}
+
+	async function confirmRename(id: string) {
+		const name = renameText.trim();
+		if (!name) return;
+		try {
+			await renameCategory(id, name);
+			renamingId = null;
+			categoryError = '';
+			await catalog.refreshCatalog();
+		} catch (err) {
+			categoryError = friendlyError(err, 'Kategorie konnte nicht umbenannt werden');
+		}
+	}
+
+	async function move(id: string, direction: 'up' | 'down') {
+		const next = new Set(categoryBusy);
+		next.add(id);
+		categoryBusy = next;
+		try {
+			await moveCategory(id, direction);
+			await catalog.refreshCatalog();
+		} catch (err) {
+			categoryError = friendlyError(err, 'Kategorie konnte nicht verschoben werden');
+		} finally {
+			const cleared = new Set(categoryBusy);
+			cleared.delete(id);
+			categoryBusy = cleared;
+		}
+	}
+
+	async function removeCategory(cat: Category) {
+		const affected = products.filter((p) => p.categoryId === cat.id).length;
+		const warning =
+			affected > 0
+				? `"${cat.name}" löschen? ${affected} Produkt(e) landen dadurch bei "Ohne Kategorie".`
+				: `"${cat.name}" wirklich löschen?`;
+		if (!confirm(warning)) return;
+		try {
+			await deleteCategory(cat.id);
+			categoryError = '';
+			await catalog.refreshCatalog();
+			await load();
+		} catch (err) {
+			categoryError = friendlyError(err, 'Kategorie konnte nicht gelöscht werden');
+		}
+	}
 </script>
 
 <svelte:head>
 	<title>Verwaltung · Speisekarte</title>
 </svelte:head>
+
+<section class="categories-section">
+	<h2>Kategorien</h2>
+	{#if categoryError}
+		<p class="error">{categoryError}</p>
+	{/if}
+	{#if catalog.categories.length === 0}
+		<p class="muted">Noch keine Kategorien angelegt.</p>
+	{:else}
+		<ul class="category-list">
+			{#each catalog.categories as cat, i (cat.id)}
+				<li class="category-row">
+					{#if renamingId === cat.id}
+						<input
+							type="text"
+							class="rename-input"
+							bind:value={renameText}
+							onkeydown={(e) => e.key === 'Enter' && confirmRename(cat.id)}
+						/>
+						<button class="icon-btn" onclick={() => confirmRename(cat.id)} aria-label="Übernehmen">✓</button>
+						<button class="icon-btn" onclick={() => (renamingId = null)} aria-label="Abbrechen">✕</button>
+					{:else}
+						<span class="cat-name">{cat.name}</span>
+						<div class="cat-actions">
+							<button
+								class="icon-btn"
+								disabled={i === 0 || categoryBusy.has(cat.id)}
+								onclick={() => move(cat.id, 'up')}
+								aria-label="{cat.name} nach oben"
+							>
+								↑
+							</button>
+							<button
+								class="icon-btn"
+								disabled={i === catalog.categories.length - 1 || categoryBusy.has(cat.id)}
+								onclick={() => move(cat.id, 'down')}
+								aria-label="{cat.name} nach unten"
+							>
+								↓
+							</button>
+							<button class="icon-btn" onclick={() => startRename(cat)} aria-label="{cat.name} umbenennen">✎</button>
+							<button class="icon-btn remove" onclick={() => removeCategory(cat)} aria-label="{cat.name} löschen">✕</button>
+						</div>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	<form class="add-category" onsubmit={(e) => (e.preventDefault(), addCategory())}>
+		<input type="text" placeholder="Neue Kategorie" bind:value={newCategoryName} />
+		<button type="submit">Hinzufügen</button>
+	</form>
+</section>
 
 <section>
 	<div class="head-row">
@@ -130,9 +266,9 @@
 	{:else if products.length === 0}
 		<p class="muted">Noch keine Produkte angelegt.</p>
 	{:else}
-		{#each groups as group (group.category)}
+		{#each groups as group (group.categoryId ?? 'none')}
 			<div class="category-card">
-				<h3>{group.category || '(ohne Kategorie)'}</h3>
+				<h3>{catalog.categoryLabel(group.categoryId)}</h3>
 				<ul class="product-list">
 					{#each group.items as product (product.id)}
 						{@const variant = stockVariant(product.stock)}
@@ -172,7 +308,7 @@
 		product={editing === 'new' ? null : editing}
 		{products}
 		stations={catalog.stations}
-		{categories}
+		categories={catalog.categories}
 		onSave={handleSave}
 		onClose={() => (editing = null)}
 	/>
@@ -191,6 +327,12 @@
 {/if}
 
 <style>
+	.categories-section {
+		margin-bottom: var(--space-6);
+		padding-bottom: var(--space-4);
+		border-bottom: 1px solid var(--color-border);
+	}
+
 	.head-row {
 		display: flex;
 		align-items: center;
@@ -201,7 +343,7 @@
 
 	h2 {
 		font-size: 1.05rem;
-		margin: 0;
+		margin: 0 0 var(--space-3);
 	}
 
 	.add {
@@ -222,6 +364,69 @@
 	.error {
 		color: var(--color-crit);
 		font-weight: 600;
+	}
+
+	.category-list {
+		list-style: none;
+		margin: 0 0 var(--space-3);
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	.category-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding: var(--space-2) var(--space-3);
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+	}
+
+	.cat-name {
+		flex: 1;
+		font-weight: 600;
+	}
+
+	.cat-actions {
+		display: flex;
+		gap: var(--space-1);
+	}
+
+	.rename-input {
+		flex: 1;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		font: inherit;
+	}
+
+	.add-category {
+		display: flex;
+		gap: var(--space-2);
+	}
+
+	.add-category input {
+		flex: 1;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		font: inherit;
+	}
+
+	.add-category button {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-4);
+		border-radius: var(--radius-sm);
+		border: none;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font-weight: 600;
+		cursor: pointer;
 	}
 
 	.category-card {
@@ -328,6 +533,11 @@
 		background: var(--color-surface);
 		color: var(--color-text-muted);
 		cursor: pointer;
+	}
+
+	.icon-btn:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
 	}
 
 	.icon-btn.remove {
