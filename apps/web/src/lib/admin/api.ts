@@ -5,6 +5,65 @@ export interface PrintInstance {
 	name: string;
 }
 
+/**
+ * Speisekarten-Verwaltung (Ebene 11) -- anders als `catalog.svelte.ts`s
+ * `Product` (Bestellansicht) hier `isPseudo`/`ingredientIds` statt der schon
+ * aufgelösten `available`-Blattverfügbarkeit, siehe `GET /products` in
+ * apps/server/src/routes/menu.ts für die genaue Begründung.
+ */
+export interface AdminProduct {
+	id: string;
+	name: string;
+	category: string;
+	price: number;
+	stock: number | null;
+	isPseudo: boolean;
+	stationId: string | null;
+	ingredientIds: string[];
+}
+
+export type ProductInput = Omit<AdminProduct, 'id'>;
+
+export async function fetchProductsAdmin(): Promise<AdminProduct[]> {
+	const res = await ok(await fetch(`${apiBase}/products`), 'Speisekarte konnte nicht geladen werden');
+	const data = (await res.json()) as { products: AdminProduct[] };
+	return data.products;
+}
+
+export async function createProduct(input: ProductInput): Promise<{ id: string }> {
+	const res = await ok(
+		await fetch(`${apiBase}/products`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(input)
+		}),
+		'Produkt konnte nicht angelegt werden'
+	);
+	return res.json();
+}
+
+export async function updateProduct(id: string, input: ProductInput): Promise<void> {
+	await ok(
+		await fetch(`${apiBase}/products/${id}`, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(input)
+		}),
+		'Produkt konnte nicht gespeichert werden'
+	);
+}
+
+/** Wirft bei 409 (Produkt schon bestellt, `on delete restrict`) den vom Server mitgelieferten verständlichen Text statt eines generischen Fallbacks. */
+export async function deleteProduct(id: string): Promise<void> {
+	const res = await fetch(`${apiBase}/products/${id}`, { method: 'DELETE' });
+	if (res.ok) return;
+	if (res.status === 409) {
+		const body = (await res.json().catch(() => null)) as { message?: string } | null;
+		throw new Error(body?.message ?? 'Produkt kann nicht gelöscht werden.');
+	}
+	throw new Error(`Produkt konnte nicht gelöscht werden (${res.status})`);
+}
+
 export interface BonSettings {
 	headerText: string;
 	footerText: string;

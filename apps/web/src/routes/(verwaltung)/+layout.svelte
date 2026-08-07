@@ -13,7 +13,14 @@
 	// Sheet selbst, keine doppelte Anzeige derselben Info mehr.
 	let settingsOpen = $state(false);
 
+	// Reihenfolge nach Häufigkeit während des Fests: Speisekarte (Bestand
+	// live nachjustieren) zuerst, "einmalig vor dem Fest eingerichtet und
+	// selten wieder angefasst" (Drucker/Bon-Layout) zuletzt (hands-on
+	// gemeldet, 2026-08-07/08: "orientiere dich an vielen Settings aus dem
+	// OrderSprinter und dem Bassist. Ich möchte auch alles Mögliche
+	// konfigurieren können").
 	const tabs = [
+		{ href: '/verwaltung/speisekarte', label: 'Speisekarte' },
 		{ href: '/verwaltung', label: 'Drucker' },
 		{ href: '/verwaltung/bon', label: 'Bon-Layout' }
 	];
@@ -78,18 +85,25 @@
 		cursor: pointer;
 	}
 
+	/* overflow-x statt Umbruch (hands-on gemeldet, 2026-08-07/08): mit
+	   inzwischen deutlich mehr als den ursprünglichen zwei Reitern passen
+	   nicht mehr alle nebeneinander auf schmale Bildschirme -- lieber
+	   horizontal scrollbar als umbrechend/gequetscht. */
 	.tabs {
 		display: flex;
 		gap: var(--space-1);
 		padding: 0 var(--space-4);
 		border-bottom: 1px solid var(--color-border);
+		overflow-x: auto;
 	}
 
 	.tabs a {
+		flex-shrink: 0;
 		padding: var(--space-3) var(--space-4);
 		text-decoration: none;
 		font-weight: 600;
 		color: var(--color-text-muted);
+		white-space: nowrap;
 		border-bottom: 3px solid transparent;
 	}
 

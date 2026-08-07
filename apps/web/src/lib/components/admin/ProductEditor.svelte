@@ -1,0 +1,320 @@
+<script lang="ts">
+	import { scrollLock } from '$lib/scrollLock';
+	import type { AdminProduct, ProductInput } from '$lib/admin/api';
+	import type { Station } from '$lib/catalog.svelte';
+
+	/**
+	 * Voller Bearbeiten-/Anlegen-Dialog für ein Speisekarten-Produkt (Ebene
+	 * 11) -- `product: null` heißt Neuanlage, sonst Bearbeiten einer
+	 * bestehenden Zeile. Gleiches Sheet-Muster wie `ServerLineEditor.svelte`.
+	 * `products`/`stations`/`categories` kommen von der aufrufenden Seite,
+	 * die sie ohnehin schon geladen hat (kein eigener Fetch hier).
+	 */
+	let {
+		product,
+		products,
+		stations,
+		categories,
+		onSave,
+		onClose
+	}: {
+		product: AdminProduct | null;
+		/** Für die Zutaten-Auswahl -- ohne das Produkt selbst (kann nicht eigene Zutat sein). */
+		products: AdminProduct[];
+		stations: Station[];
+		categories: string[];
+		onSave: (input: ProductInput) => Promise<void>;
+		onClose: () => void;
+	} = $props();
+
+	// svelte-ignore state_referenced_locally
+	let name = $state(product?.name ?? '');
+	// svelte-ignore state_referenced_locally
+	let category = $state(product?.category ?? '');
+	// svelte-ignore state_referenced_locally
+	let priceText = $state(product ? product.price.toFixed(2) : '');
+	// svelte-ignore state_referenced_locally
+	let unlimitedStock = $state(product ? product.stock === null : true);
+	// svelte-ignore state_referenced_locally
+	let stockText = $state(product?.stock != null ? String(product.stock) : '');
+	// svelte-ignore state_referenced_locally
+	let stationId = $state(product?.stationId ?? '');
+	// svelte-ignore state_referenced_locally
+	let isPseudo = $state(product?.isPseudo ?? false);
+	// svelte-ignore state_referenced_locally
+	let ingredientIds = $state(new Set(product?.ingredientIds ?? []));
+
+	let error = $state('');
+	let saving = $state(false);
+
+	let otherProducts = $derived(products.filter((p) => p.id !== product?.id));
+
+	function toggleIngredient(id: string) {
+		const next = new Set(ingredientIds);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		ingredientIds = next;
+	}
+
+	function parsePrice(): number | null {
+		const raw = priceText.trim().replace(',', '.');
+		if (raw === '') return 0;
+		const parsed = parseFloat(raw);
+		if (!Number.isFinite(parsed) || parsed < 0 || parsed > 9999.99) return null;
+		return Math.round(parsed * 100) / 100;
+	}
+
+	function parseStock(): number | null | 'error' {
+		if (unlimitedStock) return null;
+		const raw = stockText.trim();
+		if (raw === '') return 'error';
+		const parsed = parseInt(raw, 10);
+		if (!Number.isFinite(parsed) || parsed < 0) return 'error';
+		return parsed;
+	}
+
+	async function save() {
+		if (!name.trim()) {
+			error = 'Name darf nicht leer sein.';
+			return;
+		}
+		const price = parsePrice();
+		if (price === null) {
+			error = 'Ungültiger Preis.';
+			return;
+		}
+		const stock = parseStock();
+		if (stock === 'error') {
+			error = 'Ungültiger Bestand.';
+			return;
+		}
+		error = '';
+		saving = true;
+		try {
+			await onSave({
+				name: name.trim(),
+				category: category.trim(),
+				price,
+				stock,
+				stationId: stationId || null,
+				isPseudo,
+				ingredientIds: [...ingredientIds]
+			});
+			onClose();
+		} catch (err) {
+			error = err instanceof Error ? err.message : 'Speichern fehlgeschlagen.';
+		} finally {
+			saving = false;
+		}
+	}
+</script>
+
+<div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
+<div class="sheet scroll-shadows">
+	<h2>{product ? 'Produkt bearbeiten' : 'Neues Produkt'}</h2>
+
+	<label class="field">
+		<span>Name</span>
+		<input type="text" bind:value={name} placeholder="z. B. Bier 0,5l" />
+	</label>
+
+	<label class="field">
+		<span>Kategorie</span>
+		<input type="text" bind:value={category} list="category-options" placeholder="z. B. Getränke" />
+		<datalist id="category-options">
+			{#each categories as c (c)}
+				<option value={c}></option>
+			{/each}
+		</datalist>
+	</label>
+
+	<label class="field">
+		<span>Preis</span>
+		<input type="text" inputmode="decimal" bind:value={priceText} placeholder="0.00" />
+	</label>
+
+	<div class="field">
+		<span>Bestand</span>
+		<label class="toggle-row">
+			<input type="checkbox" bind:checked={unlimitedStock} />
+			<span>Unbegrenzt (z. B. Fassbier)</span>
+		</label>
+		{#if !unlimitedStock}
+			<input type="text" inputmode="numeric" bind:value={stockText} placeholder="Anzahl" class="stock-input" />
+		{/if}
+	</div>
+
+	<label class="field">
+		<span>Ausgabestelle</span>
+		<select bind:value={stationId}>
+			<option value="">Keine</option>
+			{#each stations as s (s.id)}
+				<option value={s.id}>{s.name}</option>
+			{/each}
+		</select>
+	</label>
+
+	<label class="toggle-row standalone">
+		<input type="checkbox" bind:checked={isPseudo} />
+		<span>Nur Zutat, nicht selbst bestellbar (z. B. Basis für ein Kombigericht)</span>
+	</label>
+
+	{#if otherProducts.length > 0}
+		<div class="field">
+			<span>Zutaten (für Kombigerichte)</span>
+			<div class="ingredient-list">
+				{#each otherProducts as p (p.id)}
+					<label class="toggle-row compact">
+						<input type="checkbox" checked={ingredientIds.has(p.id)} onchange={() => toggleIngredient(p.id)} />
+						<span>{p.name}</span>
+					</label>
+				{/each}
+			</div>
+		</div>
+	{/if}
+
+	{#if error}
+		<p class="error">{error}</p>
+	{/if}
+
+	<div class="actions">
+		<button class="cancel" onclick={onClose} disabled={saving}>Abbrechen</button>
+		<button class="apply" onclick={save} disabled={saving}>{saving ? 'Speichert …' : 'Speichern'}</button>
+	</div>
+</div>
+
+<style>
+	.backdrop {
+		position: fixed;
+		inset: 0;
+		background: rgb(0 0 0 / 40%);
+		z-index: 40;
+	}
+
+	.sheet {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		top: 0;
+		overflow-y: auto;
+		background: var(--color-surface);
+		padding: var(--space-5) var(--space-4);
+		z-index: 41;
+	}
+
+	h2 {
+		margin: 0 0 var(--space-4);
+		font-size: 1.2rem;
+	}
+
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		text-align: left;
+		margin-bottom: var(--space-3);
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+	}
+
+	.field input,
+	.field select {
+		min-height: var(--tap-min);
+		font-size: 1.05rem;
+		font-weight: 500;
+		color: var(--color-text);
+		text-transform: none;
+		letter-spacing: normal;
+		padding: 0 var(--space-3);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-bg);
+	}
+
+	.stock-input {
+		margin-top: var(--space-2);
+	}
+
+	.toggle-row {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-2);
+		font-size: 0.95rem;
+		font-weight: 500;
+		text-transform: none;
+		letter-spacing: normal;
+		color: var(--color-text);
+		cursor: pointer;
+	}
+
+	.toggle-row.standalone {
+		margin-bottom: var(--space-3);
+	}
+
+	.toggle-row input {
+		flex-shrink: 0;
+		width: 1.2em;
+		height: 1.2em;
+		margin-top: 0.15em;
+		accent-color: var(--color-accent);
+	}
+
+	.ingredient-list {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		max-height: 12rem;
+		overflow-y: auto;
+		padding: var(--space-2);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg);
+	}
+
+	.toggle-row.compact {
+		font-size: 0.9rem;
+	}
+
+	.error {
+		margin: 0 0 var(--space-3);
+		color: var(--color-crit);
+		font-weight: 600;
+	}
+
+	.actions {
+		display: flex;
+		gap: var(--space-2);
+		margin-top: var(--space-4);
+	}
+
+	.actions button {
+		flex: 1;
+		min-height: var(--tap-min);
+		border-radius: var(--radius);
+		font-weight: 600;
+		font-size: 0.95rem;
+		cursor: pointer;
+		padding: 0 var(--space-2);
+	}
+
+	.actions button:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+
+	.cancel {
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+	}
+
+	.apply {
+		border: none;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+	}
+</style>

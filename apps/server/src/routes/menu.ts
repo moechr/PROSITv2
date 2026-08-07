@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
+import { eventBus } from '../events/bus.js';
 import { computeRemainingStock } from '../menu/availability.js';
 
 /**
@@ -12,6 +13,18 @@ import { computeRemainingStock } from '../menu/availability.js';
 async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string | null> {
 	const { rows } = await pool.query<{ id: string }>('select id from events order by created_at desc limit 1');
 	return rows[0]?.id ?? null;
+}
+
+/**
+ * Postgres-Fehlercode 23503 = foreign_key_violation. Für die Verwaltung
+ * (Ebene 11) relevant, weil dort erstmals wirklich gelöscht werden kann, was
+ * anderswo `on delete restrict` referenziert (z. B. ein Produkt, das schon
+ * bestellt wurde) -- ein sauberer 409 mit verständlicher Meldung statt eines
+ * rohen 500, gleiches Prinzip wie die eigenen Fehlerklassen in
+ * orders/cancelLine.ts & Co.
+ */
+function isForeignKeyViolation(err: unknown): boolean {
+	return typeof err === 'object' && err !== null && (err as { code?: string }).code === '23503';
 }
 
 export function registerMenuRoutes(app: FastifyInstance) {
@@ -137,6 +150,217 @@ export function registerMenuRoutes(app: FastifyInstance) {
 				printInstanceId: s.print_instance_id
 			}))
 		});
+	});
+
+	/**
+	 * Admin-Sicht auf die Speisekarte (Ebene 11) -- anders als `/menu` oben
+	 * OHNE den `!is_pseudo`-Filter (die Verwaltung muss Basis-Zutaten wie
+	 * "Currywurst" ja gerade selbst bearbeiten/als Zutat zuweisen können) und
+	 * mit den rohen `ingredientIds` statt der für die Bestellansicht schon
+	 * aufgelösten Blatt-Verfügbarkeit.
+	 */
+	app.get('/products', async (_request, reply) => {
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const [products, edges, stations] = await Promise.all([
+			pool.query<{ id: string; name: string; category: string; price: string; stock: number | null; is_pseudo: boolean }>(
+				'select id, name, category, price, stock, is_pseudo from products where event_id = $1 order by category, sort_order, name',
+				[eventId]
+			),
+			pool.query<{ product_id: string; ingredient_id: string }>(
+				`select pi.product_id, pi.ingredient_id from product_ingredients pi
+				 join products p on p.id = pi.product_id where p.event_id = $1`,
+				[eventId]
+			),
+			pool.query<{ product_id: string; station_id: string }>(
+				`select ps.product_id, ps.station_id from product_stations ps
+				 join products p on p.id = ps.product_id where p.event_id = $1`,
+				[eventId]
+			)
+		]);
+
+		const ingredientsByProduct = new Map<string, string[]>();
+		for (const row of edges.rows) {
+			const list = ingredientsByProduct.get(row.product_id);
+			if (list) list.push(row.ingredient_id);
+			else ingredientsByProduct.set(row.product_id, [row.ingredient_id]);
+		}
+		const stationByProduct = new Map<string, string>();
+		for (const row of stations.rows) {
+			if (!stationByProduct.has(row.product_id)) stationByProduct.set(row.product_id, row.station_id);
+		}
+
+		return reply.send({
+			products: products.rows.map((p) => ({
+				id: p.id,
+				name: p.name,
+				category: p.category,
+				price: Number(p.price),
+				stock: p.stock,
+				isPseudo: p.is_pseudo,
+				stationId: stationByProduct.get(p.id) ?? null,
+				ingredientIds: ingredientsByProduct.get(p.id) ?? []
+			}))
+		});
+	});
+
+	/**
+	 * Speisekarten-Verwaltung (Ebene 11, aus OrderSprinter/Bassist-Abgleich):
+	 * Produkte waren bisher nur über `db/seed.ts` anlegbar. `stationId` ist
+	 * hier bewusst ein einzelnes Feld (nicht die volle m:n-Möglichkeit aus
+	 * `product_stations`) -- dieselbe Vereinfachung, die `catalog.svelte.ts`
+	 * (`Product.stationId`) und `/menu` oben (`stationByProduct`, erster
+	 * Treffer gewinnt) bereits fürs Lesen treffen. `ingredientIds` bildet
+	 * `product_ingredients` komplett neu (löschen + neu einfügen) statt
+	 * diffend zu aktualisieren -- bei der hier üblichen Anzahl (wenige
+	 * Zutaten pro Kombiprodukt) unproblematisch einfacher als ein Diff.
+	 */
+	const productBody = z.object({
+		name: z.string().min(1),
+		category: z.string(),
+		price: z.number().min(0),
+		stock: z.number().int().nullable(),
+		stationId: z.string().uuid().nullable(),
+		isPseudo: z.boolean(),
+		ingredientIds: z.array(z.string().uuid())
+	});
+
+	app.post('/products', async (request, reply) => {
+		const body = productBody.safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			const {
+				rows: [product]
+			} = await client.query<{ id: string }>(
+				'insert into products (event_id, name, category, price, stock, is_pseudo) values ($1, $2, $3, $4, $5, $6) returning id',
+				[eventId, body.data.name, body.data.category, body.data.price, body.data.stock, body.data.isPseudo]
+			);
+			if (body.data.stationId) {
+				await client.query('insert into product_stations (product_id, station_id) values ($1, $2)', [
+					product.id,
+					body.data.stationId
+				]);
+			}
+			for (const ingredientId of body.data.ingredientIds) {
+				await client.query('insert into product_ingredients (product_id, ingredient_id) values ($1, $2)', [
+					product.id,
+					ingredientId
+				]);
+			}
+			await client.query('commit');
+			eventBus.publish({ type: 'menu' });
+			return reply.code(201).send({ id: product.id });
+		} catch (err) {
+			await client.query('rollback');
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		} finally {
+			client.release();
+		}
+	});
+
+	app.patch('/products/:id', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		const body = productBody.safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			const { rowCount } = await client.query(
+				'update products set name = $2, category = $3, price = $4, stock = $5, is_pseudo = $6 where id = $1',
+				[params.data.id, body.data.name, body.data.category, body.data.price, body.data.stock, body.data.isPseudo]
+			);
+			if (rowCount === 0) {
+				await client.query('rollback');
+				return reply.code(404).send({ error: 'not_found' });
+			}
+			await client.query('delete from product_stations where product_id = $1', [params.data.id]);
+			if (body.data.stationId) {
+				await client.query('insert into product_stations (product_id, station_id) values ($1, $2)', [
+					params.data.id,
+					body.data.stationId
+				]);
+			}
+			await client.query('delete from product_ingredients where product_id = $1', [params.data.id]);
+			for (const ingredientId of body.data.ingredientIds) {
+				await client.query('insert into product_ingredients (product_id, ingredient_id) values ($1, $2)', [
+					params.data.id,
+					ingredientId
+				]);
+			}
+			await client.query('commit');
+			eventBus.publish({ type: 'menu' });
+			return reply.send({ id: params.data.id });
+		} catch (err) {
+			await client.query('rollback');
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		} finally {
+			client.release();
+		}
+	});
+
+	/**
+	 * Scheitert mit 409, wenn das Produkt schon einmal bestellt wurde
+	 * (`order_lines.product_id … on delete restrict`, siehe
+	 * db/migrations/0001_init.sql) -- ein bereits verkauftes Produkt aus der
+	 * Bestellhistorie zu reißen wäre Datenverlust im Audit-Trail (Ebene 3),
+	 * kein reiner Aufräumfall. Stattdessen bleibt "Bestand auf 0 setzen" bzw.
+	 * Umbenennen der übliche Weg, ein Produkt "verschwinden" zu lassen.
+	 *
+	 * Zusätzlicher, eigener Vorab-Check auf `product_ingredients.ingredient_id`
+	 * (nicht nur ein DB-Fehler wie beim Fall oben): diese FK steht seit
+	 * `0003_ingredient_cascade.sql` bewusst auf CASCADE statt RESTRICT (damit
+	 * ein komplettes Event-Teardown nicht an referenzierten Zutaten
+	 * scheitert), die Migration selbst kündigt an, dass "Ingredient wird noch
+	 * gebraucht" dafür eine "Anwendungsvalidierung fürs spätere Admin-UI"
+	 * braucht -- genau diese Stelle. Ohne den Check hier würde ein Löschen
+	 * schlicht (und ohne jede Fehlermeldung!) die Zutat aus jedem Kombigericht
+	 * reißen, das sie referenziert (selbst real so passiert und wieder
+	 * repariert, siehe Session-Notiz).
+	 */
+	app.delete('/products/:id', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rows: usedBy } = await pool.query<{ name: string }>(
+			`select p.name from product_ingredients pi join products p on p.id = pi.product_id where pi.ingredient_id = $1`,
+			[params.data.id]
+		);
+		if (usedBy.length > 0) {
+			return reply.code(409).send({
+				error: 'ingredient_in_use',
+				message: `Wird noch als Zutat verwendet in: ${usedBy.map((r) => r.name).join(', ')}. Dort zuerst entfernen.`
+			});
+		}
+
+		try {
+			const { rowCount } = await pool.query('delete from products where id = $1', [params.data.id]);
+			if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+			eventBus.publish({ type: 'menu' });
+			return reply.send({ id: params.data.id });
+		} catch (err) {
+			if (isForeignKeyViolation(err)) {
+				return reply.code(409).send({
+					error: 'in_use',
+					message: 'Produkt wurde bereits bestellt und kann deshalb nicht gelöscht werden -- stattdessen Bestand auf 0 setzen.'
+				});
+			}
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		}
 	});
 
 	/**

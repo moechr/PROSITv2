@@ -1,0 +1,57 @@
+import { expect, test } from '@playwright/test';
+
+/**
+ * Deckt den neuen Speisekarten-Teil der Verwaltung ab (Ebene 11, aus
+ * OrderSprinter/Bassist-Abgleich): ein in der Verwaltung angelegtes Produkt
+ * muss bis zur Bestellansicht der Bedienung durchschlagen, nicht nur in der
+ * Verwaltung selbst sichtbar sein -- das ist der eigentliche Nachweis, dass
+ * die neuen Schreib-Routen wirklich mit der schon bestehenden Leseseite
+ * (`/menu`, `catalog.svelte.ts`) zusammenspielen.
+ */
+
+const API_BASE = 'http://localhost:3000';
+const PRODUCT_NAME = `E2E-Testprodukt ${Date.now()}`;
+
+// Räumt das selbst angelegte Testprodukt wieder weg -- sonst häuft sich bei
+// wiederholten Testläufen dieselbe Art Karteileiche an wie bei den übrigen
+// Specs in der geteilten Dev-DB schon dokumentiert (siehe deren Kommentare).
+test.afterEach(async ({ request }) => {
+	const products = await request.get(`${API_BASE}/products`).then((r) => r.json());
+	const created = products.products.find((p: { name: string }) => p.name === PRODUCT_NAME);
+	if (created) await request.delete(`${API_BASE}/products/${created.id}`);
+});
+
+test('Verwaltung: neu angelegtes Produkt erscheint in der Bestellansicht der Bedienung', async ({ page }) => {
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/verwaltung');
+
+	await page.getByRole('link', { name: 'Speisekarte' }).click();
+	await page.waitForURL('**/verwaltung/speisekarte');
+
+	await page.getByRole('button', { name: '+ Neues Produkt' }).click();
+	await page.getByLabel('Name').fill(PRODUCT_NAME);
+	await page.getByLabel('Kategorie').fill('E2E-Test');
+	await page.getByLabel('Preis').fill('1.23');
+	await page.getByRole('button', { name: 'Speichern' }).click();
+
+	// Sheet schließt nach erfolgreichem Speichern, Produkt taucht in der Liste auf.
+	await expect(page.getByText(PRODUCT_NAME)).toBeVisible({ timeout: 10000 });
+
+	// Neu einloggen als Bedienung -- derselbe Server, dieselbe Speisekarte.
+	await page.getByRole('button', { name: 'Menü' }).click();
+	await page.getByRole('button', { name: 'Abmelden' }).click();
+	await page.waitForURL((url) => url.pathname === '/');
+
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/tables');
+
+	await page.getByRole('button', { name: 'Stammtisch' }).click();
+	await page.waitForURL(/\/tables\/.+/);
+	await page.getByRole('tab', { name: 'E2E-Test', exact: true }).click();
+	await expect(page.getByRole('button', { name: PRODUCT_NAME, exact: true })).toBeVisible({ timeout: 10000 });
+});
