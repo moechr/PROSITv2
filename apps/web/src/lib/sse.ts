@@ -98,8 +98,21 @@ export function subscribeToEvents(
 		connect();
 	}
 
+	/**
+	 * Nur erzwingen, wenn die Verbindung tatsächlich nicht (mehr) offen ist --
+	 * sonst reißt jeder bloße Tab-/Fenster-Wechsel eine völlig gesunde
+	 * Verbindung unnötig neu auf (real beobachtet: Dutzende Reconnects in
+	 * wenigen Minuten trotz durchgehend derselben Seite, jeder mit vollem
+	 * TCP+TLS-Handshake UND dem onopen-Refetch von Menü/Bestellungen --
+	 * hands-on gemeldet als "träge Demo", per Caddy-Log auf dieses Muster
+	 * zurückgeführt, 2026-08-07). `EventSource.OPEN` heißt: Verbindung steht
+	 * und empfängt bereits, `CONNECTING` heißt: ein Reconnect läuft schon
+	 * (z. B. der reguläre Backoff) -- in beiden Fällen nichts zu tun.
+	 */
 	function onVisible() {
-		if (document.visibilityState === 'visible') forceReconnect();
+		if (document.visibilityState !== 'visible') return;
+		if (source && source.readyState !== EventSource.CLOSED) return;
+		forceReconnect();
 	}
 
 	connect();
