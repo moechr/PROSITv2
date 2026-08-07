@@ -9,22 +9,22 @@
 # als zweiter erlaubter Name -- kein Port-Forwarding am Router, kein
 # öffentlicher Zugriff.
 #
-# TLS per `tls internal` (Caddys eigene, selbstsignierte interne CA) statt
-# DNS-01 über Hetzner: `caddy-dns/hetzner` v2 hat einen real bestätigten,
-# offenen Bug (github.com/caddy-dns/hetzner Issue #32 -- exakt derselbe
-# Fehler "invalid character '<' looking for beginning of value" beim
-# Anlegen des TXT-Records, real hier aufgetreten am 2026-08-07), keine
-# Konfigurationssache unsererseits. Da die Demo ohnehin nur per VPN
-# erreichbar ist und kein öffentlich vertrauenswürdiges Zertifikat
-# gebraucht wird ("IP-Zugriff wäre mir auch recht", hands-on bestätigt),
-# ist ein selbstsigniertes internes Zertifikat die pragmatischere Wahl --
-# einmalige Browser-Warnung statt Abhängigkeit von einem kaputten
-# Drittanbieter-Plugin. Bei Bedarf später zurück auf DNS-01 wechselbar,
-# sobald der Upstream-Bug behoben ist (infra/Dockerfile.caddy-Muster dafür
-# in der Git-Historie, siehe docs/architecture.md).
-{$DEMO_DOMAIN}, {$DEMO_LAN_IP} {
-	tls internal
-
+# TLS-Historie (siehe docs/architecture.md für Details): erst DNS-01 über
+# Hetzner versucht -- `caddy-dns/hetzner` v2 hat einen real bestätigten,
+# offenen Upstream-Bug (github.com/caddy-dns/hetzner Issue #32). Dann kurz
+# `tls internal` (Caddys selbstsignierte interne CA). Jetzt umgestellt auf
+# das echte `*.moehome.de`-Wildcard-Zertifikat, das ohnehin schon auf dieser
+# NAS liegt (von DSMs eigenem Zertifikatsmanager verwaltet/erneuert,
+# read-only in den Container gemountet, siehe DEMO_CERT_DIR in
+# docker-compose.demo.yml) -- echtes, öffentlich vertrauenswürdiges
+# Zertifikat, keine Browser-Warnung, kein Hetzner-Aufruf nötig.
+#
+# Das Wildcard deckt naturgemäß nur *.moehome.de ab, keine nackte IP --
+# {$DEMO_DOMAIN} bekommt daher das echte Zertifikat, {$DEMO_LAN_IP} bleibt
+# als separater Site-Block mit `tls internal` (selbstsigniert) für reinen
+# IP-Zugriff ohne DNS. `common`-Snippet hält die eigentliche Proxy-Logik an
+# einer Stelle, damit sie nicht zweimal gepflegt werden muss.
+(common) {
 	# /api/events ausgenommen -- SSE ist ein offener Dauerstream einzelner
 	# kleiner Events, Encoding würde hier nur puffern/verzögern (dasselbe
 	# Argument wie im echten Produktivsystem, siehe infra/Caddyfile).
@@ -38,4 +38,14 @@
 	}
 
 	reverse_proxy web:5183
+}
+
+{$DEMO_DOMAIN} {
+	tls /certs/fullchain.pem /certs/privkey.pem
+	import common
+}
+
+{$DEMO_LAN_IP} {
+	tls internal
+	import common
 }

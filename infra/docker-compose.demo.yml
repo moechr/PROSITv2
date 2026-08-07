@@ -3,12 +3,14 @@
 # Projekt-Root) UND vom echten Produktivsystem (das läuft nativ auf der
 # Vereinsheim-Hardware, nicht containerisiert). Gedacht für eine Synology
 # NAS (Container Manager) oder jeden anderen Docker-fähigen Host, den man
-# nur per VPN erreicht -- kein Port-Forwarding/öffentliche IP nötig. TLS
-# läuft über Caddys eigene interne CA (`tls internal` in Caddyfile.demo,
-# selbstsigniert) statt DNS-01 -- `caddy-dns/hetzner` v2 hat einen real
-# bestätigten, offenen Upstream-Bug (siehe Caddyfile.demo-Kommentar), und da
-# die Demo ohnehin nur per VPN läuft, reicht ein selbstsigniertes Zertifikat
-# völlig ("IP-Zugriff wäre mir auch recht", hands-on bestätigt 2026-08-07).
+# nur per VPN erreicht -- kein Port-Forwarding/öffentliche IP nötig. TLS für
+# {$DEMO_DOMAIN} läuft über das echte `*.moehome.de`-Wildcard-Zertifikat,
+# das DSMs eigener Zertifikatsmanager auf dieser NAS ohnehin schon pflegt/
+# erneuert (read-only gemountet über DEMO_CERT_DIR, siehe unten) -- kein
+# Hetzner-DNS-01-Aufruf mehr nötig (`caddy-dns/hetzner` v2 hat einen real
+# bestätigten, offenen Upstream-Bug, siehe Caddyfile.demo-Kommentar). Reiner
+# IP-Zugriff (kein Wildcard-Zertifikat kann eine nackte IP abdecken) läuft
+# separat über Caddys selbstsignierte interne CA (`tls internal`).
 #
 # Start: `docker compose -f infra/docker-compose.demo.yml --env-file infra/.env.demo up -d --build`
 # (siehe infra/.env.demo.example für die nötigen Werte, infra/demo-deploy.sh
@@ -68,8 +70,7 @@ services:
       # Login-Portal-/Reverse-Proxy-Dienst bereits 443, "address already in
       # use" beim Container-Start (real auf der Ziel-NAS aufgetreten,
       # 2026-08-07). Innerhalb des Containers hört Caddy weiterhin ganz
-      # normal auf 443 (`tls internal` braucht wie DNS-01 keinen bestimmten
-      # externen Port), nur der host-seitig veröffentlichte Port ändert
+      # normal auf 443, nur der host-seitig veröffentlichte Port ändert
       # sich. Erreichbar dann unter https://$DEMO_DOMAIN:8444 (oder dem
       # gewählten Port) statt ohne Portangabe.
       - '${DEMO_HTTPS_PORT:-8444}:443'
@@ -77,6 +78,17 @@ services:
       - ./Caddyfile.demo:/etc/caddy/Caddyfile:ro
       - prosit-demo-caddy-data:/data
       - prosit-demo-caddy-config:/config
+      # Echtes *.moehome.de-Wildcard-Zertifikat, von DSMs eigenem
+      # Zertifikatsmanager gepflegt/erneuert -- read-only, Caddy schreibt
+      # hier nie rein. DEMO_CERT_DIR zeigt auf den archivierten
+      # Zertifikatsordner unter /usr/syno/etc/certificate/_archive/<ID>/
+      # (ID auf dieser NAS ermittelt über: für jeden Ordner dort
+      # `openssl x509 -in cert.pem -noout -subject` prüfen, bis der mit
+      # `CN = *.moehome.de` auftaucht -- DSM vergibt bei jeder Erneuerung
+      # ggf. eine neue ID, dann muss DEMO_CERT_DIR in infra/.env.demo
+      # nachgezogen werden). Enthält cert.pem/fullchain.pem/privkey.pem im
+      # von DSM vorgegebenen Layout (siehe Caddyfile.demo).
+      - ${DEMO_CERT_DIR}:/certs:ro
     depends_on:
       - server
       - web
