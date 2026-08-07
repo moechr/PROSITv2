@@ -19,6 +19,23 @@ services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
+    # `synchronous_commit=off`: real gemessene Ursache für die "lange
+    # Wartezeit beim Abarbeiten" (hands-on gemeldet 2026-08-07, per HAR
+    # analysiert) -- POST /order-lines/:id/print macht pro Aufruf mehrere
+    # Schreib-Statements in EINER Transaktion (siehe printLine.ts), jeder
+    # Commit wartet mit Standardeinstellung auf einen physischen fsync. Auf
+    # HDD-basiertem Synology-Storage (kein NVMe-Cache) kostet genau dieser
+    # fsync typischerweise die beobachteten 100-800ms zusätzlich zur reinen
+    # Netzwerk-/VPN-Latenz (die selbst bei statischen Assets im HAR schon
+    # bei ~90-100ms lag, also unabhängig davon ist). `synchronous_commit=
+    # off` lässt COMMIT zurückkehren, sobald das WAL im OS-Puffer steht,
+    # ohne auf den physischen Diskschreibvorgang zu warten -- bei einem
+    # Crash könnten die letzten paar Commits verloren gehen, für einen
+    # Datensatz, der ohnehin jede Nacht per demo-deploy.sh komplett neu
+    # angelegt wird, ein unbedenklicher Trade-off. NICHT fürs echte
+    # Produktivsystem übernehmen (infra/Caddyfile-Pendant existiert dafür
+    # nicht, dort bleibt die volle Durability-Garantie wichtig).
+    command: postgres -c synchronous_commit=off
     environment:
       POSTGRES_USER: prosit
       POSTGRES_PASSWORD: ${DEMO_POSTGRES_PASSWORD}
