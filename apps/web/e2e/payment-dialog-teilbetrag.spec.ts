@@ -37,6 +37,14 @@ test('Zahldialog: Teilbetrag antippen, Trinkgeld eintragen, in zwei Runden ferti
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
 
+	// "Rückgeld als Trinkgeld" ist standardmäßig ausgeblendet (hands-on
+	// gemeldet, 2026-08-07: "soll nur angezeigt werden, wenn es konfiguriert
+	// wurde") -- für diesen Test, der genau diesen Ablauf prüft, im Menü
+	// erst einschalten.
+	await page.getByRole('button', { name: 'Menü' }).click();
+	await page.getByLabel('Rückgeld darf als Trinkgeld verbucht werden').check();
+	await page.getByRole('button', { name: 'Schließen' }).click();
+
 	await page.getByRole('tab', { name: 'Biergarten', exact: true }).click();
 	await page.getByRole('button', { name: TABLE }).click();
 	await page.waitForURL(/\/tables\/.+/);
@@ -49,8 +57,9 @@ test('Zahldialog: Teilbetrag antippen, Trinkgeld eintragen, in zwei Runden ferti
 	await page.getByRole('button', { name: 'Warenkorb' }).click();
 	await page.getByRole('button', { name: 'Bestellung senden' }).click();
 
-	await page.getByRole('button', { name: /Status öffnen/ }).click();
-	await page.getByRole('button', { name: 'Bezahldialog öffnen' }).click();
+	// Header-Schnellzugriff statt des früheren "Status öffnen" -> "Bezahldialog
+	// öffnen"-Umwegs (hands-on gemeldet, 2026-08-07).
+	await page.getByRole('button', { name: /^Bezahlen/ }).click();
 
 	const line = page.locator('.line-tap', { hasText: PRODUCT }).last();
 	await expect(line).toBeVisible({ timeout: 10000 });
@@ -67,7 +76,14 @@ test('Zahldialog: Teilbetrag antippen, Trinkgeld eintragen, in zwei Runden ferti
 
 	// 5,00 € gegeben auf 3,00 € Teilbetrag -> standardmäßig 2,00 € Rückgeld
 	// (nicht automatisch Trinkgeld) -- erst die Checkbox macht daraus Trinkgeld.
-	await page.getByLabel(/Erhalten/).fill('5');
+	// Eigener Zifferblock statt Systemtastatur (hands-on gemeldet,
+	// 2026-08-07) -- die letzten beiden Ziffern sind Cent, "500" -> 5,00 €.
+	await page.getByLabel('Erhaltenen Betrag eingeben').click();
+	const keypad = page.locator('.keypad-sheet');
+	for (const digit of ['5', '0', '0']) {
+		await keypad.getByRole('button', { name: digit, exact: true }).click();
+	}
+	await keypad.getByRole('button', { name: 'OK', exact: true }).click();
 	await expect(page.getByText('Rückgeld: 2.00')).toBeVisible();
 	await page.getByLabel(/Gast lässt das Rückgeld als Trinkgeld da/).check();
 	await expect(page.getByText('Trinkgeld: 2.00')).toBeVisible();
@@ -81,7 +97,10 @@ test('Zahldialog: Teilbetrag antippen, Trinkgeld eintragen, in zwei Runden ferti
 	await expect(page.getByRole('heading', { name: 'Bezahlen' })).toBeVisible();
 	await expect(line).toContainText('2×');
 	await expect(line).toContainText('6.00');
-	await expect(page.getByLabel(/Erhalten/)).toHaveValue('');
+	// Erhalten-Anzeige ist nach dem Bezahlen zurückgesetzt -- zeigt wieder nur
+	// den (jetzt neuen) Restbetrag als Platzhalter, nicht mehr die vorherige
+	// Eingabe "5,00 €".
+	await expect(page.getByLabel('Erhaltenen Betrag eingeben')).not.toContainText('5,00');
 
 	// Summenzeile antippen wählt den Rest komplett aus -> "Alles abwählen"-Beschriftung, ganzer Restbetrag.
 	await page.locator('.total').click();

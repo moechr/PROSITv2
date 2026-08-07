@@ -27,8 +27,12 @@ test('Zahldialog: offene Positionen anzeigen und als bezahlt markieren', async (
 	await page.getByRole('button', { name: 'Warenkorb' }).click();
 	await page.getByRole('button', { name: 'Bestellung senden' }).click();
 
-	await page.getByRole('button', { name: /Status öffnen/ }).click();
-	await page.getByRole('button', { name: 'Bezahldialog öffnen' }).click();
+	// Der frühere Umweg über "Status öffnen" -> "Bezahldialog öffnen" entfiel
+	// (hands-on gemeldet, 2026-08-07: "im Status selbst brauche ich den
+	// 'Bezahldialog öffnen'-Button dann nicht mehr") -- der Header-
+	// Schnellzugriff "Bezahlen" ist jetzt der einzige Weg, erscheint sobald
+	// an diesem Tisch etwas offen ist.
+	await page.getByRole('button', { name: /^Bezahlen/ }).click();
 
 	const dialogLine = page.locator('.line-tap', { hasText: PRODUCT }).last();
 	await expect(dialogLine).toBeVisible({ timeout: 10000 });
@@ -45,8 +49,11 @@ test('Zahldialog: offene Positionen anzeigen und als bezahlt markieren', async (
 	// Erneut öffnen: alle vormals offenen Positionen dieses Tisches sind jetzt
 	// bezahlt (markTablePaid bucht immer die komplette offene Menge) -- die
 	// Rechnung muss also leer sein, unabhängig davon, was frühere Testläufe
-	// an diesem Tisch schon bestellt hatten.
-	await page.getByRole('button', { name: 'Bezahldialog öffnen' }).click();
+	// an diesem Tisch schon bestellt hatten. Der Header-Button ist jetzt weg
+	// (nichts mehr offen, s. o.) -- derselbe Direktzugriff wie aus dem
+	// Sitzplan heraus (`?pay=1`, siehe quick-pay-access.spec.ts) öffnet den
+	// Dialog trotzdem, unabhängig vom offenen Betrag.
+	await page.goto(`${page.url()}?pay=1`);
 	await expect(page.getByText('Keine offenen, unbezahlten Positionen an diesem Tisch.')).toBeVisible({
 		timeout: 10000
 	});

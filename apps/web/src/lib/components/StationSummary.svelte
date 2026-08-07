@@ -860,8 +860,8 @@
 									onclick={() => pending.run(group.key, () => undoGroup(group))}
 								>
 									<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										<path d="M3 7v6h6" />
-										<path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" />
+										<path d="M9 14 4 9l5-5" />
+										<path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
 									</svg>
 									alle {group.entries.length} zurückholen
 								</button>
@@ -906,8 +906,8 @@
 									onclick={() => pending.run(line.lineId, () => onSetStatus?.(line.lineId, 'offen'))}
 								>
 									<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										<path d="M3 7v6h6" />
-										<path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" />
+										<path d="M9 14 4 9l5-5" />
+										<path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
 									</svg>
 									zurückholen
 								</button>
@@ -979,8 +979,8 @@
 									title="Zurückholen"
 								>
 									<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										<path d="M3 7v6h6" />
-										<path d="M3.51 13a9 9 0 1 0 2.13-9.36L3 7" />
+										<path d="M9 14 4 9l5-5" />
+										<path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
 									</svg>
 								</button>
 							{/if}

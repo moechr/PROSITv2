@@ -2,11 +2,14 @@
 	let {
 		label,
 		maxLength = 4,
-		onConfirm
+		onConfirm,
+		formatDisplay = (value: string) => value
 	}: {
 		label?: string;
 		maxLength?: number;
 		onConfirm: (value: string) => void;
+		/** Wandelt die rohe Ziffernfolge für die Anzeige um (z. B. als Cent-Betrag "1250" -> "12,50 €") -- der an `onConfirm` übergebene Wert bleibt davon unberührt, immer die rohen Ziffern. */
+		formatDisplay?: (value: string) => string;
 	} = $props();
 
 	let value = $state('');
@@ -35,7 +38,7 @@
 	{#if label}
 		<p class="label">{label}</p>
 	{/if}
-	<div class="display">{value || '–'}</div>
+	<div class="display">{value ? formatDisplay(value) : '–'}</div>
 	<div class="grid">
 		{#each keys as digit (digit)}
 			<button class="key" onclick={() => press(digit)}>{digit}</button>

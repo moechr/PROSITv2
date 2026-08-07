@@ -8,12 +8,23 @@
 
 	let {
 		open,
+		pendingPrint = [],
 		now,
 		lineErrors,
 		onPrint,
 		onPrintBatch
 	}: {
 		open: StationLine[];
+		/**
+		 * Bereits "fertig" abgeschlossene, aber noch unbedruckte Positionen
+		 * (hands-on gemeldet, 2026-08-07: "Elemente, die nicht gedruckt
+		 * wurden, sollen präsent bleiben", per `stationSettings.
+		 * keepUnprintedVisible` einschaltbar) -- separat gereicht statt in
+		 * `open` gemischt, weil sie serverseitig bereits abgeschlossen sind:
+		 * kein "Bon drucken"-Button mehr, ein erneuter `onPrint`-Aufruf würde
+		 * dort nur einen 409 ("bereits abgeschlossen") auslösen.
+		 */
+		pendingPrint?: StationLine[];
 		now: number;
 		/** Fehler direkt an der betroffenen Zeile statt nur im allgemeinen Banner, siehe +page.svelte. */
 		lineErrors?: Map<string, string>;
@@ -52,6 +63,8 @@
 		waiterName: string | null;
 		tableId: string;
 		tableLabel: string;
+		/** true für eine unbedruckte, aber schon "fertig" abgeschlossene Position aus `pendingPrint` -- siehe Props-Kommentar. */
+		pendingPrintOnly?: boolean;
 	}
 
 	/**
@@ -78,6 +91,16 @@
 		const result: (GroupedLine & { key: string })[] = [];
 		for (const { order, line } of open) {
 			result.push({ line, waiterName: order.waiterName, tableId: order.tableId, tableLabel: order.tableLabel, key: line.lineId });
+		}
+		for (const { order, line } of pendingPrint) {
+			result.push({
+				line,
+				waiterName: order.waiterName,
+				tableId: order.tableId,
+				tableLabel: order.tableLabel,
+				key: line.lineId,
+				pendingPrintOnly: true
+			});
 		}
 		return result;
 	});
@@ -182,12 +205,14 @@
 	 * haltende Platzhalter enthalten (siehe oben) -- die sind serverseitig
 	 * schon erledigt, nur hier noch sichtbar, deshalb explizit gegen die
 	 * echten Zeilen (`realLines`) gefiltert statt versehentlich nochmal
-	 * mitgeschickt zu werden.
+	 * mitgeschickt zu werden. `pendingPrintOnly`-Zeilen ebenso ausgeschlossen
+	 * -- die sind serverseitig bereits "fertig", ein erneuter Print-Aufruf
+	 * dafür würde am Server nur mit "bereits abgeschlossen" scheitern.
 	 */
 	function printAllInTable(lines: (GroupedLine & { key: string })[]) {
 		const realKeys = new Set(realLines.map((g) => g.key));
 		onPrintBatch(
-			lines.filter((g) => realKeys.has(g.key)).map(({ line }) => line.lineId),
+			lines.filter((g) => realKeys.has(g.key) && !g.pendingPrintOnly).map(({ line }) => line.lineId),
 			'all'
 		);
 	}
@@ -212,10 +237,11 @@
 			<p class="empty">Nichts offen.</p>
 		{:else}
 			{#each groups as group (group.tableId)}
+				{@const hasPrintable = group.lines.some((g) => !g.pendingPrintOnly && realLines.some((r) => r.key === g.key))}
 				<div class="table-group">
 					<div class="lines">
 						{#each group.lines as entry (entry.key)}
-							{@const { line, waiterName, key } = entry}
+							{@const { line, waiterName, key, pendingPrintOnly } = entry}
 							{@const isHolding = !realLines.some((g) => g.key === key)}
 							{@const lineWait = waitMinutes(line, now)}
 							{@const lineError = lineErrors?.get(line.lineId)}
@@ -258,17 +284,31 @@
 												<span class="line-error" transition:fade={{ duration: 150 }}>⚠ {lineError}</span>
 											{/if}
 										</div>
-										<button
-											class="print-one"
-											disabled={pending.has(line.lineId)}
-											onclick={() => pending.run(line.lineId, () => onPrint(line.lineId, 'all'))}
-											aria-label="Bon drucken und abschließen"
-											title="Bon drucken und abschließen"
-										>
-											<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-												<path d="M20 6 9 17l-5-5" />
-											</svg>
-										</button>
+										{#if pendingPrintOnly}
+											<!-- Serverseitig bereits "fertig", nur der Bon fehlt noch --
+											     kein Aktions-Button (ein erneuter Print-Aufruf würde am
+											     Server nur mit "bereits abgeschlossen" scheitern), nur ein
+											     reiner Statushinweis. -->
+											<span class="pending-print" title="Position ist fertig, der Bon wurde noch nicht gedruckt">
+												<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+													<circle cx="12" cy="12" r="9" />
+													<path d="M12 7v5l3 2" />
+												</svg>
+												nicht gedruckt
+											</span>
+										{:else}
+											<button
+												class="print-one"
+												disabled={pending.has(line.lineId)}
+												onclick={() => pending.run(line.lineId, () => onPrint(line.lineId, 'all'))}
+												aria-label="Bon drucken und abschließen"
+												title="Bon drucken und abschließen"
+											>
+												<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+													<path d="M20 6 9 17l-5-5" />
+												</svg>
+											</button>
+										{/if}
 									</div>
 								{/if}
 							</div>
@@ -282,7 +322,7 @@
 						<span class="table-name">{group.tableLabel}</span>
 						<button
 							class="print-all"
-							disabled={pending.has(`table:${group.tableId}`)}
+							disabled={!hasPrintable || pending.has(`table:${group.tableId}`)}
 							onclick={() => pending.run(`table:${group.tableId}`, () => printAllInTable(group.lines))}
 						>
 							<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -481,6 +521,23 @@
 		background: var(--color-surface);
 		color: var(--color-accent);
 		cursor: pointer;
+	}
+
+	/* Reiner Statushinweis statt eines Buttons (siehe Template-Kommentar) --
+	   dieselbe Warnfarbe wie sonst bei "wartet"/"noch offen" im Rest der App. */
+	.pending-print {
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+		padding: 0 var(--space-2);
+		min-height: var(--tap-min);
+		border-radius: var(--radius-sm);
+		border: 1px dashed var(--color-warn);
+		color: var(--color-warn);
+		font-size: 0.8rem;
+		font-weight: 600;
+		white-space: nowrap;
 	}
 
 	/* Gesperrt, solange die eigene Anfrage läuft (hands-on gemeldet,

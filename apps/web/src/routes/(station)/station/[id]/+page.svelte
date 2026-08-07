@@ -19,6 +19,7 @@
 	} from '$lib/orderstate/api';
 	import { isOpen, type LineStatus } from '$lib/orderstate/orderStatus';
 	import { startPolling } from '$lib/poll';
+	import { stationSettings } from '$lib/stationSettings.svelte';
 	import { subscribeToEvents } from '$lib/sse';
 
 	let stationId = $derived($page.params.id ?? '');
@@ -195,7 +196,22 @@
 		})
 	);
 
+	/**
+	 * Unbedruckte, aber schon "fertig" abgeschlossene Positionen (hands-on
+	 * gemeldet, 2026-08-07: "in der Ausgabeansicht sollen Elemente, die
+	 * nicht gedruckt wurden, präsent bleiben. Das soll aber ein Setting
+	 * werden") -- per `stationSettings.keepUnprintedVisible` (Default AUS,
+	 * siehe dortige Notiz zur Testphase) bleiben sie Teil von "Offene
+	 * Bestellungen" statt sofort in "Zuletzt fertig" zu wandern, bis der
+	 * zugehörige Druckauftrag wirklich durch ist (`printStatus === 'printed'`).
+	 */
+	function isUnprintedFinished(line: { status: string; printStatus?: 'queued' | 'printed' | null }): boolean {
+		return stationSettings.keepUnprintedVisible && line.status === 'fertig' && line.printStatus !== 'printed';
+	}
+
 	let openLines = $derived(lines.filter(({ line }) => isOpen(line)));
+	/** Dieselben unbedruckten "fertig"-Positionen, separat gereicht (siehe StationOpenOrders) -- nicht in `openLines` selbst gemischt, weil sie serverseitig bereits abgeschlossen sind und daher andere Aktionen (kein "Bon drucken" mehr) brauchen als eine echte offene Position. */
+	let pendingPrintLines = $derived(lines.filter(({ line }) => isUnprintedFinished(line)));
 	// 'fertig' und 'storniert' teilen sich die "erledigt/zuletzt passiert"-Sektion —
 	// ein Storno bleibt sichtbar statt kommentarlos zu verschwinden (Ebene 1).
 	//
@@ -209,7 +225,7 @@
 	// die übrigen 77, die serverseitig trotzdem als 'fertig' stehen blieben.
 	let finishedLines = $derived(
 		lines
-			.filter(({ line }) => line.status === 'fertig' || line.status === 'storniert')
+			.filter(({ line }) => (line.status === 'fertig' || line.status === 'storniert') && !isUnprintedFinished(line))
 			.sort((a, b) => (b.line.finishedAt ?? b.line.cancelledAt ?? 0) - (a.line.finishedAt ?? a.line.cancelledAt ?? 0))
 			.slice(0, 500)
 	);
@@ -297,7 +313,14 @@
 	<div class="columns" class:kiosk={mode === 'gesamt'}>
 		{#if mode === 'beide'}
 			<section>
-				<StationOpenOrders open={openLines} {now} {lineErrors} onPrint={handlePrint} onPrintBatch={handlePrintBatch} />
+				<StationOpenOrders
+				open={openLines}
+				pendingPrint={pendingPrintLines}
+				{now}
+				{lineErrors}
+				onPrint={handlePrint}
+				onPrintBatch={handlePrintBatch}
+			/>
 			</section>
 		{/if}
 		{#if mode === 'beide' || mode === 'gesamt'}

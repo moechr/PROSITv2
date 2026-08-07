@@ -144,18 +144,22 @@
 
 	/**
 	 * Auf-/zuklappen der Einzelzeilen einer mehrteiligen Gruppe --
-	 * standardmäßig AUSGEKLAPPT: der Lesbarkeits-Gewinn kommt schon durch die
-	 * gemeinsame Kopfzeile (kein dreifach wiederholter Produktname mehr),
-	 * ohne dass dafür die einzelnen Positionen samt ihren Aktionen
-	 * (bearbeiten/stornieren) hinter einem zusätzlichen Tap verschwinden
-	 * müssten. `collapsedGroups` statt `expandedGroups`, damit "nichts
-	 * angetippt" = "alles sichtbar" ist. */
-	let collapsedGroups = $state(new Set<string>());
+	 * standardmäßig EINGEKLAPPT (hands-on gemeldet, 2026-08-07: erst nur für
+	 * "Meine Bestellungen" gewünscht, auf Nachfrage direkt im Anschluss auch
+	 * für die Tisch-Statusansicht: "auch in der Statusansicht default
+	 * einklappen") -- überall, wo `TableOrderStatus` eingebunden ist,
+	 * gleiches Verhalten. Der deutlichere Ausklapp-Pfeil (`.chevron-badge`
+	 * weiter unten) ist der Ausgleich dafür, dass die Einzelpositionen jetzt
+	 * nicht mehr sofort sichtbar sind. */
+	let expandedGroups = $state(new Set<string>());
 	function toggleGroup(key: string) {
-		const next = new Set(collapsedGroups);
+		const next = new Set(expandedGroups);
 		if (next.has(key)) next.delete(key);
 		else next.add(key);
-		collapsedGroups = next;
+		expandedGroups = next;
+	}
+	function isGroupExpanded(key: string): boolean {
+		return expandedGroups.has(key);
 	}
 
 	/** Bestellungen, die nach dem Status-Filter keine einzige passende Zeile mehr haben, verschwinden ganz -- kein leerer Kartenrahmen ohne Inhalt. */
@@ -347,7 +351,7 @@
 						{@render lineRow(group.lines[0])}
 					{:else}
 						{@const first = group.lines[0]}
-						{@const expanded = !collapsedGroups.has(group.key)}
+						{@const expanded = isGroupExpanded(group.key)}
 						<div
 							class="line group-row"
 							class:done={first.status === 'fertig' || first.status === 'serviert'}
@@ -371,7 +375,7 @@
 							<div class="line-right">
 								<StatusChip variant={statusVariant[first.status]} label={statusLabel[first.status]} />
 								<span class="chevron-badge" class:open={expanded}>
-									<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 										<path d="m6 9 6 6 6-6" />
 									</svg>
 								</span>
@@ -622,16 +626,34 @@
 		gap: 0.4em;
 	}
 
+	/* Deutlicher als vorher (hands-on gemeldet, 2026-08-07: "der Ausklapp-
+	   Button gerne etwas deutlicher") -- eigener Rahmen/Hintergrund statt
+	   eines bloßen frei stehenden Pfeils, liest sich dadurch klarer als
+	   eigenes Bedienelement statt als reine Dekoration, gerade jetzt, wo
+	   Gruppen in "Meine Bestellungen" standardmäßig eingeklappt sind (siehe
+	   `groupsCollapsedByDefault`) und der Pfeil dort der einzige Hinweis auf
+	   "hier steckt mehr drin" ist. */
 	.chevron-badge {
+		flex-shrink: 0;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
+		width: 1.7rem;
+		height: 1.7rem;
+		border-radius: 999px;
+		border: 1px solid var(--color-border);
+		background: var(--color-bg);
 		color: var(--color-text-muted);
-		transition: transform 150ms ease;
+		transition:
+			transform 150ms ease,
+			background-color 150ms ease;
 	}
 
 	.chevron-badge.open {
 		transform: rotate(180deg);
+		background: var(--color-accent-soft);
+		border-color: transparent;
+		color: var(--color-accent);
 	}
 
 	/* Eingeklappte Einzelpositionen einer Gruppe -- eingerückt und farblich

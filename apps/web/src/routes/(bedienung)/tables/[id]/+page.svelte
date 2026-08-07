@@ -24,7 +24,7 @@
 	import { newId } from '$lib/id';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxState } from '$lib/outbox/types';
-	import { cancelLine, editLine, fetchTableOrders, POLL_INTERVAL_MS } from '$lib/orderstate/api';
+	import { cancelLine, editLine, fetchTableOrders, fetchTableOverview, POLL_INTERVAL_MS } from '$lib/orderstate/api';
 	import { startPolling } from '$lib/poll';
 	import { subscribeToEvents } from '$lib/sse';
 	import { swipeTabs } from '$lib/swipeTabs';
@@ -67,6 +67,15 @@
 
 	let serverOrders = $state<ServerOrder[]>([]);
 	let statusError = $state<string | null>(null);
+	/**
+	 * Für den Schnellzugriffs-Button im Header, den einzigen Weg zum
+	 * Zahldialog von hier aus (hands-on gemeldet, 2026-08-07: erst nur für
+	 * Sofortabrechnung gedacht, dann auf alle Tische ausgeweitet, siehe
+	 * `.quick-pay` im Template) -- dieselbe Tischübersicht, die auch die
+	 * Tischliste für ihren Bezahlen-Chip nutzt (`tables/+page.svelte`), hier
+	 * nur für den einen aktuellen Tisch ausgewertet.
+	 */
+	let openTotal = $state(0);
 
 	async function reloadStatus() {
 		if (!tableId) return;
@@ -78,13 +87,28 @@
 		}
 	}
 
+	async function reloadOverview() {
+		if (!tableId) return;
+		try {
+			const overview = await fetchTableOverview();
+			openTotal = overview[tableId]?.openTotal ?? 0;
+		} catch {
+			// Verbindung kurz weg — bleibt einfach beim letzten bekannten Stand,
+			// derselbe Umgang wie in tables/+page.svelte.
+		}
+	}
+
 	// SSE (Ebene 4) treibt die Aktualisierung nahezu in Echtzeit; das lange
 	// Poll-Intervall bleibt als Fallback, falls die SSE-Verbindung dauerhaft
 	// nicht zustande kommt (siehe orderstate/api.ts).
 	$effect(() => startPolling(reloadStatus, POLL_INTERVAL_MS));
+	$effect(() => startPolling(reloadOverview, POLL_INTERVAL_MS));
 	$effect(() =>
 		subscribeToEvents((event) => {
-			if (event.type === 'orders') reloadStatus();
+			if (event.type === 'orders') {
+				reloadStatus();
+				reloadOverview();
+			}
 		})
 	);
 
@@ -281,6 +305,32 @@
 				{/if}
 			{/if}
 		</button>
+		{#if openTotal > 0}
+			<!-- Schnellzugriff, sobald an diesem Tisch etwas offen ist (hands-on
+			     gemeldet, 2026-08-07: erst nur für Sofortabrechnung gedacht,
+			     "wenn im Modus Sofortabrechnung noch ein Posten offen ist, dann
+			     soll zwischen dem Status und dem Warenkorb-Icon ein
+			     'Rechnungs'-Icon erscheinen", direkt im Anschluss auf alle
+			     Tische ausgeweitet: "im Status selbst brauche ich den
+			     'Bezahldialog öffnen'-Button dann nicht mehr" -- der eine
+			     Header-Button ist jetzt der einzige Weg zum Zahldialog, der
+			     frühere Button in der Statusansicht selbst wurde entfernt
+			     (siehe unten). Nur sichtbar, wenn es überhaupt etwas zu
+			     kassieren gibt. -->
+			<button
+				class="icon-toggle quick-pay"
+				onclick={() => (paymentOpen = true)}
+				aria-label="Bezahlen ({openTotal.toFixed(2)} €)"
+				title="Noch offen: {openTotal.toFixed(2)} €"
+			>
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+					<path d="M6 2h12v18l-2.5-1.5L13 20l-2-1.5L9 20l-2.5-1.5L6 20V2Z" />
+					<path d="M9 7h6M9 10.5h6M9 14h4" />
+				</svg>
+				<span>Bezahlen</span>
+				<span class="badge">{openTotal.toFixed(2)}&nbsp;€</span>
+			</button>
+		{/if}
 		<button
 			class="icon-toggle"
 			class:pulse={cartPulse}
@@ -304,7 +354,12 @@
 			{#if statusError}
 				<p class="error">{statusError}</p>
 			{/if}
-			<button class="pay-button" onclick={() => (paymentOpen = true)}>Bezahldialog öffnen</button>
+			<!-- Der frühere "Bezahldialog öffnen"-Button hier wurde entfernt
+			     (hands-on gemeldet, 2026-08-07: "im Status selbst brauche ich
+			     den 'Bezahldialog öffnen'-Button dann nicht mehr") -- seit der
+			     Header-Schnellzugriff (`.quick-pay`, sichtbar sobald etwas
+			     offen ist) denselben Dialog abdeckt, war dieser zweite Weg
+			     dorthin redundant. -->
 			<!-- Sofortabrechnung-Umschalter zog ins Menü/Einstellungen um (hands-on
 			     gemeldet, 2026-08-07: "Lege sämtliche Dinge, die man konfigurieren
 			     kann, ins Einstellmenü") -- siehe SettingsSheet.svelte, dort über
@@ -560,8 +615,15 @@
 	/* Zweizeilig (Icon über Text) statt einer breiten einzeiligen Fläche --
 	   nimmt der Tischbeschriftung daneben deutlich weniger Platz weg
 	   (Nutzerfeedback), Text bleibt trotzdem als sichtbares Label lesbar
-	   (nicht nur ein Icon, s. frühere Korrektur dazu). */
-	.status-toggle {
+	   (nicht nur ein Icon, s. frühere Korrektur dazu). Der Bezahlen-Schnell-
+	   zugriff (hands-on gemeldet, 2026-08-07: "sollte beschriftet werden ...
+	   ähnliches Schema wie beim Warenkorb") teilt sich dasselbe zweizeilige
+	   Layout statt des breiteren Standard-`.icon-toggle` -- reiner Icon+Text-
+	   Button wie "Status öffnen", nicht extra eingefärbt (kein Grün, siehe
+	   Nutzerfeedback), damit er sich optisch wie eine gleichwertige dritte
+	   Aktion neben Status/Warenkorb einreiht statt besonders herauszustechen. */
+	.status-toggle,
+	.quick-pay {
 		flex-shrink: 0;
 		flex-direction: column;
 		justify-content: center;
@@ -624,18 +686,6 @@
 		margin-bottom: var(--space-2);
 	}
 
-	.pay-button {
-		width: 100%;
-		min-height: var(--tap-min);
-		margin-bottom: var(--space-3);
-		border: none;
-		border-radius: var(--radius);
-		background: var(--color-accent);
-		color: var(--color-accent-contrast);
-		font-weight: 700;
-		font-size: 1rem;
-		cursor: pointer;
-	}
 
 	.error {
 		color: var(--color-crit);

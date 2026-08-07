@@ -43,8 +43,9 @@ test('Zahldialog fasst zwei getrennte Bestellungen desselben Artikels zu einer Z
 		await page.getByRole('button', { name: 'Bestellung senden' }).click();
 	}
 
-	await page.getByRole('button', { name: /Status öffnen/ }).click();
-	await page.getByRole('button', { name: 'Bezahldialog öffnen' }).click();
+	// Header-Schnellzugriff statt des früheren "Status öffnen" -> "Bezahldialog
+	// öffnen"-Umwegs (hands-on gemeldet, 2026-08-07).
+	await page.getByRole('button', { name: /^Bezahlen/ }).click();
 
 	const rows = page.locator('.line-tap', { hasText: PRODUCT });
 	await expect(rows).toHaveCount(1, { timeout: 10000 });

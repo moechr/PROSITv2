@@ -1,4 +1,6 @@
 <script lang="ts">
+	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
+	import { billingSettings } from '$lib/billingSettings.svelte';
 	import { fetchTableBill, payTable, type TableBill } from '$lib/orderstate/api';
 	import { scrollLock } from '$lib/scrollLock';
 	import { session } from '$lib/session.svelte';
@@ -174,6 +176,35 @@
 		const parsed = parseFloat(givenText.replace(',', '.'));
 		return Number.isFinite(parsed) ? parsed : null;
 	});
+
+	/**
+	 * Eigener Zifferblock statt der Systemtastatur (hands-on gemeldet,
+	 * 2026-08-07: "soll automatisch ein Nummernfeld aufpoppen ... es soll
+	 * nicht die Systemtastatur ausklappen") -- das "Erhalten"-Feld war bisher
+	 * ein echtes `<input inputmode="decimal">`, das je nach Gerät trotzdem
+	 * die volle System-Tastatur einblendet (nimmt am Festzelt-Tresen viel
+	 * Bildschirmfläche weg, oft mit unpassendem Layout). Tippt jetzt digit-
+	 * weise wie am Taschenrechner: die letzten beiden Ziffern sind Cent
+	 * (z. B. "1250" -> 12,50 €), `NumericKeypad` selbst bleibt unverändert
+	 * ziffernbasiert (dasselbe Bauteil wie die Tischnummer-Schnellsuche),
+	 * nur die Anzeige-Formatierung ist hier speziell (`formatDisplay`).
+	 */
+	let keypadOpen = $state(false);
+
+	function centsToAmountText(digits: string): string {
+		const cents = parseInt(digits, 10) || 0;
+		return (cents / 100).toFixed(2);
+	}
+
+	/** Live-Anzeige im Zifferblock selbst -- mit Komma/€ statt der rohen Ziffernfolge, damit beim Tippen sofort erkennbar ist, welcher Betrag dabei herauskommt. */
+	function formatGivenDigits(digits: string): string {
+		return `${centsToAmountText(digits).replace('.', ',')} €`;
+	}
+
+	function confirmGivenAmount(digits: string) {
+		givenText = centsToAmountText(digits);
+		keypadOpen = false;
+	}
 	/**
 	 * Die Differenz "erhalten minus Rechnung" ist in erster Linie Rückgeld,
 	 * das an den Gast zurückgeht -- nicht automatisch Trinkgeld (Nutzerkorrektur:
@@ -212,9 +243,22 @@
 
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet">
-	<div class="scroll-area scroll-shadows">
+	<!-- Eigene, feste Kopfzeile statt eines mit hochscrollenden <h2> (hands-on
+	     gemeldet, 2026-08-07: "wichtige Elemente immer an derselben Position",
+	     im Zuge der Umstellung auf ein bildschirmfüllendes Fenster, siehe
+	     .sheet weiter unten) -- bleibt zusammen mit Titel und Schließen-Kreuz
+	     immer sichtbar, unabhängig davon, wie lang die Positionsliste
+	     darunter ist. -->
+	<header class="dialog-header">
 		<h2>Bezahlen</h2>
+		<button class="close-x" onclick={onClose} aria-label="Schließen">
+			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M6 6l12 12M18 6L6 18" />
+			</svg>
+		</button>
+	</header>
 
+	<div class="scroll-area scroll-shadows">
 		{#if loading}
 			<p class="hint">Lade Rechnung …</p>
 		{:else if error}
@@ -281,13 +325,13 @@
 			     Platz sparen) -- das Feld nimmt den Rest der Breite, die Scheine
 			     bleiben klein und fest daneben. -->
 			<div class="erhalten-row">
-				<input
-					type="text"
-					inputmode="decimal"
-					bind:value={givenText}
-					placeholder={selectedTotal.toFixed(2)}
-					aria-label="Erhalten"
-				/>
+				<button class="erhalten-display" onclick={() => (keypadOpen = true)} aria-label="Erhaltenen Betrag eingeben">
+					{#if givenText}
+						{givenText.replace('.', ',')}&nbsp;€
+					{:else}
+						<span class="erhalten-placeholder">{selectedTotal.toFixed(2).replace('.', ',')}&nbsp;€</span>
+					{/if}
+				</button>
 				{#if billSuggestions(selectedTotal).length > 0}
 					<div class="suggestions">
 						{#each billSuggestions(selectedTotal) as amount (amount)}
@@ -314,24 +358,49 @@
 					<p class="change" class:tip={keepAsTip}>
 						{keepAsTip ? 'Trinkgeld' : 'Rückgeld'}: {difference.toFixed(2)}&nbsp;€
 					</p>
-					<label class="tip-toggle">
-						<input type="checkbox" bind:checked={keepAsTip} />
-						Gast lässt das Rückgeld als Trinkgeld da
-					</label>
+					{#if billingSettings.tipAsChangeEnabled}
+						<label class="tip-toggle">
+							<input type="checkbox" bind:checked={keepAsTip} />
+							Gast lässt das Rückgeld als Trinkgeld da
+						</label>
+					{/if}
 				{/if}
 			</div>
 		</div>
 	{/if}
 
-	<div class="actions">
-		<button class="cancel" onclick={onClose} disabled={paying}>Schließen</button>
-		{#if bill && bill.lines.length > 0}
+	<!-- Nur noch der Bestätigen-Button hier -- "Schließen" lebt jetzt im
+	     Kopfbereich (Kreuz), keine doppelte Aktion mehr für dieselbe Sache. -->
+	{#if bill && bill.lines.length > 0}
+		<div class="actions">
 			<button class="confirm" onclick={confirm} disabled={paying || !hasSelection || givenTooLow}>
 				{paying ? 'Wird gebucht …' : 'Als bezahlt markieren'}
 			</button>
-		{/if}
-	</div>
+		</div>
+	{/if}
 </div>
+
+{#if keypadOpen}
+	<!-- Eigener Zifferblock statt Systemtastatur (siehe Script-Kommentar bei
+	     `keypadOpen`) -- eigene, höhere Ebene über dem Zahldialog-Sheet
+	     selbst, sonst würde der Dialog beim Tippen mit hinter der System-
+	     tastatur wegrutschen. -->
+	<div class="backdrop keypad-backdrop" use:scrollLock onclick={() => (keypadOpen = false)} role="presentation"></div>
+	<div class="keypad-sheet">
+		<!-- Zu zahlender Betrag bleibt beim Eintippen sichtbar (hands-on
+		     gemeldet, 2026-08-07: "bei der ausgeklappten Tastatur sollte der zu
+		     zahlende Betrag auch sichtbar sein") -- sonst müsste zum Vergleichen
+		     zwischendurch immer wieder der Zifferblock weggetippt werden. -->
+		<p class="keypad-total">Zu zahlen: {selectedTotal.toFixed(2).replace('.', ',')}&nbsp;€</p>
+		<NumericKeypad
+			label="Erhalten"
+			maxLength={6}
+			formatDisplay={formatGivenDigits}
+			onConfirm={confirmGivenAmount}
+		/>
+		<button class="keypad-close" onclick={() => (keypadOpen = false)}>Schließen</button>
+	</div>
+{/if}
 
 <style>
 	.backdrop {
@@ -341,38 +410,62 @@
 		z-index: 40;
 	}
 
-	/* Flex-Spalte statt eines einzigen scrollenden Blocks: nur .scroll-area
-	   (die Positionsliste) scrollt, Summe/Erhalten/Bestätigen-Button bleiben
-	   immer sichtbar (Nutzerfeedback) -- der ausgewählte Betrag soll beim
-	   Durchscrollen einer langen Liste nie aus dem Blick geraten. */
+	/* Bildschirmfüllend statt eines unten hängenden Sheets (hands-on gemeldet,
+	   2026-08-07: "darf ruhig auf den gesamten Bildschirm verteilt sein --
+	   ähnlich wie beim Statusfenster. Das muss nicht nur unten rumlungern,
+	   sondern soll den Platz ausnutzen und wichtige Elemente immer an
+	   derselben Position beinhalten") -- feste Kopfzeile (`.dialog-header`)
+	   und Fußbereich (`.footer`/`.actions`) bleiben unverändert an ihrer
+	   Stelle, nur `.scroll-area` dazwischen wächst/scrollt mit dem jetzt
+	   verfügbaren vollen Platz. */
 	.sheet {
 		position: fixed;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		max-height: 85vh;
+		inset: 0;
 		display: flex;
 		flex-direction: column;
 		background: var(--color-surface);
-		border-radius: var(--radius) var(--radius) 0 0;
-		padding: var(--space-5) var(--space-4) var(--space-4);
-		box-shadow: 0 -4px 20px rgb(0 0 0 / 15%);
 		z-index: 41;
+	}
+
+	.dialog-header {
+		flex-shrink: 0;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+		padding: var(--space-5) var(--space-4) var(--space-3);
+		border-bottom: 1px solid var(--color-border);
+	}
+
+	.close-x {
+		flex-shrink: 0;
+		width: 2.4rem;
+		height: 2.4rem;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 999px;
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text-muted);
+		cursor: pointer;
 	}
 
 	.scroll-area {
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
+		padding: var(--space-4);
 	}
 
 	.footer {
 		flex-shrink: 0;
-		padding-top: var(--space-3);
+		padding: var(--space-3) var(--space-4);
+		border-top: 1px solid var(--color-border);
 	}
 
 	h2 {
-		margin: 0 0 var(--space-3);
+		margin: 0;
 		font-size: 1.2rem;
 	}
 
@@ -484,18 +577,23 @@
 		cursor: pointer;
 	}
 
+	/* Deutlich als eigener Button erkennbar statt einer reinen Textzeile mit
+	   oberer Trennlinie (hands-on gemeldet, 2026-08-07: "'Alles auswählen'
+	   soll etwas prägnanter als Button sichtbar sein") -- Rahmen, Füllung
+	   und Radius wie die übrigen Buttons in diesem Dialog, statt nur `border-
+	   top`. */
 	.total {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
 		width: 100%;
+		min-height: var(--tap-min);
 		margin: 0 0 var(--space-3);
-		padding: var(--space-2) 0 var(--space-3);
-		border: none;
-		border-top: 1px solid var(--color-border);
-		border-radius: 0;
-		background: none;
-		color: inherit;
+		padding: var(--space-3);
+		border: 2px solid var(--color-accent);
+		border-radius: var(--radius);
+		background: var(--color-accent-soft);
+		color: var(--color-text);
 		font-weight: 700;
 		font-size: 1.3rem;
 		cursor: pointer;
@@ -514,17 +612,67 @@
 		margin-bottom: var(--space-2);
 	}
 
-	.erhalten-row input {
+	.erhalten-display {
 		flex: 1;
 		min-width: 0;
 		min-height: var(--tap-min);
+		display: flex;
+		align-items: center;
 		font-size: 1.05rem;
-		font-weight: 500;
+		font-weight: 700;
 		color: var(--color-text);
+		text-align: left;
 		padding: 0 var(--space-3);
 		border-radius: var(--radius);
 		border: 1px solid var(--color-border);
 		background: var(--color-bg);
+		cursor: pointer;
+	}
+
+	.erhalten-placeholder {
+		font-weight: 500;
+		color: var(--color-text-muted);
+	}
+
+	/* Eigener Zifferblock statt Systemtastatur (hands-on gemeldet,
+	   2026-08-07) -- eigene, über dem Zahldialog-Sheet selbst liegende Ebene
+	   (siehe Template), kein `z-index` unter dessen 40/41 mehr. */
+	.keypad-backdrop {
+		z-index: 50;
+	}
+
+	.keypad-sheet {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 51;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		padding: var(--space-4);
+		background: var(--color-surface);
+		border-radius: var(--radius) var(--radius) 0 0;
+		box-shadow: 0 -4px 20px rgb(0 0 0 / 15%);
+	}
+
+	.keypad-total {
+		margin: 0;
+		text-align: center;
+		font-size: 1.1rem;
+		font-weight: 700;
+		color: var(--color-text-muted);
+	}
+
+	.keypad-close {
+		min-height: var(--tap-min);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font-weight: 600;
+		font-size: 0.95rem;
+		cursor: pointer;
 	}
 
 	.suggestions {
@@ -599,7 +747,7 @@
 		flex-shrink: 0;
 		display: flex;
 		gap: var(--space-2);
-		padding-top: var(--space-2);
+		padding: 0 var(--space-4) var(--space-4);
 	}
 
 	.actions button {
@@ -615,12 +763,6 @@
 	.actions button:disabled {
 		opacity: 0.6;
 		cursor: not-allowed;
-	}
-
-	.cancel {
-		border: 1px solid var(--color-border);
-		background: var(--color-surface);
-		color: var(--color-text);
 	}
 
 	.confirm {

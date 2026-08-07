@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { scrollLock } from '$lib/scrollLock';
 	import { session } from '$lib/session.svelte';
+	import { billingSettings } from '$lib/billingSettings.svelte';
 	import { stationSettings } from '$lib/stationSettings.svelte';
 	import { theme, type Theme } from '$lib/theme.svelte';
 	import { catalog } from '$lib/catalog.svelte';
@@ -140,6 +141,28 @@
 		</div>
 	{/if}
 
+	<!-- Standardmäßig aus (hands-on gemeldet, 2026-08-07, zur Checkbox "Gast
+	     lässt das Rückgeld als Trinkgeld da" im Zahldialog): "das ist eine
+	     Option, die auch nur angezeigt werden soll, wenn es konfiguriert
+	     wurde. Default soll kein Rückgeld als Trinkgeld verbucht werden
+	     können." -- ohne diese Einstellung bleibt ein Rückgeld im Zahldialog
+	     immer schlicht Rückgeld, die Checkbox dafür ist dort erst gar nicht
+	     sichtbar. -->
+	<div class="field">
+		<span>Bezahlen</span>
+		<label class="toggle-row">
+			<input
+				type="checkbox"
+				checked={billingSettings.tipAsChangeEnabled}
+				onchange={(e) => billingSettings.setTipAsChangeEnabled(e.currentTarget.checked)}
+			/>
+			<span>
+				Rückgeld darf als Trinkgeld verbucht werden
+				<span class="hint">Blendet im Zahldialog die Option "Gast lässt das Rückgeld als Trinkgeld da" ein.</span>
+			</span>
+		</label>
+	</div>
+
 	<!-- Testweise, standardmäßig aus (hands-on gemeldet, 2026-08-06:
 	     "optional wieder die Haltelogik konfigurierbar für die offenen
 	     Bestellungen ausschalten, default aus") -- betrifft "Offene
@@ -158,6 +181,17 @@
 			<span>
 				Kurze Halte-Pause vor dem Nachrücken
 				<span class="hint">Testweise -- verzögert, dass eine abgeschlossene Position sofort verschwindet, gegen Fehltipps beim schnellen Abarbeiten.</span>
+			</span>
+		</label>
+		<label class="toggle-row">
+			<input
+				type="checkbox"
+				checked={stationSettings.keepUnprintedVisible}
+				onchange={(e) => stationSettings.setKeepUnprintedVisible(e.currentTarget.checked)}
+			/>
+			<span>
+				Unbedruckte Positionen bleiben sichtbar
+				<span class="hint">Eine abgeschlossene Position bleibt in "Offene Bestellungen" stehen, solange der Bon noch nicht wirklich gedruckt wurde -- in der Testphase ohne echten Druck bitte ausgeschaltet lassen, sonst wird die Liste nie leer.</span>
 			</span>
 		</label>
 	</div>
