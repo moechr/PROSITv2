@@ -75,25 +75,87 @@
 	);
 
 	/**
-	 * Zusätzlicher Status-Filter (hands-on gemeldet, 2026-08-05): "in Arbeit"
-	 * bündelt offen+in_arbeit (noch nicht abholbereit), "fertig" bündelt
+	 * Status-Filter vereinfacht (hands-on gemeldet, 2026-08-07: "beim Status
+	 * soll die Filterung vereinfacht werden. Es sollen die fertigen Orders
+	 * einfach ausgeblendet werden können, dann wird einfach der Rest
+	 * angezeigt") -- aus der vorherigen Dreiteilung (Jeder Status/In
+	 * Arbeit/Fertig) wurde ein einzelner Ein/Aus-Schalter. "Fertig" bündelt
 	 * fertig+serviert+storniert (nicht mehr aktiv zu bearbeiten) -- dieselbe
 	 * Zweiteilung, die `editHint()`/`.line.done` unten schon für "bearbeitbar
-	 * vs. abgeschlossen" verwenden. Bewusst nur diese zwei Gruppen statt aller
-	 * fünf Rohstati einzeln -- "ist es fertig oder nicht" ist die Frage, die
-	 * die Bedienung am Tisch tatsächlich schnell beantwortet haben will.
-	 * Filtert Zeilen aus, keine ganzen Bestellungen -- eine Bestellung mit
-	 * gemischtem Status bleibt mit ihren passenden Zeilen sichtbar.
+	 * vs. abgeschlossen" verwenden. Filtert Zeilen aus, keine ganzen
+	 * Bestellungen -- eine Bestellung mit gemischtem Status bleibt mit ihren
+	 * passenden Zeilen sichtbar.
 	 */
-	let statusFilter = $state<'alle' | 'offen' | 'fertig'>('alle');
+	let hideFinished = $state(false);
 	function matchesStatusFilter(line: ServerLine): boolean {
-		if (statusFilter === 'alle') return true;
-		const isDone = line.status === 'fertig' || line.status === 'serviert' || line.status === 'storniert';
-		return statusFilter === 'fertig' ? isDone : !isDone;
+		if (!hideFinished) return true;
+		return line.status !== 'fertig' && line.status !== 'serviert' && line.status !== 'storniert';
 	}
 
 	function sortedLines(order: ServerOrder) {
 		return [...order.lines].filter(matchesStatusFilter).sort(compareByUrgency);
+	}
+
+	/**
+	 * Gleiche Artikel innerhalb einer Bestellung zusammengefasst (hands-on
+	 * gemeldet, 2026-08-07: "wäre es besser lesbar, wenn identische Artikel
+	 * zusammengruppiert werden. Es sollen aber dennoch einzelne IDs bestehen
+	 * bleiben") -- `bookOrder.ts` legt seit 2026-08-04 pro bestellter Einheit
+	 * eine eigene Zeile mit qty=1 an (siehe dortige Notiz, gleicher Grund wie
+	 * schon bei StationSummary/StationOpenOrders), "3× Bier" landet also
+	 * bisher als drei fast identische Zeilen hintereinander. Gruppenschlüssel
+	 * enthält bewusst auch den Status: Zeilen einer Gruppe werden gemeinsam
+	 * abgehakt (ein "Bon drucken" schließt an der Station immer die älteste
+	 * Einheit zuerst ab), laufen dadurch aber nicht zwangsläufig
+	 * gleichzeitig durch -- eine Gruppe soll nie unterschiedliche Stati unter
+	 * einem einzigen Chip verstecken. Einzelne IDs bleiben erhalten (siehe
+	 * Template): bei genau einer Zeile unverändert wie bisher, bei mehreren
+	 * als Kennungsliste in der Kopfzeile plus einklappbare Einzelzeilen mit
+	 * ihren jeweils eigenen Aktionen (bearbeiten/stornieren bleiben pro
+	 * Position, ein Sammel-Stornieren für mehrere Einheiten auf einmal gibt
+	 * es serverseitig hier nicht).
+	 */
+	interface LineGroup {
+		key: string;
+		lines: ServerLine[];
+		qty: number;
+	}
+	function groupLines(lines: ServerLine[]): LineGroup[] {
+		const groups: LineGroup[] = [];
+		const byKey = new Map<string, LineGroup>();
+		for (const line of lines) {
+			const key = `${line.productId}|${line.note ?? ''}|${line.status}`;
+			let group = byKey.get(key);
+			if (!group) {
+				group = { key, lines: [], qty: 0 };
+				byKey.set(key, group);
+				groups.push(group);
+			}
+			group.lines.push(line);
+			group.qty += line.qty;
+		}
+		return groups;
+	}
+
+	/** Ältestbestellte Einheit der Gruppe ist die dringlichste -- dieselbe "worst case zählt" Logik wie schon `waitMinutes` pro Einzelzeile. */
+	function groupWaitMinutes(group: LineGroup) {
+		return Math.max(...group.lines.map((l) => waitMinutes(l, now)));
+	}
+
+	/**
+	 * Auf-/zuklappen der Einzelzeilen einer mehrteiligen Gruppe --
+	 * standardmäßig AUSGEKLAPPT: der Lesbarkeits-Gewinn kommt schon durch die
+	 * gemeinsame Kopfzeile (kein dreifach wiederholter Produktname mehr),
+	 * ohne dass dafür die einzelnen Positionen samt ihren Aktionen
+	 * (bearbeiten/stornieren) hinter einem zusätzlichen Tap verschwinden
+	 * müssten. `collapsedGroups` statt `expandedGroups`, damit "nichts
+	 * angetippt" = "alles sichtbar" ist. */
+	let collapsedGroups = $state(new Set<string>());
+	function toggleGroup(key: string) {
+		const next = new Set(collapsedGroups);
+		if (next.has(key)) next.delete(key);
+		else next.add(key);
+		collapsedGroups = next;
 	}
 
 	/** Bestellungen, die nach dem Status-Filter keine einzige passende Zeile mehr haben, verschwinden ganz -- kein leerer Kartenrahmen ohne Inhalt. */
@@ -162,10 +224,19 @@
 	</div>
 {/if}
 
-<div class="filter-switch status-filter">
-	<button class:active={statusFilter === 'alle'} onclick={() => (statusFilter = 'alle')}>Jeder Status</button>
-	<button class:active={statusFilter === 'offen'} onclick={() => (statusFilter = 'offen')}>In Arbeit</button>
-	<button class:active={statusFilter === 'fertig'} onclick={() => (statusFilter = 'fertig')}>Fertig</button>
+<div class="status-filter">
+	<button class="hide-finished" class:active={hideFinished} onclick={() => (hideFinished = !hideFinished)}>
+		<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			{#if hideFinished}
+				<path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-10-8-10-8a18.6 18.6 0 0 1 4.22-5.66M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+				<path d="M1 1l22 22" />
+			{:else}
+				<path d="M2 12s3-8 10-8 10 8 10 8-3 8-10 8-10-8-10-8Z" />
+				<circle cx="12" cy="12" r="3" />
+			{/if}
+		</svg>
+		Fertige ausblenden
+	</button>
 </div>
 
 {#if filteredOrders.length === 0}
@@ -180,13 +251,75 @@
 		{:else if visibleOrders.length === 0}
 			Keine eigenen Bestellungen an diesem Tisch.
 		{:else}
-			Nichts mit diesem Status.
+			Alles hier ist schon fertig.
 		{/if}
 	</p>
 {:else}
+	<!-- Eine Zeile, wie bisher -- als Snippet ausgelagert, weil sie jetzt an
+	     zwei Stellen gebraucht wird: direkt (Gruppe mit genau einer Position)
+	     und eingeklappt unter einer mehrteiligen Gruppe (siehe unten). -->
+	{#snippet lineRow(line: ServerLine)}
+		<div
+			class="line"
+			class:done={line.status === 'fertig' || line.status === 'serviert'}
+			class:cancelled={line.status === 'storniert'}
+		>
+			<div class="line-main">
+				<span class="qty-name">{line.qty}× {line.name}</span>
+				<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
+				{#if line.note}
+					<span class="note">{line.note}</span>
+				{/if}
+				<span class="timeline">
+					{#each timelineSteps as step (step.key)}
+						{@const ts = line[step.key]}
+						{#if typeof ts === 'number'}
+							<span class="timeline-step">{step.label} {formatTimeShort(ts)}</span>
+						{/if}
+					{/each}
+				</span>
+				<span class="meta">
+					{catalog.stationLabel(line.stationId)} · wartet {formatWaitTime(waitMinutes(line, now))}
+					{#if estimatedPrepText(line)}
+						· {estimatedPrepText(line)}
+					{/if}
+					{#if editHint(line)}
+						· {editHint(line)}
+					{/if}
+				</span>
+			</div>
+			<div class="line-right">
+				<StatusChip variant={statusVariant[line.status]} label={statusLabel[line.status]} />
+				{#if line.status === 'offen' && isBeforeRelease(line, now)}
+					<button class="edit" onclick={() => (editingLineId = line.lineId)}>
+					<svg
+						viewBox="0 0 24 24"
+						width="14"
+						height="14"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M12 20h9" />
+						<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+					</svg>
+					bearbeiten
+				</button>
+				{/if}
+				{#if line.status !== 'serviert' && line.status !== 'storniert'}
+					<button class="cancel" onclick={() => confirmCancel(line)}>stornieren</button>
+				{/if}
+			</div>
+		</div>
+	{/snippet}
+
 	<div class="orders">
 		{#each filteredOrders as order (order.id)}
 			{@const overall = overallStatus(order.lines)}
+			{@const groups = groupLines(sortedLines(order))}
 			<section class="order">
 				<header class="order-head">
 					<span class="time">
@@ -197,65 +330,61 @@
 							· {order.waiterName}
 						{/if}
 					</span>
-					<StatusChip variant={statusVariant[overall]} label={statusLabel[overall]} />
+					<!-- Nur noch bei >1 Position/Gruppe -- bei genau einer zeigt deren
+					     eigener Chip exakt dieselbe Info (hands-on gemeldet, 2026-08-07,
+					     per Screenshot: "die Elemente der Statusansicht gehören auch
+					     noch besser strukturiert, teilweise mehrfach dieselbe Info" --
+					     genau dieser Fall: ein Ein-Positionen-Auftrag zeigte "fertig –
+					     bitte abholen" zweimal). Bei mehreren Gruppen bleibt er als
+					     Auf-einen-Blick-Zusammenfassung sinnvoll. -->
+					{#if groups.length > 1}
+						<StatusChip variant={statusVariant[overall]} label={statusLabel[overall]} />
+					{/if}
 				</header>
 
-				{#each sortedLines(order) as line (line.lineId)}
-					<div
-						class="line"
-						class:done={line.status === 'fertig' || line.status === 'serviert'}
-						class:cancelled={line.status === 'storniert'}
-					>
-						<div class="line-main">
-							<span class="qty-name">{line.qty}× {line.name}</span>
-							<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
-							{#if line.note}
-								<span class="note">{line.note}</span>
-							{/if}
-							<span class="timeline">
-								{#each timelineSteps as step (step.key)}
-									{@const ts = line[step.key]}
-									{#if typeof ts === 'number'}
-										<span class="timeline-step">{step.label} {formatTimeShort(ts)}</span>
+				{#each groups as group (group.key)}
+					{#if group.lines.length === 1}
+						{@render lineRow(group.lines[0])}
+					{:else}
+						{@const first = group.lines[0]}
+						{@const expanded = !collapsedGroups.has(group.key)}
+						<div
+							class="line group-row"
+							class:done={first.status === 'fertig' || first.status === 'serviert'}
+							class:cancelled={first.status === 'storniert'}
+						>
+							<button class="line-main group-summary" onclick={() => toggleGroup(group.key)} aria-expanded={expanded}>
+								<span class="qty-name">{group.qty}× {first.name}</span>
+								<span class="line-ids" title="Kennungen dieser Positionen">
+									{#each group.lines as l (l.lineId)}<span class="line-id">#{shortLineId(l.lineId)}</span>{/each}
+								</span>
+								{#if first.note}
+									<span class="note">{first.note}</span>
+								{/if}
+								<span class="meta">
+									{catalog.stationLabel(first.stationId)} · wartet {formatWaitTime(groupWaitMinutes(group))}
+									{#if estimatedPrepText(first)}
+										· {estimatedPrepText(first)}
 									{/if}
-								{/each}
-							</span>
-							<span class="meta">
-								{catalog.stationLabel(line.stationId)} · wartet {formatWaitTime(waitMinutes(line, now))}
-								{#if estimatedPrepText(line)}
-									· {estimatedPrepText(line)}
-								{/if}
-								{#if editHint(line)}
-									· {editHint(line)}
-								{/if}
-							</span>
-						</div>
-						<div class="line-right">
-							<StatusChip variant={statusVariant[line.status]} label={statusLabel[line.status]} />
-							{#if line.status === 'offen' && isBeforeRelease(line, now)}
-								<button class="edit" onclick={() => (editingLineId = line.lineId)}>
-								<svg
-									viewBox="0 0 24 24"
-									width="14"
-									height="14"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									aria-hidden="true"
-								>
-									<path d="M12 20h9" />
-									<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-								</svg>
-								bearbeiten
+								</span>
 							</button>
-							{/if}
-							{#if line.status !== 'serviert' && line.status !== 'storniert'}
-								<button class="cancel" onclick={() => confirmCancel(line)}>stornieren</button>
-							{/if}
+							<div class="line-right">
+								<StatusChip variant={statusVariant[first.status]} label={statusLabel[first.status]} />
+								<span class="chevron-badge" class:open={expanded}>
+									<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+										<path d="m6 9 6 6 6-6" />
+									</svg>
+								</span>
+							</div>
 						</div>
-					</div>
+						{#if expanded}
+							<div class="group-details">
+								{#each group.lines as line (line.lineId)}
+									{@render lineRow(line)}
+								{/each}
+							</div>
+						{/if}
+					{/if}
 				{/each}
 			</section>
 		{/each}
@@ -291,6 +420,35 @@
 	}
 
 	.filter-switch button.active {
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		border-color: transparent;
+	}
+
+	/* Ersetzt die vorherige Dreiteilung (Jeder Status/In Arbeit/Fertig) durch
+	   einen einzelnen Ein/Aus-Schalter (hands-on gemeldet, 2026-08-07) --
+	   inhaltsbreit statt `flex:1` wie `.filter-switch button`, da hier nur
+	   noch ein einzelnes Element steht, kein Vollbreiten-Umschalter mehr. */
+	.status-filter {
+		margin-bottom: var(--space-3);
+	}
+
+	.hide-finished {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4em;
+		min-height: 2.4em;
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		font-weight: 600;
+		font-size: 0.85rem;
+		color: var(--color-text-muted);
+		cursor: pointer;
+	}
+
+	.hide-finished.active {
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);
 		border-color: transparent;
@@ -441,5 +599,49 @@
 		font-size: 0.85rem;
 		font-weight: 600;
 		cursor: pointer;
+	}
+
+	/* Zusammengefasste Zeile für mehrere gleiche Positionen (hands-on
+	   gemeldet, 2026-08-07: "identische Artikel zusammengruppiert ...
+	   dennoch einzelne IDs bestehen bleiben") -- als <button> statt <div>,
+	   weil die ganze Kopfzeile antippbar ist (Ein-/Ausklappen), Reset der
+	   Button-Grundstile auf exakt das vorherige `.line-main`-Layout. */
+	.group-summary {
+		all: unset;
+		display: flex;
+		flex-direction: column;
+		gap: 0.2em;
+		min-width: 0;
+		flex: 1;
+		cursor: pointer;
+	}
+
+	.line-ids {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4em;
+	}
+
+	.chevron-badge {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		color: var(--color-text-muted);
+		transition: transform 150ms ease;
+	}
+
+	.chevron-badge.open {
+		transform: rotate(180deg);
+	}
+
+	/* Eingeklappte Einzelpositionen einer Gruppe -- eingerückt und farblich
+	   abgesetzt, damit klar bleibt, dass sie zur Gruppe darüber gehören,
+	   statt wie eine unabhängige nächste Position auszusehen. */
+	.group-details {
+		background: var(--color-bg);
+	}
+
+	.group-details .line {
+		padding-left: calc(var(--space-3) + var(--space-4));
 	}
 </style>

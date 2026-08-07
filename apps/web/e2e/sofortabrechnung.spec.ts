@@ -23,14 +23,15 @@ test('Sofortabrechnung: Zahldialog poppt automatisch nach dem Senden auf', async
 	await page.getByRole('button', { name: TABLE }).click();
 	await page.waitForURL(/\/tables\/.+/);
 
-	// Sofortabrechnung einschalten -- der Umschalter lebt in der Statusansicht,
-	// die (seit dieser Änderung) immer erreichbar ist, auch bevor der Tisch
-	// je eine Bestellung hatte.
-	await page.getByRole('button', { name: /Status öffnen/ }).click();
+	// Sofortabrechnung einschalten -- der Umschalter lebt jetzt im Menü
+	// (hands-on gemeldet, 2026-08-07: "Lege sämtliche Dinge, die man
+	// konfigurieren kann, ins Einstellmenü"), weiterhin an genau diesen
+	// Tisch gebunden, solange dessen Detailseite offen ist.
+	await page.getByRole('button', { name: 'Menü' }).click();
 	const billingToggle = page.getByLabel(/Sofortabrechnung für diesen Tisch/);
 	await billingToggle.check();
 	await expect(billingToggle).toBeChecked();
-	await page.getByRole('button', { name: /Status schließen/ }).click();
+	await page.getByRole('button', { name: 'Schließen' }).click();
 
 	await page.getByRole('button', { name: PRODUCT, exact: true }).click();
 	await page.getByRole('button', { name: 'Warenkorb' }).click();

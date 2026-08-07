@@ -24,7 +24,7 @@
 	import { newId } from '$lib/id';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxState } from '$lib/outbox/types';
-	import { cancelLine, editLine, fetchTableOrders, POLL_INTERVAL_MS, setTableBillingMode } from '$lib/orderstate/api';
+	import { cancelLine, editLine, fetchTableOrders, POLL_INTERVAL_MS } from '$lib/orderstate/api';
 	import { startPolling } from '$lib/poll';
 	import { subscribeToEvents } from '$lib/sse';
 	import { swipeTabs } from '$lib/swipeTabs';
@@ -230,17 +230,6 @@
 		if (table.billingMode === 'sofort') paymentOpen = true;
 	}
 
-	async function toggleBillingMode() {
-		if (!table) return;
-		const next = table.billingMode === 'sofort' ? 'tab' : 'sofort';
-		try {
-			await setTableBillingMode(table.id, next);
-			catalog.setTableBillingMode(table.id, next);
-		} catch (err) {
-			statusError = friendlyError(err, 'Abrechnungsmodus konnte nicht geändert werden');
-		}
-	}
-
 	let tableOrders = $derived(outbox.orders.filter((o) => o.tableId === tableId));
 
 	const stateLabel: Record<OutboxState, string> = {
@@ -316,10 +305,10 @@
 				<p class="error">{statusError}</p>
 			{/if}
 			<button class="pay-button" onclick={() => (paymentOpen = true)}>Bezahldialog öffnen</button>
-			<label class="billing-toggle">
-				<input type="checkbox" checked={table.billingMode === 'sofort'} onchange={toggleBillingMode} />
-				Sofortabrechnung für diesen Tisch (Zahldialog poppt nach jeder Bestellung automatisch auf)
-			</label>
+			<!-- Sofortabrechnung-Umschalter zog ins Menü/Einstellungen um (hands-on
+			     gemeldet, 2026-08-07: "Lege sämtliche Dinge, die man konfigurieren
+			     kann, ins Einstellmenü") -- siehe SettingsSheet.svelte, dort über
+			     `$page.params.id` weiterhin an genau diesen Tisch gebunden. -->
 			<TableOrderStatus orders={serverOrders} onCancel={cancelOrderLine} onEdit={editOrderLine} />
 		</section>
 	{:else}
@@ -341,24 +330,44 @@
 				{@const inCartQty = cart
 					.filter((l) => l.productId === product.id)
 					.reduce((sum, l) => sum + l.qty, 0)}
-				<div class="product-row">
-					<button
-						class="product-main"
-						disabled={!product.available}
-						onclick={() => addToCart(product)}
-					>
+				<!-- Der ganze Zeilenbereich ist jetzt EIN Tap-Ziel (hands-on gemeldet,
+				     2026-08-07: "das Antippen zum Hinzufügen zum Warenkorb soll auf
+				     der gesamten Elementbreite funktionieren") -- vorher lag der
+				     Button nur um Titel/Untertitel, ein Tap auf Preis oder
+				     Mengen-Badge (eigene Geschwister-Elemente daneben) tat nichts.
+				     Anders als bei der Tischliste (`tables/+page.svelte`) gibt es
+				     hier keine zweite, unabhängige Aktion in derselben Zeile, die ein
+				     verschachteltes Button-Problem verhindern würde -- die ganze
+				     Zeile darf also selbst der Button sein. -->
+				<!-- aria-label explizit gesetzt: der Button umschließt jetzt auch
+				     Preis/Mengen-Badge, ohne eigenen Namen würde deren Text (z. B.
+				     "3,50 €") in den automatisch berechneten Accessible Name
+				     hineinlaufen und exakte Namenssuchen ("Radler 0,5l", exact:
+				     true) in bestehenden e2e-Specs brechen -- derselbe Name wie
+				     vorher rein aus Titel+Untertitel. -->
+				<button
+					class="product-row"
+					disabled={!product.available}
+					aria-label={!product.available
+						? `${product.name} Aus`
+						: isLowStock(product)
+							? `${product.name} nur noch ${product.stock}×`
+							: product.name}
+					onclick={() => addToCart(product)}
+				>
+					<span class="product-main">
 						<span class="title">{product.name}</span>
 						{#if !product.available}
 							<span class="subtitle">Aus</span>
 						{:else if isLowStock(product)}
 							<span class="subtitle low-stock">nur noch {product.stock}×</span>
 						{/if}
-					</button>
+					</span>
 					{#if inCartQty > 0}
 						<span class="qty-badge">{inCartQty}</span>
 					{/if}
 					<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
-				</div>
+				</button>
 			{/each}
 		</div>
 	{/if}
@@ -564,8 +573,15 @@
 		text-align: center;
 	}
 
+	/* Kürzer statt 0.4s (hands-on gemeldet, 2026-08-07: "die Warenkorb-
+	   Animation soll so schnell sein, dass sie beim schnellen Tappen auch
+	   nachkommt") -- bei 0.4s lag beim zügigen Hintereinander-Antippen jeder
+	   Bums noch mitten im vorherigen, wodurch die Animation dem tatsächlichen
+	   Antipp-Tempo sichtbar hinterherhing. `triggerCartPulse()` (siehe
+	   Script) entfernt/setzt die Klasse pro Tap neu, ein kürzerer Zyklus ist
+	   dadurch auch bei mehreren Taps pro Sekunde bereits wieder fertig. */
 	.icon-toggle.pulse {
-		animation: cart-pulse 0.4s ease;
+		animation: cart-pulse 0.18s ease;
 	}
 
 	@keyframes cart-pulse {
@@ -621,22 +637,6 @@
 		cursor: pointer;
 	}
 
-	.billing-toggle {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		margin-bottom: var(--space-3);
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
-		cursor: pointer;
-	}
-
-	.billing-toggle input {
-		flex-shrink: 0;
-		width: 1.2em;
-		height: 1.2em;
-	}
-
 	.error {
 		color: var(--color-crit);
 		font-weight: 600;
@@ -655,33 +655,33 @@
 	}
 
 	.product-row {
+		width: 100%;
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		padding: 0 var(--space-4);
-		border-bottom: 1px solid var(--color-border);
-	}
-
-	.product-main {
-		flex: 1;
-		min-width: 0;
 		min-height: var(--tap-min);
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
-		gap: 0.15em;
+		padding: var(--space-2) var(--space-4);
 		border: none;
+		border-bottom: 1px solid var(--color-border);
 		background: none;
 		text-align: left;
 		font: inherit;
 		color: inherit;
 		cursor: pointer;
-		padding: var(--space-2) 0;
 	}
 
-	.product-main:disabled {
+	.product-row:disabled {
 		opacity: 0.5;
 		cursor: not-allowed;
+	}
+
+	.product-main {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 0.15em;
 	}
 
 	.product-main .title {

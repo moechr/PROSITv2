@@ -90,30 +90,43 @@
 			<div class="table-row">
 				<button class="table-main" onclick={() => goto(`/tables/${table.id}`)}>
 					<span class="label">{table.label}</span>
-					{#if activeCount > 0}
-						<span class="active-badge" title="{activeCount} Position(en) noch in Bearbeitung">
-							<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-								<circle cx="12" cy="12" r="9" />
-								<path d="M12 7v5l3 3" />
-							</svg>
-							{activeCount}
-						</span>
-					{/if}
 				</button>
-				{#if openTotal > 0}
+				<!-- Beide Chips jetzt in einem gemeinsamen, immer gleich breiten
+				     Bereich statt der eine im Label-Button und der andere als eigene,
+				     nur bei Bedarf existierende Spalte (hands-on gemeldet, 2026-08-07,
+				     per Screenshot: uneinheitliche Ausrichtung je nachdem, welche
+				     Chips eine Zeile gerade hat) -- `visibility: hidden` statt eines
+				     fehlenden Elements reserviert den Platz immer, der rechte
+				     Zeilenrand bleibt dadurch über alle Zeilen hinweg an derselben
+				     Stelle, egal welche Kombination an Chips eine Zeile gerade zeigt. -->
+				<div class="indicators">
+					<span
+						class="active-badge"
+						class:invisible={activeCount === 0}
+						title="{activeCount} Position(en) noch in Bearbeitung"
+					>
+						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<circle cx="12" cy="12" r="9" />
+							<path d="M12 7v5l3 3" />
+						</svg>
+						{activeCount}
+					</span>
 					<button
 						class="pay-chip"
+						class:invisible={openTotal <= 0}
+						tabindex={openTotal > 0 ? 0 : -1}
+						aria-hidden={openTotal <= 0}
 						onclick={() => goto(`/tables/${table.id}?pay=1`)}
 						aria-label="Bezahlen ({openTotal.toFixed(2)} €)"
 						title="Noch offen: {openTotal.toFixed(2)} €"
 					>
-						<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<circle cx="12" cy="12" r="9" />
 							<path d="M15 8.5a3.5 3.5 0 0 0-3-1.5c-2 0-3.5 1.5-3.5 4s1.5 4 3.5 4a3.5 3.5 0 0 0 3-1.5" />
 							<path d="M7.5 10.5h5M7.5 13.5h5" />
 						</svg>
 					</button>
-				{/if}
+				</div>
 			</div>
 		{/each}
 	{/if}
@@ -196,14 +209,39 @@
 		flex: 1;
 	}
 
-	/* Auf-einen-Blick-Indikator für noch in Bearbeitung befindliche
-	   Positionen -- unabhängig vom Bezahlen-Chip, eine Sofortabrechnung kann
-	   z. B. schon bezahlt, aber noch nicht fertig sein. */
+	/* Gemeinsamer Container für beide Chips (siehe Template-Kommentar) --
+	   feste Breite über `min-width` statt einer variablen, damit der rechte
+	   Zeilenrand nie davon abhängt, wie viele Chips diese Zeile gerade zeigt. */
+	.indicators {
+		display: flex;
+		flex-shrink: 0;
+		align-items: center;
+		gap: var(--space-2);
+		min-width: 5.4rem;
+		justify-content: flex-end;
+		padding: 0 var(--space-3);
+	}
+
+	/* Reserviert weiterhin den Platz (Layout bleibt stabil), aber unsichtbar
+	   und nicht antippbar -- statt das Element ganz wegzulassen. */
+	.invisible {
+		visibility: hidden;
+	}
+
+	/* Beide Chips jetzt im selben Pill-Format vereinheitlicht (hands-on
+	   gemeldet, 2026-08-07: "die Chips sollen im Layout auch vereinheitlicht
+	   werden") -- gleiche Höhe/Radius/Symbolgröße, nur Farbe und Inhalt
+	   (Zeit vs. Betrag) unterscheiden sie noch. Auf-einen-Blick-Indikator für
+	   noch in Bearbeitung befindliche Positionen -- unabhängig vom
+	   Bezahlen-Chip, eine Sofortabrechnung kann z. B. schon bezahlt, aber
+	   noch nicht fertig sein. */
 	.active-badge {
 		display: inline-flex;
 		align-items: center;
+		justify-content: center;
 		gap: 0.25em;
-		padding: 0.15em 0.55em;
+		height: 1.8rem;
+		padding: 0 0.55em;
 		border-radius: 999px;
 		background: var(--color-warn-bg);
 		color: var(--color-warn);
@@ -217,14 +255,14 @@
 	   sichtbar in der Liste -- die volle Summe zeigt der Zahldialog selbst. */
 	.pay-chip {
 		flex-shrink: 0;
-		width: var(--tap-min);
-		min-height: var(--tap-min);
-		display: flex;
+		width: 1.8rem;
+		height: 1.8rem;
+		display: inline-flex;
 		align-items: center;
 		justify-content: center;
 		border: none;
-		border-left: 1px solid var(--color-border);
-		background: none;
+		border-radius: 999px;
+		background: var(--color-ok-bg);
 		color: var(--color-ok);
 		cursor: pointer;
 	}

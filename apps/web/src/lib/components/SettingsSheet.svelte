@@ -1,19 +1,24 @@
 <script lang="ts">
+	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
 	import { scrollLock } from '$lib/scrollLock';
 	import { session } from '$lib/session.svelte';
 	import { stationSettings } from '$lib/stationSettings.svelte';
 	import { theme, type Theme } from '$lib/theme.svelte';
+	import { catalog } from '$lib/catalog.svelte';
+	import { setTableBillingMode } from '$lib/orderstate/api';
+	import { friendlyError } from '$lib/friendlyError';
 
 	let { onClose }: { onClose: () => void } = $props();
 
 	/**
 	 * Ersetzt die vorherige dauerhaft sichtbare SessionBar (nahm auf jeder
 	 * Seite permanent Platz weg) — dasselbe "Abmelden" jetzt hinter einem
-	 * kompakten Einstellungs-Icon, als Sheet wie LineEditor/ServerLineEditor.
-	 * Bewusst als "Einstellungen" statt nur "Abmelden" betitelt: hier ist der
-	 * vorgesehene Sammelplatz für künftige Pro-Kellner-Einstellungen, nicht
-	 * nur für diese eine Aktion.
+	 * kompakten Menü-Icon, als Sheet wie LineEditor/ServerLineEditor. Aus
+	 * "Einstellungen" wurde "Menü" (hands-on gemeldet, 2026-08-07): der
+	 * Sammelplatz ist jetzt nicht mehr nur für Einstellungen da, sondern auch
+	 * für den Ansichtswechsel (siehe `views` unten) -- ein "Einstellungen"
+	 * betiteltes Sheet mit Navigationslinks darin wäre irreführend gewesen.
 	 */
 	function logout() {
 		session.currentUser = null;
@@ -26,12 +31,79 @@
 		{ value: 'light', label: 'Hell' },
 		{ value: 'dark', label: 'Dunkel' }
 	];
+
+	/**
+	 * Ansichtswechsel direkt aus dem Menü heraus, statt nur "abmelden und über
+	 * den Login neu wählen" (hands-on gemeldet, 2026-08-07: "anstelle des
+	 * reinen Abmeldens möchte ich über das Einstellmenü auch die Ansichten
+	 * Bestellung/Ausgabe/Settings wechseln können"). Funktioniert ohne
+	 * erneute Anmeldung -- die Ansichtswahl auf der Login-Seite entscheidet
+	 * nur über die anfängliche Zielroute, `session.currentUser` selbst ist an
+	 * keine Rolle gebunden (siehe routes/+page.svelte). Als Liste statt
+	 * einzeln verdrahteter Links -- "und welche Menüs sonst noch dazu kommen"
+	 * (künftige weitere Rollen/Ansichten sollen sich hier einfach ergänzen
+	 * lassen, ohne das Sheet-Markup jedes Mal umzubauen).
+	 */
+	const views: { href: string; label: string }[] = [
+		{ href: '/tables', label: 'Bestellung' },
+		{ href: '/station', label: 'Ausgabe' },
+		{ href: '/verwaltung', label: 'Verwaltung' }
+	];
+
+	function isActiveView(href: string) {
+		return $page.url.pathname.startsWith(href);
+	}
+
+	/**
+	 * Sofortabrechnung fürs gerade geöffnete Tisch-Detail zog aus der
+	 * Statusansicht hierher um (hands-on gemeldet, 2026-08-07: "Lege
+	 * sämtliche Dinge, die man konfigurieren kann, ins Einstellmenü. Mehr ist
+	 * besser."), bleibt dabei aber weiterhin exakt an DIESEN einen Tisch
+	 * gebunden, nicht global: `catalog` ist ein rollenübergreifender Store
+	 * (catalog.svelte.ts), `$page.params.id` liefert nur auf
+	 * `/tables/[id]` überhaupt eine Tisch-ID -- überall sonst (auch auf
+	 * `/tables` selbst, ohne gewählten Tisch) bleibt dieser Abschnitt
+	 * schlicht ausgeblendet, kein Rätselraten "für welchen Tisch gilt das
+	 * gerade".
+	 */
+	let currentTable = $derived.by(() => {
+		const id = $page.params.id;
+		if (!id) return null;
+		return catalog.tableById(id) ?? null;
+	});
+	let billingPending = $state(false);
+	let billingError = $state<string | null>(null);
+
+	async function toggleBillingMode() {
+		const found = currentTable;
+		if (!found) return;
+		const next = found.table.billingMode === 'sofort' ? 'tab' : 'sofort';
+		billingPending = true;
+		billingError = null;
+		try {
+			await setTableBillingMode(found.table.id, next);
+			catalog.setTableBillingMode(found.table.id, next);
+		} catch (err) {
+			billingError = friendlyError(err, 'Abrechnungsmodus konnte nicht geändert werden');
+		} finally {
+			billingPending = false;
+		}
+	}
 </script>
 
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet scroll-shadows">
-	<h2>Einstellungen</h2>
+	<h2>Menü</h2>
 	<p class="user">Angemeldet als <strong>{session.currentUser ?? '–'}</strong></p>
+
+	<div class="field">
+		<span>Ansicht wechseln</span>
+		<div class="view-switch">
+			{#each views as view (view.href)}
+				<a href={view.href} class:active={isActiveView(view.href)} onclick={onClose}>{view.label}</a>
+			{/each}
+		</div>
+	</div>
 
 	<div class="field">
 		<span>Darstellung</span>
@@ -46,6 +118,27 @@
 			{/each}
 		</div>
 	</div>
+
+	{#if currentTable}
+		<div class="field">
+			<span>Abrechnung · {currentTable.roomLabel} {currentTable.table.label}</span>
+			<label class="toggle-row">
+				<input
+					type="checkbox"
+					checked={currentTable.table.billingMode === 'sofort'}
+					disabled={billingPending}
+					onchange={toggleBillingMode}
+				/>
+				<span>
+					Sofortabrechnung für diesen Tisch
+					<span class="hint">Zahldialog poppt nach jeder Bestellung automatisch auf.</span>
+				</span>
+			</label>
+			{#if billingError}
+				<p class="field-error">{billingError}</p>
+			{/if}
+		</div>
+	{/if}
 
 	<!-- Testweise, standardmäßig aus (hands-on gemeldet, 2026-08-06:
 	     "optional wieder die Haltelogik konfigurierbar für die offenen
@@ -126,24 +219,32 @@
 		letter-spacing: 0.04em;
 	}
 
-	.theme-switch {
+	.theme-switch,
+	.view-switch {
 		display: flex;
 		gap: var(--space-2);
 	}
 
-	.theme-switch button {
+	.theme-switch button,
+	.view-switch a {
 		flex: 1;
 		min-height: var(--tap-min);
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		border-radius: var(--radius-sm);
 		border: 1px solid var(--color-border);
 		background: var(--color-surface);
 		font-weight: 600;
 		font-size: 0.9rem;
 		color: var(--color-text-muted);
+		text-decoration: none;
+		text-align: center;
 		cursor: pointer;
 	}
 
-	.theme-switch button.active {
+	.theme-switch button.active,
+	.view-switch a.active {
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);
 		border-color: transparent;
@@ -174,6 +275,13 @@
 		font-size: 0.8rem;
 		font-weight: 400;
 		color: var(--color-text-muted);
+	}
+
+	.field-error {
+		margin: var(--space-2) 0 0;
+		font-size: 0.82rem;
+		font-weight: 600;
+		color: var(--color-crit);
 	}
 
 	.logout,

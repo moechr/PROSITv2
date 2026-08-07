@@ -1,14 +1,17 @@
 <script lang="ts">
 	import { page } from '$app/stores';
-	import { goto } from '$app/navigation';
-	import { session } from '$lib/session.svelte';
+	import SettingsSheet from '$lib/components/SettingsSheet.svelte';
 
 	let { children } = $props();
 
-	function logout() {
-		session.currentUser = null;
-		goto('/');
-	}
+	// Vereinheitlicht mit (bedienung)/(station): dasselbe Menü-Icon öffnet
+	// überall dasselbe SettingsSheet (Ansichtswechsel, Einstellungen,
+	// Abmelden) statt hier weiterhin ein eigenes, schmaleres "nur Abmelden"
+	// zu pflegen (hands-on gemeldet, 2026-08-07: "Lege sämtliche Dinge, die
+	// man konfigurieren kann, ins Einstellmenü"). "Angemeldet als" stand
+	// bisher zusätzlich fest in dieser Kopfzeile -- steht jetzt nur noch im
+	// Sheet selbst, keine doppelte Anzeige derselben Info mehr.
+	let settingsOpen = $state(false);
 
 	const tabs = [
 		{ href: '/verwaltung', label: 'Drucker' },
@@ -18,11 +21,14 @@
 
 <div class="shell">
 	<header class="topbar">
-		<div class="titles">
-			<h1>Verwaltung</h1>
-			<p class="subtitle">Angemeldet als <strong>{session.currentUser ?? '–'}</strong></p>
-		</div>
-		<button class="logout" onclick={logout}>Abmelden</button>
+		<h1>Verwaltung</h1>
+		<button class="menu" onclick={() => (settingsOpen = true)} aria-label="Menü">
+			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M4 6h16" />
+				<path d="M4 12h16" />
+				<path d="M4 18h16" />
+			</svg>
+		</button>
 	</header>
 
 	<nav class="tabs">
@@ -36,6 +42,10 @@
 	</div>
 </div>
 
+{#if settingsOpen}
+	<SettingsSheet onClose={() => (settingsOpen = false)} />
+{/if}
+
 <style>
 	.shell {
 		min-height: 100vh;
@@ -43,7 +53,7 @@
 
 	.topbar {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-3);
 		padding: var(--space-4);
@@ -54,19 +64,16 @@
 		font-size: 1.4rem;
 	}
 
-	.subtitle {
-		margin: 0.2em 0 0;
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
-	}
-
-	.logout {
-		min-height: var(--tap-min);
-		padding: 0 var(--space-3);
-		border-radius: var(--radius-sm);
+	.menu {
+		flex-shrink: 0;
+		width: 2.6rem;
+		height: 2.6rem;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 999px;
 		border: 1px solid var(--color-border);
 		background: var(--color-surface);
-		font-weight: 600;
 		color: var(--color-text-muted);
 		cursor: pointer;
 	}

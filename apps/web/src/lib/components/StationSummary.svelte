@@ -647,6 +647,16 @@
 							<!-- Absichtlich leer: kein Inhalt, keine Buttons -- genau der
 							     "kurz nichts tippbares hier"-Effekt, der Fehltipps verhindern soll. -->
 						{:else}
+						<!-- Eigener Wrapper mit eigenem out:slide (hands-on gemeldet,
+						     2026-08-07: "bei der Animation beim Antippen scheint was mit der
+						     Höhe beim Zusammenklappen nicht zu passen") -- ohne diesen Wrapper
+						     verschwand der gesamte Inhalt beim Start der Halte-Frist
+						     (isHolding: false -> true) instantan (reines {#if}, keine eigene
+						     Transition), die Kachel sprang sofort auf die leere
+						     Platzhalterhöhe, bevor überhaupt der äußere out:slide (der erst
+						     beim tatsächlichen Entfernen aus der Liste greift) zum Zug kam.
+						     Jetzt schrumpft schon dieser erste Schritt sichtbar. -->
+						<div class="row-content" out:slide={{ duration: 200 }}>
 						<div class="row-main">
 							{#if interactive}
 								<button class="row-summary" onclick={() => toggleExpanded(group.key)} aria-expanded={expanded}>
@@ -767,6 +777,7 @@
 								{/each}
 							</div>
 						{/if}
+						</div>
 					{/if}
 					</div>
 				{/each}
@@ -1267,6 +1278,17 @@
 	.row.big {
 		padding: var(--space-5) var(--space-4);
 		min-height: var(--kiosk-tile-height, 11rem);
+	}
+
+	/* Umhüllt den gesamten Inhalt außer dem Halte-Platzhalter (siehe Template) --
+	   eigener `out:slide`-Träger, damit das Verschwinden des Inhalts selbst
+	   (isHolding wird wahr) genauso sichtbar schrumpft wie das spätere echte
+	   Entfernen der Kachel, statt instantan auf die leere Platzhalterhöhe zu
+	   springen. Reiner Spalten-Wrapper, keine eigene Optik -- entspricht genau
+	   dem vorherigen direkten Kind-Layout von `.row`. */
+	.row-content {
+		display: flex;
+		flex-direction: column;
 	}
 
 	.row-main {

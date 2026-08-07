@@ -225,40 +225,51 @@
 							     dem `$effect.pre`+`graceHold.ts`-Zusammenspiel oben. -->
 							<div class="line" class:has-error={lineError} class:holding={isHolding} out:slide={{ duration: 250 }}>
 								{#if !isHolding}
-									<div class="line-info">
-										<span class="wait variant-{waitVariant(lineWait)}">{formatWaitTime(lineWait)}</span>
-										<!-- ID direkt neben dem Besteller statt getrennt oben (hands-on
-										     gemeldet, 2026-08-04) -- beides zusammen beantwortet "welche
-										     Position, von wem" auf einen Blick, auch etwas größer als
-										     vorher für bessere Lesbarkeit. -->
-										<span class="identity" title="Kennung dieser Position">
-											<span class="line-id">#{shortLineId(line.lineId)}</span>
-											{#if waiterName}<span class="waiter">· {waiterName}</span>{/if}
-										</span>
-										<span class="name">
-											{#if line.qty > 1}{line.qty}× {/if}{line.name}
-											{#if line.note}
-												<span class="note">{line.note}</span>
+									<!-- Eigener Wrapper mit eigenem out:slide (hands-on gemeldet,
+									     2026-08-07: "bei der Animation beim Antippen scheint was mit
+									     der Höhe beim Zusammenklappen nicht zu passen") -- ohne diesen
+									     Wrapper verschwand der Inhalt beim Start der Halte-Frist
+									     (isHolding: false -> true) instantan (reines {#if}, keine
+									     eigene Transition), die Zeile sprang sofort auf die leere
+									     Platzhalterhöhe, bevor überhaupt der äußere out:slide (der erst
+									     beim tatsächlichen Entfernen aus der Liste greift) zum Zug kam.
+									     Jetzt schrumpft schon dieser erste Schritt sichtbar. -->
+									<div class="line-content" out:slide={{ duration: 200 }}>
+										<div class="line-info">
+											<span class="wait variant-{waitVariant(lineWait)}">{formatWaitTime(lineWait)}</span>
+											<!-- ID direkt neben dem Besteller statt getrennt oben (hands-on
+											     gemeldet, 2026-08-04) -- beides zusammen beantwortet "welche
+											     Position, von wem" auf einen Blick, auch etwas größer als
+											     vorher für bessere Lesbarkeit. -->
+											<span class="identity" title="Kennung dieser Position">
+												<span class="line-id">#{shortLineId(line.lineId)}</span>
+												{#if waiterName}<span class="waiter">· {waiterName}</span>{/if}
+											</span>
+											<span class="name">
+												{#if line.qty > 1}{line.qty}× {/if}{line.name}
+												{#if line.note}
+													<span class="note">{line.note}</span>
+												{/if}
+											</span>
+											<!-- Direkt an der Zeile statt nur im allgemeinen Banner (hands-on
+											     gemeldet, 2026-08-05, per HAR belegt) -- sonst bei vielen offenen
+											     Positionen nicht erkennbar, welche gemeint war. -->
+											{#if lineError}
+												<span class="line-error" transition:fade={{ duration: 150 }}>⚠ {lineError}</span>
 											{/if}
-										</span>
-										<!-- Direkt an der Zeile statt nur im allgemeinen Banner (hands-on
-										     gemeldet, 2026-08-05, per HAR belegt) -- sonst bei vielen offenen
-										     Positionen nicht erkennbar, welche gemeint war. -->
-										{#if lineError}
-											<span class="line-error" transition:fade={{ duration: 150 }}>⚠ {lineError}</span>
-										{/if}
+										</div>
+										<button
+											class="print-one"
+											disabled={pending.has(line.lineId)}
+											onclick={() => pending.run(line.lineId, () => onPrint(line.lineId, 'all'))}
+											aria-label="Bon drucken und abschließen"
+											title="Bon drucken und abschließen"
+										>
+											<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+												<path d="M20 6 9 17l-5-5" />
+											</svg>
+										</button>
 									</div>
-									<button
-										class="print-one"
-										disabled={pending.has(line.lineId)}
-										onclick={() => pending.run(line.lineId, () => onPrint(line.lineId, 'all'))}
-										aria-label="Bon drucken und abschließen"
-										title="Bon drucken und abschließen"
-									>
-										<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-											<path d="M20 6 9 17l-5-5" />
-										</svg>
-									</button>
 								{/if}
 							</div>
 						{/each}
@@ -406,12 +417,24 @@
 	.line {
 		display: flex;
 		align-items: center;
-		gap: var(--space-3);
 		min-height: var(--tap-min);
 		padding: var(--space-2) var(--space-3);
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-sm);
+	}
+
+	/* Umhüllt den gesamten Inhalt außer dem Halte-Platzhalter (siehe Template) --
+	   eigener `out:slide`-Träger, damit das Verschwinden des Inhalts selbst
+	   (isHolding wird wahr) genauso sichtbar schrumpft wie das spätere echte
+	   Entfernen der Zeile, statt instantan auf die leere Platzhalterhöhe zu
+	   springen. Übernimmt Layout/Abstand, die vorher direkt auf `.line` lagen. */
+	.line-content {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		flex: 1;
+		min-width: 0;
 	}
 
 	/* Leerer Platzhalter während der Halte-Frist (testweise aus
