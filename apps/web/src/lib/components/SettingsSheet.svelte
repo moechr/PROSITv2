@@ -7,10 +7,15 @@
 	import { stationSettings } from '$lib/stationSettings.svelte';
 	import { theme, type Theme } from '$lib/theme.svelte';
 	import { catalog } from '$lib/catalog.svelte';
+	import { broadcast } from '$lib/broadcast.svelte';
 	import { setTableBillingMode } from '$lib/orderstate/api';
 	import { friendlyError } from '$lib/friendlyError';
+	import BroadcastSheet from './BroadcastSheet.svelte';
 
 	let { onClose }: { onClose: () => void } = $props();
+
+	/** Backlog: Broadcast-Chat/Inbox (Ebene 11) -- eigene, über diesem Sheet liegende Ebene, gleiches Prinzip wie der Zahldialog/Zahlenblock in PaymentDialog.svelte. */
+	let broadcastOpen = $state(false);
 
 	/**
 	 * Ersetzt die vorherige dauerhaft sichtbare SessionBar (nahm auf jeder
@@ -105,6 +110,13 @@
 			{/each}
 		</div>
 	</div>
+
+	<button class="messages-entry" onclick={() => (broadcastOpen = true)}>
+		<span>Nachrichten</span>
+		{#if broadcast.unreadCount > 0}
+			<span class="unread-badge">{broadcast.unreadCount}</span>
+		{/if}
+	</button>
 
 	<div class="field">
 		<span>Darstellung</span>
@@ -207,6 +219,10 @@
 	<button class="close" onclick={onClose}>Schließen</button>
 </div>
 
+{#if broadcastOpen}
+	<BroadcastSheet onClose={() => (broadcastOpen = false)} />
+{/if}
+
 <style>
 	.backdrop {
 		position: fixed;
@@ -241,6 +257,36 @@
 
 	.field {
 		margin-bottom: var(--space-4);
+	}
+
+	.messages-entry {
+		width: 100%;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		min-height: var(--tap-min);
+		margin-bottom: var(--space-4);
+		padding: 0 var(--space-3);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg);
+		color: var(--color-text);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.unread-badge {
+		background: var(--color-warn);
+		color: white;
+		border-radius: 999px;
+		min-width: 1.5em;
+		height: 1.5em;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 0.78rem;
+		padding: 0 0.4em;
 	}
 
 	.field > span {

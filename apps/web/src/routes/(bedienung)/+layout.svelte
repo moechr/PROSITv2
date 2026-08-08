@@ -3,6 +3,7 @@
 	import { page } from '$app/stores';
 	import SettingsSheet from '$lib/components/SettingsSheet.svelte';
 	import SoldOutAlert from '$lib/components/SoldOutAlert.svelte';
+	import { broadcast } from '$lib/broadcast.svelte';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import { initWakeLock } from '$lib/wakeLock';
 
@@ -44,6 +45,9 @@
 				<path d="M4 12h16" />
 				<path d="M4 18h16" />
 			</svg>
+			{#if broadcast.unreadCount > 0}
+				<span class="unread-dot"></span>
+			{/if}
 		</button>
 	</nav>
 </div>
@@ -96,6 +100,7 @@
 	   Navigations-Tabs — ist keine gleichwertige dritte Zieldestination,
 	   sondern nur ein Zugang zu den Einstellungen. */
 	.bottom-nav .settings {
+		position: relative;
 		flex: 0 0 var(--tap-min);
 		min-height: var(--tap-min);
 		display: flex;
@@ -105,6 +110,19 @@
 		background: none;
 		color: var(--color-text-muted);
 		cursor: pointer;
+	}
+
+	/* Ungelesen-Punkt für den Broadcast-Chat (Ebene 11, Backlog) -- sitzt
+	   direkt auf dem Menü-Icon, damit eine neue Nachricht auch ohne das Menü
+	   erst zu öffnen auffällt. */
+	.unread-dot {
+		position: absolute;
+		top: 0.4em;
+		right: 0.6em;
+		width: 0.55em;
+		height: 0.55em;
+		border-radius: 999px;
+		background: var(--color-warn);
 	}
 
 	/* Sichtbare Trennung zwischen den beiden Menü-Tabs. */

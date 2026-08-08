@@ -3,6 +3,7 @@
 	import { preloadCode } from '$app/navigation';
 	import '$lib/styles/tokens.css';
 	import ConnectionBanner from '$lib/components/ConnectionBanner.svelte';
+	import { broadcast } from '$lib/broadcast.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import { theme } from '$lib/theme.svelte';
@@ -47,6 +48,12 @@
 
 		connectionStatus.init();
 		catalog.init();
+
+		// App-weit wie catalog/connectionStatus oben (Ebene 11, Backlog:
+		// Broadcast-Chat/Inbox) -- der ungelesen-Badge auf dem Menü-Icon soll
+		// schon vor dem ersten Öffnen des Menüs stimmen.
+		broadcast.init();
+		broadcast.load();
 
 		// Service-Worker-Registrierung (Ebene 9): @vite-pwa/sveltekit injiziert
 		// das übliche <svelte:head>-Manifest-Link-Tag NICHT automatisch -- und

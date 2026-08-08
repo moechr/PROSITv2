@@ -1,5 +1,6 @@
 <script lang="ts">
 	import SettingsSheet from '$lib/components/SettingsSheet.svelte';
+	import { broadcast } from '$lib/broadcast.svelte';
 
 	let { children } = $props();
 
@@ -17,6 +18,9 @@
 		<path d="M4 12h16" />
 		<path d="M4 18h16" />
 	</svg>
+	{#if broadcast.unreadCount > 0}
+		<span class="unread-dot"></span>
+	{/if}
 </button>
 
 {#if settingsOpen}
@@ -43,5 +47,16 @@
 		color: var(--color-text-muted);
 		cursor: pointer;
 		box-shadow: 0 2px 6px rgb(0 0 0 / 12%);
+	}
+
+	/* Ungelesen-Punkt für den Broadcast-Chat (Ebene 11, Backlog), gleiches Prinzip wie in (bedienung)/+layout.svelte. */
+	.unread-dot {
+		position: absolute;
+		top: 0.3em;
+		right: 0.3em;
+		width: 0.55em;
+		height: 0.55em;
+		border-radius: 999px;
+		background: var(--color-warn);
 	}
 </style>

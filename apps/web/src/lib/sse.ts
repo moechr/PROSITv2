@@ -1,7 +1,7 @@
 import { browser } from '$app/environment';
 import { apiBase } from './api';
 
-export type ServerEvent = { type: 'orders' } | { type: 'menu' };
+export type ServerEvent = { type: 'orders' } | { type: 'menu' } | { type: 'broadcast' };
 
 const BACKOFF_BASE_MS = 1500;
 const BACKOFF_MAX_MS = 20000;
@@ -57,6 +57,7 @@ export function subscribeToEvents(
 			onStatusChange?.('connected');
 			onEvent({ type: 'orders' });
 			onEvent({ type: 'menu' });
+			onEvent({ type: 'broadcast' });
 		};
 
 		source.onmessage = (msg) => {

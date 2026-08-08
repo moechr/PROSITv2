@@ -1,6 +1,6 @@
 import type { FastifyReply } from 'fastify';
 
-export type ServerEvent = { type: 'orders' } | { type: 'menu' };
+export type ServerEvent = { type: 'orders' } | { type: 'menu' } | { type: 'broadcast' };
 
 /**
  * In-Prozess-Pub/Sub für SSE (Ebene 4). Bewusst grobkörnig: ein Event sagt

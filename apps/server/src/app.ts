@@ -1,6 +1,7 @@
 import cors from '@fastify/cors';
 import Fastify from 'fastify';
 import { registerAdminRoutes } from './routes/admin.js';
+import { registerBroadcastRoutes } from './routes/broadcasts.js';
 import { registerEventRoutes } from './routes/events.js';
 import { registerMenuRoutes } from './routes/menu.js';
 import { registerOrderRoutes } from './routes/orders.js';
@@ -34,6 +35,7 @@ export function buildApp() {
 	registerEventRoutes(app);
 	registerPrintingRoutes(app);
 	registerAdminRoutes(app);
+	registerBroadcastRoutes(app);
 
 	return app;
 }

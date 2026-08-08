@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 	import SettingsSheet from '$lib/components/SettingsSheet.svelte';
+	import { broadcast } from '$lib/broadcast.svelte';
 
 	let { children } = $props();
 
@@ -40,6 +41,9 @@
 				<path d="M4 12h16" />
 				<path d="M4 18h16" />
 			</svg>
+			{#if broadcast.unreadCount > 0}
+				<span class="unread-dot"></span>
+			{/if}
 		</button>
 	</header>
 
@@ -77,6 +81,7 @@
 	}
 
 	.menu {
+		position: relative;
 		flex-shrink: 0;
 		width: 2.6rem;
 		height: 2.6rem;
@@ -88,6 +93,17 @@
 		background: var(--color-surface);
 		color: var(--color-text-muted);
 		cursor: pointer;
+	}
+
+	/* Ungelesen-Punkt für den Broadcast-Chat (Ebene 11, Backlog), gleiches Prinzip wie in (bedienung)/(station). */
+	.unread-dot {
+		position: absolute;
+		top: 0.3em;
+		right: 0.3em;
+		width: 0.55em;
+		height: 0.55em;
+		border-radius: 999px;
+		background: var(--color-warn);
 	}
 
 	/* overflow-x statt Umbruch (hands-on gemeldet, 2026-08-07/08): mit
