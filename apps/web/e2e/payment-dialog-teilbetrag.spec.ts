@@ -18,6 +18,25 @@ const API_BASE = 'http://localhost:3000';
 const TABLE = 'Tisch 12';
 const PRODUCT = 'Spezi 0,5l';
 
+/** Sofortabrechnung/"Rückgeld als Trinkgeld" sind seit Ebene 11 globale Event-Einstellungen (Verwaltung), kein Tisch-Flag/Menü-Umschalter mehr -- siehe admin.ts PATCH /event. */
+async function patchEventSettings(
+	request: import('@playwright/test').APIRequestContext,
+	patch: Partial<{ sofortabrechnungEnabled: boolean; tipAsChangeEnabled: boolean }>
+) {
+	const event = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	await request.patch(`${API_BASE}/event`, {
+		data: {
+			name: event.name,
+			hybridModeEnabled: event.hybridModeEnabled,
+			sofortabrechnungEnabled: event.sofortabrechnungEnabled,
+			tipAsChangeEnabled: event.tipAsChangeEnabled,
+			graceHoldEnabled: event.graceHoldEnabled,
+			keepUnprintedVisible: event.keepUnprintedVisible,
+			...patch
+		}
+	});
+}
+
 test.beforeEach(async ({ request }) => {
 	const sitzplan = await request.get(`${API_BASE}/sitzplan`).then((r) => r.json());
 	const table = sitzplan.rooms.flatMap((r: { tables: { id: string; displayName: string }[] }) => r.tables).find(
@@ -28,12 +47,20 @@ test.beforeEach(async ({ request }) => {
 		const lines = bill.lines.map((l: { lineId: string; openQty: number }) => ({ lineId: l.lineId, qty: l.openQty }));
 		await request.post(`${API_BASE}/tables/${table.id}/pay`, { data: { lines, tipAmount: 0 } });
 	}
-	// Auf "tab" zurücksetzen, unabhängig vom bisherigen Stand (derselbe Grund
-	// wie in table-overview-badge.spec.ts) -- dieser Test öffnet den
-	// Zahldialog selbst über den neuen "Bezahlen"-Header-Button; steht der
-	// Tisch noch auf "sofort", poppt der Dialog schon automatisch nach
+	// Sofortabrechnung global aus, unabhängig vom bisherigen Stand (derselbe
+	// Grund wie in table-overview-badge.spec.ts) -- dieser Test öffnet den
+	// Zahldialog selbst über den "Bezahlen"-Header-Button; stünde die
+	// Einstellung noch auf "an", poppt der Dialog schon automatisch nach
 	// "Bestellung senden" auf und blockiert den nachfolgenden manuellen Klick.
-	await request.patch(`${API_BASE}/tables/${table.id}/billing-mode`, { data: { billingMode: 'tab' } });
+	// "Rückgeld als Trinkgeld" dagegen explizit AN -- dieser Test prüft genau
+	// diesen Ablauf, die Checkbox im Zahldialog bleibt sonst unsichtbar.
+	await patchEventSettings(request, { sofortabrechnungEnabled: false, tipAsChangeEnabled: true });
+});
+
+test.afterEach(async ({ request }) => {
+	// Kein Test-Nachlass in der geteilten Dev-DB -- "Rückgeld als Trinkgeld"
+	// wieder auf den Standard (aus) zurückstellen.
+	await patchEventSettings(request, { tipAsChangeEnabled: false });
 });
 
 test('Zahldialog: Teilbetrag antippen, Trinkgeld eintragen, in zwei Runden fertig kassieren', async ({ page }) => {
@@ -45,12 +72,8 @@ test('Zahldialog: Teilbetrag antippen, Trinkgeld eintragen, in zwei Runden ferti
 
 	// "Rückgeld als Trinkgeld" ist standardmäßig ausgeblendet (hands-on
 	// gemeldet, 2026-08-07: "soll nur angezeigt werden, wenn es konfiguriert
-	// wurde") -- für diesen Test, der genau diesen Ablauf prüft, im Menü
-	// erst einschalten.
-	await page.getByRole('button', { name: 'Menü' }).click();
-	await page.getByLabel('Rückgeld darf als Trinkgeld verbucht werden').check();
-	await page.getByRole('button', { name: 'Schließen' }).click();
-
+	// wurde") -- für diesen Test, der genau diesen Ablauf prüft, per
+	// beforeEach oben bereits global eingeschaltet.
 	await page.getByRole('tab', { name: 'Biergarten', exact: true }).click();
 	await page.getByRole('button', { name: TABLE }).click();
 	await page.waitForURL(/\/tables\/.+/);

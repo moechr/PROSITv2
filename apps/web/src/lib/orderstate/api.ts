@@ -256,12 +256,6 @@ export async function fetchTableOverview(): Promise<Record<string, TableOverview
 	return body.overview;
 }
 
-/** Umschalter für die Sofortabrechnung (Ebene 1) — "Flag am Tisch", direkt aus der Tischansicht heraus setzbar. */
-export async function setTableBillingMode(tableId: string, billingMode: 'tab' | 'sofort'): Promise<void> {
-	const res = await fetch(`${apiBase}/tables/${tableId}/billing-mode`, {
-		method: 'PATCH',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ billingMode })
-	});
-	if (!res.ok) throw new Error(`Abrechnungsmodus konnte nicht geändert werden (${res.status})`);
-}
+// Sofortabrechnung ist seit Ebene 11 eine globale Event-Einstellung (siehe
+// $lib/admin/api.ts saveEvent) statt eines Tisch-Flags -- kein
+// setTableBillingMode mehr.

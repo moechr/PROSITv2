@@ -4,7 +4,7 @@
 	import { formatWaitTime, shortLineId, waitMinutes, waitVariant, type ServerLine } from '$lib/orderstate/orderStatus';
 	import { createPendingTracker } from '$lib/pendingActions.svelte';
 	import { computeGraceDisplay } from '$lib/graceHold';
-	import { stationSettings } from '$lib/stationSettings.svelte';
+	import { catalog } from '$lib/catalog.svelte';
 
 	let {
 		open,
@@ -18,7 +18,7 @@
 		/**
 		 * Bereits "fertig" abgeschlossene, aber noch unbedruckte Positionen
 		 * (hands-on gemeldet, 2026-08-07: "Elemente, die nicht gedruckt
-		 * wurden, sollen präsent bleiben", per `stationSettings.
+		 * wurden, sollen präsent bleiben", per `catalog.eventSettings.
 		 * keepUnprintedVisible` einschaltbar) -- separat gereicht statt in
 		 * `open` gemischt, weil sie serverseitig bereits abgeschlossen sind:
 		 * kein "Bon drucken"-Button mehr, ein erneuter `onPrint`-Aufruf würde
@@ -121,7 +121,8 @@
 	 * Per Einstellungen ausschaltbar, standardmäßig AUS (hands-on gemeldet,
 	 * 2026-08-06, direkt im Anschluss: "optional wieder die Haltelogik
 	 * konfigurierbar für die offenen Bestellungen ausschalten, default aus")
-	 * -- `stationSettings.graceHoldEnabled` (localStorage, siehe dort). Bei
+	 * -- `catalog.eventSettings.graceHoldEnabled` (Event-Einstellung, Ebene 11
+	 * jetzt in der Verwaltung statt geräte-lokal). Bei
 	 * `false` liefert `displayLines` unten einfach `realLines` unverändert
 	 * durch, exakt das Verhalten von vor diesem Test. Das Nachführen von
 	 * `renderOrder` unten läuft trotzdem immer mit (billig, hält nur die
@@ -140,7 +141,7 @@
 		const realKeySet = new Set(realKeys);
 		const previousByKey = new Map(previousReal.map((g) => [g.key, g]));
 
-		if (stationSettings.graceHoldEnabled) {
+		if (catalog.eventSettings.graceHoldEnabled) {
 			for (const key of renderOrder) {
 				if (realKeySet.has(key) || lineHoldTimers.has(key)) continue;
 				const lastKnown = previousByKey.get(key);
@@ -177,7 +178,7 @@
 	});
 
 	let displayLines = $derived.by(() =>
-		stationSettings.graceHoldEnabled ? computeGraceDisplay(realLines, renderOrder, holdingLines) : realLines
+		catalog.eventSettings.graceHoldEnabled ? computeGraceDisplay(realLines, renderOrder, holdingLines) : realLines
 	);
 
 	let groups = $derived.by(() => {

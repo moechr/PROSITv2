@@ -33,15 +33,23 @@ async function readActiveCount(page: import('@playwright/test').Page): Promise<n
 }
 
 test.beforeEach(async ({ request }) => {
-	// Tisch 2 stand von früherem Testen noch auf Sofortabrechnung -- der
+	// Sofortabrechnung ist seit Ebene 11 eine globale Event-Einstellung (kein
+	// Tisch-Flag mehr) -- könnte von einer früheren Spec (sofortabrechnung.spec.ts)
+	// noch auf "an" stehen, falls deren Nachlauf-Reset ausgefallen ist. Der
 	// Zahldialog würde sonst nach "Bestellung senden" automatisch aufpoppen
 	// und den nachfolgenden "Zurück"-Klick blockieren, mit dieser Spec hier
 	// nichts zu tun.
-	const sitzplan = await request.get(`${API_BASE}/sitzplan`).then((r) => r.json());
-	const table = sitzplan.rooms.flatMap((r: { tables: { id: string; displayName: string }[] }) => r.tables).find(
-		(t: { displayName: string }) => t.displayName === TABLE
-	);
-	await request.patch(`${API_BASE}/tables/${table.id}/billing-mode`, { data: { billingMode: 'tab' } });
+	const event = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	await request.patch(`${API_BASE}/event`, {
+		data: {
+			name: event.name,
+			hybridModeEnabled: event.hybridModeEnabled,
+			sofortabrechnungEnabled: false,
+			tipAsChangeEnabled: event.tipAsChangeEnabled,
+			graceHoldEnabled: event.graceHoldEnabled,
+			keepUnprintedVisible: event.keepUnprintedVisible
+		}
+	});
 });
 
 test('Tischliste: Badge zeigt Anzahl noch offener Positionen, verschwindet sobald fertig', async ({ page, request }) => {

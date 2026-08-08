@@ -3,13 +3,8 @@
 	import { goto } from '$app/navigation';
 	import { scrollLock } from '$lib/scrollLock';
 	import { session } from '$lib/session.svelte';
-	import { billingSettings } from '$lib/billingSettings.svelte';
-	import { stationSettings } from '$lib/stationSettings.svelte';
 	import { theme, type Theme } from '$lib/theme.svelte';
-	import { catalog } from '$lib/catalog.svelte';
 	import { broadcast } from '$lib/broadcast.svelte';
-	import { setTableBillingMode } from '$lib/orderstate/api';
-	import { friendlyError } from '$lib/friendlyError';
 	import BroadcastSheet from './BroadcastSheet.svelte';
 
 	let { onClose }: { onClose: () => void } = $props();
@@ -60,41 +55,13 @@
 		return $page.url.pathname.startsWith(href);
 	}
 
-	/**
-	 * Sofortabrechnung fürs gerade geöffnete Tisch-Detail zog aus der
-	 * Statusansicht hierher um (hands-on gemeldet, 2026-08-07: "Lege
-	 * sämtliche Dinge, die man konfigurieren kann, ins Einstellmenü. Mehr ist
-	 * besser."), bleibt dabei aber weiterhin exakt an DIESEN einen Tisch
-	 * gebunden, nicht global: `catalog` ist ein rollenübergreifender Store
-	 * (catalog.svelte.ts), `$page.params.id` liefert nur auf
-	 * `/tables/[id]` überhaupt eine Tisch-ID -- überall sonst (auch auf
-	 * `/tables` selbst, ohne gewählten Tisch) bleibt dieser Abschnitt
-	 * schlicht ausgeblendet, kein Rätselraten "für welchen Tisch gilt das
-	 * gerade".
-	 */
-	let currentTable = $derived.by(() => {
-		const id = $page.params.id;
-		if (!id) return null;
-		return catalog.tableById(id) ?? null;
-	});
-	let billingPending = $state(false);
-	let billingError = $state<string | null>(null);
-
-	async function toggleBillingMode() {
-		const found = currentTable;
-		if (!found) return;
-		const next = found.table.billingMode === 'sofort' ? 'tab' : 'sofort';
-		billingPending = true;
-		billingError = null;
-		try {
-			await setTableBillingMode(found.table.id, next);
-			catalog.setTableBillingMode(found.table.id, next);
-		} catch (err) {
-			billingError = friendlyError(err, 'Abrechnungsmodus konnte nicht geändert werden');
-		} finally {
-			billingPending = false;
-		}
-	}
+	// Sofortabrechnung, "Rückgeld als Trinkgeld", die Halte-Pause und
+	// "Unbedruckte Positionen bleiben sichtbar" zogen aus diesem Menü in die
+	// Verwaltung um (Ebene 11, hands-on gemeldet 2026-08-08: "das sind alles
+	// einstellungen die in die verwaltung sollen... die direktabrechnug soll
+	// global eingestellt werden können und nicht tischweise") -- jetzt Event-
+	// weite Server-Einstellungen (siehe catalog.eventSettings) statt
+	// geräte-lokaler bzw. tischweiser Umschalter hier.
 </script>
 
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
@@ -130,82 +97,6 @@
 				</button>
 			{/each}
 		</div>
-	</div>
-
-	{#if currentTable}
-		<div class="field">
-			<span>Abrechnung · {currentTable.roomLabel} {currentTable.table.displayName}</span>
-			<label class="toggle-row">
-				<input
-					type="checkbox"
-					checked={currentTable.table.billingMode === 'sofort'}
-					disabled={billingPending}
-					onchange={toggleBillingMode}
-				/>
-				<span>
-					Sofortabrechnung für diesen Tisch
-					<span class="hint">Zahldialog poppt nach jeder Bestellung automatisch auf.</span>
-				</span>
-			</label>
-			{#if billingError}
-				<p class="field-error">{billingError}</p>
-			{/if}
-		</div>
-	{/if}
-
-	<!-- Standardmäßig aus (hands-on gemeldet, 2026-08-07, zur Checkbox "Gast
-	     lässt das Rückgeld als Trinkgeld da" im Zahldialog): "das ist eine
-	     Option, die auch nur angezeigt werden soll, wenn es konfiguriert
-	     wurde. Default soll kein Rückgeld als Trinkgeld verbucht werden
-	     können." -- ohne diese Einstellung bleibt ein Rückgeld im Zahldialog
-	     immer schlicht Rückgeld, die Checkbox dafür ist dort erst gar nicht
-	     sichtbar. -->
-	<div class="field">
-		<span>Bezahlen</span>
-		<label class="toggle-row">
-			<input
-				type="checkbox"
-				checked={billingSettings.tipAsChangeEnabled}
-				onchange={(e) => billingSettings.setTipAsChangeEnabled(e.currentTarget.checked)}
-			/>
-			<span>
-				Rückgeld darf als Trinkgeld verbucht werden
-				<span class="hint">Blendet im Zahldialog die Option "Gast lässt das Rückgeld als Trinkgeld da" ein.</span>
-			</span>
-		</label>
-	</div>
-
-	<!-- Testweise, standardmäßig aus (hands-on gemeldet, 2026-08-06:
-	     "optional wieder die Haltelogik konfigurierbar für die offenen
-	     Bestellungen ausschalten, default aus") -- betrifft "Offene
-	     Bestellungen" (StationOpenOrders), also nur relevant für die
-	     Ausgabestellen-Rolle, wird hier aber wie "Darstellung" allgemein in
-	     den Einstellungen angeboten statt an einer rollen-spezifischen
-	     Stelle versteckt. -->
-	<div class="field">
-		<span>Offene Bestellungen</span>
-		<label class="toggle-row">
-			<input
-				type="checkbox"
-				checked={stationSettings.graceHoldEnabled}
-				onchange={(e) => stationSettings.setGraceHoldEnabled(e.currentTarget.checked)}
-			/>
-			<span>
-				Kurze Halte-Pause vor dem Nachrücken
-				<span class="hint">Testweise -- verzögert, dass eine abgeschlossene Position sofort verschwindet, gegen Fehltipps beim schnellen Abarbeiten.</span>
-			</span>
-		</label>
-		<label class="toggle-row">
-			<input
-				type="checkbox"
-				checked={stationSettings.keepUnprintedVisible}
-				onchange={(e) => stationSettings.setKeepUnprintedVisible(e.currentTarget.checked)}
-			/>
-			<span>
-				Unbedruckte Positionen bleiben sichtbar
-				<span class="hint">Eine abgeschlossene Position bleibt in "Offene Bestellungen" stehen, solange der Bon noch nicht wirklich gedruckt wurde -- in der Testphase ohne echten Druck bitte ausgeschaltet lassen, sonst wird die Liste nie leer.</span>
-			</span>
-		</label>
 	</div>
 
 	<button class="logout" onclick={logout}>
@@ -328,40 +219,6 @@
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);
 		border-color: transparent;
-	}
-
-	.toggle-row {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-3);
-		padding: var(--space-3);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-sm);
-		background: var(--color-surface);
-		cursor: pointer;
-	}
-
-	.toggle-row input {
-		flex-shrink: 0;
-		width: 1.3em;
-		height: 1.3em;
-		margin-top: 0.15em;
-		accent-color: var(--color-accent);
-	}
-
-	.toggle-row .hint {
-		display: block;
-		margin-top: 0.2em;
-		font-size: 0.8rem;
-		font-weight: 400;
-		color: var(--color-text-muted);
-	}
-
-	.field-error {
-		margin: var(--space-2) 0 0;
-		font-size: 0.82rem;
-		font-weight: 600;
-		color: var(--color-crit);
 	}
 
 	.logout,

@@ -160,27 +160,74 @@ export function registerAdminRoutes(app: FastifyInstance) {
 
 	app.get('/event', async (_request, reply) => {
 		const pool = getPool();
-		const { rows } = await pool.query<{ id: string; name: string; hybrid_mode_enabled: boolean }>(
-			'select id, name, hybrid_mode_enabled from events order by created_at desc limit 1'
+		const { rows } = await pool.query<{
+			id: string;
+			name: string;
+			hybrid_mode_enabled: boolean;
+			sofortabrechnung_enabled: boolean;
+			tip_as_change_enabled: boolean;
+			grace_hold_enabled: boolean;
+			keep_unprinted_visible: boolean;
+		}>(
+			`select id, name, hybrid_mode_enabled, sofortabrechnung_enabled, tip_as_change_enabled,
+			        grace_hold_enabled, keep_unprinted_visible
+			 from events order by created_at desc limit 1`
 		);
 		const event = rows[0];
 		if (!event) return reply.code(404).send({ error: 'no_event' });
-		return reply.send({ id: event.id, name: event.name, hybridModeEnabled: event.hybrid_mode_enabled });
+		return reply.send({
+			id: event.id,
+			name: event.name,
+			hybridModeEnabled: event.hybrid_mode_enabled,
+			sofortabrechnungEnabled: event.sofortabrechnung_enabled,
+			tipAsChangeEnabled: event.tip_as_change_enabled,
+			graceHoldEnabled: event.grace_hold_enabled,
+			keepUnprintedVisible: event.keep_unprinted_visible
+		});
 	});
 
+	/**
+	 * Vier vormals geräte-lokale bzw. tischweise Einstellungen wandern hierher
+	 * (Ebene 11, hands-on gemeldet, 2026-08-08: "die einstellung aus dem
+	 * bezahldialog sollten in die verwaltung. die direktabrechnug soll global
+	 * eingestellt werden können und nicht tischweise") -- ein `eventBus`-Publish
+	 * ist hier nötig, anders als bei `hybridModeEnabled` bisher schon (dessen
+	 * fehlendes Publish ein Altlast-Detail ist): diese vier Felder werden von
+	 * jedem angemeldeten Gerät live konsumiert (catalog.svelte.ts), sollen sich
+	 * also ohne Neuladen der Seite durchsetzen.
+	 */
 	app.patch('/event', async (request, reply) => {
-		const body = z.object({ name: z.string().min(1), hybridModeEnabled: z.boolean() }).safeParse(request.body);
+		const body = z
+			.object({
+				name: z.string().min(1),
+				hybridModeEnabled: z.boolean(),
+				sofortabrechnungEnabled: z.boolean(),
+				tipAsChangeEnabled: z.boolean(),
+				graceHoldEnabled: z.boolean(),
+				keepUnprintedVisible: z.boolean()
+			})
+			.safeParse(request.body);
 		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
 
 		const pool = getPool();
 		const eventId = await currentEventId(pool);
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
-		await pool.query('update events set name = $2, hybrid_mode_enabled = $3 where id = $1', [
-			eventId,
-			body.data.name,
-			body.data.hybridModeEnabled
-		]);
-		return reply.send({ id: eventId, name: body.data.name, hybridModeEnabled: body.data.hybridModeEnabled });
+		await pool.query(
+			`update events set name = $2, hybrid_mode_enabled = $3, sofortabrechnung_enabled = $4,
+			        tip_as_change_enabled = $5, grace_hold_enabled = $6, keep_unprinted_visible = $7
+			 where id = $1`,
+			[
+				eventId,
+				body.data.name,
+				body.data.hybridModeEnabled,
+				body.data.sofortabrechnungEnabled,
+				body.data.tipAsChangeEnabled,
+				body.data.graceHoldEnabled,
+				body.data.keepUnprintedVisible
+			]
+		);
+		eventBus.publish({ type: 'menu' });
+		return reply.send({ id: eventId, ...body.data });
 	});
 }

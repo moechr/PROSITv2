@@ -19,7 +19,6 @@
 	} from '$lib/orderstate/api';
 	import { isOpen, type LineStatus } from '$lib/orderstate/orderStatus';
 	import { startPolling } from '$lib/poll';
-	import { stationSettings } from '$lib/stationSettings.svelte';
 	import { subscribeToEvents } from '$lib/sse';
 
 	let stationId = $derived($page.params.id ?? '');
@@ -200,13 +199,14 @@
 	 * Unbedruckte, aber schon "fertig" abgeschlossene Positionen (hands-on
 	 * gemeldet, 2026-08-07: "in der Ausgabeansicht sollen Elemente, die
 	 * nicht gedruckt wurden, präsent bleiben. Das soll aber ein Setting
-	 * werden") -- per `stationSettings.keepUnprintedVisible` (Default AUS,
-	 * siehe dortige Notiz zur Testphase) bleiben sie Teil von "Offene
-	 * Bestellungen" statt sofort in "Zuletzt fertig" zu wandern, bis der
-	 * zugehörige Druckauftrag wirklich durch ist (`printStatus === 'printed'`).
+	 * werden") -- per `catalog.eventSettings.keepUnprintedVisible` (Default
+	 * AUS, seit Ebene 11 Event-Einstellung in der Verwaltung statt
+	 * geräte-lokal, siehe dortige Notiz zur Testphase) bleiben sie Teil von
+	 * "Offene Bestellungen" statt sofort in "Zuletzt fertig" zu wandern, bis
+	 * der zugehörige Druckauftrag wirklich durch ist (`printStatus === 'printed'`).
 	 */
 	function isUnprintedFinished(line: { status: string; printStatus?: 'queued' | 'printed' | null }): boolean {
-		return stationSettings.keepUnprintedVisible && line.status === 'fertig' && line.printStatus !== 'printed';
+		return catalog.eventSettings.keepUnprintedVisible && line.status === 'fertig' && line.printStatus !== 'printed';
 	}
 
 	let openLines = $derived(lines.filter(({ line }) => isOpen(line)));

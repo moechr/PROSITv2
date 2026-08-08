@@ -1,6 +1,6 @@
 <script lang="ts">
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
-	import { billingSettings } from '$lib/billingSettings.svelte';
+	import { catalog } from '$lib/catalog.svelte';
 	import { fetchTableBill, payTable, type TableBill } from '$lib/orderstate/api';
 	import { scrollLock } from '$lib/scrollLock';
 	import { session } from '$lib/session.svelte';
@@ -381,14 +381,14 @@
 			     so viel Platz" -- die feste Reserve war für zwei Zeilen bemessen,
 			     obwohl die Trinkgeld-Checkbox standardmäßig aus ist und dann nie
 			     erscheint). -->
-			<div class="change-area" class:tall={billingSettings.tipAsChangeEnabled}>
+			<div class="change-area" class:tall={catalog.eventSettings.tipAsChangeEnabled}>
 				{#if givenTooLow}
 					<p class="error">Erhaltener Betrag ist niedriger als {isFullSelection ? 'die Gesamtsumme' : 'der Teilbetrag'}.</p>
 				{:else if difference > 0}
 					<p class="change" class:tip={keepAsTip}>
 						{keepAsTip ? 'Trinkgeld' : 'Rückgeld'}: {difference.toFixed(2)}&nbsp;€
 					</p>
-					{#if billingSettings.tipAsChangeEnabled}
+					{#if catalog.eventSettings.tipAsChangeEnabled}
 						<label class="tip-toggle">
 							<input type="checkbox" bind:checked={keepAsTip} />
 							Gast lässt das Rückgeld als Trinkgeld da
@@ -753,7 +753,7 @@
 	   einzutragen ist, damit der Bestätigen-Button darunter nicht ständig
 	   springt. Nur eine Zeile (Rückgeld-Text) standardmäßig; die zweite
 	   Zeile (Trinkgeld-Checkbox) gibt es nur bei eingeschaltetem
-	   `billingSettings.tipAsChangeEnabled` -- die Reserve wächst dann mit. */
+	   `catalog.eventSettings.tipAsChangeEnabled` -- die Reserve wächst dann mit. */
 	.change-area {
 		min-height: 1.6em;
 	}

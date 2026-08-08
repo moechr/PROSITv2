@@ -261,10 +261,11 @@
 		await outbox.createOrder(table.id, `${table.roomLabel} - ${table.displayName}`, lines, session.currentUser);
 		cart = [];
 		cartOpen = false;
-		// Sofortabrechnung (Ebene 1): derselbe Zahldialog, den es sonst nur
-		// manuell aus der Statusansicht gibt, poppt hier automatisch auf, bevor
-		// die Bedienung zum nächsten Tisch/Stand weiterzieht.
-		if (table.billingMode === 'sofort') paymentOpen = true;
+		// Sofortabrechnung (Ebene 1, seit Ebene 11 eine globale Event-Einstellung
+		// statt eines Tisch-Flags): derselbe Zahldialog, den es sonst nur manuell
+		// aus der Statusansicht gibt, poppt hier automatisch auf, bevor die
+		// Bedienung zum nächsten Tisch/Stand weiterzieht.
+		if (catalog.eventSettings.sofortabrechnungEnabled) paymentOpen = true;
 	}
 
 	let tableOrders = $derived(outbox.orders.filter((o) => o.tableId === tableId));
@@ -373,10 +374,9 @@
 			     Header-Schnellzugriff (`.quick-pay`, sichtbar sobald etwas
 			     offen ist) denselben Dialog abdeckt, war dieser zweite Weg
 			     dorthin redundant. -->
-			<!-- Sofortabrechnung-Umschalter zog ins Menü/Einstellungen um (hands-on
-			     gemeldet, 2026-08-07: "Lege sämtliche Dinge, die man konfigurieren
-			     kann, ins Einstellmenü") -- siehe SettingsSheet.svelte, dort über
-			     `$page.params.id` weiterhin an genau diesen Tisch gebunden. -->
+			<!-- Sofortabrechnung ist seit Ebene 11 eine globale Event-Einstellung
+			     (Verwaltung → Event) statt eines Tisch-Umschalters hier -- siehe
+			     catalog.eventSettings/sendOrder() oben. -->
 			<TableOrderStatus orders={serverOrders} onCancel={cancelOrderLine} onEdit={editOrderLine} />
 		</section>
 	{:else}

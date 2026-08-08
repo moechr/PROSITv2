@@ -214,8 +214,8 @@ export async function previewBonSettings(settings: Partial<BonSettings>): Promis
  * `catalog.svelte.ts` (kein eigenes Admin-Objekt nötig, anders als bei
  * Produkten/Stationen) -- die Seite liest/zeigt direkt `catalog.rooms` und
  * ruft nach jeder Mutation `catalog.refreshCatalog()`, gleiches Muster wie
- * die Speisekarten-Seite. `PATCH /tables/:id/billing-mode` bleibt
- * unverändert der einzige Weg, den Abrechnungsmodus umzuschalten.
+ * die Speisekarten-Seite. Der Abrechnungsmodus ist seit Ebene 11 kein
+ * Tisch-Flag mehr, sondern eine globale Event-Einstellung (`saveEvent` unten).
  */
 export async function createRoom(label: string): Promise<{ id: string }> {
 	const res = await ok(
@@ -409,11 +409,22 @@ export async function deleteStation(id: string): Promise<{ unroutedProducts: str
 	return res.json();
 }
 
-/** Event-Profil (Ebene 11) -- ein deployter Server bedient genau ein laufendes Fest, deshalb ohne `:id`. */
+/**
+ * Event-Profil (Ebene 11) -- ein deployter Server bedient genau ein laufendes
+ * Fest, deshalb ohne `:id`. Die vier `*Enabled`/`keepUnprintedVisible`-Felder
+ * kamen 2026-08-08 dazu (hands-on gemeldet: "das sind alles einstellungen
+ * die in die verwaltung sollen... die direktabrechnug soll global
+ * eingestellt werden können und nicht tischweise") -- vormals geräte-lokal
+ * (`localStorage`) bzw. ein Tisch-Flag, jetzt Event-weite Server-Einstellungen.
+ */
 export interface AdminEvent {
 	id: string;
 	name: string;
 	hybridModeEnabled: boolean;
+	sofortabrechnungEnabled: boolean;
+	tipAsChangeEnabled: boolean;
+	graceHoldEnabled: boolean;
+	keepUnprintedVisible: boolean;
 }
 
 export async function fetchEvent(): Promise<AdminEvent> {
@@ -477,7 +488,14 @@ export interface EventConfigExport {
 	format: 'prosit-event-config';
 	version: 1;
 	exportedAt: string;
-	event: { name: string; hybridModeEnabled: boolean };
+	event: {
+		name: string;
+		hybridModeEnabled: boolean;
+		sofortabrechnungEnabled: boolean;
+		tipAsChangeEnabled: boolean;
+		graceHoldEnabled: boolean;
+		keepUnprintedVisible: boolean;
+	};
 	categories: { name: string; sortOrder: number }[];
 	products: {
 		name: string;

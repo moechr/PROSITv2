@@ -8,6 +8,15 @@
 	 * nötig, das deckt bon_settings/bon.ts bereits frei ab). Ein deployter
 	 * Server bedient genau ein laufendes Fest, deshalb kein Auswahl-Dropdown,
 	 * nur ein einzelnes Formular für "das aktuelle Event".
+	 *
+	 * Die vier Schalter unten (Sofortabrechnung/Rückgeld als Trinkgeld/
+	 * Halte-Pause/Unbedruckte Positionen) zogen hierher aus dem geräte-lokalen
+	 * Einstellmenü bzw. (Sofortabrechnung) vom Tisch-Umschalter (hands-on
+	 * gemeldet, 2026-08-08: "das sind alles einstellungen die in die
+	 * verwaltung sollen... die direktabrechnug soll global eingestellt werden
+	 * können und nicht tischweise") -- gelten jetzt für alle Geräte/Tische
+	 * gleichzeitig statt pro Gerät bzw. pro Tisch einzeln, siehe
+	 * catalog.svelte.ts (`eventSettings`) für die konsumierende Seite.
 	 */
 	let event = $state<AdminEvent | null>(null);
 	let loading = $state(true);
@@ -17,6 +26,10 @@
 
 	let name = $state('');
 	let hybridModeEnabled = $state(false);
+	let sofortabrechnungEnabled = $state(false);
+	let tipAsChangeEnabled = $state(false);
+	let graceHoldEnabled = $state(false);
+	let keepUnprintedVisible = $state(false);
 
 	async function load() {
 		loading = true;
@@ -24,6 +37,10 @@
 			event = await fetchEvent();
 			name = event.name;
 			hybridModeEnabled = event.hybridModeEnabled;
+			sofortabrechnungEnabled = event.sofortabrechnungEnabled;
+			tipAsChangeEnabled = event.tipAsChangeEnabled;
+			graceHoldEnabled = event.graceHoldEnabled;
+			keepUnprintedVisible = event.keepUnprintedVisible;
 			error = null;
 		} catch (err) {
 			error = friendlyError(err, 'Event konnte nicht geladen werden');
@@ -39,9 +56,17 @@
 		if (!trimmed) return;
 		saving = true;
 		savedNotice = false;
+		const patch = {
+			name: trimmed,
+			hybridModeEnabled,
+			sofortabrechnungEnabled,
+			tipAsChangeEnabled,
+			graceHoldEnabled,
+			keepUnprintedVisible
+		};
 		try {
-			await saveEvent({ name: trimmed, hybridModeEnabled });
-			event = event ? { ...event, name: trimmed, hybridModeEnabled } : event;
+			await saveEvent(patch);
+			event = event ? { ...event, ...patch } : event;
 			error = null;
 			savedNotice = true;
 			setTimeout(() => (savedNotice = false), 2500);
@@ -59,7 +84,7 @@
 
 <section>
 	<h2>Event</h2>
-	<p class="hint">Name des Fests und ob der Hybrid-Modus aktiv ist.</p>
+	<p class="hint">Name des Fests und Event-weite Einstellungen für alle Geräte/Tische gleichzeitig.</p>
 
 	{#if error}
 		<p class="error">{error}</p>
@@ -77,6 +102,40 @@
 				<input type="checkbox" bind:checked={hybridModeEnabled} />
 				Hybrid-Modus aktiv
 			</label>
+
+			<label class="checkbox-field">
+				<input type="checkbox" bind:checked={sofortabrechnungEnabled} />
+				Sofortabrechnung
+			</label>
+			<p class="field-hint">
+				Gilt für alle Tische: Zahldialog poppt nach jeder gesendeten Bestellung automatisch auf, statt nur manuell aus dem
+				Tisch-Status heraus.
+			</p>
+
+			<label class="checkbox-field">
+				<input type="checkbox" bind:checked={tipAsChangeEnabled} />
+				Rückgeld darf als Trinkgeld verbucht werden
+			</label>
+			<p class="field-hint">Blendet im Zahldialog die Option "Gast lässt das Rückgeld als Trinkgeld da" ein.</p>
+
+			<label class="checkbox-field">
+				<input type="checkbox" bind:checked={graceHoldEnabled} />
+				Kurze Halte-Pause vor dem Nachrücken
+			</label>
+			<p class="field-hint">
+				Testweise -- verzögert, dass eine abgeschlossene Position in "Offene Bestellungen" sofort verschwindet, gegen
+				Fehltipps beim schnellen Abarbeiten.
+			</p>
+
+			<label class="checkbox-field">
+				<input type="checkbox" bind:checked={keepUnprintedVisible} />
+				Unbedruckte Positionen bleiben sichtbar
+			</label>
+			<p class="field-hint">
+				Eine abgeschlossene Position bleibt in "Offene Bestellungen" stehen, solange der Bon noch nicht wirklich gedruckt
+				wurde -- in der Testphase ohne echten Druck bitte ausgeschaltet lassen, sonst wird die Liste nie leer.
+			</p>
+
 			<button type="submit" disabled={saving}>Speichern</button>
 			{#if savedNotice}<span class="saved">Gespeichert.</span>{/if}
 		</form>
@@ -144,6 +203,12 @@
 	.checkbox-field input {
 		width: 1.2rem;
 		height: 1.2rem;
+	}
+
+	.field-hint {
+		margin: calc(var(--space-1) * -1) 0 0;
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
 	}
 
 	button[type='submit'] {

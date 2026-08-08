@@ -1,16 +1,48 @@
 import { expect, test } from '@playwright/test';
 
 /**
- * Deckt die Sofortabrechnung ab (Ebene 1): Tisch auf `billing_mode = 'sofort'`
- * stellen -> direkt nach "Bestellung senden" poppt derselbe Zahldialog
- * automatisch auf, ohne den Umweg über "Status öffnen" -> "Bezahlen". "Tisch
- * 11" (Biergarten), um nicht mit "payment-dialog.spec.ts" (Tisch 10) oder den
+ * Deckt die Sofortabrechnung ab (Ebene 1, seit Ebene 11 eine globale
+ * Event-Einstellung statt eines Tisch-Flags -- hands-on gemeldet,
+ * 2026-08-08: "die direktabrechnug soll global eingestellt werden können
+ * und nicht tischweise"): Event auf `sofortabrechnungEnabled = true` stellen
+ * -> direkt nach "Bestellung senden" poppt derselbe Zahldialog automatisch
+ * auf, ohne den Umweg über "Status öffnen" -> "Bezahlen". "Tisch 11"
+ * (Biergarten), um nicht mit "payment-dialog.spec.ts" (Tisch 10) oder den
  * "Stammtisch"-Specs zu kollidieren -- jede Zahl-relevante Spec bekommt hier
  * bewusst ihren eigenen Tisch.
+ *
+ * Die Einstellung wirkt jetzt für ALLE Tische gleichzeitig -- vor UND nach
+ * dem eigentlichen Test wird sie über die echte API zurückgesetzt, damit
+ * andere Specs (die sich auf "aus" verlassen, z. B. table-overview-badge/
+ * payment-dialog-teilbetrag) nicht unerwartet den auto-aufpoppenden
+ * Zahldialog treffen.
  */
 
+const API_BASE = 'http://localhost:3000';
 const TABLE = 'Tisch 11';
 const PRODUCT = 'Radler 0,5l';
+
+async function setSofortabrechnung(request: import('@playwright/test').APIRequestContext, enabled: boolean) {
+	const event = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	await request.patch(`${API_BASE}/event`, {
+		data: {
+			name: event.name,
+			hybridModeEnabled: event.hybridModeEnabled,
+			sofortabrechnungEnabled: enabled,
+			tipAsChangeEnabled: event.tipAsChangeEnabled,
+			graceHoldEnabled: event.graceHoldEnabled,
+			keepUnprintedVisible: event.keepUnprintedVisible
+		}
+	});
+}
+
+test.beforeEach(async ({ request }) => {
+	await setSofortabrechnung(request, true);
+});
+
+test.afterEach(async ({ request }) => {
+	await setSofortabrechnung(request, false);
+});
 
 test('Sofortabrechnung: Zahldialog poppt automatisch nach dem Senden auf', async ({ page }) => {
 	await page.goto('/');
@@ -22,16 +54,6 @@ test('Sofortabrechnung: Zahldialog poppt automatisch nach dem Senden auf', async
 	await page.getByRole('tab', { name: 'Biergarten', exact: true }).click();
 	await page.getByRole('button', { name: TABLE }).click();
 	await page.waitForURL(/\/tables\/.+/);
-
-	// Sofortabrechnung einschalten -- der Umschalter lebt jetzt im Menü
-	// (hands-on gemeldet, 2026-08-07: "Lege sämtliche Dinge, die man
-	// konfigurieren kann, ins Einstellmenü"), weiterhin an genau diesen
-	// Tisch gebunden, solange dessen Detailseite offen ist.
-	await page.getByRole('button', { name: 'Menü' }).click();
-	const billingToggle = page.getByLabel(/Sofortabrechnung für diesen Tisch/);
-	await billingToggle.check();
-	await expect(billingToggle).toBeChecked();
-	await page.getByRole('button', { name: 'Schließen' }).click();
 
 	await page.getByRole('button', { name: PRODUCT, exact: true }).click();
 	await page.getByRole('button', { name: 'Warenkorb' }).click();

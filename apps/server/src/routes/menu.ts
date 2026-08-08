@@ -228,8 +228,8 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			// hier bis zum Bon/zur Abarbeitung überall identisch. alias/tableNumber
 			// zusätzlich roh mitgegeben, weil die Tischverwaltung sie einzeln
 			// bearbeitbar braucht (siehe POST/PATCH /tables unten).
-			pool.query<{ id: string; room_id: string; alias: string | null; table_number: number; billing_mode: string; display_name: string }>(
-				'select id, room_id, alias, table_number, billing_mode, display_name from tables where event_id = $1 order by table_number',
+			pool.query<{ id: string; room_id: string; alias: string | null; table_number: number; display_name: string }>(
+				'select id, room_id, alias, table_number, display_name from tables where event_id = $1 order by table_number',
 				[eventId]
 			)
 		]);
@@ -248,8 +248,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 				id: t.id,
 				alias: t.alias,
 				tableNumber: t.table_number,
-				displayName: t.display_name,
-				billingMode: t.billing_mode
+				displayName: t.display_name
 			}))
 		}));
 
@@ -861,25 +860,9 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		}
 	});
 
-	/**
-	 * Umschalter für die Sofortabrechnung (Ebene 1): "Flag am Tisch", kein
-	 * eigenes Admin-UI dafür nötig — der Kellner stellt einen Tisch/Stand
-	 * selbst um, direkt aus der Tischansicht heraus. Wirkt sich nur auf
-	 * künftige Bestellungen aus (löst kein rückwirkendes Verhalten für schon
-	 * offene Positionen aus).
-	 */
-	app.patch('/tables/:tableId/billing-mode', async (request, reply) => {
-		const params = z.object({ tableId: z.string().uuid() }).safeParse(request.params);
-		const body = z.object({ billingMode: z.enum(['tab', 'sofort']) }).safeParse(request.body);
-		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
-
-		const pool = getPool();
-		const { rowCount } = await pool.query('update tables set billing_mode = $2 where id = $1', [
-			params.data.tableId,
-			body.data.billingMode
-		]);
-		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
-
-		return reply.send({ tableId: params.data.tableId, billingMode: body.data.billingMode });
-	});
+	// Sofortabrechnung ist seit Ebene 11 kein Tisch-Flag mehr, sondern eine
+	// globale Event-Einstellung (siehe registerAdminRoutes' PATCH /event,
+	// hands-on gemeldet 2026-08-08: "die direktabrechnug soll global
+	// eingestellt werden können und nicht tischweise") -- kein
+	// `PATCH /tables/:tableId/billing-mode` mehr.
 }

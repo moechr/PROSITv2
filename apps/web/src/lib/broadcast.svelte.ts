@@ -19,7 +19,7 @@ export interface BroadcastMessage {
  * Empfänger-Auswahl (immer an alle Rollen), kein Server-seitiges
  * Gelesen/Ungelesen -- "gelesen" ist rein geräte-lokal über den Zeitstempel
  * der letzten geöffneten Inbox (`localStorage`, gleiches Muster wie
- * `billingSettings.svelte.ts`/`theme.svelte.ts`). Ein Gerät, das die Inbox
+ * `theme.svelte.ts`). Ein Gerät, das die Inbox
  * nie öffnet, zeigt also dauerhaft einen ungelesen-Badge, exakt die
  * gewünschte "nicht ignorierbar"-Eigenschaft.
  */

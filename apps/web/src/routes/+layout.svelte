@@ -8,8 +8,6 @@
 	import { catalog } from '$lib/catalog.svelte';
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import { theme } from '$lib/theme.svelte';
-	import { stationSettings } from '$lib/stationSettings.svelte';
-	import { billingSettings } from '$lib/billingSettings.svelte';
 
 	let { children } = $props();
 
@@ -19,8 +17,6 @@
 	// ohnehin komplett clientseitig (ssr=false), es gibt also kein
 	// serverseitig vorgerendertes Markup, das kurz "falsch" aufblitzen könnte.
 	theme.init();
-	stationSettings.init();
-	billingSettings.init();
 
 	// Pinch-to-Zoom zusätzlich zur viewport-meta (app.html) unterdrücken --
 	// die meta-Einstellung allein wird v. a. von iOS Safari nur

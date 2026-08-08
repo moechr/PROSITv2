@@ -8,7 +8,14 @@ export interface EventConfigPayload {
 	format: typeof BACKUP_FORMAT;
 	version: typeof BACKUP_VERSION;
 	exportedAt: string;
-	event: { name: string; hybridModeEnabled: boolean };
+	event: {
+		name: string;
+		hybridModeEnabled: boolean;
+		sofortabrechnungEnabled: boolean;
+		tipAsChangeEnabled: boolean;
+		graceHoldEnabled: boolean;
+		keepUnprintedVisible: boolean;
+	};
 	categories: { name: string; sortOrder: number }[];
 	products: {
 		name: string;
@@ -34,9 +41,19 @@ export interface EventConfigPayload {
 export async function exportEventConfig(pool: Pool, eventId: string): Promise<EventConfigPayload | null> {
 	const [eventRow, categories, products, ingredientEdges, stationEdges, rooms, tables, stations, staff, bonSettings] =
 		await Promise.all([
-			pool.query<{ name: string; hybrid_mode_enabled: boolean }>('select name, hybrid_mode_enabled from events where id = $1', [
-				eventId
-			]),
+			pool.query<{
+				name: string;
+				hybrid_mode_enabled: boolean;
+				sofortabrechnung_enabled: boolean;
+				tip_as_change_enabled: boolean;
+				grace_hold_enabled: boolean;
+				keep_unprinted_visible: boolean;
+			}>(
+				`select name, hybrid_mode_enabled, sofortabrechnung_enabled, tip_as_change_enabled,
+				        grace_hold_enabled, keep_unprinted_visible
+				 from events where id = $1`,
+				[eventId]
+			),
 			pool.query<{ id: string; name: string; sort_order: number }>(
 				'select id, name, sort_order from categories where event_id = $1 order by sort_order, name',
 				[eventId]
@@ -112,7 +129,14 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 		format: BACKUP_FORMAT,
 		version: BACKUP_VERSION,
 		exportedAt: new Date().toISOString(),
-		event: { name: eventRow.rows[0].name, hybridModeEnabled: eventRow.rows[0].hybrid_mode_enabled },
+		event: {
+			name: eventRow.rows[0].name,
+			hybridModeEnabled: eventRow.rows[0].hybrid_mode_enabled,
+			sofortabrechnungEnabled: eventRow.rows[0].sofortabrechnung_enabled,
+			tipAsChangeEnabled: eventRow.rows[0].tip_as_change_enabled,
+			graceHoldEnabled: eventRow.rows[0].grace_hold_enabled,
+			keepUnprintedVisible: eventRow.rows[0].keep_unprinted_visible
+		},
 		categories: categories.rows.map((c) => ({ name: c.name, sortOrder: c.sort_order })),
 		products: products.rows.map((p) => ({
 			name: p.name,

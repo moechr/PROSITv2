@@ -5,7 +5,14 @@ import { BACKUP_FORMAT, BACKUP_VERSION } from './exportEventConfig.js';
 export const importEventConfigSchema = z.object({
 	format: z.literal(BACKUP_FORMAT),
 	version: z.literal(BACKUP_VERSION),
-	event: z.object({ name: z.string().min(1), hybridModeEnabled: z.boolean() }),
+	event: z.object({
+		name: z.string().min(1),
+		hybridModeEnabled: z.boolean(),
+		sofortabrechnungEnabled: z.boolean(),
+		tipAsChangeEnabled: z.boolean(),
+		graceHoldEnabled: z.boolean(),
+		keepUnprintedVisible: z.boolean()
+	}),
 	categories: z.array(z.object({ name: z.string().min(1), sortOrder: z.number().int() })),
 	products: z.array(
 		z.object({
@@ -65,11 +72,20 @@ export class UnknownReferenceError extends Error {}
  * ebenfalls vom Aufrufer bekommen statt selbst zu öffnen.
  */
 export async function importEventConfig(client: PoolClient, eventId: string, data: EventConfigImport): Promise<ImportSummary> {
-	await client.query('update events set name = $2, hybrid_mode_enabled = $3 where id = $1', [
-		eventId,
-		data.event.name,
-		data.event.hybridModeEnabled
-	]);
+	await client.query(
+		`update events set name = $2, hybrid_mode_enabled = $3, sofortabrechnung_enabled = $4,
+		        tip_as_change_enabled = $5, grace_hold_enabled = $6, keep_unprinted_visible = $7
+		 where id = $1`,
+		[
+			eventId,
+			data.event.name,
+			data.event.hybridModeEnabled,
+			data.event.sofortabrechnungEnabled,
+			data.event.tipAsChangeEnabled,
+			data.event.graceHoldEnabled,
+			data.event.keepUnprintedVisible
+		]
+	);
 
 	// Reihenfolge wichtig: erst alles Bestehende weg (Produkte zuerst --
 	// cascadet automatisch product_ingredients/product_stations, siehe

@@ -57,7 +57,6 @@ export interface Table {
 	alias: string | null;
 	tableNumber: number;
 	displayName: string;
-	billingMode: string;
 }
 
 export interface Room {
@@ -75,6 +74,29 @@ export interface Station {
 }
 
 /**
+ * Event-weite Einstellungen (Ebene 11, hands-on gemeldet 2026-08-08: "die
+ * einstellung aus dem bezahldialog sollten in die verwaltung. die
+ * direktabrechnug soll global eingestellt werden können und nicht
+ * tischweise") -- vormals geräte-lokal in billingSettings.svelte.ts/
+ * stationSettings.svelte.ts (localStorage) bzw. tischweise in
+ * `tables.billing_mode`, jetzt ein einziger Satz Server-Einstellungen für das
+ * ganze Event, über GET/PATCH /event in der Verwaltung gepflegt.
+ */
+export interface EventSettings {
+	sofortabrechnungEnabled: boolean;
+	tipAsChangeEnabled: boolean;
+	graceHoldEnabled: boolean;
+	keepUnprintedVisible: boolean;
+}
+
+const DEFAULT_EVENT_SETTINGS: EventSettings = {
+	sofortabrechnungEnabled: false,
+	tipAsChangeEnabled: false,
+	graceHoldEnabled: false,
+	keepUnprintedVisible: false
+};
+
+/**
  * Ersetzt die statischen Fixtures aus data/mock.ts durch echte Daten vom
  * Server (Ebene 11: ein Server bedient ein laufendes Event, deshalb kein
  * Event-Picker — /menu, /sitzplan, /stations liefern immer "das aktuelle
@@ -85,6 +107,7 @@ class Catalog {
 	categories = $state<Category[]>([]);
 	rooms = $state<Room[]>([]);
 	stations = $state<Station[]>([]);
+	eventSettings = $state<EventSettings>(DEFAULT_EVENT_SETTINGS);
 	loaded = $state(false);
 	/** true = angezeigte Daten kommen aus dem lokalen Cache eines fehlgeschlagenen Kaltstarts, nicht vom Server. */
 	stale = $state(false);
@@ -121,16 +144,23 @@ class Catalog {
 
 	private async load() {
 		try {
-			const [menu, categories, sitzplan, stations] = await Promise.all([
+			const [menu, categories, sitzplan, stations, event] = await Promise.all([
 				fetch(`${apiBase}/menu`).then((r) => r.json() as Promise<{ products: Product[] }>),
 				fetch(`${apiBase}/categories`).then((r) => r.json() as Promise<{ categories: Category[] }>),
 				fetch(`${apiBase}/sitzplan`).then((r) => r.json() as Promise<{ rooms: Room[] }>),
-				fetch(`${apiBase}/stations`).then((r) => r.json() as Promise<{ stations: Station[] }>)
+				fetch(`${apiBase}/stations`).then((r) => r.json() as Promise<{ stations: Station[] }>),
+				fetch(`${apiBase}/event`).then((r) => r.json() as Promise<EventSettings>)
 			]);
 			this.products = menu.products;
 			this.categories = categories.categories;
 			this.rooms = sitzplan.rooms;
 			this.stations = stations.stations;
+			this.eventSettings = {
+				sofortabrechnungEnabled: event.sofortabrechnungEnabled,
+				tipAsChangeEnabled: event.tipAsChangeEnabled,
+				graceHoldEnabled: event.graceHoldEnabled,
+				keepUnprintedVisible: event.keepUnprintedVisible
+			};
 			this.error = null;
 			this.loaded = true;
 			this.stale = false;
@@ -164,16 +194,23 @@ class Catalog {
 	 */
 	private async refreshMenu() {
 		try {
-			const [menu, categories, sitzplan, stations] = await Promise.all([
+			const [menu, categories, sitzplan, stations, event] = await Promise.all([
 				fetch(`${apiBase}/menu`).then((r) => r.json() as Promise<{ products: Product[] }>),
 				fetch(`${apiBase}/categories`).then((r) => r.json() as Promise<{ categories: Category[] }>),
 				fetch(`${apiBase}/sitzplan`).then((r) => r.json() as Promise<{ rooms: Room[] }>),
-				fetch(`${apiBase}/stations`).then((r) => r.json() as Promise<{ stations: Station[] }>)
+				fetch(`${apiBase}/stations`).then((r) => r.json() as Promise<{ stations: Station[] }>),
+				fetch(`${apiBase}/event`).then((r) => r.json() as Promise<EventSettings>)
 			]);
 			this.products = menu.products;
 			this.categories = categories.categories;
 			this.rooms = sitzplan.rooms;
 			this.stations = stations.stations;
+			this.eventSettings = {
+				sofortabrechnungEnabled: event.sofortabrechnungEnabled,
+				tipAsChangeEnabled: event.tipAsChangeEnabled,
+				graceHoldEnabled: event.graceHoldEnabled,
+				keepUnprintedVisible: event.keepUnprintedVisible
+			};
 			this.persistCache();
 		} catch {
 			// Verbindung kurz weg/Server nicht erreichbar — kein eigener Retry
@@ -190,7 +227,8 @@ class Catalog {
 					products: this.products,
 					categories: this.categories,
 					rooms: this.rooms,
-					stations: this.stations
+					stations: this.stations,
+					eventSettings: this.eventSettings
 				})
 			);
 		} catch {
@@ -208,11 +246,13 @@ class Catalog {
 				categories?: Category[];
 				rooms: Room[];
 				stations: Station[];
+				eventSettings?: EventSettings;
 			};
 			this.products = cached.products;
 			this.categories = cached.categories ?? [];
 			this.rooms = cached.rooms;
 			this.stations = cached.stations;
+			this.eventSettings = cached.eventSettings ?? DEFAULT_EVENT_SETTINGS;
 			this.loaded = true;
 			this.stale = true;
 		} catch {
@@ -273,18 +313,7 @@ class Catalog {
 	}
 
 	/**
-	 * Lokale Übernahme nach einem erfolgreichen PATCH .../billing-mode — der
-	 * Sitzplan selbst wird sonst nie zur Laufzeit neu geladen (siehe `init()`),
-	 * der Abrechnungsmodus ist die eine Ausnahme, die sich während des Events
-	 * ändern kann.
-	 */
-	setTableBillingMode(tableId: string, billingMode: string) {
-		const found = this.tableById(tableId);
-		if (found) found.table.billingMode = billingMode;
-	}
-
-	/**
-	 * Dieselbe Ausnahme wie `setTableBillingMode` oben, jetzt für die neue
+	 * Lokale Übernahme nach einem erfolgreichen Zuordnungs-PATCH -- die
 	 * Verwaltung (Ebene 8/11): Stationen ändern sich zur Laufzeit sonst nie,
 	 * die Drucker-Zuordnung ist der eine Fall, der es tut.
 	 */
