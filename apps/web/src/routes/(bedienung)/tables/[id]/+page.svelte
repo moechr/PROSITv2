@@ -258,7 +258,7 @@
 			qty: l.qty,
 			note: l.note
 		}));
-		await outbox.createOrder(table.id, `${table.roomLabel} - ${table.label}`, lines, session.currentUser);
+		await outbox.createOrder(table.id, `${table.roomLabel} - ${table.displayName}`, lines, session.currentUser);
 		cart = [];
 		cartOpen = false;
 		// Sofortabrechnung (Ebene 1): derselbe Zahldialog, den es sonst nur
@@ -293,7 +293,7 @@
 		<button class="back" onclick={() => goto('/tables')} aria-label="Zurück">&#8617;</button>
 		<div class="title">
 			<p class="room">{table.roomLabel}</p>
-			<h1>{table.label}</h1>
+			<h1>{table.displayName}</h1>
 		</div>
 		<button
 			class="icon-toggle status-toggle"

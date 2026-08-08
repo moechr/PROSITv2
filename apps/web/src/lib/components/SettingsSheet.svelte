@@ -134,7 +134,7 @@
 
 	{#if currentTable}
 		<div class="field">
-			<span>Abrechnung · {currentTable.roomLabel} {currentTable.table.label}</span>
+			<span>Abrechnung · {currentTable.roomLabel} {currentTable.table.displayName}</span>
 			<label class="toggle-row">
 				<input
 					type="checkbox"

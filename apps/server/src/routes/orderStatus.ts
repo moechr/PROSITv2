@@ -100,7 +100,7 @@ const lineSelect = `
 		ol.status, o.created_at as ordered_at, ol.started_at, ol.finished_at, ol.served_at, ol.cancelled_at,
 		o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval as released_at,
 		o.id as order_id, o.table_id, o.created_at as order_created_at,
-		t.label as table_label,
+		t.display_name as table_label,
 		-- staff_id/echtes Login kommt später (Migration 0002); bis dahin ist waiter_name
 		-- der Freitext-Name aus apps/web's session.currentUser.
 		coalesce(o.waiter_name, staff.name) as staff_name,

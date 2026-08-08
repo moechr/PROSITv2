@@ -20,8 +20,8 @@ const PRODUCT = 'Spezi 0,5l';
 
 test.beforeEach(async ({ request }) => {
 	const sitzplan = await request.get(`${API_BASE}/sitzplan`).then((r) => r.json());
-	const table = sitzplan.rooms.flatMap((r: { tables: { id: string; label: string }[] }) => r.tables).find(
-		(t: { label: string }) => t.label === TABLE
+	const table = sitzplan.rooms.flatMap((r: { tables: { id: string; displayName: string }[] }) => r.tables).find(
+		(t: { displayName: string }) => t.displayName === TABLE
 	);
 	const bill = await request.get(`${API_BASE}/tables/${table.id}/bill`).then((r) => r.json());
 	if (bill.lines.length > 0) {

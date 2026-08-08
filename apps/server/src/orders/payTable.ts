@@ -47,7 +47,7 @@ const round2 = (n: number): number => Math.round(n * 100) / 100;
 const OPEN_LINES_WHERE = `o.table_id = $1 and ol.result = 'gebucht' and ol.status <> 'storniert' and ol.paid_qty < ol.qty`;
 
 export async function getTableBill(client: PoolClient, tableId: string): Promise<TableBill> {
-	const tableRows = await client.query<{ label: string }>('select label from tables where id = $1', [tableId]);
+	const tableRows = await client.query<{ display_name: string }>('select display_name from tables where id = $1', [tableId]);
 	const table = tableRows.rows[0];
 	if (!table) throw new TableNotFoundError(tableId);
 
@@ -78,7 +78,7 @@ export async function getTableBill(client: PoolClient, tableId: string): Promise
 
 	return {
 		tableId,
-		tableLabel: table.label,
+		tableLabel: table.display_name,
 		lines,
 		total: round2(lines.reduce((sum, l) => sum + l.total, 0))
 	};

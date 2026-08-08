@@ -250,8 +250,10 @@ export async function deleteRoom(id: string): Promise<{ removedTables: string[] 
 
 export interface TableInput {
 	roomId: string;
-	label: string;
-	tableNumber: number | null;
+	/** Pflicht (Ebene 11, hands-on gemeldet, 2026-08-08: "Basis soll überall die tischnummer sein") -- vorher war es umgekehrt (label Pflicht, Tischnummer optional). */
+	tableNumber: number;
+	/** null = kein Alias, es zählt nur die Tischnummer. */
+	alias: string | null;
 }
 
 /** Wirft bei 409 (Tischnummer schon vergeben) den vom Server mitgelieferten verständlichen Text. */
@@ -296,13 +298,13 @@ export async function deleteTable(id: string): Promise<void> {
  */
 export async function bulkCreateTables(
 	roomId: string,
-	tables: { label: string; tableNumber: number }[]
+	tableNumbers: number[]
 ): Promise<{ created: number; skipped: number[] }> {
 	const res = await ok(
 		await fetch(`${apiBase}/tables/bulk`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ roomId, tables })
+			body: JSON.stringify({ roomId, tableNumbers })
 		}),
 		'Tische konnten nicht angelegt werden'
 	);

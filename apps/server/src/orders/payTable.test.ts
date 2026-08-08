@@ -10,6 +10,8 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 	let eventId: string;
 	let stationId: string;
 
+	/** Jeder Aufruf braucht eine eigene, im Event eindeutige Tischnummer (unique(event_id, table_number)). */
+	let nextTableNumber = 1;
 	async function createTable(): Promise<string> {
 		const roomId = (
 			await pool.query<{ id: string }>('insert into rooms (event_id, label) values ($1, $2) returning id', [
@@ -19,8 +21,8 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 		).rows[0].id;
 		return (
 			await pool.query<{ id: string }>(
-				'insert into tables (event_id, room_id, label) values ($1, $2, $3) returning id',
-				[eventId, roomId, `T-${randomUUID().slice(0, 8)}`]
+				'insert into tables (event_id, room_id, table_number) values ($1, $2, $3) returning id',
+				[eventId, roomId, nextTableNumber++]
 			)
 		).rows[0].id;
 	}

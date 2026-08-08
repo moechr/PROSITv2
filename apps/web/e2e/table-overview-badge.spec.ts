@@ -38,8 +38,8 @@ test.beforeEach(async ({ request }) => {
 	// und den nachfolgenden "Zurück"-Klick blockieren, mit dieser Spec hier
 	// nichts zu tun.
 	const sitzplan = await request.get(`${API_BASE}/sitzplan`).then((r) => r.json());
-	const table = sitzplan.rooms.flatMap((r: { tables: { id: string; label: string }[] }) => r.tables).find(
-		(t: { label: string }) => t.label === TABLE
+	const table = sitzplan.rooms.flatMap((r: { tables: { id: string; displayName: string }[] }) => r.tables).find(
+		(t: { displayName: string }) => t.displayName === TABLE
 	);
 	await request.patch(`${API_BASE}/tables/${table.id}/billing-mode`, { data: { billingMode: 'tab' } });
 });

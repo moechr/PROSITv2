@@ -59,7 +59,7 @@ export async function loadTicketData(client: Queryable, orderLineId: string): Pr
 		finished_at: Date | null;
 	}>(
 		`select ol.id, ol.product_name, ol.note, ol.unit_price, ol.finished_at,
-			t.label as table_label, o.waiter_name, o.created_at as ordered_at
+			t.display_name as table_label, o.waiter_name, o.created_at as ordered_at
 		from order_lines ol
 		join orders o on o.id = ol.order_id
 		join tables t on t.id = o.table_id

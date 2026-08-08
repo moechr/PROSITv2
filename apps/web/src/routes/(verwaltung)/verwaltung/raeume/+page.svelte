@@ -20,13 +20,13 @@
 	let editRoomLabel = $state('');
 
 	let addTableFor = $state<string | null>(null);
-	let newTableLabel = $state('');
 	let newTableNumber = $state('');
+	let newTableAlias = $state('');
 	let addingTable = $state(false);
 
 	let editingTable = $state<Table | null>(null);
-	let editTableLabel = $state('');
 	let editTableNumber = $state('');
+	let editTableAlias = $state('');
 	let editTableRoomId = $state('');
 	let savingTable = $state(false);
 
@@ -76,8 +76,8 @@
 
 	function startAddTable(roomId: string) {
 		addTableFor = roomId;
-		newTableLabel = '';
 		newTableNumber = '';
+		newTableAlias = '';
 	}
 
 	// Tische im Reihe/Tisch-Schema erzeugen (Ebene 11, hands-on gemeldet,
@@ -142,10 +142,7 @@
 		if (bulkPreview.length === 0) return;
 		bulkGenerating = true;
 		try {
-			const result = await bulkCreateTables(
-				roomId,
-				bulkPreview.map((n) => ({ label: `Tisch ${n}`, tableNumber: n }))
-			);
+			const result = await bulkCreateTables(roomId, bulkPreview);
 			await catalog.refreshCatalog();
 			bulkResult = result;
 			error = null;
@@ -157,14 +154,14 @@
 	}
 
 	async function addTable(roomId: string) {
-		const label = newTableLabel.trim();
-		if (!label) return;
+		const tableNumber = Number(newTableNumber);
+		if (!Number.isInteger(tableNumber) || tableNumber < 1) return;
 		addingTable = true;
 		try {
 			await createTable({
 				roomId,
-				label,
-				tableNumber: newTableNumber.trim() ? Number(newTableNumber) : null
+				tableNumber,
+				alias: newTableAlias.trim() || null
 			});
 			await catalog.refreshCatalog();
 			addTableFor = null;
@@ -178,21 +175,21 @@
 
 	function startEditTable(table: Table, roomId: string) {
 		editingTable = table;
-		editTableLabel = table.label;
-		editTableNumber = table.tableNumber?.toString() ?? '';
+		editTableNumber = table.tableNumber.toString();
+		editTableAlias = table.alias ?? '';
 		editTableRoomId = roomId;
 	}
 
 	async function saveTable() {
 		if (!editingTable) return;
-		const label = editTableLabel.trim();
-		if (!label) return;
+		const tableNumber = Number(editTableNumber);
+		if (!Number.isInteger(tableNumber) || tableNumber < 1) return;
 		savingTable = true;
 		try {
 			await updateTable(editingTable.id, {
 				roomId: editTableRoomId,
-				label,
-				tableNumber: editTableNumber.trim() ? Number(editTableNumber) : null
+				tableNumber,
+				alias: editTableAlias.trim() || null
 			});
 			await catalog.refreshCatalog();
 			editingTable = null;
@@ -205,7 +202,7 @@
 	}
 
 	async function removeTable(table: Table) {
-		if (!confirm(`Tisch "${table.label}" wirklich entfernen?`)) return;
+		if (!confirm(`"${table.displayName}" wirklich entfernen?`)) return;
 		try {
 			await deleteTable(table.id);
 			await catalog.refreshCatalog();
@@ -258,8 +255,8 @@
 						<li class="table-item">
 							{#if editingTable?.id === table.id}
 								<form class="edit-table-form" onsubmit={(e) => (e.preventDefault(), saveTable())}>
-									<input type="text" bind:value={editTableLabel} aria-label="Tischlabel" placeholder="Label" />
-									<input type="number" min="1" bind:value={editTableNumber} aria-label="Tischnummer" placeholder="Nr. (optional)" />
+									<input type="number" min="1" bind:value={editTableNumber} aria-label="Tischnummer" placeholder="Tischnummer" />
+									<input type="text" bind:value={editTableAlias} aria-label="Alias" placeholder="Alias (optional)" />
 									<select bind:value={editTableRoomId} aria-label="Raum">
 										{#each catalog.rooms as r (r.id)}
 											<option value={r.id}>{r.label}</option>
@@ -272,11 +269,10 @@
 								</form>
 							{:else}
 								<div class="table-row">
-									<span class="name">{table.label}</span>
-									{#if table.tableNumber !== null}<span class="detail muted">Nr. {table.tableNumber}</span>{/if}
+									<span class="name">{table.displayName}</span>
 									<div class="row-actions">
-										<button class="icon-btn" onclick={() => startEditTable(table, room.id)} aria-label="{table.label} bearbeiten">✎</button>
-										<button class="icon-btn remove" onclick={() => removeTable(table)} aria-label="{table.label} löschen">✕</button>
+										<button class="icon-btn" onclick={() => startEditTable(table, room.id)} aria-label="{table.displayName} bearbeiten">✎</button>
+										<button class="icon-btn remove" onclick={() => removeTable(table)} aria-label="{table.displayName} löschen">✕</button>
 									</div>
 								</div>
 							{/if}
@@ -289,8 +285,8 @@
 
 				{#if addTableFor === room.id}
 					<form class="add-table-form" onsubmit={(e) => (e.preventDefault(), addTable(room.id))}>
-						<input type="text" placeholder="Label, z. B. „Tisch 7“" bind:value={newTableLabel} aria-label="Tischlabel" />
-						<input type="number" min="1" placeholder="Nr. (optional)" bind:value={newTableNumber} aria-label="Tischnummer" />
+						<input type="number" min="1" placeholder="Tischnummer" bind:value={newTableNumber} aria-label="Tischnummer" />
+						<input type="text" placeholder="Alias (optional), z. B. „Stammtisch“" bind:value={newTableAlias} aria-label="Alias" />
 						<button type="submit" disabled={addingTable}>Hinzufügen</button>
 						<button type="button" class="cancel" onclick={() => (addTableFor = null)}>Abbrechen</button>
 					</form>
@@ -438,11 +434,6 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-
-	.detail {
-		font-size: 0.8rem;
-		flex-shrink: 0;
 	}
 
 	.row-actions {

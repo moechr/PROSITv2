@@ -89,7 +89,7 @@
 			{@const activeCount = overview[table.id]?.activeCount ?? 0}
 			<div class="table-row">
 				<button class="table-main" onclick={() => goto(`/tables/${table.id}`)}>
-					<span class="label">{table.label}</span>
+					<span class="label">{table.displayName}</span>
 				</button>
 				<!-- Beide Chips jetzt in einem gemeinsamen, immer gleich breiten
 				     Bereich statt der eine im Label-Button und der andere als eigene,

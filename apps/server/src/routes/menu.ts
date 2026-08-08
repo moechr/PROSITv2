@@ -223,8 +223,13 @@ export function registerMenuRoutes(app: FastifyInstance) {
 				'select id, label from rooms where event_id = $1 order by sort_order, label',
 				[eventId]
 			),
-			pool.query<{ id: string; room_id: string; label: string; table_number: number | null; billing_mode: string }>(
-				'select id, room_id, label, table_number, billing_mode from tables where event_id = $1 order by table_number nulls last, label',
+			// display_name ist eine generierte Spalte (0011_table_number_primary.sql)
+			// -- eine Quelle der Wahrheit für "Tisch N" bzw. "Tisch N · Alias", von
+			// hier bis zum Bon/zur Abarbeitung überall identisch. alias/tableNumber
+			// zusätzlich roh mitgegeben, weil die Tischverwaltung sie einzeln
+			// bearbeitbar braucht (siehe POST/PATCH /tables unten).
+			pool.query<{ id: string; room_id: string; alias: string | null; table_number: number; billing_mode: string; display_name: string }>(
+				'select id, room_id, alias, table_number, billing_mode, display_name from tables where event_id = $1 order by table_number',
 				[eventId]
 			)
 		]);
@@ -241,8 +246,9 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			label: room.label,
 			tables: (tablesByRoom.get(room.id) ?? []).map((t) => ({
 				id: t.id,
-				label: t.label,
+				alias: t.alias,
 				tableNumber: t.table_number,
+				displayName: t.display_name,
 				billingMode: t.billing_mode
 			}))
 		}));
@@ -310,29 +316,38 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
 
 		const pool = getPool();
-		const { rows: withHistory } = await pool.query<{ label: string }>(
-			`select distinct t.label from tables t join orders o on o.table_id = t.id where t.room_id = $1`,
+		const { rows: withHistory } = await pool.query<{ display_name: string }>(
+			`select distinct t.display_name from tables t join orders o on o.table_id = t.id where t.room_id = $1`,
 			[params.data.id]
 		);
 		if (withHistory.length > 0) {
 			return reply.code(409).send({
 				error: 'has_history',
-				message: `Dieser Raum hat Tische mit Bestellhistorie (${withHistory.map((r) => r.label).join(', ')}) und kann deshalb nicht gelöscht werden.`
+				message: `Dieser Raum hat Tische mit Bestellhistorie (${withHistory.map((r) => r.display_name).join(', ')}) und kann deshalb nicht gelöscht werden.`
 			});
 		}
 
-		const { rows: tables } = await pool.query<{ label: string }>('select label from tables where room_id = $1', [params.data.id]);
+		const { rows: tables } = await pool.query<{ display_name: string }>('select display_name from tables where room_id = $1', [
+			params.data.id
+		]);
 
 		const { rowCount } = await pool.query('delete from rooms where id = $1', [params.data.id]);
 		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
 		eventBus.publish({ type: 'menu' });
-		return reply.send({ id: params.data.id, removedTables: tables.map((t) => t.label) });
+		return reply.send({ id: params.data.id, removedTables: tables.map((t) => t.display_name) });
 	});
 
+	/**
+	 * `alias` ist bewusst optional (leer/`null` = kein Alias, es zählt nur die
+	 * Tischnummer) -- `tableNumber` dagegen ist jetzt Pflicht (Ebene 11,
+	 * hands-on gemeldet, 2026-08-08: "Die Tischnummer sollte ... überall das
+	 * präsente sein... Basis soll überall die tischnummer sein"), vorher war
+	 * es umgekehrt (label Pflicht, Tischnummer optional).
+	 */
 	const tableBody = z.object({
 		roomId: z.string().uuid(),
-		label: z.string().min(1),
-		tableNumber: z.number().int().min(1).nullable()
+		alias: z.string().trim().min(1).nullable(),
+		tableNumber: z.number().int().min(1)
 	});
 
 	app.post('/tables', async (request, reply) => {
@@ -347,8 +362,8 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			const {
 				rows: [row]
 			} = await pool.query<{ id: string }>(
-				'insert into tables (event_id, room_id, label, table_number) values ($1, $2, $3, $4) returning id',
-				[eventId, body.data.roomId, body.data.label, body.data.tableNumber]
+				'insert into tables (event_id, room_id, alias, table_number) values ($1, $2, $3, $4) returning id',
+				[eventId, body.data.roomId, body.data.alias, body.data.tableNumber]
 			);
 			eventBus.publish({ type: 'menu' });
 			return reply.code(201).send({ id: row.id });
@@ -369,8 +384,8 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		const pool = getPool();
 		try {
 			const { rowCount } = await pool.query(
-				'update tables set room_id = $2, label = $3, table_number = $4 where id = $1',
-				[params.data.id, body.data.roomId, body.data.label, body.data.tableNumber]
+				'update tables set room_id = $2, alias = $3, table_number = $4 where id = $1',
+				[params.data.id, body.data.roomId, body.data.alias, body.data.tableNumber]
 			);
 			if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
 			eventBus.publish({ type: 'menu' });
@@ -392,20 +407,19 @@ export function registerMenuRoutes(app: FastifyInstance) {
 	 * kein eigenes "Reihe"-Datenmodell nötig). Die Liste der Tischnummern
 	 * wird clientseitig aus Reihe-von/-bis × Tische-pro-Reihe errechnet
 	 * (raeume/+page.svelte) -- diese Route nimmt nur noch die fertige Liste
-	 * entgegen und fügt sie ein. `on conflict do nothing` statt die ganze
-	 * Anfrage bei der ersten Kollision abzubrechen: praktisch für
-	 * wiederholtes "noch ein paar Reihen dazu", ohne vorher genau prüfen zu
-	 * müssen, was schon existiert -- `skipped` meldet der UI, was übersprungen
-	 * wurde, damit das kein stiller Vorgang bleibt.
+	 * entgegen und fügt sie ein. Kein Alias nötig -- die Tischnummer selbst
+	 * ist die primäre, vollständige Bezeichnung (Ebene 11, hands-on gemeldet:
+	 * "Basis soll überall die tischnummer sein"). `on conflict do nothing`
+	 * statt die ganze Anfrage bei der ersten Kollision abzubrechen: praktisch
+	 * für wiederholtes "noch ein paar Reihen dazu", ohne vorher genau prüfen
+	 * zu müssen, was schon existiert -- `skipped` meldet der UI, was
+	 * übersprungen wurde, damit das kein stiller Vorgang bleibt.
 	 */
 	app.post('/tables/bulk', async (request, reply) => {
 		const body = z
 			.object({
 				roomId: z.string().uuid(),
-				tables: z
-					.array(z.object({ label: z.string().min(1), tableNumber: z.number().int().min(1) }))
-					.min(1)
-					.max(500)
+				tableNumbers: z.array(z.number().int().min(1)).min(1).max(500)
 			})
 			.safeParse(request.body);
 		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
@@ -415,22 +429,22 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
 		const values: unknown[] = [];
-		const placeholders = body.data.tables
-			.map((t, i) => {
-				values.push(eventId, body.data.roomId, t.label, t.tableNumber);
-				const base = i * 4;
-				return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4})`;
+		const placeholders = body.data.tableNumbers
+			.map((n, i) => {
+				values.push(eventId, body.data.roomId, n);
+				const base = i * 3;
+				return `($${base + 1}, $${base + 2}, $${base + 3})`;
 			})
 			.join(', ');
 
 		const { rows: inserted } = await pool.query<{ table_number: number }>(
-			`insert into tables (event_id, room_id, label, table_number) values ${placeholders}
+			`insert into tables (event_id, room_id, table_number) values ${placeholders}
 			 on conflict (event_id, table_number) do nothing
 			 returning table_number`,
 			values
 		);
 		const insertedNumbers = new Set(inserted.map((r) => r.table_number));
-		const skipped = body.data.tables.map((t) => t.tableNumber).filter((n) => !insertedNumbers.has(n));
+		const skipped = body.data.tableNumbers.filter((n) => !insertedNumbers.has(n));
 
 		if (inserted.length > 0) eventBus.publish({ type: 'menu' });
 		return reply.code(201).send({ created: inserted.length, skipped });

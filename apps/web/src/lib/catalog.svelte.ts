@@ -40,10 +40,23 @@ export function isLowStock(product: Pick<Product, 'stock' | 'available'>): boole
 	return product.available && product.stock !== null && product.stock <= LOW_STOCK_THRESHOLD;
 }
 
+/**
+ * Die Tischnummer ist das Primäre (Ebene 11, hands-on gemeldet, 2026-08-08:
+ * "Die Tischnummer sollte ... überall das präsente sein. Es kann dann bei
+ * Bedarf ein 'Alias' in der Tischverwaltung gesetzt werden ... Basis soll
+ * überall die tischnummer sein") -- `alias` ist nur noch eine optionale
+ * Zusatzbenennung. `displayName` ("Tisch N" bzw. "Tisch N · Alias") kommt
+ * bereits fertig formatiert vom Server (generierte Spalte, siehe
+ * 0011_table_number_primary.sql) -- dieselbe Formatierung landet dadurch
+ * automatisch auch auf dem Bon und in der Abarbeitung (orderStatus.ts/
+ * renderTicket.ts/payTable.ts nutzen dieselbe Spalte), ohne die Logik hier
+ * nochmal zu duplizieren.
+ */
 export interface Table {
 	id: string;
-	label: string;
-	tableNumber: number | null;
+	alias: string | null;
+	tableNumber: number;
+	displayName: string;
 	billingMode: string;
 }
 

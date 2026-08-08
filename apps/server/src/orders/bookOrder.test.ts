@@ -38,8 +38,8 @@ describe.skipIf(!process.env.DATABASE_URL)('bookOrder', () => {
 		).rows[0].id;
 		tableId = (
 			await pool.query<{ id: string }>(
-				'insert into tables (event_id, room_id, label) values ($1, $2, $3) returning id',
-				[eventId, roomId, 'T1']
+				'insert into tables (event_id, room_id, table_number) values ($1, $2, $3) returning id',
+				[eventId, roomId, 1]
 			)
 		).rows[0].id;
 

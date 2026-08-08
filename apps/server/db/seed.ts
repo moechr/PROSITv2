@@ -35,27 +35,32 @@ async function main() {
 				])
 				.then((r) => r.rows[0].id);
 
-		const table = (roomId: string, label: string, tableNumber: number) =>
-			pool.query('insert into tables (event_id, room_id, label, table_number) values ($1, $2, $3, $4)', [
+		// Tischnummer ist das Primäre (Ebene 11, hands-on gemeldet, 2026-08-08:
+		// "Die Tischnummer sollte ... überall das präsente sein. Basis soll
+		// überall die tischnummer sein"), `alias` nur noch eine optionale
+		// Zusatzbenennung -- "Stammtisch" demonstriert genau diesen Fall
+		// (Tisch 1 · Stammtisch), alle anderen brauchen keinen.
+		const table = (roomId: string, tableNumber: number, alias: string | null = null) =>
+			pool.query('insert into tables (event_id, room_id, table_number, alias) values ($1, $2, $3, $4)', [
 				event.id,
 				roomId,
-				label,
-				tableNumber
+				tableNumber,
+				alias
 			]);
 
 		const festzelt = await room('Festzelt', 0);
-		await table(festzelt, 'Stammtisch', 1);
-		await table(festzelt, 'Tisch 2', 2);
-		await table(festzelt, 'Tisch 3', 3);
-		await table(festzelt, 'Tisch 4', 4);
-		await table(festzelt, 'Tisch 5', 5);
-		await table(festzelt, 'Tisch 6', 6);
+		await table(festzelt, 1, 'Stammtisch');
+		await table(festzelt, 2);
+		await table(festzelt, 3);
+		await table(festzelt, 4);
+		await table(festzelt, 5);
+		await table(festzelt, 6);
 
 		const biergarten = await room('Biergarten', 1);
-		await table(biergarten, 'Tisch 10', 10);
-		await table(biergarten, 'Tisch 11', 11);
-		await table(biergarten, 'Tisch 12', 12);
-		await table(biergarten, 'Tisch 13', 13);
+		await table(biergarten, 10);
+		await table(biergarten, 11);
+		await table(biergarten, 12);
+		await table(biergarten, 13);
 
 		// release_delay_seconds demonstriert das Änderungsfenster aus Ebene 1: an der
 		// Küche kommt eine Bestellung erst nach 30s an (Zeit für den Kellner, einen
