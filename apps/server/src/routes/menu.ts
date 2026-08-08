@@ -329,15 +329,27 @@ export function registerMenuRoutes(app: FastifyInstance) {
 	 * diffend zu aktualisieren -- bei der hier üblichen Anzahl (wenige
 	 * Zutaten pro Kombiprodukt) unproblematisch einfacher als ein Diff.
 	 */
-	const productBody = z.object({
-		name: z.string().min(1),
-		categoryId: z.string().uuid().nullable(),
-		price: z.number().min(0),
-		stock: z.number().int().nullable(),
-		stationId: z.string().uuid().nullable(),
-		isPseudo: z.boolean(),
-		ingredientIds: z.array(z.string().uuid())
-	});
+	/**
+	 * Komponenten (is_pseudo) sind der Speisekarte bewusst nicht untergeordnet
+	 * (hands-on gemeldet, 2026-08-08: "die Komponenten sind übergeordnet ...
+	 * darf nichts mit der Speisekarte zu tun haben") -- weder Kategorie noch
+	 * Ausgabestelle ergeben für einen reinen Zutaten-Baustein einen Sinn (er
+	 * wird nie selbst bestellt/an eine Station geroutet). Der `.transform()`
+	 * erzwingt das serverseitig für BEIDE Felder, unabhängig davon, was das
+	 * Frontend schickt -- dieselbe "nicht nur der UI vertrauen"-Haltung wie
+	 * beim Zutaten-Lösch-Check weiter unten.
+	 */
+	const productBody = z
+		.object({
+			name: z.string().min(1),
+			categoryId: z.string().uuid().nullable(),
+			price: z.number().min(0),
+			stock: z.number().int().nullable(),
+			stationId: z.string().uuid().nullable(),
+			isPseudo: z.boolean(),
+			ingredientIds: z.array(z.string().uuid())
+		})
+		.transform((data) => (data.isPseudo ? { ...data, categoryId: null, stationId: null } : data));
 
 	app.post('/products', async (request, reply) => {
 		const body = productBody.safeParse(request.body);

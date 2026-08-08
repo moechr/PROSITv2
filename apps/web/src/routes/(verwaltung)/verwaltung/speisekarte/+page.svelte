@@ -44,6 +44,17 @@
 	}
 	load();
 
+	/**
+	 * Komponenten (is_pseudo) sind der Speisekarte nicht untergeordnet
+	 * (hands-on gemeldet, 2026-08-08: "die Komponenten sind übergeordnet ...
+	 * darf nichts mit der Speisekarte zu tun haben") -- eigene, flache Liste
+	 * ohne Kategorie-Gruppierung statt in `groups` unten mitzulaufen. Server
+	 * erzwingt inzwischen ohnehin `categoryId: null` für sie (menu.ts), hier
+	 * zusätzlich komplett aus der kategorisierten Speisekarte ausgeschlossen.
+	 */
+	let components = $derived(products.filter((p) => p.isPseudo));
+	let orderableProducts = $derived(products.filter((p) => !p.isPseudo));
+
 	interface Group {
 		categoryId: string | null;
 		items: AdminProduct[];
@@ -51,7 +62,7 @@
 	/** Reihenfolge nach `catalog.categories` (feste Sortierung, siehe dort), "ohne Kategorie" immer zuletzt. */
 	let groups = $derived.by((): Group[] => {
 		const byCategory = new Map<string | null, AdminProduct[]>();
-		for (const p of products) {
+		for (const p of orderableProducts) {
 			const list = byCategory.get(p.categoryId);
 			if (list) list.push(p);
 			else byCategory.set(p.categoryId, [p]);
@@ -251,6 +262,27 @@
 	</form>
 </section>
 
+<!-- Eigener, von der Kategorie-Gruppierung getrennter Abschnitt (hands-on
+     gemeldet, 2026-08-08: "die Komponenten sind übergeordnet ... darf
+     nichts mit der Speisekarte zu tun haben") -- Komponenten (reine
+     Zutaten-Bausteine für Kombigerichte) tauchen bewusst nicht in der nach
+     Kategorien gruppierten Speisekarte weiter unten auf. -->
+<section class="components-section">
+	<div class="head-row">
+		<h2>Komponenten</h2>
+		<span class="hint">Bausteine für Kombigerichte, selbst nicht bestellbar</span>
+	</div>
+	{#if components.length === 0}
+		<p class="muted">Noch keine Komponenten angelegt.</p>
+	{:else}
+		<ul class="product-list">
+			{#each components as product (product.id)}
+				{@render productRow(product)}
+			{/each}
+		</ul>
+	{/if}
+</section>
+
 <section>
 	<div class="head-row">
 		<h2>Speisekarte</h2>
@@ -263,7 +295,7 @@
 
 	{#if loading}
 		<p class="muted">Lädt…</p>
-	{:else if products.length === 0}
+	{:else if orderableProducts.length === 0}
 		<p class="muted">Noch keine Produkte angelegt.</p>
 	{:else}
 		{#each groups as group (group.categoryId ?? 'none')}
@@ -271,37 +303,38 @@
 				<h3>{catalog.categoryLabel(group.categoryId)}</h3>
 				<ul class="product-list">
 					{#each group.items as product (product.id)}
-						{@const variant = stockVariant(product.stock)}
-						<li class="product-row" class:pseudo={product.isPseudo}>
-							<span class="name">
-								{product.name}
-								{#if product.isPseudo}<span class="pseudo-tag">nur Zutat</span>{/if}
-							</span>
-							<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
-							<button
-								class="stock-badge variant-{variant}"
-								onclick={() => {
-									stockEditTarget = product;
-									stockError = '';
-								}}
-								aria-label="Bestand ändern"
-							>
-								{variant === 'unlimited' ? '∞' : product.stock}
-							</button>
-							<button class="icon-btn" onclick={() => (editing = product)} aria-label="{product.name} bearbeiten">
-								<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-									<path d="M12 20h9" />
-									<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-								</svg>
-							</button>
-							<button class="icon-btn remove" onclick={() => remove(product)} aria-label="{product.name} löschen">✕</button>
-						</li>
+						{@render productRow(product)}
 					{/each}
 				</ul>
 			</div>
 		{/each}
 	{/if}
 </section>
+
+{#snippet productRow(product: AdminProduct)}
+	{@const variant = stockVariant(product.stock)}
+	<li class="product-row">
+		<span class="name">{product.name}</span>
+		<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
+		<button
+			class="stock-badge variant-{variant}"
+			onclick={() => {
+				stockEditTarget = product;
+				stockError = '';
+			}}
+			aria-label="Bestand ändern"
+		>
+			{variant === 'unlimited' ? '∞' : product.stock}
+		</button>
+		<button class="icon-btn" onclick={() => (editing = product)} aria-label="{product.name} bearbeiten">
+			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M12 20h9" />
+				<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+			</svg>
+		</button>
+		<button class="icon-btn remove" onclick={() => remove(product)} aria-label="{product.name} löschen">✕</button>
+	</li>
+{/snippet}
 
 {#if editing}
 	<ProductEditor
@@ -327,7 +360,8 @@
 {/if}
 
 <style>
-	.categories-section {
+	.categories-section,
+	.components-section {
 		margin-bottom: var(--space-6);
 		padding-bottom: var(--space-4);
 		border-bottom: 1px solid var(--color-border);
@@ -339,6 +373,11 @@
 		justify-content: space-between;
 		gap: var(--space-3);
 		margin-bottom: var(--space-3);
+	}
+
+	.head-row .hint {
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
 	}
 
 	h2 {
@@ -461,10 +500,6 @@
 		border-radius: var(--radius-sm);
 	}
 
-	.product-row.pseudo {
-		opacity: 0.75;
-	}
-
 	.name {
 		flex: 1;
 		min-width: 0;
@@ -472,14 +507,6 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-
-	.pseudo-tag {
-		margin-left: 0.5em;
-		font-size: 0.72em;
-		font-weight: 600;
-		text-transform: uppercase;
-		color: var(--color-text-muted);
 	}
 
 	.price {

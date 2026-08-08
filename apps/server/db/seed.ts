@@ -86,20 +86,12 @@ async function main() {
 				])
 				.then((r) => r.rows[0].id);
 
-		// "Komponenten" statt "Basis" (hands-on gemeldet, 2026-08-08: reine
-		// Zutaten-Bausteine sind eigentlich keine Kategorie im Sinne der
-		// Bestellansicht -- is_pseudo-Produkte werden von GET /menu ohnehin
-		// komplett herausgefiltert, tauchen also nie als Kategorie-Reiter beim
-		// Kellner auf. Diese Kategorie existiert rein für die Übersicht in der
-		// Verwaltung; Kategorien sind seit Ebene 11 frei umbenennbar, dieser
-		// Name ist also nur ein sinnvoller Default, keine feste Vorgabe.
 		const catGetraenke = await category('Getränke', 0);
-		const catBasis = await category('Komponenten', 1);
-		const catBeilage = await category('Beilage', 2);
-		const catGerichte = await category('Gerichte', 3);
-		const catPizzen = await category('Pizzen', 4);
+		const catBeilage = await category('Beilage', 1);
+		const catGerichte = await category('Gerichte', 2);
+		const catPizzen = await category('Pizzen', 3);
 
-		const product = (name: string, categoryId: string, price: number, stock: number | null, isPseudo = false) =>
+		const product = (name: string, categoryId: string | null, price: number, stock: number | null, isPseudo = false) =>
 			pool
 				.query<{ id: string }>(
 					'insert into products (event_id, name, category_id, price, stock, is_pseudo) values ($1, $2, $3, $4, $5, $6) returning id',
@@ -114,9 +106,16 @@ async function main() {
 		const spezi = await product('Spezi 0,5l', catGetraenke, 3, null);
 		const wasser = await product('Wasser 0,5l', catGetraenke, 2.5, null);
 
-		// Basis-Zutaten — nicht selbst bestellbar (is_pseudo).
-		const currywurst = await product('Currywurst', catBasis, 0, 8, true);
-		const schnitzelroh = await product('Schnitzel (roh)', catBasis, 0, 6, true);
+		// Komponenten — reine Zutaten-Bausteine, nicht selbst bestellbar
+		// (is_pseudo), deshalb ohne Kategorie: sie tauchen weder als
+		// Kategorie-Reiter beim Kellner auf (GET /menu filtert is_pseudo
+		// ohnehin komplett heraus) noch in der nach Kategorie gruppierten
+		// Speisekarten-Übersicht der Verwaltung, sondern in deren eigenem
+		// "Komponenten"-Abschnitt (hands-on gemeldet, 2026-08-08: "die
+		// Komponenten sind übergeordnet", keine Kategorie im Sinne der
+		// Speisekarte).
+		const currywurst = await product('Currywurst', null, 0, 8, true);
+		const schnitzelroh = await product('Schnitzel (roh)', null, 0, 6, true);
 
 		// Beilagen — selbst bestellbar UND Zutat in Kombigerichten.
 		const pommes = await product('Portion Pommes', catBeilage, 3.5, 12);

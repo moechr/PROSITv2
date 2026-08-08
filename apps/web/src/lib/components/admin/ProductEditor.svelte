@@ -37,13 +37,13 @@
 	 * der Schritt -- der Typ ist dann längst durch die vorhandenen Werte
 	 * festgelegt, direkt die vollen Felder zeigen wie zuvor.
 	 */
-	type ProductType = 'produkt' | 'kombigericht' | 'zutat';
+	type ProductType = 'produkt' | 'kombigericht' | 'komponente';
 	let creationType = $state<ProductType | null>(null);
 	let showTypeStep = $derived(product === null && creationType === null);
 
 	function chooseType(type: ProductType) {
 		creationType = type;
-		isPseudo = type === 'zutat';
+		isPseudo = type === 'komponente';
 		if (type !== 'kombigericht') ingredientIds = new Set();
 	}
 
@@ -70,6 +70,16 @@
 	let otherProducts = $derived(products.filter((p) => p.id !== product?.id));
 	/** Zutaten-Auswahl nur zeigen, wenn sie auch etwas bedeutet: beim Bearbeiten immer (der bisherige Typ ist offen), bei Neuanlage nur im Kombigericht-Zweig. */
 	let showIngredients = $derived(product !== null || creationType === 'kombigericht');
+	/**
+	 * Kategorie/Ausgabestelle sind der Speisekarte vorbehalten, Komponenten
+	 * stehen bewusst außerhalb davon (hands-on gemeldet, 2026-08-08: "die
+	 * Komponenten sind übergeordnet ... darf nichts mit der Speisekarte zu
+	 * tun haben") -- eine reine Zutat wird nie selbst bestellt/an eine
+	 * Station geroutet, beide Felder ergeben für sie keinen Sinn. Server
+	 * erzwingt dieselbe Regel zusätzlich selbst (menu.ts, `productBody`-
+	 * Transform), hier nur die passende UI dazu.
+	 */
+	let showCategoryAndStation = $derived(!isPseudo);
 
 	function toggleIngredient(id: string) {
 		const next = new Set(ingredientIds);
@@ -115,10 +125,10 @@
 		try {
 			await onSave({
 				name: name.trim(),
-				categoryId: categoryId || null,
+				categoryId: isPseudo ? null : categoryId || null,
 				price,
 				stock,
-				stationId: stationId || null,
+				stationId: isPseudo ? null : stationId || null,
 				isPseudo,
 				ingredientIds: [...ingredientIds]
 			});
@@ -145,9 +155,9 @@
 				<strong>Kombigericht</strong>
 				<span>Bestellbar, setzt sich aus mehreren Zutaten zusammen</span>
 			</button>
-			<button class="type-option" onclick={() => chooseType('zutat')}>
-				<strong>Zutat</strong>
-				<span>Nur Baustein für Kombigerichte, selbst nicht bestellbar</span>
+			<button class="type-option" onclick={() => chooseType('komponente')}>
+				<strong>Komponente</strong>
+				<span>Nur Baustein für Kombigerichte, selbst nicht bestellbar, keine eigene Kategorie/Ausgabestelle</span>
 			</button>
 		</div>
 		<div class="actions">
@@ -164,15 +174,17 @@
 			<input type="text" bind:value={name} placeholder="z. B. Bier 0,5l" />
 		</label>
 
-		<label class="field">
-			<span>Kategorie</span>
-			<select bind:value={categoryId}>
-				<option value="">Ohne Kategorie</option>
-				{#each categories as c (c.id)}
-					<option value={c.id}>{c.name}</option>
-				{/each}
-			</select>
-		</label>
+		{#if showCategoryAndStation}
+			<label class="field">
+				<span>Kategorie</span>
+				<select bind:value={categoryId}>
+					<option value="">Ohne Kategorie</option>
+					{#each categories as c (c.id)}
+						<option value={c.id}>{c.name}</option>
+					{/each}
+				</select>
+			</label>
+		{/if}
 
 		<label class="field">
 			<span>Preis</span>
@@ -190,20 +202,22 @@
 			{/if}
 		</div>
 
-		<label class="field">
-			<span>Ausgabestelle</span>
-			<select bind:value={stationId}>
-				<option value="">Keine</option>
-				{#each stations as s (s.id)}
-					<option value={s.id}>{s.name}</option>
-				{/each}
-			</select>
-		</label>
+		{#if showCategoryAndStation}
+			<label class="field">
+				<span>Ausgabestelle</span>
+				<select bind:value={stationId}>
+					<option value="">Keine</option>
+					{#each stations as s (s.id)}
+						<option value={s.id}>{s.name}</option>
+					{/each}
+				</select>
+			</label>
+		{/if}
 
 		{#if product}
 			<label class="toggle-row standalone">
 				<input type="checkbox" bind:checked={isPseudo} />
-				<span>Nur Zutat, nicht selbst bestellbar (z. B. Basis für ein Kombigericht)</span>
+				<span>Komponente -- nur Baustein für Kombigerichte, selbst nicht bestellbar, keine eigene Kategorie/Ausgabestelle</span>
 			</label>
 		{/if}
 
