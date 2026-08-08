@@ -3,6 +3,7 @@
 	import { preloadCode } from '$app/navigation';
 	import '$lib/styles/tokens.css';
 	import ConnectionBanner from '$lib/components/ConnectionBanner.svelte';
+	import BroadcastToast from '$lib/components/BroadcastToast.svelte';
 	import { broadcast } from '$lib/broadcast.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
@@ -86,4 +87,5 @@
 </script>
 
 <ConnectionBanner />
+<BroadcastToast />
 {@render children()}

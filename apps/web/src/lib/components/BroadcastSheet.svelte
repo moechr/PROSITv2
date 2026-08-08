@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { scrollLock } from '$lib/scrollLock';
 	import { session } from '$lib/session.svelte';
 	import { broadcast } from '$lib/broadcast.svelte';
@@ -14,7 +14,13 @@
 	onMount(() => {
 		broadcast.load();
 		broadcast.markRead();
+		// Solange die Inbox offen ist, kein zusätzliches Toast obendrauf --
+		// eine neu eintreffende Nachricht landet ohnehin schon live in der
+		// hier sichtbaren Liste (siehe $effect unten).
+		broadcast.setInboxOpen(true);
 	});
+
+	onDestroy(() => broadcast.setInboxOpen(false));
 
 	async function scrollToBottom() {
 		await tick();

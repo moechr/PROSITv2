@@ -26,8 +26,22 @@ export interface BroadcastMessage {
 class Broadcast {
 	messages = $state<BroadcastMessage[]>([]);
 	error = $state<string | null>(null);
+	/**
+	 * Die zuletzt WÄHREND dieser Sitzung neu eingetroffene Nachricht, für ein
+	 * aktives Toast statt nur den passiven Ungelesen-Punkt (hands-on
+	 * gemeldet, 2026-08-08: "wenn eine neue nachricht reinkommt gerne so
+	 * anzeigen, dass es auch gesehen wird und nicht nur versteckt"). `null` =
+	 * kein Toast gerade fällig. Bewusst NICHT beim allerersten Laden gesetzt
+	 * (sonst würde jeder App-Start/Reload für schon länger ungelesene
+	 * Nachrichten erneut ein Toast auslösen) und nicht, solange die Inbox
+	 * selbst schon offen ist (die Nachricht ist dort ohnehin schon sichtbar).
+	 */
+	latestToast = $state<BroadcastMessage | null>(null);
 	private lastReadAt = $state(0);
 	private listenersAttached = false;
+	private knownIds = new Set<string>();
+	private hasLoadedOnce = false;
+	private inboxOpenCount = 0;
 
 	unreadCount = $derived(this.messages.filter((m) => m.createdAt > this.lastReadAt).length);
 
@@ -49,7 +63,19 @@ class Broadcast {
 			const res = await fetch(`${apiBase}/broadcasts`);
 			if (!res.ok) throw new Error(`${res.status}`);
 			const data = (await res.json()) as { broadcasts: BroadcastMessage[] };
-			this.messages = data.broadcasts;
+			const incoming = data.broadcasts;
+
+			if (this.hasLoadedOnce) {
+				const fresh = incoming.filter((m) => !this.knownIds.has(m.id));
+				if (fresh.length > 0 && this.inboxOpenCount === 0) {
+					this.latestToast = fresh[fresh.length - 1];
+				}
+			} else {
+				this.hasLoadedOnce = true;
+			}
+			this.knownIds = new Set(incoming.map((m) => m.id));
+
+			this.messages = incoming;
 			this.error = null;
 		} catch (err) {
 			this.error = friendlyError(err, 'Nachrichten konnten nicht geladen werden');
@@ -70,6 +96,16 @@ class Broadcast {
 	markRead() {
 		this.lastReadAt = Date.now();
 		if (browser) localStorage.setItem(LAST_READ_STORAGE_KEY, String(this.lastReadAt));
+	}
+
+	dismissToast() {
+		this.latestToast = null;
+	}
+
+	/** Ref-gezählt statt bool, falls BroadcastSheet mehrfach gleichzeitig gemountet ist (SettingsSheet-Eintrag UND Toast-Tap öffnen unabhängig voneinander eine eigene Instanz). */
+	setInboxOpen(open: boolean) {
+		this.inboxOpenCount += open ? 1 : -1;
+		if (this.inboxOpenCount > 0) this.dismissToast();
 	}
 }
 
