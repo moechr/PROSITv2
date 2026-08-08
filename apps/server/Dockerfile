@@ -14,6 +14,11 @@ RUN npm run build
 FROM node:20-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
+# postgresql17-client liefert `pg_dump` für die vollständige DB-Sicherung
+# (Ebene 11, GET /database-backup, siehe backup/databaseDump.ts) -- Fallback
+# auf den generischen Paketnamen, falls eine künftige Alpine-Basis das
+# versionierte Paket mal umbenennt.
+RUN apk add --no-cache postgresql17-client || apk add --no-cache postgresql-client
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist

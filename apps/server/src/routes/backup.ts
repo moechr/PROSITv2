@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { PgDumpNotAvailableError, spawnDatabaseDump } from '../backup/databaseDump.js';
 import { exportEventConfig } from '../backup/exportEventConfig.js';
 import { importEventConfig, importEventConfigSchema, UnknownReferenceError } from '../backup/importEventConfig.js';
 import { getPool } from '../db.js';
@@ -95,5 +96,37 @@ export function registerBackupRoutes(app: FastifyInstance) {
 		} finally {
 			client.release();
 		}
+	});
+
+	/**
+	 * Vollständige DB-Sicherung per `pg_dump` (siehe backup/databaseDump.ts
+	 * für die ausführliche Abgrenzung zum Event-Konfiguration-Export oben) --
+	 * exakter "so wie es gerade ist"-Schnappschuss inkl. Bestellhistorie,
+	 * für Disaster Recovery auf einem identischen System, kein
+	 * Übertragen-zwischen-Systemen-Format.
+	 */
+	app.get('/database-backup', async (request, reply) => {
+		const databaseUrl = process.env.DATABASE_URL;
+		if (!databaseUrl) return reply.code(500).send({ error: 'no_database_url', message: 'DATABASE_URL ist nicht gesetzt.' });
+
+		let dump;
+		try {
+			dump = await spawnDatabaseDump(databaseUrl);
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'pg_dump konnte nicht gestartet werden.';
+			if (!(err instanceof PgDumpNotAvailableError)) request.log.error(err);
+			return reply.code(500).send({ error: 'pg_dump_unavailable', message });
+		}
+
+		let stderr = '';
+		dump.child.stderr.on('data', (chunk) => (stderr += chunk));
+		dump.child.on('close', (code) => {
+			if (code !== 0) request.log.error(`pg_dump beendete sich mit Code ${code}: ${stderr.trim()}`);
+		});
+
+		const dateStamp = new Date().toISOString().slice(0, 10);
+		reply.header('Content-Type', 'application/sql');
+		reply.header('Content-Disposition', `attachment; filename="prosit-db-backup-${dateStamp}.sql"`);
+		return reply.send(dump.child.stdout);
 	});
 }

@@ -56,3 +56,28 @@ test('Sicherung: Export lädt eine gültige Konfigurationsdatei herunter, Import
 	const stillThere = await page.request.get(`${API_BASE}/products`).then((r) => r.json());
 	expect(stillThere.products.length).toBe(exported.products.length);
 });
+
+/**
+ * Vollständige DB-Sicherung per `pg_dump` (backup/databaseDump.ts) --
+ * dieser Dev-/CI-Host hat keinen PostgreSQL-Client installiert (Postgres
+ * läuft nur containerisiert), deckt hier also bewusst nur den erwarteten,
+ * geprüften Fehlerpfad ab ("pg_dump fehlt" -- klare Meldung statt kaputter
+ * Download). Der Erfolgspfad (echter Dump, korrekt gestreamt) wurde separat
+ * manuell in einem node:20-alpine-Container mit installiertem
+ * `postgresql17-client` gegen den echten Postgres-Container verifiziert --
+ * genau die Umgebung, die apps/server/Dockerfile für die echten
+ * Deployments auch tatsächlich bereitstellt.
+ */
+test('Sicherung: vollständige DB-Sicherung zeigt eine klare Fehlermeldung, wenn pg_dump auf dem Server fehlt', async ({ page }) => {
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/verwaltung');
+
+	await page.getByRole('link', { name: 'Sicherung' }).click();
+	await page.waitForURL('**/verwaltung/sicherung');
+
+	await page.getByRole('button', { name: 'Datenbank-Sicherung herunterladen' }).click();
+	await expect(page.getByText(/pg_dump ist auf diesem System nicht installiert/)).toBeVisible({ timeout: 10000 });
+});

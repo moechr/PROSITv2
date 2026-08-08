@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { apiBase } from '$lib/api';
 	import { catalog } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import { fetchEventConfigExport, importEventConfig, type EventConfigExport, type ImportSummary } from '$lib/admin/api';
@@ -95,6 +96,46 @@
 			importing = false;
 		}
 	}
+
+	/**
+	 * Vollständige DB-Sicherung per `pg_dump` (Ebene 11, hands-on gemeldet,
+	 * 2026-08-08: "als sicherungsoption soll auch der Stand der DB mit
+	 * exportiert werden können um genau den zustand wiederherstellen zu
+	 * können, wie er vorherrscht.") -- etwas anderes als der Konfigurations-
+	 * Export oben: exakter "so wie es gerade ist"-Schnappschuss inkl.
+	 * Bestellhistorie, für Disaster Recovery auf einem identischen System,
+	 * siehe apps/server/src/backup/databaseDump.ts für die Begründung. Über
+	 * fetch()+Blob statt eines einfachen `<a href>`-Links geladen, damit ein
+	 * Fehler (z. B. `pg_dump` fehlt auf dem Server) hier sichtbar angezeigt
+	 * werden kann statt als kaputter Download zu enden.
+	 */
+	let dbBackupLoading = $state(false);
+	let dbBackupError = $state<string | null>(null);
+
+	async function downloadDatabaseBackup() {
+		dbBackupLoading = true;
+		dbBackupError = null;
+		try {
+			const res = await fetch(`${apiBase}/database-backup`);
+			if (!res.ok) {
+				const body = (await res.json().catch(() => null)) as { message?: string } | null;
+				throw new Error(body?.message ?? `Sicherung fehlgeschlagen (${res.status})`);
+			}
+			const blob = await res.blob();
+			const disposition = res.headers.get('Content-Disposition') ?? '';
+			const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-db-backup-${new Date().toISOString().slice(0, 10)}.sql`;
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = filename;
+			a.click();
+			URL.revokeObjectURL(url);
+		} catch (err) {
+			dbBackupError = err instanceof Error ? err.message : 'Sicherung fehlgeschlagen.';
+		} finally {
+			dbBackupLoading = false;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -150,6 +191,29 @@
 			Räume, {importResult.tables} Tische, {importResult.stations} Stationen, {importResult.staff} Personen.
 		</p>
 	{/if}
+</section>
+
+<section>
+	<h2>Vollständige Datenbank-Sicherung</h2>
+	<p class="hint">
+		Exakter Schnappschuss der kompletten Datenbank inkl. Bestellhistorie, Zahlungen und Nachrichten -- für die
+		Wiederherstellung nach einem Totalausfall auf einem identischen System. Anders als die Konfigurationsdatei oben
+		NICHT zum Übertragen zwischen unterschiedlichen Systemen gedacht (keine Namens-Auflösung, 1:1-Abbild der
+		Datenbank).
+	</p>
+	{#if dbBackupError}
+		<p class="error">{dbBackupError}</p>
+	{/if}
+	<button class="primary" onclick={downloadDatabaseBackup} disabled={dbBackupLoading}>
+		{dbBackupLoading ? 'Wird erstellt…' : 'Datenbank-Sicherung herunterladen'}
+	</button>
+
+	<details class="restore-hint">
+		<summary>Wiederherstellen</summary>
+		<p>Auf dem Zielsystem, App vorher anhalten (nichts darf während der Wiederherstellung gleichzeitig schreiben):</p>
+		<pre>psql "$DATABASE_URL" &lt; prosit-db-backup-JJJJ-MM-TT.sql</pre>
+		<p class="hint">Ersetzt den kompletten Inhalt der Zieldatenbank -- nur auf einer leeren/neuen Datenbank ausführen.</p>
+	</details>
 </section>
 
 <style>
@@ -231,5 +295,32 @@
 		margin: 0;
 		font-size: 0.85rem;
 		color: var(--color-text-muted);
+	}
+
+	.restore-hint {
+		margin-top: var(--space-3);
+		font-size: 0.85rem;
+	}
+
+	.restore-hint summary {
+		cursor: pointer;
+		font-weight: 600;
+		color: var(--color-accent);
+	}
+
+	.restore-hint p {
+		margin: var(--space-2) 0;
+		color: var(--color-text-muted);
+	}
+
+	.restore-hint pre {
+		margin: var(--space-2) 0;
+		padding: var(--space-2) var(--space-3);
+		background: var(--color-bg);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		font-family: monospace;
+		font-size: 0.8rem;
+		overflow-x: auto;
 	}
 </style>
