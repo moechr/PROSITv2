@@ -84,6 +84,7 @@
 		{ href: '/verwaltung', label: 'Drucker' },
 		{ href: '/verwaltung/bon', label: 'Bon-Layout' },
 		{ href: '/verwaltung/event', label: 'Event' },
+		{ href: '/verwaltung/auswertung', label: 'Auswertung' },
 		{ href: '/verwaltung/sicherung', label: 'Sicherung' }
 	];
 </script>

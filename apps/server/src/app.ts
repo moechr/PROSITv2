@@ -8,6 +8,7 @@ import { registerMenuRoutes } from './routes/menu.js';
 import { registerOrderRoutes } from './routes/orders.js';
 import { registerOrderStatusRoutes } from './routes/orderStatus.js';
 import { registerPrintingRoutes } from './routes/printing.js';
+import { registerReportRoutes } from './routes/reports.js';
 
 /** Getrennt von index.ts, damit Tests eine Instanz bauen können, ohne einen Port zu binden. */
 export function buildApp() {
@@ -22,10 +23,14 @@ export function buildApp() {
 	// zwar in der Antwort, ist per Default-CORS-Verhalten aber für
 	// `res.headers.get(...)` im Browser unsichtbar (nur eine kleine Safelist
 	// ist ohne diese Angabe lesbar) — kein Fehler, einfach `null`.
+	// Content-Disposition ebenfalls: ohne das lesen die Download-Buttons
+	// (Sicherung/Auswertung) den vom Server vorgeschlagenen Dateinamen nie
+	// wirklich aus (fallen auf ihren eigenen Fallback-Namen zurück, statt
+	// zu scheitern -- aber eben nur mit generischem statt hilfreichem Namen).
 	app.register(cors, {
 		origin: true,
 		methods: ['GET', 'POST', 'PATCH', 'DELETE'],
-		exposedHeaders: ['X-Finished-History-Hours']
+		exposedHeaders: ['X-Finished-History-Hours', 'Content-Disposition']
 	});
 
 	app.get('/health', async () => ({ ok: true }));
@@ -38,6 +43,7 @@ export function buildApp() {
 	registerAdminRoutes(app);
 	registerBroadcastRoutes(app);
 	registerBackupRoutes(app);
+	registerReportRoutes(app);
 
 	return app;
 }

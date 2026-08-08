@@ -576,3 +576,75 @@ export async function importEventConfig(data: EventConfigExport): Promise<Import
 	const body = (await res.json().catch(() => null)) as { message?: string } | null;
 	throw new Error(body?.message ?? `Import fehlgeschlagen (${res.status})`);
 }
+
+/**
+ * Auswertungen auf Abruf (Ebene 11, hands-on gemeldet, 2026-08-08: "ich
+ * möchte in Prosit auf wunsch auswertungen machen können (muss nicht in
+ * echtzeit sein, reicht auf abruf)") -- Formen decken sich mit dem Server
+ * (reports/buildReportSummary.ts), keine eigene Umformung nötig.
+ */
+export interface RevenueByGroup {
+	key: string;
+	label: string;
+	amount: number;
+}
+
+export interface QuantityRow {
+	productId: string;
+	productName: string;
+	categoryName: string;
+	qty: number;
+}
+
+export interface CashierTotal {
+	waiterName: string;
+	amount: number;
+	tipAmount: number;
+	paymentCount: number;
+}
+
+export interface ThroughputRow {
+	productId: string;
+	productName: string;
+	stationName: string | null;
+	avgPrepSeconds: number;
+}
+
+export interface StockRow {
+	productId: string;
+	productName: string;
+	categoryName: string;
+	stock: number;
+}
+
+export interface ReportSummary {
+	revenue: {
+		total: number;
+		outstanding: number;
+		byCategory: RevenueByGroup[];
+		byProduct: RevenueByGroup[];
+	};
+	quantities: QuantityRow[];
+	cashierTotals: CashierTotal[];
+	throughput: ThroughputRow[];
+	stock: StockRow[];
+}
+
+export async function fetchReportSummary(): Promise<ReportSummary> {
+	const res = await ok(await fetch(`${apiBase}/reports/summary`), 'Auswertung konnte nicht geladen werden');
+	return res.json();
+}
+
+/** Löst den Browser-Download direkt aus (Blob aus der Antwort) -- gleiches Muster wie die Sicherung-Seite (fetchEventConfigExport/downloadDatabaseBackup). */
+export async function downloadOrdersCsv(): Promise<void> {
+	const res = await ok(await fetch(`${apiBase}/reports/orders.csv`), 'Rohdaten konnten nicht geladen werden');
+	const blob = await res.blob();
+	const disposition = res.headers.get('Content-Disposition') ?? '';
+	const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-bestellungen-${new Date().toISOString().slice(0, 10)}.csv`;
+	const url = URL.createObjectURL(blob);
+	const a = document.createElement('a');
+	a.href = url;
+	a.download = filename;
+	a.click();
+	URL.revokeObjectURL(url);
+}
