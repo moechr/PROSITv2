@@ -54,8 +54,15 @@ export interface StationLinesResult {
 	finishedHistoryHours: number | null;
 }
 
+/** Supervisions-Kennung "alle" (Ebene 11) -- kein echter Stations-Datensatz, sondern der Sonderwert, mit dem `fetchStationLines` auf die Alle-Stationen-Route umleitet. */
+export const SUPERVISION_STATION_ID = 'alle';
+
 export async function fetchStationLines(stationId: string): Promise<StationLinesResult> {
-	const res = await fetch(`${apiBase}/stations/${stationId}/open-lines`);
+	const url =
+		stationId === SUPERVISION_STATION_ID
+			? `${apiBase}/stations/open-lines/all`
+			: `${apiBase}/stations/${stationId}/open-lines`;
+	const res = await fetch(url);
 	if (!res.ok) throw new Error(`Stationsdaten konnten nicht geladen werden (${res.status})`);
 	const hoursHeader = res.headers.get('X-Finished-History-Hours');
 	const finishedHistoryHours = hoursHeader !== null && hoursHeader !== '' ? Number(hoursHeader) : null;

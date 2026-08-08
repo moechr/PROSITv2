@@ -14,6 +14,7 @@
 		setLineStatus,
 		setLineStatusBatch,
 		POLL_INTERVAL_MS,
+		SUPERVISION_STATION_ID,
 		type PrintScope,
 		type StationLine
 	} from '$lib/orderstate/api';
@@ -22,6 +23,8 @@
 	import { subscribeToEvents } from '$lib/sse';
 
 	let stationId = $derived($page.params.id ?? '');
+	/** Supervisions-Ansicht (Ebene 11, hands-on gemeldet, 2026-08-08): "alle" statt einer echten Stations-UUID -- siehe SUPERVISION_STATION_ID/fetchStationLines. */
+	let supervision = $derived(stationId === SUPERVISION_STATION_ID);
 
 	/**
 	 * Nur noch zwei Ansichten (Ebene 7): Splitscreen (tischweise + Gesamtübersicht
@@ -282,11 +285,17 @@
 					{#each catalog.stations as s (s.id)}
 						<option value={s.id}>{s.name}</option>
 					{/each}
+					<!-- Supervision (Ebene 11, hands-on gemeldet, 2026-08-08): alle
+					     Stationen kombiniert, direkt aus dem Umschalter erreichbar wie
+					     jede echte Station. -->
+					<option value={SUPERVISION_STATION_ID}>Alle Stationen (Supervision)</option>
 				</select>
 				<svg class="chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="m6 9 6 6 6-6" />
 				</svg>
 			</label>
+		{:else if supervision}
+			<h1>Alle Stationen <span class="supervision-tag">Supervision</span></h1>
 		{:else}
 			<h1>{catalog.loaded ? catalog.stationLabel(stationId) : 'Lädt…'}</h1>
 		{/if}
@@ -318,6 +327,7 @@
 				pendingPrint={pendingPrintLines}
 				{now}
 				{lineErrors}
+				{supervision}
 				onPrint={handlePrint}
 				onPrintBatch={handlePrintBatch}
 			/>
@@ -332,6 +342,7 @@
 					{lineErrors}
 					{finishedHistoryHours}
 					interactive={mode !== 'gesamt'}
+					{supervision}
 					onSetStatus={handleSetStatus}
 					onSetStatusBatch={handleSetStatusBatch}
 					onPrint={handlePrint}
@@ -388,6 +399,19 @@
 	h1 {
 		margin: 0;
 		font-size: 1.4rem;
+	}
+
+	.supervision-tag {
+		margin-left: 0.4em;
+		padding: 0.15em 0.55em;
+		border-radius: 999px;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font-size: 0.65rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.03em;
+		vertical-align: middle;
 	}
 
 	.sr-only {

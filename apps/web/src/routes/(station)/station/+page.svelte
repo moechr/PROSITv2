@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import ListRow from '$lib/components/ListRow.svelte';
 	import { catalog } from '$lib/catalog.svelte';
+	import { SUPERVISION_STATION_ID } from '$lib/orderstate/api';
 </script>
 
 <header class="topbar">
@@ -17,6 +18,11 @@
 		{#each catalog.stations as station (station.id)}
 			<ListRow title={station.name} onclick={() => goto(`/station/${station.id}`)} />
 		{/each}
+		<!-- Supervision (Ebene 11, hands-on gemeldet, 2026-08-08: "die
+		     supervisions ansicht soll auch mit aufgenommen werden") -- alle
+		     Stationen gleichzeitig, handlungsfähig wie eine echte Station,
+		     für Überblick oder kurzfristiges Einspringen. -->
+		<ListRow title="Alle Stationen (Supervision)" onclick={() => goto(`/station/${SUPERVISION_STATION_ID}`)} />
 	{/if}
 </div>
 

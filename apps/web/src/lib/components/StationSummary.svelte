@@ -6,6 +6,7 @@
 	import { createPendingTracker } from '$lib/pendingActions.svelte';
 	import { computeGraceDisplay } from '$lib/graceHold';
 	import { computeGridFit } from '$lib/gridFit';
+	import { catalog } from '$lib/catalog.svelte';
 
 	/**
 	 * `interactive` löst die Spannung aus der Backlog-Notiz (Ebene 7) auf: als
@@ -22,6 +23,7 @@
 		lineErrors,
 		finishedHistoryHours = null,
 		interactive = false,
+		supervision = false,
 		onSetStatus,
 		onSetStatusBatch,
 		onPrint,
@@ -40,6 +42,8 @@
 		 */
 		finishedHistoryHours?: number | null;
 		interactive?: boolean;
+		/** Supervisions-Ansicht (Ebene 11, hands-on gemeldet, 2026-08-08): true, wenn `open`/`finished` über ALLE Stationen kombiniert sind -- zeigt dann pro Produktgruppe zusätzlich ein Stations-Badge (alle Zeilen einer Gruppe teilen sich dieselbe Station, da sie über `productId` gruppiert sind). */
+		supervision?: boolean;
 		/** Nur noch für "zurückholen" bei zuletzt fertig/storniert -- der Abschluss selbst läuft über onPrint. */
 		onSetStatus?: (lineId: string, status: LineStatus) => void | Promise<void>;
 		/** Für "alle N zurückholen" bei einer Batch-Gruppe -- eine Transaktion statt N Einzelaufrufen, siehe undoGroup() unten. */
@@ -662,6 +666,9 @@
 								<button class="row-summary" onclick={() => toggleExpanded(group.key)} aria-expanded={expanded}>
 									<span class="qty">{group.qty}×</span>
 									<span class="name">
+										{#if supervision}
+											<span class="station-badge">{catalog.stationLabel(group.lines[0].line.stationId)}</span>
+										{/if}
 										{group.name}
 										{#if group.note}<span class="note">{group.note}</span>{/if}
 									</span>
@@ -714,6 +721,9 @@
 							{:else}
 								<span class="qty">{group.qty}×</span>
 								<span class="name">
+									{#if supervision}
+										<span class="station-badge">{catalog.stationLabel(group.lines[0].line.stationId)}</span>
+									{/if}
 									{group.name}
 									{#if group.note}<span class="note">{group.note}</span>{/if}
 								</span>
@@ -1557,6 +1567,20 @@
 
 	.row.big .note {
 		font-size: 1.4rem;
+	}
+
+	/* Nur in der Supervisions-Ansicht sichtbar (mehrere Stationen kombiniert) -- unaufdringlich, kein Farbcode wie ein Warn-Badge. */
+	.station-badge {
+		display: inline-block;
+		margin-right: 0.4em;
+		padding: 0.1em 0.5em;
+		border-radius: 999px;
+		background: var(--color-accent-soft);
+		color: var(--color-accent);
+		font-size: 0.72rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.02em;
 	}
 
 	.wait {

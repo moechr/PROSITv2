@@ -209,6 +209,65 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		return reply.send(orders);
 	});
 
+	/**
+	 * Supervisions-Ansicht (Ebene 11, hands-on gemeldet, 2026-08-08: "die
+	 * supervisions ansicht soll auch mit aufgenommen werden") -- dieselbe
+	 * Abfrage wie unten (/stations/:stationId/open-lines), aber über ALLE
+	 * Stationen des Events hinweg statt nur einer. Für jemanden, der
+	 * Überblick behalten oder kurzfristig einspringen will, ohne an eine
+	 * Station gebunden zu sein -- volle Handlungsfähigkeit (fertig
+	 * markieren, drucken), keine reine Beobachtungs-Ansicht: dieselben
+	 * Aktions-Routen (setLineStatus/printLine/Batch-Varianten weiter unten)
+	 * arbeiten schon pro Zeile, stationsunabhängig auf API-Ebene, brauchen
+	 * dafür keine Anpassung. Muss VOR `/stations/:stationId/open-lines`
+	 * registriert werden -- sonst würde Fastify "open-lines" fälschlich als
+	 * `:stationId`-Wert einer anderen Route interpretieren (hier aber kein
+	 * Problem, da unterschiedliche Pfadform: `/stations/open-lines/all` vs.
+	 * `/stations/:stationId/open-lines`).
+	 */
+	app.get('/stations/open-lines/all', async (_request, reply) => {
+		const pool = getPool();
+		const { rows: eventRows } = await pool.query<{ id: string }>('select id from events order by created_at desc limit 1');
+		const eventId = eventRows[0]?.id;
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const { rows } = await pool.query<LineRow>(
+			`${lineSelect}
+			where exists (
+				select 1 from product_stations ps
+				join stations s on s.id = ps.station_id
+				where ps.product_id = ol.product_id and s.event_id = $1
+			)
+			and ol.result = 'gebucht'
+			and now() >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
+			and (
+				ol.status in ('offen', 'in_arbeit')
+				or (ol.status = 'fertig' and ol.finished_at >= now() - ${FINISHED_HISTORY_WINDOW})
+				or (
+					ol.status = 'storniert'
+					and ol.cancelled_at >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
+					and ol.cancelled_at >= now() - ${FINISHED_HISTORY_WINDOW}
+				)
+			)
+			order by o.created_at asc`,
+			[eventId]
+		);
+
+		const lines = rows.map((row) => ({
+			line: mapRowToLine(row),
+			order: {
+				id: row.order_id,
+				tableId: row.table_id,
+				tableLabel: row.table_label,
+				waiterName: row.staff_name,
+				createdAt: toEpochMs(row.order_created_at)
+			}
+		}));
+
+		reply.header('X-Finished-History-Hours', String(FINISHED_HISTORY_HOURS));
+		return reply.send(lines);
+	});
+
 	app.get('/stations/:stationId/open-lines', async (request, reply) => {
 		const params = z.object({ stationId: z.string().uuid() }).safeParse(request.params);
 		if (!params.success) return reply.code(400).send({ error: 'invalid_params' });

@@ -11,6 +11,7 @@
 		pendingPrint = [],
 		now,
 		lineErrors,
+		supervision = false,
 		onPrint,
 		onPrintBatch
 	}: {
@@ -28,6 +29,15 @@
 		now: number;
 		/** Fehler direkt an der betroffenen Zeile statt nur im allgemeinen Banner, siehe +page.svelte. */
 		lineErrors?: Map<string, string>;
+		/**
+		 * Supervisions-Ansicht (Ebene 11, hands-on gemeldet, 2026-08-08): true,
+		 * wenn `open`/`pendingPrint` über ALLE Stationen kombiniert sind statt
+		 * nur einer -- zeigt dann pro Zeile zusätzlich ein Stations-Badge
+		 * (welche Ausgabestelle das betrifft), weil die Tisch-Gruppierung
+		 * allein das nicht mehr eindeutig macht (ein Tisch kann Positionen für
+		 * mehrere Stationen gleichzeitig haben).
+		 */
+		supervision?: boolean;
 		/** "Bon drucken" schließt die Position direkt ab (Festzelt-Modus/Ebene 7) — kein separater "gestartet"-Zwischenschritt mehr. */
 		onPrint: (lineId: string, scope: PrintScope) => void | Promise<void>;
 		/** Für "Alle Bons drucken" (mehrere Zeilen auf einmal) -- eine Transaktion, damit sie sich für das gruppierte Zurückholen als zusammengehörig erkennen lassen. */
@@ -273,6 +283,9 @@
 												{#if waiterName}<span class="waiter">· {waiterName}</span>{/if}
 											</span>
 											<span class="name">
+												{#if supervision}
+													<span class="station-badge">{catalog.stationLabel(line.stationId)}</span>
+												{/if}
 												{#if line.qty > 1}{line.qty}× {/if}{line.name}
 												{#if line.note}
 													<span class="note">{line.note}</span>
@@ -618,5 +631,19 @@
 		font-style: italic;
 		font-weight: 400;
 		color: var(--color-text-muted);
+	}
+
+	/* Nur in der Supervisions-Ansicht sichtbar (mehrere Stationen kombiniert) -- unaufdringlich, kein Farbcode wie ein Warn-Badge. */
+	.station-badge {
+		display: inline-block;
+		margin-right: 0.4em;
+		padding: 0.1em 0.5em;
+		border-radius: 999px;
+		background: var(--color-accent-soft);
+		color: var(--color-accent);
+		font-size: 0.72rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.02em;
 	}
 </style>
