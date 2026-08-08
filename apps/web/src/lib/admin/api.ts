@@ -65,6 +65,30 @@ export async function deleteProduct(id: string): Promise<void> {
 	throw new Error(`Produkt konnte nicht gelöscht werden (${res.status})`);
 }
 
+/** Verschiebt ein Produkt einen Platz nach oben/unten innerhalb seiner eigenen Kategorie (Ebene 11, hands-on gemeldet, 2026-08-08). */
+export async function moveProduct(id: string, direction: 'up' | 'down'): Promise<void> {
+	await ok(
+		await fetch(`${apiBase}/products/${id}/move`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ direction })
+		}),
+		'Produkt konnte nicht verschoben werden'
+	);
+}
+
+/** Sortiert alle Produkte einer Kategorie (bzw. `null` = ohne Kategorie) in einem Rutsch alphabetisch. */
+export async function sortProductsAlphabetically(categoryId: string | null): Promise<void> {
+	await ok(
+		await fetch(`${apiBase}/products/sort-alphabetical`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ categoryId })
+		}),
+		'Kategorie konnte nicht sortiert werden'
+	);
+}
+
 /**
  * Kategorien-Verwaltung (Ebene 11) -- eigenes Objekt statt reinem Freitext
  * auf `products.category`, siehe `Category` in catalog.svelte.ts für die

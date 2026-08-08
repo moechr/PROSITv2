@@ -8,7 +8,9 @@
 		deleteProduct,
 		fetchProductsAdmin,
 		moveCategory,
+		moveProduct,
 		renameCategory,
+		sortProductsAlphabetically,
 		updateProduct,
 		type AdminProduct,
 		type ProductInput
@@ -103,6 +105,50 @@
 			await load();
 		} catch (err) {
 			error = friendlyError(err, 'Produkt konnte nicht gelöscht werden');
+		}
+	}
+
+	// Sortierung innerhalb einer Kategorie (Ebene 11, hands-on gemeldet,
+	// 2026-08-08: "die sortierung der speisekarte sollte auch innerhalb einer
+	// kategorie angepasst werden können. gerne auch mit einem button
+	// alphabetisch sortieren") -- gleiches Auf/Ab-Muster wie bei den
+	// Kategorien selbst oben, plus ein Bulk-Button pro Kategorie. Bewusst nur
+	// für die kategorisierte Speisekarte, nicht für die Komponenten (die sind
+	// der Speisekarte/den Kategorien absichtlich nicht untergeordnet, siehe
+	// Kommentar bei `components` oben).
+	let productBusy = $state(new Set<string>());
+	let sortBusy = $state(new Set<string>());
+
+	async function moveProductAction(id: string, direction: 'up' | 'down') {
+		const next = new Set(productBusy);
+		next.add(id);
+		productBusy = next;
+		try {
+			await moveProduct(id, direction);
+			await load();
+		} catch (err) {
+			error = friendlyError(err, 'Produkt konnte nicht verschoben werden');
+		} finally {
+			const cleared = new Set(productBusy);
+			cleared.delete(id);
+			productBusy = cleared;
+		}
+	}
+
+	async function sortAlphabetical(categoryId: string | null) {
+		const key = categoryId ?? 'none';
+		const next = new Set(sortBusy);
+		next.add(key);
+		sortBusy = next;
+		try {
+			await sortProductsAlphabetically(categoryId);
+			await load();
+		} catch (err) {
+			error = friendlyError(err, 'Kategorie konnte nicht sortiert werden');
+		} finally {
+			const cleared = new Set(sortBusy);
+			cleared.delete(key);
+			sortBusy = cleared;
 		}
 	}
 
@@ -300,10 +346,19 @@
 	{:else}
 		{#each groups as group (group.categoryId ?? 'none')}
 			<div class="category-card">
-				<h3>{catalog.categoryLabel(group.categoryId)}</h3>
+				<div class="head-row">
+					<h3>{catalog.categoryLabel(group.categoryId)}</h3>
+					<button
+						class="sort-alpha"
+						disabled={sortBusy.has(group.categoryId ?? 'none') || group.items.length < 2}
+						onclick={() => sortAlphabetical(group.categoryId)}
+					>
+						A→Z sortieren
+					</button>
+				</div>
 				<ul class="product-list">
-					{#each group.items as product (product.id)}
-						{@render productRow(product)}
+					{#each group.items as product, i (product.id)}
+						{@render productRow(product, { index: i, total: group.items.length })}
 					{/each}
 				</ul>
 			</div>
@@ -311,7 +366,7 @@
 	{/if}
 </section>
 
-{#snippet productRow(product: AdminProduct)}
+{#snippet productRow(product: AdminProduct, moveInfo?: { index: number; total: number })}
 	{@const variant = stockVariant(product.stock)}
 	<li class="product-row">
 		<span class="name">{product.name}</span>
@@ -326,6 +381,24 @@
 		>
 			{variant === 'unlimited' ? '∞' : product.stock}
 		</button>
+		{#if moveInfo}
+			<button
+				class="icon-btn"
+				disabled={moveInfo.index === 0 || productBusy.has(product.id)}
+				onclick={() => moveProductAction(product.id, 'up')}
+				aria-label="{product.name} nach oben"
+			>
+				↑
+			</button>
+			<button
+				class="icon-btn"
+				disabled={moveInfo.index === moveInfo.total - 1 || productBusy.has(product.id)}
+				onclick={() => moveProductAction(product.id, 'down')}
+				aria-label="{product.name} nach unten"
+			>
+				↓
+			</button>
+		{/if}
 		<button class="icon-btn" onclick={() => (editing = product)} aria-label="{product.name} bearbeiten">
 			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<path d="M12 20h9" />
@@ -394,6 +467,24 @@
 		color: var(--color-accent-contrast);
 		font-weight: 600;
 		cursor: pointer;
+	}
+
+	.sort-alpha {
+		flex-shrink: 0;
+		min-height: 1.9em;
+		padding: 0 var(--space-2);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text-muted);
+		font-size: 0.75rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.sort-alpha:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
 	}
 
 	.muted {
@@ -478,7 +569,11 @@
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
 		color: var(--color-text-muted);
-		margin: 0 0 var(--space-2);
+		margin: 0;
+	}
+
+	.category-card .head-row {
+		margin-bottom: var(--space-2);
 	}
 
 	.product-list {

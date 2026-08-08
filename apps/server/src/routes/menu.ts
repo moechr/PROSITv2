@@ -528,11 +528,21 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
+			// Neues Produkt hängt sich ans Ende seiner Kategorie an (bzw. "ohne
+			// Kategorie"), statt wie vorher alle bei sort_order=0 zu kollidieren --
+			// sonst würde POST /products/:id/move für ein frisch angelegtes
+			// Produkt nie einen eindeutigen Nachbarn finden.
+			const {
+				rows: [{ next_order }]
+			} = await client.query<{ next_order: number }>(
+				'select coalesce(max(sort_order), -1) + 1 as next_order from products where event_id = $1 and category_id is not distinct from $2',
+				[eventId, body.data.categoryId]
+			);
 			const {
 				rows: [product]
 			} = await client.query<{ id: string }>(
-				'insert into products (event_id, name, category_id, price, stock, is_pseudo) values ($1, $2, $3, $4, $5, $6) returning id',
-				[eventId, body.data.name, body.data.categoryId, body.data.price, body.data.stock, body.data.isPseudo]
+				'insert into products (event_id, name, category_id, price, stock, is_pseudo, sort_order) values ($1, $2, $3, $4, $5, $6, $7) returning id',
+				[eventId, body.data.name, body.data.categoryId, body.data.price, body.data.stock, body.data.isPseudo, next_order]
 			);
 			if (body.data.stationId) {
 				await client.query('insert into product_stations (product_id, station_id) values ($1, $2)', [
@@ -567,9 +577,41 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
+
+			const {
+				rows: [existing]
+			} = await client.query<{ event_id: string; category_id: string | null }>(
+				'select event_id, category_id from products where id = $1',
+				[params.data.id]
+			);
+			if (!existing) {
+				await client.query('rollback');
+				return reply.code(404).send({ error: 'not_found' });
+			}
+
+			// Nur bei einem tatsächlichen Kategoriewechsel ans Ende der neuen
+			// Kategorie anhängen (gleiche Begründung wie bei POST /products) --
+			// sonst würde jedes bloße Bearbeiten (z. B. nur der Preis) das Produkt
+			// unerwartet ans Ende seiner unveränderten Kategorie schieben.
+			const categoryChanged = existing.category_id !== body.data.categoryId;
+			let sortOrder: number | null = null;
+			if (categoryChanged) {
+				const {
+					rows: [{ next_order }]
+				} = await client.query<{ next_order: number }>(
+					'select coalesce(max(sort_order), -1) + 1 as next_order from products where event_id = $1 and category_id is not distinct from $2',
+					[existing.event_id, body.data.categoryId]
+				);
+				sortOrder = next_order;
+			}
+
 			const { rowCount } = await client.query(
-				'update products set name = $2, category_id = $3, price = $4, stock = $5, is_pseudo = $6 where id = $1',
-				[params.data.id, body.data.name, body.data.categoryId, body.data.price, body.data.stock, body.data.isPseudo]
+				categoryChanged
+					? 'update products set name = $2, category_id = $3, price = $4, stock = $5, is_pseudo = $6, sort_order = $7 where id = $1'
+					: 'update products set name = $2, category_id = $3, price = $4, stock = $5, is_pseudo = $6 where id = $1',
+				categoryChanged
+					? [params.data.id, body.data.name, body.data.categoryId, body.data.price, body.data.stock, body.data.isPseudo, sortOrder]
+					: [params.data.id, body.data.name, body.data.categoryId, body.data.price, body.data.stock, body.data.isPseudo]
 			);
 			if (rowCount === 0) {
 				await client.query('rollback');
@@ -599,6 +641,88 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		} finally {
 			client.release();
 		}
+	});
+
+	/**
+	 * Verschiebt ein Produkt innerhalb seiner eigenen Kategorie (bzw. "ohne
+	 * Kategorie") einen Platz nach oben/unten -- gleiches Auf/Ab-Nachbar-
+	 * Tausch-Muster wie `POST /categories/:id/move` oben, hier zusätzlich
+	 * `category_id is not distinct from` statt `=`, weil die Kategorie hier
+	 * (anders als bei Kategorien selbst) `null` sein kann. Setzt voraus, dass
+	 * `sort_order` innerhalb der Kategorie tatsächlich eindeutig ist -- siehe
+	 * `0010_products_sort_backfill.sql` sowie das Anhängen-ans-Ende bei
+	 * POST/PATCH /products oben.
+	 */
+	app.post('/products/:id/move', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		const body = z.object({ direction: z.enum(['up', 'down']) }).safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const {
+			rows: [current]
+		} = await pool.query<{ event_id: string; category_id: string | null; sort_order: number }>(
+			'select event_id, category_id, sort_order from products where id = $1',
+			[params.data.id]
+		);
+		if (!current) return reply.code(404).send({ error: 'not_found' });
+
+		const comparator = body.data.direction === 'up' ? '<' : '>';
+		const order = body.data.direction === 'up' ? 'desc' : 'asc';
+		const {
+			rows: [neighbor]
+		} = await pool.query<{ id: string; sort_order: number }>(
+			`select id, sort_order from products
+			 where event_id = $1 and category_id is not distinct from $2 and sort_order ${comparator} $3
+			 order by sort_order ${order} limit 1`,
+			[current.event_id, current.category_id, current.sort_order]
+		);
+		if (!neighbor) return reply.send({ id: params.data.id });
+
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await client.query('update products set sort_order = $2 where id = $1', [params.data.id, neighbor.sort_order]);
+			await client.query('update products set sort_order = $2 where id = $1', [neighbor.id, current.sort_order]);
+			await client.query('commit');
+			eventBus.publish({ type: 'menu' });
+			return reply.send({ id: params.data.id });
+		} catch (err) {
+			await client.query('rollback');
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		} finally {
+			client.release();
+		}
+	});
+
+	/**
+	 * Ordnet alle Produkte einer Kategorie (bzw. "ohne Kategorie") in einem
+	 * Rutsch alphabetisch neu (Ebene 11, hands-on gemeldet, 2026-08-08: "gerne
+	 * auch mit einem button alphabetisch sortieren") -- einzelne Fensterfunktion
+	 * statt N einzelner Auf/Ab-Aufrufe.
+	 */
+	app.post('/products/sort-alphabetical', async (request, reply) => {
+		const body = z.object({ categoryId: z.string().uuid().nullable() }).safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		await pool.query(
+			`with ranked as (
+				select id, row_number() over (order by lower(name)) - 1 as rn
+				from products
+				where event_id = $1 and category_id is not distinct from $2
+			)
+			update products p set sort_order = ranked.rn
+			from ranked
+			where p.id = ranked.id`,
+			[eventId, body.data.categoryId]
+		);
+		eventBus.publish({ type: 'menu' });
+		return reply.send({ ok: true });
 	});
 
 	/**

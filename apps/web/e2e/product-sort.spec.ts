@@ -1,0 +1,70 @@
+import { expect, test } from '@playwright/test';
+
+/**
+ * Deckt die Sortierung innerhalb einer Kategorie ab (Ebene 11, hands-on
+ * gemeldet, 2026-08-08: "die sortierung der speisekarte sollte auch
+ * innerhalb einer kategorie angepasst werden können. gerne auch mit einem
+ * button alphabetisch sortieren"). Zwei frisch angelegte Produkte in
+ * bewusst umgekehrt-alphabetischer Anlage-Reihenfolge (Zebra zuerst, dann
+ * Apfel) -- landen dadurch erst in Anlage-Reihenfolge (Zebra vor Apfel,
+ * beide ans Ende der Kategorie angehängt), nicht schon zufällig alphabetisch.
+ */
+
+const API_BASE = 'http://localhost:3000';
+const STAMP = Date.now();
+const ZEBRA = `E2E-Sort-Zebra-${STAMP}`;
+const APFEL = `E2E-Sort-Apfel-${STAMP}`;
+
+test.afterEach(async ({ request }) => {
+	const { products } = await request.get(`${API_BASE}/products`).then((r) => r.json());
+	for (const p of products) {
+		if (p.name === ZEBRA || p.name === APFEL) await request.delete(`${API_BASE}/products/${p.id}`);
+	}
+});
+
+async function createProduct(page: import('@playwright/test').Page, name: string) {
+	await page.getByRole('button', { name: '+ Neues Produkt' }).click();
+	await page.getByRole('button', { name: 'Produkt Normal bestellbar' }).click();
+	await page.getByLabel('Name').fill(name);
+	await page.getByLabel('Kategorie').selectOption({ label: 'Getränke' });
+	await page.getByLabel('Preis').fill('1');
+	await page.getByRole('button', { name: 'Speichern' }).click();
+	await expect(page.getByText(name)).toBeVisible({ timeout: 10000 });
+}
+
+function rowNames(page: import('@playwright/test').Page) {
+	return page.locator('.category-card', { has: page.locator('h3', { hasText: 'Getränke' }) }).locator('.product-row .name').allTextContents();
+}
+
+test('Produkte innerhalb einer Kategorie: Auf/Ab verschieben und alphabetisch sortieren', async ({ page }) => {
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/verwaltung');
+
+	await page.getByRole('link', { name: 'Speisekarte' }).click();
+	await page.waitForURL('**/verwaltung/speisekarte');
+
+	await createProduct(page, ZEBRA);
+	await createProduct(page, APFEL);
+
+	// Anlage-Reihenfolge: Zebra vor Apfel (beide ans Ende angehängt).
+	let names = await rowNames(page);
+	expect(names.indexOf(ZEBRA)).toBeLessThan(names.indexOf(APFEL));
+
+	const getraenkeCard = page.locator('.category-card', { has: page.locator('h3', { hasText: 'Getränke' }) });
+	await getraenkeCard.getByRole('button', { name: 'A→Z sortieren' }).click();
+	await expect.poll(async () => {
+		const n = await rowNames(page);
+		return n.indexOf(APFEL) < n.indexOf(ZEBRA);
+	}).toBe(true);
+
+	// Zebra jetzt nach Apfel -- einen Platz nach oben verschieben tauscht die beiden wieder.
+	const zebraRow = getraenkeCard.locator('.product-row', { hasText: ZEBRA });
+	await zebraRow.getByRole('button', { name: `${ZEBRA} nach oben` }).click();
+	await expect.poll(async () => {
+		const n = await rowNames(page);
+		return n.indexOf(ZEBRA) < n.indexOf(APFEL);
+	}).toBe(true);
+});
