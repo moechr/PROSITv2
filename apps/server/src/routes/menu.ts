@@ -384,6 +384,58 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		}
 	});
 
+	/**
+	 * Tische im Reihe/Tisch-Schema in einem Rutsch erzeugen (Ebene 11,
+	 * hands-on gemeldet, 2026-08-08: "beim vereinsfeest werden z.B. bei den
+	 * zehner/hunderter stellen die reihen angegeben und die einerstelle ist
+	 * dann der tisch der reihe" -- die Tischnummer selbst kodiert die Reihe,
+	 * kein eigenes "Reihe"-Datenmodell nötig). Die Liste der Tischnummern
+	 * wird clientseitig aus Reihe-von/-bis × Tische-pro-Reihe errechnet
+	 * (raeume/+page.svelte) -- diese Route nimmt nur noch die fertige Liste
+	 * entgegen und fügt sie ein. `on conflict do nothing` statt die ganze
+	 * Anfrage bei der ersten Kollision abzubrechen: praktisch für
+	 * wiederholtes "noch ein paar Reihen dazu", ohne vorher genau prüfen zu
+	 * müssen, was schon existiert -- `skipped` meldet der UI, was übersprungen
+	 * wurde, damit das kein stiller Vorgang bleibt.
+	 */
+	app.post('/tables/bulk', async (request, reply) => {
+		const body = z
+			.object({
+				roomId: z.string().uuid(),
+				tables: z
+					.array(z.object({ label: z.string().min(1), tableNumber: z.number().int().min(1) }))
+					.min(1)
+					.max(500)
+			})
+			.safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const values: unknown[] = [];
+		const placeholders = body.data.tables
+			.map((t, i) => {
+				values.push(eventId, body.data.roomId, t.label, t.tableNumber);
+				const base = i * 4;
+				return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4})`;
+			})
+			.join(', ');
+
+		const { rows: inserted } = await pool.query<{ table_number: number }>(
+			`insert into tables (event_id, room_id, label, table_number) values ${placeholders}
+			 on conflict (event_id, table_number) do nothing
+			 returning table_number`,
+			values
+		);
+		const insertedNumbers = new Set(inserted.map((r) => r.table_number));
+		const skipped = body.data.tables.map((t) => t.tableNumber).filter((n) => !insertedNumbers.has(n));
+
+		if (inserted.length > 0) eventBus.publish({ type: 'menu' });
+		return reply.code(201).send({ created: inserted.length, skipped });
+	});
+
 	/** Gleiche Cascade-Falle wie oben bei den Räumen (`orders.table_id … on delete cascade`) -- vorab prüfen statt auf einen nie eintretenden 23503 zu warten. */
 	app.delete('/tables/:id', async (request, reply) => {
 		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);

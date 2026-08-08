@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { catalog, type Table } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
-	import { createRoom, createTable, deleteRoom, deleteTable, renameRoom, updateTable } from '$lib/admin/api';
+	import { bulkCreateTables, createRoom, createTable, deleteRoom, deleteTable, renameRoom, updateTable } from '$lib/admin/api';
 
 	/**
 	 * Räume & Tische (Ebene 11) -- entspricht OrderSprinters "Raumplan"/
@@ -78,6 +78,82 @@
 		addTableFor = roomId;
 		newTableLabel = '';
 		newTableNumber = '';
+	}
+
+	// Tische im Reihe/Tisch-Schema erzeugen (Ebene 11, hands-on gemeldet,
+	// 2026-08-08: "beim vereinsfeest werden z.B. bei den zehner/hunderter
+	// stellen die reihen angegeben und die einerstelle ist dann der tisch der
+	// reihe. so eine option möchte ich haben, diverse tischnummern nach
+	// reihe/tisch schema zu erstellen.") -- Tischnummer = Reihe*Multiplikator +
+	// Tisch, über einen Reihen- und einen Tische-pro-Reihe-Bereich hinweg
+	// erzeugt. Der Multiplikator ist bewusst nicht starr auf 10 (= max. 9
+	// Tische/Reihe) begrenzt (hands-on gemeldet: "sowas sollte keine
+	// Einschränkung sein"), siehe bulkMultiplier unten. Kein eigenes
+	// "Reihe"-Datenmodell nötig, die Tischnummer kodiert die
+	// Reihe selbst schon.
+	let bulkFor = $state<string | null>(null);
+	let bulkRowFrom = $state('1');
+	let bulkRowTo = $state('1');
+	let bulkSeatsFrom = $state('1');
+	let bulkSeatsTo = $state('9');
+	let bulkGenerating = $state(false);
+	let bulkResult = $state<{ created: number; skipped: number[] } | null>(null);
+
+	function startBulk(roomId: string) {
+		bulkFor = roomId;
+		bulkResult = null;
+	}
+
+	/**
+	 * Reihe*Multiplikator + Tisch -- z. B. Reihe 3, Tisch 4 -> Tischnummer 34.
+	 * Der Multiplikator ist bewusst KEIN fester Zehner-Deckel mehr (war
+	 * ursprünglich starr auf max. 9 Tische/Reihe begrenzt, hands-on gemeldet,
+	 * 2026-08-08: "sowas sollte keine Einschränkung sein") -- er richtet sich
+	 * stattdessen nach der größten tatsächlich gebrauchten Tischnummer pro
+	 * Reihe (die nächste Zehnerpotenz darüber), damit "Tisch" nie in die
+	 * nächste Reihe hineinüberläuft: bis zu 9 Tische/Reihe -> ×10 (34),
+	 * bis 99 -> ×100 (10004), usw. -- beliebig viele Tische pro Reihe möglich,
+	 * nur die Formel selbst wird bei Bedarf automatisch breiter.
+	 */
+	let bulkMultiplier = $derived.by(() => {
+		const seatsTo = Number(bulkSeatsTo);
+		if (!Number.isInteger(seatsTo) || seatsTo < 1) return 10;
+		return 10 ** String(seatsTo).length;
+	});
+
+	let bulkPreview = $derived.by(() => {
+		const rowFrom = Number(bulkRowFrom);
+		const rowTo = Number(bulkRowTo);
+		const seatsFrom = Number(bulkSeatsFrom);
+		const seatsTo = Number(bulkSeatsTo);
+		if (!Number.isInteger(rowFrom) || !Number.isInteger(rowTo) || rowFrom < 1 || rowTo < rowFrom) return [];
+		if (!Number.isInteger(seatsFrom) || !Number.isInteger(seatsTo) || seatsFrom < 1 || seatsTo < seatsFrom) return [];
+		const multiplier = bulkMultiplier;
+		const numbers: number[] = [];
+		for (let row = rowFrom; row <= rowTo; row++) {
+			for (let seat = seatsFrom; seat <= seatsTo; seat++) {
+				numbers.push(row * multiplier + seat);
+			}
+		}
+		return numbers;
+	});
+
+	async function generateBulk(roomId: string) {
+		if (bulkPreview.length === 0) return;
+		bulkGenerating = true;
+		try {
+			const result = await bulkCreateTables(
+				roomId,
+				bulkPreview.map((n) => ({ label: `Tisch ${n}`, tableNumber: n }))
+			);
+			await catalog.refreshCatalog();
+			bulkResult = result;
+			error = null;
+		} catch (err) {
+			error = friendlyError(err, 'Tische konnten nicht angelegt werden');
+		} finally {
+			bulkGenerating = false;
+		}
 	}
 
 	async function addTable(roomId: string) {
@@ -218,8 +294,58 @@
 						<button type="submit" disabled={addingTable}>Hinzufügen</button>
 						<button type="button" class="cancel" onclick={() => (addTableFor = null)}>Abbrechen</button>
 					</form>
+				{:else if bulkFor === room.id}
+					<div class="bulk-form">
+						<p class="bulk-hint">
+							Tischnummer = Reihe×{bulkMultiplier} + Tisch (z. B. Reihe 3, Tisch 4 → Tisch {3 * bulkMultiplier + 4}).
+							Beliebig viele Tische pro Reihe -- die Formel verbreitert sich bei Bedarf automatisch, damit sich
+							Reihen nie überschneiden.
+						</p>
+						<div class="bulk-fields">
+							<label class="bulk-field">
+								Reihe von
+								<input type="number" min="1" bind:value={bulkRowFrom} aria-label="Reihe von" />
+							</label>
+							<label class="bulk-field">
+								bis
+								<input type="number" min="1" bind:value={bulkRowTo} aria-label="Reihe bis" />
+							</label>
+							<label class="bulk-field">
+								Tisch von
+								<input type="number" min="1" bind:value={bulkSeatsFrom} aria-label="Tisch von" />
+							</label>
+							<label class="bulk-field">
+								bis
+								<input type="number" min="1" bind:value={bulkSeatsTo} aria-label="Tisch bis" />
+							</label>
+						</div>
+						{#if bulkPreview.length > 0}
+							<p class="bulk-preview">
+								{bulkPreview.length} Tische: {bulkPreview[0]}–{bulkPreview[bulkPreview.length - 1]}
+							</p>
+						{:else}
+							<p class="bulk-preview error">Ungültiger Bereich ("bis" muss ≥ "von" sein).</p>
+						{/if}
+						{#if bulkResult}
+							<p class="bulk-result">
+								{bulkResult.created} Tisch{bulkResult.created === 1 ? '' : 'e'} angelegt.
+								{#if bulkResult.skipped.length > 0}
+									{bulkResult.skipped.length} schon vorhanden ({bulkResult.skipped.join(', ')}).
+								{/if}
+							</p>
+						{/if}
+						<div class="bulk-actions">
+							<button type="button" disabled={bulkGenerating || bulkPreview.length === 0} onclick={() => generateBulk(room.id)}>
+								Erzeugen
+							</button>
+							<button type="button" class="cancel" onclick={() => (bulkFor = null)}>Schließen</button>
+						</div>
+					</div>
 				{:else}
-					<button class="add-table-toggle" onclick={() => startAddTable(room.id)}>+ Tisch</button>
+					<div class="room-add-actions">
+						<button class="add-table-toggle" onclick={() => startAddTable(room.id)}>+ Tisch</button>
+						<button class="add-table-toggle" onclick={() => startBulk(room.id)}>+ Tische nach Reihen-Schema</button>
+					</div>
 				{/if}
 			</div>
 		{/each}
@@ -400,6 +526,89 @@
 		background: none;
 		border: 1px dashed var(--color-border);
 		color: var(--color-accent);
+	}
+
+	.room-add-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+
+	.bulk-form {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--space-3);
+		background: var(--color-bg);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+	}
+
+	.bulk-hint {
+		margin: 0;
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
+	}
+
+	.bulk-fields {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-3);
+	}
+
+	.bulk-field {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2em;
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+	}
+
+	.bulk-field input {
+		width: 4.5rem;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-2);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		font: inherit;
+	}
+
+	.bulk-preview {
+		margin: 0;
+		font-size: 0.85rem;
+		font-weight: 600;
+	}
+
+	.bulk-preview.error {
+		color: var(--color-crit);
+	}
+
+	.bulk-result {
+		margin: 0;
+		font-size: 0.85rem;
+		color: var(--color-text-muted);
+	}
+
+	.bulk-actions {
+		display: flex;
+		gap: var(--space-2);
+	}
+
+	.bulk-actions button[type='button']:not(.cancel) {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: none;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.bulk-actions button:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
 	}
 
 	.cancel {

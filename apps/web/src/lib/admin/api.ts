@@ -286,6 +286,30 @@ export async function deleteTable(id: string): Promise<void> {
 }
 
 /**
+ * Tische im Reihe/Tisch-Schema in einem Rutsch erzeugen (Ebene 11, hands-on
+ * gemeldet, 2026-08-08: "bei den zehner/hunderter stellen die reihen
+ * angegeben und die einerstelle ist dann der tisch der reihe") -- die
+ * Tischnummern-Liste wird clientseitig aus Reihe-von/-bis × Tische-pro-Reihe
+ * errechnet (raeume/+page.svelte), diese Funktion schickt nur die fertige
+ * Liste. `skipped` = Tischnummern, die schon existierten (server-seitig
+ * `on conflict do nothing`, kein Fehler).
+ */
+export async function bulkCreateTables(
+	roomId: string,
+	tables: { label: string; tableNumber: number }[]
+): Promise<{ created: number; skipped: number[] }> {
+	const res = await ok(
+		await fetch(`${apiBase}/tables/bulk`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ roomId, tables })
+		}),
+		'Tische konnten nicht angelegt werden'
+	);
+	return res.json();
+}
+
+/**
  * Personal-Verwaltung (Ebene 11) -- `role` entspricht der bestehenden
  * DB-Check-Constraint auf `staff.role`. Kein Passwort-Hashing, `pin`
  * bleibt Klartext (Projekt-Entscheidung "kein Kassen-Login").
