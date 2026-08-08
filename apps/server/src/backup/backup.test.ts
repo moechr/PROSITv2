@@ -1,0 +1,164 @@
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { exportEventConfig, type EventConfigPayload } from './exportEventConfig.js';
+import { importEventConfig, UnknownReferenceError } from './importEventConfig.js';
+
+describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', () => {
+	const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+	let eventId: string;
+
+	async function setUpSampleData() {
+		const roomId = (
+			await pool.query<{ id: string }>('insert into rooms (event_id, label, sort_order) values ($1, $2, $3) returning id', [
+				eventId,
+				'Festzelt',
+				0
+			])
+		).rows[0].id;
+		await pool.query('insert into tables (event_id, room_id, table_number, alias) values ($1, $2, $3, $4)', [
+			eventId,
+			roomId,
+			1,
+			'Stammtisch'
+		]);
+		await pool.query('insert into tables (event_id, room_id, table_number, alias) values ($1, $2, $3, $4)', [
+			eventId,
+			roomId,
+			2,
+			null
+		]);
+
+		const stationId = (
+			await pool.query<{ id: string }>(
+				'insert into stations (event_id, name, print_timing, release_delay_seconds) values ($1, $2, $3, $4) returning id',
+				[eventId, 'Küche', 'eingang', 30]
+			)
+		).rows[0].id;
+
+		const categoryId = (
+			await pool.query<{ id: string }>('insert into categories (event_id, name, sort_order) values ($1, $2, $3) returning id', [
+				eventId,
+				'Gerichte',
+				0
+			])
+		).rows[0].id;
+
+		const ingredientId = (
+			await pool.query<{ id: string }>(
+				'insert into products (event_id, name, category_id, price, stock, is_pseudo, sort_order) values ($1, $2, $3, $4, $5, $6, $7) returning id',
+				[eventId, 'Currywurst', null, 0, 8, true, 0]
+			)
+		).rows[0].id;
+		const dishId = (
+			await pool.query<{ id: string }>(
+				'insert into products (event_id, name, category_id, price, stock, is_pseudo, sort_order) values ($1, $2, $3, $4, $5, $6, $7) returning id',
+				[eventId, 'Currywurst mit Pommes', categoryId, 7.5, null, false, 1]
+			)
+		).rows[0].id;
+		await pool.query('insert into product_ingredients (product_id, ingredient_id) values ($1, $2)', [dishId, ingredientId]);
+		await pool.query('insert into product_stations (product_id, station_id) values ($1, $2)', [dishId, stationId]);
+
+		await pool.query('insert into staff (event_id, name, role, pin) values ($1, $2, $3, $4)', [eventId, 'Manuel', 'kellner', '1234']);
+
+		await pool.query(
+			`insert into bon_settings (event_id, header_text, footer_text, show_prices, show_waiter, updated_at)
+			 values ($1, $2, $3, $4, $5, now())`,
+			[eventId, 'Vereinsfest', 'Danke!', true, false]
+		);
+	}
+
+	beforeAll(async () => {
+		eventId = (await pool.query<{ id: string }>("insert into events (name) values ('backup-test') returning id")).rows[0].id;
+		await setUpSampleData();
+	});
+
+	afterAll(async () => {
+		await pool.query('delete from events where id = $1', [eventId]);
+		await pool.end();
+	});
+
+	it('exportiert Kategorien/Produkte/Räume/Tische/Stationen/Personal/Bon-Layout mit Namens-Referenzen statt IDs', async () => {
+		const payload = await exportEventConfig(pool, eventId);
+		expect(payload).not.toBeNull();
+		const p = payload!;
+
+		expect(p.format).toBe('prosit-event-config');
+		expect(p.categories).toEqual([{ name: 'Gerichte', sortOrder: 0 }]);
+		expect(p.rooms).toEqual([
+			{
+				label: 'Festzelt',
+				sortOrder: 0,
+				tables: [
+					{ tableNumber: 1, alias: 'Stammtisch' },
+					{ tableNumber: 2, alias: null }
+				]
+			}
+		]);
+		expect(p.stations).toEqual([{ name: 'Küche', printTiming: 'eingang', releaseDelaySeconds: 30 }]);
+		expect(p.staff).toEqual([{ name: 'Manuel', role: 'kellner', pin: '1234' }]);
+		expect(p.bonSettings).toEqual({ headerText: 'Vereinsfest', footerText: 'Danke!', showPrices: true, showWaiter: false });
+
+		const dish = p.products.find((x) => x.name === 'Currywurst mit Pommes');
+		expect(dish).toEqual({
+			name: 'Currywurst mit Pommes',
+			categoryName: 'Gerichte',
+			price: 7.5,
+			stock: null,
+			isPseudo: false,
+			stationName: 'Küche',
+			ingredientNames: ['Currywurst']
+		});
+		const ingredient = p.products.find((x) => x.name === 'Currywurst');
+		expect(ingredient).toEqual({
+			name: 'Currywurst',
+			categoryName: null,
+			price: 0,
+			stock: 8,
+			isPseudo: true,
+			stationName: null,
+			ingredientNames: []
+		});
+	});
+
+	it('null bei unbekanntem Event', async () => {
+		expect(await exportEventConfig(pool, '00000000-0000-0000-0000-000000000000')).toBeNull();
+	});
+
+	it('importEventConfig ersetzt den kompletten Stand und liefert ihn beim erneuten Export identisch zurück (Roundtrip)', async () => {
+		const before = await exportEventConfig(pool, eventId);
+
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			const summary = await importEventConfig(client, eventId, before!);
+			await client.query('commit');
+			expect(summary).toEqual({ categories: 1, products: 2, rooms: 1, tables: 2, stations: 1, staff: 1 });
+		} finally {
+			client.release();
+		}
+
+		const after = await exportEventConfig(pool, eventId);
+		// exportedAt unterscheidet sich naturgemäß -- der Rest muss exakt gleich sein.
+		expect({ ...after, exportedAt: null }).toEqual({ ...before, exportedAt: null });
+	});
+
+	it('bricht bei unbekannter Namensreferenz mit UnknownReferenceError ab, ohne etwas zu verändern (Rollback)', async () => {
+		const before = await exportEventConfig(pool, eventId);
+		const broken: EventConfigPayload = {
+			...before!,
+			products: [...before!.products, { ...before!.products[0], name: 'Kaputtes Produkt', categoryName: 'Nie angelegt' }]
+		};
+
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await expect(importEventConfig(client, eventId, broken)).rejects.toThrow(UnknownReferenceError);
+			await client.query('rollback');
+		} finally {
+			client.release();
+		}
+
+		const after = await exportEventConfig(pool, eventId);
+		expect({ ...after, exportedAt: null }).toEqual({ ...before, exportedAt: null });
+	});
+});

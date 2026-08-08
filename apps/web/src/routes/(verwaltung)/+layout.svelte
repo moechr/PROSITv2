@@ -28,7 +28,8 @@
 		{ href: '/verwaltung/stationen', label: 'Stationen' },
 		{ href: '/verwaltung', label: 'Drucker' },
 		{ href: '/verwaltung/bon', label: 'Bon-Layout' },
-		{ href: '/verwaltung/event', label: 'Event' }
+		{ href: '/verwaltung/event', label: 'Event' },
+		{ href: '/verwaltung/sicherung', label: 'Sicherung' }
 	];
 </script>
 

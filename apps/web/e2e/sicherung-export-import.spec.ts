@@ -1,0 +1,58 @@
+import { expect, test } from '@playwright/test';
+
+/**
+ * Deckt Export/Import der Event-Konfiguration ab (Ebene 11, hands-on
+ * gemeldet, 2026-08-08: "der import/export von speisekarten sollte auch
+ * möglich sein... generell ein datenformat für backups definieren"). Der
+ * echte Erfolgspfad (Import ersetzt tatsächlich alles) ist bereits serverseitig
+ * über einen isolierten Test-Event abgedeckt (apps/server/src/backup/
+ * backup.test.ts) -- hier nur, was sich sinnvoll gegen die geteilte,
+ * NIE zurückgesetzte Dev-DB testen lässt, ohne deren echte Bestellhistorie
+ * zu riskieren: der Download selbst, und dass der serverseitige
+ * "hat schon Bestellungen"-Schutz beim Import-Versuch tatsächlich greift
+ * (Dev-Fest hat durch die ganze Session reichlich Bestellhistorie).
+ */
+
+const API_BASE = 'http://localhost:3000';
+
+test('Sicherung: Export lädt eine gültige Konfigurationsdatei herunter, Import wird bei bestehender Bestellhistorie abgelehnt', async ({
+	page
+}) => {
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/verwaltung');
+
+	await page.getByRole('link', { name: 'Sicherung' }).click();
+	await page.waitForURL('**/verwaltung/sicherung');
+
+	const downloadPromise = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Exportieren' }).click();
+	const download = await downloadPromise;
+	expect(download.suggestedFilename()).toMatch(/^prosit-event-config-.+\.json$/);
+
+	const stream = await download.createReadStream();
+	const chunks: Buffer[] = [];
+	for await (const chunk of stream!) chunks.push(chunk as Buffer);
+	const exported = JSON.parse(Buffer.concat(chunks).toString('utf-8'));
+	expect(exported.format).toBe('prosit-event-config');
+	expect(Array.isArray(exported.products)).toBe(true);
+	expect(exported.products.length).toBeGreaterThan(0);
+
+	// Import-Versuch mit genau dieser Datei gegen dasselbe (schon lange
+	// bebuchte) Dev-Fest -- der Server muss das hart ablehnen, ohne dass
+	// irgendetwas an den echten Daten verändert wird.
+	page.once('dialog', (dialog) => dialog.accept());
+	await page.setInputFiles('input[type="file"]', {
+		name: 'export.json',
+		mimeType: 'application/json',
+		buffer: Buffer.from(JSON.stringify(exported))
+	});
+	await page.getByRole('button', { name: 'Importieren (ersetzt alles)' }).click();
+	await expect(page.getByText(/hat bereits Bestellungen/)).toBeVisible({ timeout: 10000 });
+
+	// Bestellhistorie unangetastet -- derselbe Endpunkt liefert immer noch dieselbe Produktzahl.
+	const stillThere = await page.request.get(`${API_BASE}/products`).then((r) => r.json());
+	expect(stillThere.products.length).toBe(exported.products.length);
+});

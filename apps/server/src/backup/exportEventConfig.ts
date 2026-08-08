@@ -1,0 +1,138 @@
+import type { Pool } from 'pg';
+import { loadBonSettings, type BonSettings } from '../printing/renderTicket.js';
+
+export const BACKUP_FORMAT = 'prosit-event-config';
+export const BACKUP_VERSION = 1;
+
+export interface EventConfigPayload {
+	format: typeof BACKUP_FORMAT;
+	version: typeof BACKUP_VERSION;
+	exportedAt: string;
+	event: { name: string; hybridModeEnabled: boolean };
+	categories: { name: string; sortOrder: number }[];
+	products: {
+		name: string;
+		categoryName: string | null;
+		price: number;
+		stock: number | null;
+		isPseudo: boolean;
+		stationName: string | null;
+		ingredientNames: string[];
+	}[];
+	rooms: { label: string; sortOrder: number; tables: { tableNumber: number; alias: string | null }[] }[];
+	stations: { name: string; printTiming: 'eingang' | 'fertigstellung'; releaseDelaySeconds: number }[];
+	staff: { name: string; role: 'kellner' | 'station' | 'admin'; pin: string | null }[];
+	bonSettings: BonSettings;
+}
+
+/**
+ * Baut die portable Konfigurations-Momentaufnahme eines Events (siehe
+ * routes/backup.ts für die ausführliche Begründung/Abgrenzung). Reine
+ * Lesezugriffe, kein `PoolClient`/Transaktion nötig -- `Pool` selbst reicht.
+ * `null`, wenn `eventId` nicht existiert.
+ */
+export async function exportEventConfig(pool: Pool, eventId: string): Promise<EventConfigPayload | null> {
+	const [eventRow, categories, products, ingredientEdges, stationEdges, rooms, tables, stations, staff, bonSettings] =
+		await Promise.all([
+			pool.query<{ name: string; hybrid_mode_enabled: boolean }>('select name, hybrid_mode_enabled from events where id = $1', [
+				eventId
+			]),
+			pool.query<{ id: string; name: string; sort_order: number }>(
+				'select id, name, sort_order from categories where event_id = $1 order by sort_order, name',
+				[eventId]
+			),
+			pool.query<{
+				id: string;
+				name: string;
+				category_id: string | null;
+				price: string;
+				stock: number | null;
+				is_pseudo: boolean;
+			}>('select id, name, category_id, price, stock, is_pseudo from products where event_id = $1 order by sort_order, name', [
+				eventId
+			]),
+			pool.query<{ product_id: string; ingredient_id: string }>(
+				`select pi.product_id, pi.ingredient_id from product_ingredients pi
+				 join products p on p.id = pi.product_id where p.event_id = $1`,
+				[eventId]
+			),
+			// Ein Produkt hat in der bestehenden Admin-UI praktisch nie mehr als
+			// eine Station (dieselbe Vereinfachung wie an anderen Stellen, siehe
+			// menu.ts) -- `distinct on` nimmt bei einer theoretischen
+			// Mehrfachzuordnung einfach die erste.
+			pool.query<{ product_id: string; station_id: string }>(
+				`select distinct on (ps.product_id) ps.product_id, ps.station_id from product_stations ps
+				 join products p on p.id = ps.product_id where p.event_id = $1`,
+				[eventId]
+			),
+			pool.query<{ id: string; label: string; sort_order: number }>(
+				'select id, label, sort_order from rooms where event_id = $1 order by sort_order, label',
+				[eventId]
+			),
+			pool.query<{ room_id: string; table_number: number; alias: string | null }>(
+				'select room_id, table_number, alias from tables where event_id = $1 order by table_number',
+				[eventId]
+			),
+			pool.query<{ id: string; name: string; print_timing: 'eingang' | 'fertigstellung'; release_delay_seconds: number }>(
+				'select id, name, print_timing, release_delay_seconds from stations where event_id = $1 order by sort_order, name',
+				[eventId]
+			),
+			pool.query<{ name: string; role: 'kellner' | 'station' | 'admin'; pin: string | null }>(
+				'select name, role, pin from staff where event_id = $1 order by name',
+				[eventId]
+			),
+			loadBonSettings(pool, eventId)
+		]);
+
+	if (!eventRow.rows[0]) return null;
+
+	const categoryNameById = new Map(categories.rows.map((c) => [c.id, c.name]));
+	const productNameById = new Map(products.rows.map((p) => [p.id, p.name]));
+	const stationNameById = new Map(stations.rows.map((s) => [s.id, s.name]));
+	const stationIdByProductId = new Map(stationEdges.rows.map((s) => [s.product_id, s.station_id]));
+
+	const ingredientNamesByProduct = new Map<string, string[]>();
+	for (const edge of ingredientEdges.rows) {
+		const name = productNameById.get(edge.ingredient_id);
+		if (!name) continue;
+		const list = ingredientNamesByProduct.get(edge.product_id);
+		if (list) list.push(name);
+		else ingredientNamesByProduct.set(edge.product_id, [name]);
+	}
+
+	const tablesByRoom = new Map<string, { tableNumber: number; alias: string | null }[]>();
+	for (const t of tables.rows) {
+		const entry = { tableNumber: t.table_number, alias: t.alias };
+		const list = tablesByRoom.get(t.room_id);
+		if (list) list.push(entry);
+		else tablesByRoom.set(t.room_id, [entry]);
+	}
+
+	return {
+		format: BACKUP_FORMAT,
+		version: BACKUP_VERSION,
+		exportedAt: new Date().toISOString(),
+		event: { name: eventRow.rows[0].name, hybridModeEnabled: eventRow.rows[0].hybrid_mode_enabled },
+		categories: categories.rows.map((c) => ({ name: c.name, sortOrder: c.sort_order })),
+		products: products.rows.map((p) => ({
+			name: p.name,
+			categoryName: p.category_id ? (categoryNameById.get(p.category_id) ?? null) : null,
+			price: Number(p.price),
+			stock: p.stock,
+			isPseudo: p.is_pseudo,
+			stationName: (() => {
+				const stationId = stationIdByProductId.get(p.id);
+				return stationId ? (stationNameById.get(stationId) ?? null) : null;
+			})(),
+			ingredientNames: ingredientNamesByProduct.get(p.id) ?? []
+		})),
+		rooms: rooms.rows.map((r) => ({ label: r.label, sortOrder: r.sort_order, tables: tablesByRoom.get(r.id) ?? [] })),
+		stations: stations.rows.map((s) => ({
+			name: s.name,
+			printTiming: s.print_timing,
+			releaseDelaySeconds: s.release_delay_seconds
+		})),
+		staff: staff.rows.map((s) => ({ name: s.name, role: s.role, pin: s.pin })),
+		bonSettings
+	};
+}

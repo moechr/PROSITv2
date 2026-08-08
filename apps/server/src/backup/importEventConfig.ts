@@ -1,0 +1,180 @@
+import type { PoolClient } from 'pg';
+import { z } from 'zod';
+import { BACKUP_FORMAT, BACKUP_VERSION } from './exportEventConfig.js';
+
+export const importEventConfigSchema = z.object({
+	format: z.literal(BACKUP_FORMAT),
+	version: z.literal(BACKUP_VERSION),
+	event: z.object({ name: z.string().min(1), hybridModeEnabled: z.boolean() }),
+	categories: z.array(z.object({ name: z.string().min(1), sortOrder: z.number().int() })),
+	products: z.array(
+		z.object({
+			name: z.string().min(1),
+			categoryName: z.string().nullable(),
+			price: z.number().min(0),
+			stock: z.number().int().nullable(),
+			isPseudo: z.boolean(),
+			stationName: z.string().nullable(),
+			ingredientNames: z.array(z.string())
+		})
+	),
+	rooms: z.array(
+		z.object({
+			label: z.string().min(1),
+			sortOrder: z.number().int(),
+			tables: z.array(z.object({ tableNumber: z.number().int().min(1), alias: z.string().nullable() }))
+		})
+	),
+	stations: z.array(
+		z.object({
+			name: z.string().min(1),
+			printTiming: z.enum(['eingang', 'fertigstellung']),
+			releaseDelaySeconds: z.number().int().min(0)
+		})
+	),
+	staff: z.array(z.object({ name: z.string().min(1), role: z.enum(['kellner', 'station', 'admin']), pin: z.string().nullable() })),
+	bonSettings: z.object({
+		headerText: z.string(),
+		footerText: z.string(),
+		showPrices: z.boolean(),
+		showWaiter: z.boolean()
+	})
+});
+
+export type EventConfigImport = z.infer<typeof importEventConfigSchema>;
+
+export interface ImportSummary {
+	categories: number;
+	products: number;
+	rooms: number;
+	tables: number;
+	stations: number;
+	staff: number;
+}
+
+/** Für unbekannte Namensreferenzen (z. B. Produkt zeigt auf eine Kategorie, die im Import nicht existiert) -- kein Systemfehler, eine Datenfrage, deshalb eigene Klasse statt generischem `Error`. */
+export class UnknownReferenceError extends Error {}
+
+/**
+ * Ersetzt den kompletten aktuellen Stand jeder abgedeckten Domäne für
+ * `eventId` (siehe routes/backup.ts für die ausführliche Begründung). Der
+ * Aufrufer trägt die Transaktion (`begin`/`commit`/`rollback`) UND den
+ * vorgelagerten "hat das Event schon Bestellungen?"-Schutz -- diese
+ * Funktion selbst geht bewusst blind davon aus, dass beides schon geprüft
+ * wurde, genau wie `bookOrder`/`payTableLines` in orders/ ihre Transaktion
+ * ebenfalls vom Aufrufer bekommen statt selbst zu öffnen.
+ */
+export async function importEventConfig(client: PoolClient, eventId: string, data: EventConfigImport): Promise<ImportSummary> {
+	await client.query('update events set name = $2, hybrid_mode_enabled = $3 where id = $1', [
+		eventId,
+		data.event.name,
+		data.event.hybridModeEnabled
+	]);
+
+	// Reihenfolge wichtig: erst alles Bestehende weg (Produkte zuerst --
+	// cascadet automatisch product_ingredients/product_stations, siehe
+	// 0003_ingredient_cascade.sql/0001_init.sql), dann in
+	// Abhängigkeitsreihenfolge neu aufbauen (Kategorien/Stationen vor
+	// Produkten, die per Name darauf verweisen).
+	await client.query('delete from products where event_id = $1', [eventId]);
+	await client.query('delete from stations where event_id = $1', [eventId]);
+	await client.query('delete from rooms where event_id = $1', [eventId]); // cascadet tables
+	await client.query('delete from categories where event_id = $1', [eventId]);
+	await client.query('delete from staff where event_id = $1', [eventId]);
+
+	const categoryIdByName = new Map<string, string>();
+	for (const c of data.categories) {
+		const {
+			rows: [row]
+		} = await client.query<{ id: string }>('insert into categories (event_id, name, sort_order) values ($1, $2, $3) returning id', [
+			eventId,
+			c.name,
+			c.sortOrder
+		]);
+		categoryIdByName.set(c.name, row.id);
+	}
+
+	const stationIdByName = new Map<string, string>();
+	for (const s of data.stations) {
+		const {
+			rows: [row]
+		} = await client.query<{ id: string }>(
+			'insert into stations (event_id, name, print_timing, release_delay_seconds) values ($1, $2, $3, $4) returning id',
+			[eventId, s.name, s.printTiming, s.releaseDelaySeconds]
+		);
+		stationIdByName.set(s.name, row.id);
+	}
+
+	for (const r of data.rooms) {
+		const {
+			rows: [roomRow]
+		} = await client.query<{ id: string }>('insert into rooms (event_id, label, sort_order) values ($1, $2, $3) returning id', [
+			eventId,
+			r.label,
+			r.sortOrder
+		]);
+		for (const t of r.tables) {
+			await client.query('insert into tables (event_id, room_id, table_number, alias) values ($1, $2, $3, $4)', [
+				eventId,
+				roomRow.id,
+				t.tableNumber,
+				t.alias
+			]);
+		}
+	}
+
+	const productIdByName = new Map<string, string>();
+	for (const [index, p] of data.products.entries()) {
+		let categoryId: string | null = null;
+		if (p.categoryName) {
+			categoryId = categoryIdByName.get(p.categoryName) ?? null;
+			if (!categoryId) throw new UnknownReferenceError(`Unbekannte Kategorie "${p.categoryName}" bei Produkt "${p.name}".`);
+		}
+		const {
+			rows: [row]
+		} = await client.query<{ id: string }>(
+			'insert into products (event_id, name, category_id, price, stock, is_pseudo, sort_order) values ($1, $2, $3, $4, $5, $6, $7) returning id',
+			[eventId, p.name, categoryId, p.price, p.stock, p.isPseudo, index]
+		);
+		productIdByName.set(p.name, row.id);
+	}
+
+	for (const p of data.products) {
+		const productId = productIdByName.get(p.name)!;
+		if (p.stationName) {
+			const stationId = stationIdByName.get(p.stationName);
+			if (!stationId) throw new UnknownReferenceError(`Unbekannte Station "${p.stationName}" bei Produkt "${p.name}".`);
+			await client.query('insert into product_stations (product_id, station_id) values ($1, $2)', [productId, stationId]);
+		}
+		for (const ingredientName of p.ingredientNames) {
+			const ingredientId = productIdByName.get(ingredientName);
+			if (!ingredientId) throw new UnknownReferenceError(`Unbekannte Zutat "${ingredientName}" bei Produkt "${p.name}".`);
+			await client.query('insert into product_ingredients (product_id, ingredient_id) values ($1, $2)', [productId, ingredientId]);
+		}
+	}
+
+	for (const s of data.staff) {
+		await client.query('insert into staff (event_id, name, role, pin) values ($1, $2, $3, $4)', [eventId, s.name, s.role, s.pin]);
+	}
+
+	await client.query(
+		`insert into bon_settings (event_id, header_text, footer_text, show_prices, show_waiter, updated_at)
+		 values ($1, $2, $3, $4, $5, now())
+		 on conflict (event_id) do update set
+			header_text = excluded.header_text,
+			footer_text = excluded.footer_text,
+			show_prices = excluded.show_prices,
+			show_waiter = excluded.show_waiter,
+			updated_at = now()`,
+		[eventId, data.bonSettings.headerText, data.bonSettings.footerText, data.bonSettings.showPrices, data.bonSettings.showWaiter]
+	);
+
+	return {
+		categories: data.categories.length,
+		products: data.products.length,
+		rooms: data.rooms.length,
+		tables: data.rooms.reduce((sum, r) => sum + r.tables.length, 0),
+		stations: data.stations.length,
+		staff: data.staff.length
+	};
+}

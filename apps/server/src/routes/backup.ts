@@ -1,0 +1,99 @@
+import type { FastifyInstance } from 'fastify';
+import { exportEventConfig } from '../backup/exportEventConfig.js';
+import { importEventConfig, importEventConfigSchema, UnknownReferenceError } from '../backup/importEventConfig.js';
+import { getPool } from '../db.js';
+import { eventBus } from '../events/bus.js';
+
+/** Dieselbe "das aktuelle Event"-Konvention wie in menu.ts/orderStatus.ts/printing.ts/admin.ts -- siehe dortige Begründung. */
+async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string | null> {
+	const { rows } = await pool.query<{ id: string }>('select id from events order by created_at desc limit 1');
+	return rows[0]?.id ?? null;
+}
+
+/**
+ * Portable Konfigurations-Momentaufnahme zum Übertragen zwischen Systemen
+ * (Ebene 11, hands-on gemeldet, 2026-08-08: "der import/export von
+ * speisekarten sollte auch möglich sein... generell ein datenformat für
+ * backups definieren um... komplette stände von system zu system
+ * umzuziehen"). Bewusst EIN einheitliches Format statt getrennter
+ * Speisekarte-/Räume-Exporte (per Rückfrage bestätigt) -- deckt alles ab,
+ * was in der Verwaltung konfigurierbar ist: Speisekarte inkl. Kategorien/
+ * Komponenten/Zutaten-Zuordnung, Räume & Tische, Stationen, Personal,
+ * Event-Profil, Bon-Layout.
+ *
+ * Bewusst NICHT enthalten: Bestellhistorie/Zahlungen/Logs (Betriebsdaten,
+ * kein Konfigurationsstand -- dafür ist das separat vorgemerkte pg_dump-
+ * Backup für Hardware-Totalausfall gedacht, 1:1-Wiederherstellung auf ein
+ * identisches System) und Drucker-Instanzen/-Zuordnung (Venue-spezifische
+ * Hardware, ergibt an einem neuen Standort ohnehin keinen Sinn).
+ *
+ * Cross-Referenzen (Produkt->Kategorie/Station/Zutaten, Tisch->Raum) laufen
+ * bewusst über NAMEN statt IDs -- IDs sind pro System neu vergebene UUIDs,
+ * Namen sind das einzige, was über Systemgrenzen hinweg stabil bleibt.
+ * Setzt voraus, dass Namen innerhalb ihrer Domäne eindeutig sind (Praxis-
+ * Annahme, keine DB-Constraint) -- ein Import mit doppelten Namen würde die
+ * spätere Referenz einfach auf den zuletzt angelegten Eintrag auflösen.
+ *
+ * Import ERSETZT den kompletten aktuellen Stand jeder abgedeckten Domäne
+ * (statt mit vorhandenen Daten zusammenzuführen -- per Rückfrage bestätigt:
+ * einfach und vorhersehbar, wie das bestehende db/seed.ts-Muster). Dafür
+ * vorab ein harter Schutz: existiert auch nur EINE Bestellung für das
+ * aktuelle Event, wird der komplette Import abgelehnt -- Import ist nur für
+ * ein frisches/leeres Event vorgesehen, kein Import "über" ein schon
+ * laufendes Fest mit echten Daten.
+ *
+ * Die eigentliche Export-/Import-Logik lebt testbar in backup/
+ * exportEventConfig.ts / backup/importEventConfig.ts (gleiches Muster wie
+ * orders/bookOrder.ts & Co: reine, von der Route unabhängige Funktionen,
+ * die Route selbst löst nur `currentEventId()` auf und trägt die
+ * Transaktion).
+ */
+export function registerBackupRoutes(app: FastifyInstance) {
+	app.get('/export', async (_request, reply) => {
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const payload = await exportEventConfig(pool, eventId);
+		if (!payload) return reply.code(404).send({ error: 'no_event' });
+		return reply.send(payload);
+	});
+
+	app.post('/import', async (request, reply) => {
+		const body = importEventConfigSchema.safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request', details: body.error.flatten() });
+
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const {
+			rows: [{ count }]
+		} = await pool.query<{ count: string }>('select count(*) from orders where event_id = $1', [eventId]);
+		if (Number(count) > 0) {
+			return reply.code(409).send({
+				error: 'has_history',
+				message:
+					'Dieses Event hat bereits Bestellungen -- ein Import würde diese unwiderruflich löschen. Import ist nur für ein frisches, leeres Event vorgesehen.'
+			});
+		}
+
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			const summary = await importEventConfig(client, eventId, body.data);
+			await client.query('commit');
+			eventBus.publish({ type: 'menu' });
+			return reply.send({ ok: true, summary });
+		} catch (err) {
+			await client.query('rollback');
+			if (err instanceof UnknownReferenceError) {
+				return reply.code(400).send({ error: 'invalid_reference', message: err.message });
+			}
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		} finally {
+			client.release();
+		}
+	});
+}

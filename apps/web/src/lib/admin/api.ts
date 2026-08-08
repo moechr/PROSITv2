@@ -463,3 +463,62 @@ export async function fetchNextPrintJobs(printInstanceId: string): Promise<Queue
 export async function ackPrintJob(jobId: string): Promise<void> {
 	await ok(await fetch(`${apiBase}/print-jobs/${jobId}`, { method: 'DELETE' }), 'Druck-Job konnte nicht bestätigt werden');
 }
+
+/**
+ * Portable Konfigurations-Momentaufnahme (Ebene 11, hands-on gemeldet,
+ * 2026-08-08: "der import/export von speisekarten sollte auch möglich
+ * sein... generell ein datenformat für backups definieren um... komplette
+ * stände von system zu system umzuziehen"). Deckt alles ab, was in der
+ * Verwaltung konfigurierbar ist -- siehe apps/server/src/routes/backup.ts
+ * für die ausführliche Begründung/Abgrenzung (bewusst NICHT enthalten:
+ * Bestellhistorie, Drucker-Zuordnung).
+ */
+export interface EventConfigExport {
+	format: 'prosit-event-config';
+	version: 1;
+	exportedAt: string;
+	event: { name: string; hybridModeEnabled: boolean };
+	categories: { name: string; sortOrder: number }[];
+	products: {
+		name: string;
+		categoryName: string | null;
+		price: number;
+		stock: number | null;
+		isPseudo: boolean;
+		stationName: string | null;
+		ingredientNames: string[];
+	}[];
+	rooms: { label: string; sortOrder: number; tables: { tableNumber: number; alias: string | null }[] }[];
+	stations: { name: string; printTiming: 'eingang' | 'fertigstellung'; releaseDelaySeconds: number }[];
+	staff: { name: string; role: 'kellner' | 'station' | 'admin'; pin: string | null }[];
+	bonSettings: BonSettings;
+}
+
+export async function fetchEventConfigExport(): Promise<EventConfigExport> {
+	const res = await ok(await fetch(`${apiBase}/export`), 'Export konnte nicht geladen werden');
+	return res.json();
+}
+
+export interface ImportSummary {
+	categories: number;
+	products: number;
+	rooms: number;
+	tables: number;
+	stations: number;
+	staff: number;
+}
+
+/** Wirft bei 409 (Event hat schon Bestellhistorie) bzw. 400 (unbekannte Namensreferenz in der Import-Datei) den vom Server mitgelieferten verständlichen Text. */
+export async function importEventConfig(data: EventConfigExport): Promise<ImportSummary> {
+	const res = await fetch(`${apiBase}/import`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(data)
+	});
+	if (res.ok) {
+		const body = (await res.json()) as { summary: ImportSummary };
+		return body.summary;
+	}
+	const body = (await res.json().catch(() => null)) as { message?: string } | null;
+	throw new Error(body?.message ?? `Import fehlgeschlagen (${res.status})`);
+}
