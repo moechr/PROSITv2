@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
 	import SettingsSheet from '$lib/components/SettingsSheet.svelte';
+	import SoldOutAlert from '$lib/components/SoldOutAlert.svelte';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import { initWakeLock } from '$lib/wakeLock';
 
@@ -50,6 +51,8 @@
 {#if settingsOpen}
 	<SettingsSheet onClose={() => (settingsOpen = false)} />
 {/if}
+
+<SoldOutAlert />
 
 <style>
 	.shell {
