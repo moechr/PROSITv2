@@ -15,15 +15,19 @@
 
 	// Reihenfolge nach Häufigkeit während des Fests: Speisekarte (Bestand
 	// live nachjustieren) zuerst, "einmalig vor dem Fest eingerichtet und
-	// selten wieder angefasst" (Drucker/Bon-Layout) zuletzt (hands-on
-	// gemeldet, 2026-08-07/08: "orientiere dich an vielen Settings aus dem
-	// OrderSprinter und dem Bassist. Ich möchte auch alles Mögliche
-	// konfigurieren können").
+	// selten wieder angefasst" (Personal/Räume/Stationen/Drucker/Bon-Layout/
+	// Event) danach (hands-on gemeldet, 2026-08-07/08: "orientiere dich an
+	// vielen Settings aus dem OrderSprinter und dem Bassist. Ich möchte auch
+	// alles Mögliche konfigurieren können").
 	const tabs = [
 		{ href: '/verwaltung/speisekarte', label: 'Speisekarte' },
 		{ href: '/verwaltung/zuordnung', label: 'Zuordnung' },
+		{ href: '/verwaltung/personal', label: 'Personal' },
+		{ href: '/verwaltung/raeume', label: 'Räume & Tische' },
+		{ href: '/verwaltung/stationen', label: 'Stationen' },
 		{ href: '/verwaltung', label: 'Drucker' },
-		{ href: '/verwaltung/bon', label: 'Bon-Layout' }
+		{ href: '/verwaltung/bon', label: 'Bon-Layout' },
+		{ href: '/verwaltung/event', label: 'Event' }
 	];
 </script>
 

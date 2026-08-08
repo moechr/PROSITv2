@@ -92,8 +92,11 @@ class Catalog {
 			document.addEventListener('visibilitychange', () => {
 				if (document.visibilityState === 'visible') this.retryNow();
 			});
-			// SSE (Ebene 4): "Bestand von Zutat Y hat sich geändert" -> gezielt nur
-			// /menu neu laden, Sitzplan/Stationen ändern sich zur Laufzeit nie.
+			// SSE (Ebene 4): ursprünglich nur "Bestand von Zutat Y hat sich
+			// geändert" -> /menu neu laden. Seit der Verwaltung (Ebene 11) können
+			// auch Stationen/Sitzplan sich zur Laufzeit ändern (Stationen-CRUD,
+			// demnächst Räume & Tische) -- dasselbe grobkörnige 'menu'-Event deckt
+			// jetzt alles ab, siehe refreshMenu().
 			subscribeToEvents((event) => {
 				if (event.type === 'menu') this.refreshMenu();
 			});
@@ -142,19 +145,22 @@ class Catalog {
 
 	/**
 	 * Gezielter Nachlade-Pfad für SSE-"menu"-Events -- ursprünglich nur der
-	 * Bestand, jetzt auch die Kategorien (Ebene 11: in der Verwaltung
-	 * umbenannt/umsortiert/gelöscht, dasselbe grobkörnige Event wie bei jeder
-	 * anderen Speisekarten-Änderung, siehe events/bus.ts). Sitzplan/Stationen
-	 * ändern sich zur Laufzeit weiterhin nie über diesen Pfad.
+	 * Bestand, dann auch die Kategorien, jetzt auch Stationen und Sitzplan
+	 * (Ebene 11: alles, was in der Verwaltung zur Laufzeit geändert werden
+	 * kann, teilt sich dasselbe grobkörnige Event, siehe events/bus.ts).
 	 */
 	private async refreshMenu() {
 		try {
-			const [menu, categories] = await Promise.all([
+			const [menu, categories, sitzplan, stations] = await Promise.all([
 				fetch(`${apiBase}/menu`).then((r) => r.json() as Promise<{ products: Product[] }>),
-				fetch(`${apiBase}/categories`).then((r) => r.json() as Promise<{ categories: Category[] }>)
+				fetch(`${apiBase}/categories`).then((r) => r.json() as Promise<{ categories: Category[] }>),
+				fetch(`${apiBase}/sitzplan`).then((r) => r.json() as Promise<{ rooms: Room[] }>),
+				fetch(`${apiBase}/stations`).then((r) => r.json() as Promise<{ stations: Station[] }>)
 			]);
 			this.products = menu.products;
 			this.categories = categories.categories;
+			this.rooms = sitzplan.rooms;
+			this.stations = stations.stations;
 			this.persistCache();
 		} catch {
 			// Verbindung kurz weg/Server nicht erreichbar — kein eigener Retry

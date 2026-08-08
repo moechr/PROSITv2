@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
+import { eventBus } from '../events/bus.js';
 
 /** Dieselbe "das aktuelle Event"-Konvention wie in menu.ts/orderStatus.ts/printing.ts -- siehe dortige Begründung. */
 async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string | null> {
@@ -108,6 +109,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			'insert into stations (event_id, name, print_timing, release_delay_seconds) values ($1, $2, $3, $4) returning id',
 			[eventId, body.data.name, body.data.printTiming, body.data.releaseDelaySeconds]
 		);
+		eventBus.publish({ type: 'menu' });
 		return reply.code(201).send({ id: row.id });
 	});
 
@@ -122,6 +124,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			[params.data.id, body.data.name, body.data.printTiming, body.data.releaseDelaySeconds]
 		);
 		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+		eventBus.publish({ type: 'menu' });
 		return reply.send({ id: params.data.id });
 	});
 
@@ -146,6 +149,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 
 		const { rowCount } = await pool.query('delete from stations where id = $1', [params.data.id]);
 		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+		eventBus.publish({ type: 'menu' });
 		return reply.send({ id: params.data.id, unroutedProducts: affected.map((r) => r.name) });
 	});
 

@@ -185,6 +185,83 @@ export async function previewBonSettings(settings: Partial<BonSettings>): Promis
 }
 
 /**
+ * Räume & Tische (Ebene 11) -- entspricht OrderSprinters "Raumplan"/
+ * Bassists `seats`. Nutzt bewusst dieselben `Room`/`Table`-Formen wie
+ * `catalog.svelte.ts` (kein eigenes Admin-Objekt nötig, anders als bei
+ * Produkten/Stationen) -- die Seite liest/zeigt direkt `catalog.rooms` und
+ * ruft nach jeder Mutation `catalog.refreshCatalog()`, gleiches Muster wie
+ * die Speisekarten-Seite. `PATCH /tables/:id/billing-mode` bleibt
+ * unverändert der einzige Weg, den Abrechnungsmodus umzuschalten.
+ */
+export async function createRoom(label: string): Promise<{ id: string }> {
+	const res = await ok(
+		await fetch(`${apiBase}/rooms`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ label })
+		}),
+		'Raum konnte nicht angelegt werden'
+	);
+	return res.json();
+}
+
+export async function renameRoom(id: string, label: string): Promise<void> {
+	await ok(
+		await fetch(`${apiBase}/rooms/${id}`, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ label })
+		}),
+		'Raum konnte nicht umbenannt werden'
+	);
+}
+
+/** Wirft bei 409 (Tische mit Bestellhistorie im Raum) den vom Server mitgelieferten verständlichen Text. */
+export async function deleteRoom(id: string): Promise<{ removedTables: string[] }> {
+	const res = await fetch(`${apiBase}/rooms/${id}`, { method: 'DELETE' });
+	if (res.ok) return res.json();
+	const body = (await res.json().catch(() => null)) as { message?: string } | null;
+	throw new Error(body?.message ?? `Raum konnte nicht gelöscht werden (${res.status})`);
+}
+
+export interface TableInput {
+	roomId: string;
+	label: string;
+	tableNumber: number | null;
+}
+
+/** Wirft bei 409 (Tischnummer schon vergeben) den vom Server mitgelieferten verständlichen Text. */
+export async function createTable(input: TableInput): Promise<{ id: string }> {
+	const res = await fetch(`${apiBase}/tables`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(input)
+	});
+	if (res.ok) return res.json();
+	const body = (await res.json().catch(() => null)) as { message?: string } | null;
+	throw new Error(body?.message ?? `Tisch konnte nicht angelegt werden (${res.status})`);
+}
+
+export async function updateTable(id: string, input: TableInput): Promise<void> {
+	const res = await fetch(`${apiBase}/tables/${id}`, {
+		method: 'PATCH',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(input)
+	});
+	if (res.ok) return;
+	const body = (await res.json().catch(() => null)) as { message?: string } | null;
+	throw new Error(body?.message ?? `Tisch konnte nicht gespeichert werden (${res.status})`);
+}
+
+/** Wirft bei 409 (Tisch hat schon Bestellhistorie) den vom Server mitgelieferten verständlichen Text. */
+export async function deleteTable(id: string): Promise<void> {
+	const res = await fetch(`${apiBase}/tables/${id}`, { method: 'DELETE' });
+	if (res.ok) return;
+	const body = (await res.json().catch(() => null)) as { message?: string } | null;
+	throw new Error(body?.message ?? `Tisch konnte nicht gelöscht werden (${res.status})`);
+}
+
+/**
  * Personal-Verwaltung (Ebene 11) -- `role` entspricht der bestehenden
  * DB-Check-Constraint auf `staff.role`. Kein Passwort-Hashing, `pin`
  * bleibt Klartext (Projekt-Entscheidung "kein Kassen-Login").

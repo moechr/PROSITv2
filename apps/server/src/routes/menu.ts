@@ -27,6 +27,11 @@ function isForeignKeyViolation(err: unknown): boolean {
 	return typeof err === 'object' && err !== null && (err as { code?: string }).code === '23503';
 }
 
+/** Postgres-Fehlercode 23505 = unique_violation. Hier relevant für `tables`s `unique (event_id, table_number)` (Ebene 1: eventweit eindeutige Tischnummer-Schnelleingabe). */
+function isUniqueViolation(err: unknown): boolean {
+	return typeof err === 'object' && err !== null && (err as { code?: string }).code === '23505';
+}
+
 export function registerMenuRoutes(app: FastifyInstance) {
 	app.get('/menu', async (_request, reply) => {
 		const pool = getPool();
@@ -243,6 +248,160 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		}));
 
 		return reply.send({ rooms: result });
+	});
+
+	// ── Räume & Tische (Ebene 11) ────────────────────────────────────────
+	// Entspricht OrderSprinters "Raumplan"/Bassists `seats`. `PATCH
+	// /tables/:tableId/billing-mode` (weiter unten) bleibt unverändert und
+	// weiterhin der einzige Weg, den Abrechnungsmodus umzuschalten -- hier nur
+	// Stammdaten (Label/Tischnummer/Raum-Zuordnung).
+
+	const roomBody = z.object({ label: z.string().min(1) });
+
+	app.post('/rooms', async (request, reply) => {
+		const body = roomBody.safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const {
+			rows: [{ next_order }]
+		} = await pool.query<{ next_order: number }>(
+			'select coalesce(max(sort_order), -1) + 1 as next_order from rooms where event_id = $1',
+			[eventId]
+		);
+		const {
+			rows: [row]
+		} = await pool.query<{ id: string }>('insert into rooms (event_id, label, sort_order) values ($1, $2, $3) returning id', [
+			eventId,
+			body.data.label,
+			next_order
+		]);
+		eventBus.publish({ type: 'menu' });
+		return reply.code(201).send({ id: row.id });
+	});
+
+	app.patch('/rooms/:id', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		const body = roomBody.safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rowCount } = await pool.query('update rooms set label = $2 where id = $1', [params.data.id, body.data.label]);
+		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+		eventBus.publish({ type: 'menu' });
+		return reply.send({ id: params.data.id });
+	});
+
+	/**
+	 * `tables.room_id … on delete cascade` UND `orders.table_id … on delete
+	 * cascade` (seit 0004_teardown_cascade.sql) -- ein Raum mit Tischen, die
+	 * schon Bestellungen haben, würde beim Löschen also nicht nur die Tische,
+	 * sondern durchkaskadierend auch deren komplette Bestellhistorie
+	 * mitreißen, ganz ohne Fehler (dieselbe Cascade-Falle wie bei
+	 * DELETE /products/:id, siehe dortiger Kommentar). Deshalb: vorab prüfen,
+	 * ob irgendein Tisch dieses Raums schon Bestellungen hat, und wenn ja,
+	 * das Löschen blockieren statt still Historie zu vernichten.
+	 */
+	app.delete('/rooms/:id', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rows: withHistory } = await pool.query<{ label: string }>(
+			`select distinct t.label from tables t join orders o on o.table_id = t.id where t.room_id = $1`,
+			[params.data.id]
+		);
+		if (withHistory.length > 0) {
+			return reply.code(409).send({
+				error: 'has_history',
+				message: `Dieser Raum hat Tische mit Bestellhistorie (${withHistory.map((r) => r.label).join(', ')}) und kann deshalb nicht gelöscht werden.`
+			});
+		}
+
+		const { rows: tables } = await pool.query<{ label: string }>('select label from tables where room_id = $1', [params.data.id]);
+
+		const { rowCount } = await pool.query('delete from rooms where id = $1', [params.data.id]);
+		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+		eventBus.publish({ type: 'menu' });
+		return reply.send({ id: params.data.id, removedTables: tables.map((t) => t.label) });
+	});
+
+	const tableBody = z.object({
+		roomId: z.string().uuid(),
+		label: z.string().min(1),
+		tableNumber: z.number().int().min(1).nullable()
+	});
+
+	app.post('/tables', async (request, reply) => {
+		const body = tableBody.safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		try {
+			const {
+				rows: [row]
+			} = await pool.query<{ id: string }>(
+				'insert into tables (event_id, room_id, label, table_number) values ($1, $2, $3, $4) returning id',
+				[eventId, body.data.roomId, body.data.label, body.data.tableNumber]
+			);
+			eventBus.publish({ type: 'menu' });
+			return reply.code(201).send({ id: row.id });
+		} catch (err) {
+			if (isUniqueViolation(err)) {
+				return reply.code(409).send({ error: 'table_number_taken', message: 'Diese Tischnummer ist schon vergeben.' });
+			}
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		}
+	});
+
+	app.patch('/tables/:id', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		const body = tableBody.safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		try {
+			const { rowCount } = await pool.query(
+				'update tables set room_id = $2, label = $3, table_number = $4 where id = $1',
+				[params.data.id, body.data.roomId, body.data.label, body.data.tableNumber]
+			);
+			if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+			eventBus.publish({ type: 'menu' });
+			return reply.send({ id: params.data.id });
+		} catch (err) {
+			if (isUniqueViolation(err)) {
+				return reply.code(409).send({ error: 'table_number_taken', message: 'Diese Tischnummer ist schon vergeben.' });
+			}
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		}
+	});
+
+	/** Gleiche Cascade-Falle wie oben bei den Räumen (`orders.table_id … on delete cascade`) -- vorab prüfen statt auf einen nie eintretenden 23503 zu warten. */
+	app.delete('/tables/:id', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rows: history } = await pool.query('select 1 from orders where table_id = $1 limit 1', [params.data.id]);
+		if (history.length > 0) {
+			return reply.code(409).send({
+				error: 'has_history',
+				message: 'Dieser Tisch hat schon Bestellhistorie und kann deshalb nicht gelöscht werden.'
+			});
+		}
+
+		const { rowCount } = await pool.query('delete from tables where id = $1', [params.data.id]);
+		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+		eventBus.publish({ type: 'menu' });
+		return reply.send({ id: params.data.id });
 	});
 
 	app.get('/stations', async (_request, reply) => {
