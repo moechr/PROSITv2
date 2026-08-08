@@ -57,14 +57,37 @@
 	let components = $derived(products.filter((p) => p.isPseudo));
 	let orderableProducts = $derived(products.filter((p) => !p.isPseudo));
 
+	/**
+	 * "Zuordnung offen" (hands-on gemeldet, 2026-08-08: "die produktzordnung
+	 * ist noch etwas komisch... ein produkt ohne kategorie sollte noch
+	 * separat auftauchen damit es zugeordnet werden kann") -- Produkte ohne
+	 * Kategorie UND/ODER ohne Ausgabestelle landen jetzt in einer eigenen,
+	 * auffälligen Übersicht ganz oben statt nur unauffällig als "Ohne
+	 * Kategorie"-Gruppe am Ende der normal gruppierten Liste. Kein Drag&Drop
+	 * dafür (bewusst, wie schon bei der Kategorie-Sortierung: "Auf/Ab statt
+	 * vollem Drag&Drop" -- auf einem Handy/Tablet hinterm Tresen unzuverlässig
+	 * und kollidiert mit dem Scrollen der Liste), stattdessen ein Dropdown
+	 * direkt in der Zeile, das sofort beim Auswählen speichert -- gleiches
+	 * "kein voller Dialog nötig"-Prinzip wie beim Bestands-Schnelleditor
+	 * (Zahl antippen -> Zifferblock) weiter unten.
+	 */
+	let needsAssignment = $derived(orderableProducts.filter((p) => p.categoryId === null || p.stationId === null));
+
 	interface Group {
-		categoryId: string | null;
+		categoryId: string;
 		items: AdminProduct[];
 	}
-	/** Reihenfolge nach `catalog.categories` (feste Sortierung, siehe dort), "ohne Kategorie" immer zuletzt. */
+	/**
+	 * Reihenfolge nach `catalog.categories` (feste Sortierung, siehe dort).
+	 * Produkte ganz ohne Kategorie laufen hier NICHT mehr mit (kein "Ohne
+	 * Kategorie" am Ende) -- die tauchen jetzt ausschließlich oben in
+	 * "Zuordnung offen" auf, damit sie nicht an zwei Stellen gleichzeitig
+	 * (und damit potenziell übersehbar) gelistet sind.
+	 */
 	let groups = $derived.by((): Group[] => {
-		const byCategory = new Map<string | null, AdminProduct[]>();
+		const byCategory = new Map<string, AdminProduct[]>();
 		for (const p of orderableProducts) {
+			if (p.categoryId === null) continue;
 			const list = byCategory.get(p.categoryId);
 			if (list) list.push(p);
 			else byCategory.set(p.categoryId, [p]);
@@ -74,10 +97,30 @@
 			const items = byCategory.get(cat.id);
 			if (items) ordered.push({ categoryId: cat.id, items });
 		}
-		const uncategorized = byCategory.get(null);
-		if (uncategorized) ordered.push({ categoryId: null, items: uncategorized });
 		return ordered;
 	});
+
+	// Dropdown in der "Zuordnung offen"-Zeile speichert sofort, kein
+	// Speichern-Button/Dialog -- gleiches Muster wie `confirmStock` unten.
+	let assignBusy = $state(new Set<string>());
+
+	async function quickAssign(product: AdminProduct, patch: { categoryId?: string | null; stationId?: string | null }) {
+		const next = new Set(assignBusy);
+		next.add(product.id);
+		assignBusy = next;
+		try {
+			const { id, ...rest } = product;
+			await updateProduct(id, { ...rest, ...patch });
+			await load();
+			await catalog.refreshCatalog();
+		} catch (err) {
+			error = friendlyError(err, 'Zuordnung konnte nicht gespeichert werden');
+		} finally {
+			const cleared = new Set(assignBusy);
+			cleared.delete(product.id);
+			assignBusy = cleared;
+		}
+	}
 
 	/** Farbcodierung wie bei Bassists Warenbestandsansicht, aber an PROSITs eigene Bestandsschwelle angelehnt statt Bassists festem ">10" (siehe LOW_STOCK_THRESHOLD, schon anderswo für "nur noch N×" in der Bestellansicht genutzt). */
 	function stockVariant(stock: number | null): 'unlimited' | 'ok' | 'low' | 'out' {
@@ -308,6 +351,53 @@
 	</form>
 </section>
 
+{#if needsAssignment.length > 0}
+	<section class="assign-section">
+		<div class="head-row">
+			<h2>Zuordnung offen</h2>
+			<span class="hint">{needsAssignment.length} Produkt(e) ohne Kategorie und/oder Ausgabestelle</span>
+		</div>
+		<ul class="product-list">
+			{#each needsAssignment as product (product.id)}
+				<li class="assign-row">
+					<span class="name">{product.name}</span>
+					<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
+					{#if product.categoryId === null}
+						<label class="assign-field">
+							<span>Kategorie</span>
+							<select
+								value=""
+								disabled={assignBusy.has(product.id)}
+								onchange={(e) => quickAssign(product, { categoryId: e.currentTarget.value || null })}
+							>
+								<option value="" disabled>wählen…</option>
+								{#each catalog.categories as c (c.id)}
+									<option value={c.id}>{c.name}</option>
+								{/each}
+							</select>
+						</label>
+					{/if}
+					{#if product.stationId === null}
+						<label class="assign-field">
+							<span>Ausgabestelle</span>
+							<select
+								value=""
+								disabled={assignBusy.has(product.id)}
+								onchange={(e) => quickAssign(product, { stationId: e.currentTarget.value || null })}
+							>
+								<option value="" disabled>wählen…</option>
+								{#each catalog.stations as s (s.id)}
+									<option value={s.id}>{s.name}</option>
+								{/each}
+							</select>
+						</label>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
+
 <!-- Eigener, von der Kategorie-Gruppierung getrennter Abschnitt (hands-on
      gemeldet, 2026-08-08: "die Komponenten sind übergeordnet ... darf
      nichts mit der Speisekarte zu tun haben") -- Komponenten (reine
@@ -370,6 +460,11 @@
 	{@const variant = stockVariant(product.stock)}
 	<li class="product-row">
 		<span class="name">{product.name}</span>
+		{#if !product.isPseudo && product.stationId === null}
+			<span class="no-station-badge" title="Keine Ausgabestelle zugeordnet -- siehe &quot;Zuordnung offen&quot; oben">
+				keine Station
+			</span>
+		{/if}
 		<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
 		<button
 			class="stock-badge variant-{variant}"
@@ -434,10 +529,69 @@
 
 <style>
 	.categories-section,
-	.components-section {
+	.components-section,
+	.assign-section {
 		margin-bottom: var(--space-6);
 		padding-bottom: var(--space-4);
 		border-bottom: 1px solid var(--color-border);
+	}
+
+	/* Auffällig statt neutral wie die übrigen Abschnitte (hands-on gemeldet,
+	   2026-08-08) -- soll ins Auge fallen, nicht nur "eine Sektion unter
+	   vielen" sein, blendet sich aber komplett aus, sobald nichts mehr offen
+	   ist (siehe `{#if needsAssignment.length > 0}` im Markup). */
+	.assign-section {
+		padding: var(--space-3);
+		border: 1px solid var(--color-warn);
+		border-radius: var(--radius);
+		background: var(--color-warn-bg);
+	}
+
+	.assign-section .hint {
+		color: var(--color-warn);
+		font-weight: 600;
+	}
+
+	.assign-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+		padding: var(--space-2) var(--space-3);
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+	}
+
+	.assign-field {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		font-size: 0.8rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+	}
+
+	.assign-field select {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-2);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		background: var(--color-bg);
+		color: var(--color-text);
+		font: inherit;
+		font-weight: 500;
+	}
+
+	.no-station-badge {
+		flex-shrink: 0;
+		padding: 0.15em 0.5em;
+		border-radius: 999px;
+		background: var(--color-warn-bg);
+		color: var(--color-warn);
+		font-size: 0.7rem;
+		font-weight: 700;
+		white-space: nowrap;
 	}
 
 	.head-row {

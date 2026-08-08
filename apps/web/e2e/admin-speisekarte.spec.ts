@@ -44,8 +44,12 @@ test('Verwaltung: neu angelegtes Produkt erscheint in der Bestellansicht der Bed
 	await page.getByLabel('Preis').fill('1.23');
 	await page.getByRole('button', { name: 'Speichern' }).click();
 
-	// Sheet schließt nach erfolgreichem Speichern, Produkt taucht in der Liste auf.
-	await expect(page.getByText(PRODUCT_NAME)).toBeVisible({ timeout: 10000 });
+	// Sheet schließt nach erfolgreichem Speichern, Produkt taucht in der Liste
+	// auf -- gezielt in der normal gruppierten Kategorie-Karte gesucht (nicht
+	// per bloßem Text), weil ein Produkt ohne Ausgabestelle (hier bewusst
+	// nicht gesetzt) seit Ebene 11 zusätzlich auch in "Zuordnung offen"
+	// auftaucht, siehe admin-speisekarte-zuordnung.spec.ts.
+	await expect(page.locator('.category-card').getByText(PRODUCT_NAME)).toBeVisible({ timeout: 10000 });
 
 	// Neu einloggen als Bedienung -- derselbe Server, dieselbe Speisekarte.
 	await page.getByRole('button', { name: 'Menü' }).click();

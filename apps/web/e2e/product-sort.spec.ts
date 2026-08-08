@@ -29,7 +29,11 @@ async function createProduct(page: import('@playwright/test').Page, name: string
 	await page.getByLabel('Kategorie').selectOption({ label: 'Getränke' });
 	await page.getByLabel('Preis').fill('1');
 	await page.getByRole('button', { name: 'Speichern' }).click();
-	await expect(page.getByText(name)).toBeVisible({ timeout: 10000 });
+	// Gezielt in der Kategorie-Karte gesucht, nicht per bloßem Text -- ein
+	// Produkt ohne Ausgabestelle (hier nicht gesetzt) taucht seit Ebene 11
+	// zusätzlich auch in "Zuordnung offen" auf, siehe
+	// admin-speisekarte-zuordnung.spec.ts.
+	await expect(page.locator('.category-card').getByText(name)).toBeVisible({ timeout: 10000 });
 }
 
 function rowNames(page: import('@playwright/test').Page) {
