@@ -26,6 +26,19 @@ async function main() {
 			[EVENT_NAME]
 		);
 
+		// Login-Personalauswahl zieht seit Ebene 11 (2026-08-08) direkt aus der
+		// staff-Tabelle statt einer lokalen Fixture-Liste -- ohne diesen Seed
+		// wäre eine frische Installation ohne jedes Personal, der Login-Dropdown
+		// entsprechend leer (fällt dann auf ein Freitext-Namensfeld zurück,
+		// funktioniert also auch so, aber drei Demo-Personen sind der
+		// realistischere Startzustand). Namen bewusst identisch zur alten
+		// $lib/data/mock.ts-Fixture, auf die die ganze e2e-Suite ohnehin schon
+		// verweist (Manuel/Christian in mehreren Specs).
+		await pool.query(
+			`insert into staff (event_id, name, role) values ($1, 'Manuel', 'kellner'), ($1, 'Christian', 'kellner'), ($1, 'Andrea', 'kellner')`,
+			[event.id]
+		);
+
 		const room = (label: string, sortOrder: number) =>
 			pool
 				.query<{ id: string }>('insert into rooms (event_id, label, sort_order) values ($1, $2, $3) returning id', [

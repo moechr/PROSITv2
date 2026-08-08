@@ -6,11 +6,11 @@
 	 * Personal-Verwaltung (Ebene 11) -- entspricht OrderSprinters "Benutzer"
 	 * und Bassists `users`. Verwaltet die `staff`-Tabelle (Name/Rolle/PIN),
 	 * KEIN Passwort-Hashing (Projekt-Entscheidung "kein Kassen-Login", siehe
-	 * docs/architecture.md). Die eigentliche Personalauswahl beim Einloggen
-	 * nutzt bisher weiterhin die lokale Fixture-Liste ($lib/data/mock.ts,
-	 * orders.waiter_name ist Freitext) -- diese Seite pflegt die Stammdaten
-	 * schon serverseitig korrekt vor, die Umstellung des Login-Dropdowns auf
-	 * echte Personal-Daten ist laut Plan bewusst ein separater Folgeschritt.
+	 * docs/architecture.md). Der Login-Dropdown (routes/+page.svelte) zieht
+	 * seit Ebene 11 (2026-08-08) direkt aus derselben `staff`-Tabelle statt
+	 * der früheren lokalen Fixture-Liste -- diese Seite ist damit die
+	 * eigentliche Quelle für die Personalauswahl beim Einloggen, nicht nur
+	 * Stammdatenpflege nebenbei.
 	 */
 	const roleLabels: Record<AdminStaff['role'], string> = {
 		kellner: 'Bedienung',
