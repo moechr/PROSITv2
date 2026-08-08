@@ -10,6 +10,23 @@
 	 * `catalog.refreshCatalog()` für sofortige Konsistenz statt auf den
 	 * SSE-Roundtrip zu warten. Der Abrechnungsmodus-Umschalter bleibt bewusst
 	 * auf der Tischansicht der Bedienung, hier nur Stammdaten.
+	 *
+	 * Zwei Korrekturen, hands-on gemeldet (2026-08-08), am selben Tag wie das
+	 * "Reihe/Tisch-Schema" gebaut: (1) "die fehlermeldung bei der tischanlage
+	 * ist im nicht sichtbaren bereich, wenn mehrere tische drin sind" -- die
+	 * Fehlermeldung stand nur einmal ganz oben, bei einem langen Raum (viele
+	 * Tische) längst aus dem Blickfeld gescrollt, wenn der Fehler durch eine
+	 * Aktion weiter unten ausgelöst wurde. Jetzt `position: sticky` (siehe
+	 * `.error` unten) -- bleibt am oberen Rand sichtbar, egal wie weit
+	 * gescrollt wurde, unabhängig davon, welche Aktion den Fehler ausgelöst
+	 * hat. (2) "die raumanlage und die tischanlage ggfs. ganz nach oben und
+	 * dann zuordnen lassen, in welchen raum die tische angelegt werden
+	 * sollen" -- "Raum anlegen"/"Tisch anlegen"/"Tische nach Reihen-Schema"
+	 * sind jetzt eigene Formulare ganz oben auf der Seite (Tisch-Formulare
+	 * mit Raum-Auswahl statt vorher pro Raum eingebettet) -- kein Scrollen zu
+	 * einem bestimmten Raum mehr nötig, um dort etwas hinzuzufügen. Die
+	 * Raumliste darunter zeigt weiterhin die bestehenden Tische inkl.
+	 * Bearbeiten/Löschen/Verschieben, aber keine "+"-Formulare mehr.
 	 */
 	let error = $state<string | null>(null);
 
@@ -19,7 +36,7 @@
 	let editingRoom = $state<string | null>(null);
 	let editRoomLabel = $state('');
 
-	let addTableFor = $state<string | null>(null);
+	let newTableRoomId = $state('');
 	let newTableNumber = $state('');
 	let newTableAlias = $state('');
 	let addingTable = $state(false);
@@ -74,10 +91,26 @@
 		}
 	}
 
-	function startAddTable(roomId: string) {
-		addTableFor = roomId;
-		newTableNumber = '';
-		newTableAlias = '';
+	async function addTable() {
+		if (!newTableRoomId) return;
+		const tableNumber = Number(newTableNumber);
+		if (!Number.isInteger(tableNumber) || tableNumber < 1) return;
+		addingTable = true;
+		try {
+			await createTable({
+				roomId: newTableRoomId,
+				tableNumber,
+				alias: newTableAlias.trim() || null
+			});
+			await catalog.refreshCatalog();
+			newTableNumber = '';
+			newTableAlias = '';
+			error = null;
+		} catch (err) {
+			error = friendlyError(err, 'Tisch konnte nicht angelegt werden');
+		} finally {
+			addingTable = false;
+		}
 	}
 
 	// Tische im Reihe/Tisch-Schema erzeugen (Ebene 11, hands-on gemeldet,
@@ -91,7 +124,8 @@
 	// Einschränkung sein"), siehe bulkMultiplier unten. Kein eigenes
 	// "Reihe"-Datenmodell nötig, die Tischnummer kodiert die
 	// Reihe selbst schon.
-	let bulkFor = $state<string | null>(null);
+	let bulkOpen = $state(false);
+	let bulkRoomId = $state('');
 	let bulkRowFrom = $state('1');
 	let bulkRowTo = $state('1');
 	let bulkSeatsFrom = $state('1');
@@ -99,10 +133,18 @@
 	let bulkGenerating = $state(false);
 	let bulkResult = $state<{ created: number; skipped: number[] } | null>(null);
 
-	function startBulk(roomId: string) {
-		bulkFor = roomId;
+	function toggleBulk() {
+		bulkOpen = !bulkOpen;
 		bulkResult = null;
 	}
+
+	// Raum-Auswahl in den beiden Anlage-Formularen defaultet auf den ersten
+	// Raum, sobald welche geladen sind -- nur wenn noch nichts gewählt wurde,
+	// überschreibt also keine bewusste Nutzerauswahl.
+	$effect(() => {
+		if (!newTableRoomId && catalog.rooms.length > 0) newTableRoomId = catalog.rooms[0].id;
+		if (!bulkRoomId && catalog.rooms.length > 0) bulkRoomId = catalog.rooms[0].id;
+	});
 
 	/**
 	 * Reihe*Multiplikator + Tisch -- z. B. Reihe 3, Tisch 4 -> Tischnummer 34.
@@ -138,11 +180,11 @@
 		return numbers;
 	});
 
-	async function generateBulk(roomId: string) {
-		if (bulkPreview.length === 0) return;
+	async function generateBulk() {
+		if (!bulkRoomId || bulkPreview.length === 0) return;
 		bulkGenerating = true;
 		try {
-			const result = await bulkCreateTables(roomId, bulkPreview);
+			const result = await bulkCreateTables(bulkRoomId, bulkPreview);
 			await catalog.refreshCatalog();
 			bulkResult = result;
 			error = null;
@@ -150,26 +192,6 @@
 			error = friendlyError(err, 'Tische konnten nicht angelegt werden');
 		} finally {
 			bulkGenerating = false;
-		}
-	}
-
-	async function addTable(roomId: string) {
-		const tableNumber = Number(newTableNumber);
-		if (!Number.isInteger(tableNumber) || tableNumber < 1) return;
-		addingTable = true;
-		try {
-			await createTable({
-				roomId,
-				tableNumber,
-				alias: newTableAlias.trim() || null
-			});
-			await catalog.refreshCatalog();
-			addTableFor = null;
-			error = null;
-		} catch (err) {
-			error = friendlyError(err, 'Tisch konnte nicht angelegt werden');
-		} finally {
-			addingTable = false;
 		}
 	}
 
@@ -232,6 +254,98 @@
 	{#if !catalog.loaded}
 		<p class="muted">Lädt…</p>
 	{:else}
+		<div class="create-forms">
+			<form class="create-form" onsubmit={(e) => (e.preventDefault(), addRoom())}>
+				<span class="create-label">Raum anlegen</span>
+				<div class="create-fields">
+					<input type="text" placeholder="Name, z. B. „Terrasse“" bind:value={newRoomLabel} aria-label="Raumname" />
+					<button type="submit" disabled={addingRoom}>+ Raum</button>
+				</div>
+			</form>
+
+			<form class="create-form" onsubmit={(e) => (e.preventDefault(), addTable())}>
+				<span class="create-label">Tisch anlegen</span>
+				{#if catalog.rooms.length === 0}
+					<p class="muted">Erst einen Raum anlegen.</p>
+				{:else}
+					<div class="create-fields">
+						<select bind:value={newTableRoomId} aria-label="Raum">
+							{#each catalog.rooms as r (r.id)}
+								<option value={r.id}>{r.label}</option>
+							{/each}
+						</select>
+						<input type="number" min="1" placeholder="Tischnummer" bind:value={newTableNumber} aria-label="Tischnummer" />
+						<input type="text" placeholder="Alias (optional), z. B. „Stammtisch“" bind:value={newTableAlias} aria-label="Alias" />
+						<button type="submit" disabled={addingTable}>+ Tisch</button>
+					</div>
+				{/if}
+			</form>
+
+			<div class="create-form">
+				<span class="create-label">Tische nach Reihen-Schema</span>
+				{#if catalog.rooms.length === 0}
+					<p class="muted">Erst einen Raum anlegen.</p>
+				{:else if !bulkOpen}
+					<button type="button" class="add-table-toggle" onclick={toggleBulk}>+ Tische nach Reihen-Schema</button>
+				{:else}
+					<div class="bulk-form">
+						<label class="bulk-field">
+							Raum
+							<select bind:value={bulkRoomId} aria-label="Raum für Reihen-Schema">
+								{#each catalog.rooms as r (r.id)}
+									<option value={r.id}>{r.label}</option>
+								{/each}
+							</select>
+						</label>
+						<p class="bulk-hint">
+							Tischnummer = Reihe×{bulkMultiplier} + Tisch (z. B. Reihe 3, Tisch 4 → Tisch {3 * bulkMultiplier + 4}).
+							Beliebig viele Tische pro Reihe -- die Formel verbreitert sich bei Bedarf automatisch, damit sich
+							Reihen nie überschneiden.
+						</p>
+						<div class="bulk-fields">
+							<label class="bulk-field">
+								Reihe von
+								<input type="number" min="1" bind:value={bulkRowFrom} aria-label="Reihe von" />
+							</label>
+							<label class="bulk-field">
+								bis
+								<input type="number" min="1" bind:value={bulkRowTo} aria-label="Reihe bis" />
+							</label>
+							<label class="bulk-field">
+								Tisch von
+								<input type="number" min="1" bind:value={bulkSeatsFrom} aria-label="Tisch von" />
+							</label>
+							<label class="bulk-field">
+								bis
+								<input type="number" min="1" bind:value={bulkSeatsTo} aria-label="Tisch bis" />
+							</label>
+						</div>
+						{#if bulkPreview.length > 0}
+							<p class="bulk-preview">
+								{bulkPreview.length} Tische: {bulkPreview[0]}–{bulkPreview[bulkPreview.length - 1]}
+							</p>
+						{:else}
+							<p class="bulk-preview error">Ungültiger Bereich ("bis" muss ≥ "von" sein).</p>
+						{/if}
+						{#if bulkResult}
+							<p class="bulk-result">
+								{bulkResult.created} Tisch{bulkResult.created === 1 ? '' : 'e'} angelegt.
+								{#if bulkResult.skipped.length > 0}
+									{bulkResult.skipped.length} schon vorhanden ({bulkResult.skipped.join(', ')}).
+								{/if}
+							</p>
+						{/if}
+						<div class="bulk-actions">
+							<button type="button" disabled={bulkGenerating || bulkPreview.length === 0} onclick={generateBulk}>
+								Erzeugen
+							</button>
+							<button type="button" class="cancel" onclick={toggleBulk}>Schließen</button>
+						</div>
+					</div>
+				{/if}
+			</div>
+		</div>
+
 		{#each catalog.rooms as room (room.id)}
 			<div class="room-block">
 				<div class="room-head">
@@ -282,77 +396,11 @@
 						<li class="muted">Noch kein Tisch in diesem Raum.</li>
 					{/if}
 				</ul>
-
-				{#if addTableFor === room.id}
-					<form class="add-table-form" onsubmit={(e) => (e.preventDefault(), addTable(room.id))}>
-						<input type="number" min="1" placeholder="Tischnummer" bind:value={newTableNumber} aria-label="Tischnummer" />
-						<input type="text" placeholder="Alias (optional), z. B. „Stammtisch“" bind:value={newTableAlias} aria-label="Alias" />
-						<button type="submit" disabled={addingTable}>Hinzufügen</button>
-						<button type="button" class="cancel" onclick={() => (addTableFor = null)}>Abbrechen</button>
-					</form>
-				{:else if bulkFor === room.id}
-					<div class="bulk-form">
-						<p class="bulk-hint">
-							Tischnummer = Reihe×{bulkMultiplier} + Tisch (z. B. Reihe 3, Tisch 4 → Tisch {3 * bulkMultiplier + 4}).
-							Beliebig viele Tische pro Reihe -- die Formel verbreitert sich bei Bedarf automatisch, damit sich
-							Reihen nie überschneiden.
-						</p>
-						<div class="bulk-fields">
-							<label class="bulk-field">
-								Reihe von
-								<input type="number" min="1" bind:value={bulkRowFrom} aria-label="Reihe von" />
-							</label>
-							<label class="bulk-field">
-								bis
-								<input type="number" min="1" bind:value={bulkRowTo} aria-label="Reihe bis" />
-							</label>
-							<label class="bulk-field">
-								Tisch von
-								<input type="number" min="1" bind:value={bulkSeatsFrom} aria-label="Tisch von" />
-							</label>
-							<label class="bulk-field">
-								bis
-								<input type="number" min="1" bind:value={bulkSeatsTo} aria-label="Tisch bis" />
-							</label>
-						</div>
-						{#if bulkPreview.length > 0}
-							<p class="bulk-preview">
-								{bulkPreview.length} Tische: {bulkPreview[0]}–{bulkPreview[bulkPreview.length - 1]}
-							</p>
-						{:else}
-							<p class="bulk-preview error">Ungültiger Bereich ("bis" muss ≥ "von" sein).</p>
-						{/if}
-						{#if bulkResult}
-							<p class="bulk-result">
-								{bulkResult.created} Tisch{bulkResult.created === 1 ? '' : 'e'} angelegt.
-								{#if bulkResult.skipped.length > 0}
-									{bulkResult.skipped.length} schon vorhanden ({bulkResult.skipped.join(', ')}).
-								{/if}
-							</p>
-						{/if}
-						<div class="bulk-actions">
-							<button type="button" disabled={bulkGenerating || bulkPreview.length === 0} onclick={() => generateBulk(room.id)}>
-								Erzeugen
-							</button>
-							<button type="button" class="cancel" onclick={() => (bulkFor = null)}>Schließen</button>
-						</div>
-					</div>
-				{:else}
-					<div class="room-add-actions">
-						<button class="add-table-toggle" onclick={() => startAddTable(room.id)}>+ Tisch</button>
-						<button class="add-table-toggle" onclick={() => startBulk(room.id)}>+ Tische nach Reihen-Schema</button>
-					</div>
-				{/if}
 			</div>
 		{/each}
 		{#if catalog.rooms.length === 0}
 			<p class="muted">Noch kein Raum angelegt.</p>
 		{/if}
-
-		<form class="add-room-form" onsubmit={(e) => (e.preventDefault(), addRoom())}>
-			<input type="text" placeholder="Neuer Raum, z. B. „Terrasse“" bind:value={newRoomLabel} aria-label="Raumname" />
-			<button type="submit" disabled={addingRoom}>+ Raum</button>
-		</form>
 	{/if}
 </section>
 
@@ -376,9 +424,85 @@
 		color: var(--color-text-muted);
 	}
 
+	/* `sticky` statt nur einmalig oben im Fluss (hands-on gemeldet,
+	   2026-08-08: "die fehlermeldung bei der tischanlage ist im nicht
+	   sichtbaren bereich, wenn mehrere tische drin sind") -- bleibt am oberen
+	   Rand sichtbar, unabhängig davon, wie weit runtergescrollt wurde oder
+	   welche Aktion (Anlegen ganz oben, Bearbeiten/Löschen weiter unten in
+	   einer langen Raumliste) den Fehler ausgelöst hat. */
 	.error {
+		position: sticky;
+		top: 0;
+		z-index: 5;
+		margin: 0 0 var(--space-3);
+		padding: var(--space-2) var(--space-3);
+		background: var(--color-bg);
+		border: 1px solid var(--color-crit);
+		border-radius: var(--radius-sm);
 		color: var(--color-crit);
 		font-weight: 600;
+	}
+
+	/* Raum-/Tisch-Anlage jetzt ganz oben statt pro Raum eingebettet (hands-on
+	   gemeldet, 2026-08-08: "die raumanlage und die tischanlage ggfs. ganz
+	   nach oben und dann zuordnen lassen, in welchen raum die tische angelegt
+	   werden sollen") -- kein Scrollen zu einem bestimmten Raum mehr nötig. */
+	.create-forms {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		margin-bottom: var(--space-5);
+		padding-bottom: var(--space-4);
+		border-bottom: 1px solid var(--color-border);
+	}
+
+	.create-form {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	.create-label {
+		font-size: 0.8rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		color: var(--color-text-muted);
+	}
+
+	.create-fields {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+
+	.create-fields input[type='text'] {
+		flex: 1;
+		min-width: 8rem;
+	}
+
+	.create-fields input[type='number'] {
+		width: 7rem;
+	}
+
+	.create-fields input,
+	.create-fields select {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-2);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		font: inherit;
+	}
+
+	.create-fields button[type='submit'] {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: none;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font-weight: 600;
+		cursor: pointer;
 	}
 
 	.room-block {
@@ -407,7 +531,7 @@
 
 	.table-list {
 		list-style: none;
-		margin: 0 0 var(--space-2);
+		margin: 0;
 		padding: 0;
 		display: flex;
 		flex-direction: column;
@@ -458,9 +582,7 @@
 	}
 
 	.inline-form,
-	.edit-table-form,
-	.add-table-form,
-	.add-room-form {
+	.edit-table-form {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);
@@ -473,9 +595,7 @@
 
 	.inline-form input,
 	.edit-table-form input,
-	.edit-table-form select,
-	.add-table-form input,
-	.add-room-form input {
+	.edit-table-form select {
 		min-height: var(--tap-min);
 		padding: 0 var(--space-2);
 		border-radius: var(--radius-sm);
@@ -483,14 +603,7 @@
 		font: inherit;
 	}
 
-	.add-table-form input[type='text'],
-	.add-room-form input[type='text'] {
-		flex: 1;
-		min-width: 8rem;
-	}
-
-	.edit-table-form input[type='number'],
-	.add-table-form input[type='number'] {
+	.edit-table-form input[type='number'] {
 		width: 6rem;
 	}
 
@@ -500,9 +613,7 @@
 		margin-left: auto;
 	}
 
-	button[type='submit'],
-	.add-table-toggle,
-	.add-room-form button[type='submit'] {
+	button[type='submit'] {
 		min-height: var(--tap-min);
 		padding: 0 var(--space-3);
 		border-radius: var(--radius-sm);
@@ -514,15 +625,15 @@
 	}
 
 	.add-table-toggle {
+		align-self: flex-start;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
 		background: none;
 		border: 1px dashed var(--color-border);
 		color: var(--color-accent);
-	}
-
-	.room-add-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
+		font-weight: 600;
+		cursor: pointer;
 	}
 
 	.bulk-form {
@@ -556,13 +667,17 @@
 		color: var(--color-text-muted);
 	}
 
-	.bulk-field input {
-		width: 4.5rem;
+	.bulk-field input,
+	.bulk-field select {
 		min-height: var(--tap-min);
 		padding: 0 var(--space-2);
 		border-radius: var(--radius-sm);
 		border: 1px solid var(--color-border);
 		font: inherit;
+	}
+
+	.bulk-field input {
+		width: 4.5rem;
 	}
 
 	.bulk-preview {
@@ -572,7 +687,10 @@
 	}
 
 	.bulk-preview.error {
-		color: var(--color-crit);
+		position: static;
+		padding: 0;
+		border: none;
+		background: none;
 	}
 
 	.bulk-result {
@@ -610,9 +728,5 @@
 		background: none;
 		color: var(--color-text-muted);
 		cursor: pointer;
-	}
-
-	.add-room-form {
-		margin-top: var(--space-4);
 	}
 </style>
