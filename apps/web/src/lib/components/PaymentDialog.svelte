@@ -39,20 +39,36 @@
 	// Nachladen (siehe unten) soll die schon sichtbare Rechnung nicht jedes Mal
 	// kurz durch "Lade Rechnung …" ersetzen, das würde bei Sofortabrechnung
 	// (häufige Refreshes direkt nach dem Öffnen) nur flackern.
+	//
+	// `loadSeq` sequenziert überlappende Aufrufe (Ebene 11, hands-on gemeldet,
+	// 2026-08-08: reale Race gefunden -- direkt nach dem Öffnen laufen der
+	// eigene Anfangs-load() UND ein durch das echte 'orders'-SSE-Event
+	// ausgelöster Nachlade-load() oft fast gleichzeitig, v. a. bei
+	// Sofortabrechnung direkt nach dem Senden. Ohne Sequenzierung gewinnt
+	// einfach, wer zuerst ZURÜCKKOMMT, nicht wer zuletzt GESTARTET wurde --
+	// kam die ältere Antwort später zurück, überschrieb sie kommentarlos eine
+	// schon getroffene Nutzerauswahl bzw. eine schon vollständigere Rechnung
+	// mit einem veralteten Stand. Jeder load()-Aufruf bekommt jetzt eine
+	// eigene laufende Nummer und wendet sein Ergebnis nur an, wenn
+	// zwischenzeitlich kein neuerer load() gestartet wurde.
+	let loadSeq = 0;
 	async function load() {
+		const seq = ++loadSeq;
 		if (!bill) loading = true;
 		error = '';
 		try {
 			const fresh = await fetchTableBill(tableId);
+			if (seq !== loadSeq) return; // inzwischen überholt
 			bill = fresh;
 			// Standard: nichts vorausgewählt -- s. Kommentar oben.
 			selected = Object.fromEntries(fresh.lines.map((l) => [l.lineId, 0]));
 			givenText = '';
 			keepAsTip = false;
 		} catch (err) {
+			if (seq !== loadSeq) return;
 			error = err instanceof Error ? err.message : 'Rechnung konnte nicht geladen werden.';
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 	load();

@@ -145,4 +145,73 @@ describe('subscribeToEvents', () => {
 
 		expect(instances).toHaveLength(1);
 	});
+
+	/**
+	 * Echter Bug, gefunden beim manuellen Testen des Broadcast-Chats
+	 * (2026-08-08, "zwei Tabs mit zwei Usern... konnte dann aber keine
+	 * Nachricht mehr absenden"): jeder Aufrufer (catalog.svelte.ts,
+	 * connectionStatus.svelte.ts, broadcast.svelte.ts, ...) öffnete früher
+	 * seine EIGENE `EventSource` -- schon 3 dauerhaft offene Verbindungen pro
+	 * Tab, zwei Tabs schöpften damit Chromes 6-Verbindungen-pro-Origin-Limit
+	 * (HTTP/1.1) komplett aus, jede weitere Anfrage (z. B. `POST /broadcasts`)
+	 * blieb dann unbegrenzt hängen. Diese beiden Tests sichern die eigentliche
+	 * Reparatur ab: genau eine geteilte Verbindung, egal wie viele Abonnenten.
+	 */
+	it('teilt sich EINE EventSource-Verbindung über mehrere gleichzeitige Abonnenten', () => {
+		const first = vi.fn();
+		const second = vi.fn();
+		const stopFirst = subscribeToEvents(first);
+		const stopSecond = subscribeToEvents(second);
+
+		expect(instances).toHaveLength(1);
+
+		instances[0].onmessage?.({ data: '{"type":"broadcast"}' });
+		expect(first).toHaveBeenCalledWith({ type: 'broadcast' });
+		expect(second).toHaveBeenCalledWith({ type: 'broadcast' });
+
+		stopFirst();
+		stopSecond();
+	});
+
+	it('schließt die geteilte Verbindung erst, wenn der LETZTE Abonnent sich abmeldet', () => {
+		const first = vi.fn();
+		const second = vi.fn();
+		const stopFirst = subscribeToEvents(first);
+		const stopSecond = subscribeToEvents(second);
+
+		stopFirst();
+		expect(instances[0].closed).toBe(false); // zweiter Abonnent hört noch zu
+
+		stopSecond();
+		expect(instances[0].closed).toBe(true);
+	});
+
+	/**
+	 * Bewusst KEIN sofortiger Nachlade-Ruf für einen später hinzukommenden
+	 * Abonnenten auf eine schon offene Verbindung -- ein früherer Versuch
+	 * genau das zu tun lief real gegen PaymentDialog.svelte's eigenen
+	 * load()-Aufruf beim Öffnen: der dadurch ausgelöste zweite, redundante
+	 * Ladevorgang konnte NACH einer schon getroffenen Nutzerauswahl
+	 * zurückkommen und sie kommentarlos zurücksetzen (siehe Kommentar in
+	 * sse.ts). Jeder Aufrufer holt seinen Anfangszustand deshalb selbst,
+	 * unabhängig von SSE -- dieser Kanal liefert nur, was danach passiert.
+	 */
+	it('ein später hinzukommender Abonnent bekommt KEINEN sofortigen Nachlade-Ruf, nur eine geteilte Verbindung', () => {
+		const first = vi.fn();
+		const stopFirst = subscribeToEvents(first);
+		instances[0].triggerOpen();
+
+		const second = vi.fn();
+		const stopSecond = subscribeToEvents(second);
+
+		expect(instances).toHaveLength(1); // keine zweite Verbindung
+		expect(second).not.toHaveBeenCalled();
+
+		// Aber künftige echte Events erreichen ihn ganz normal.
+		instances[0].onmessage?.({ data: '{"type":"orders"}' });
+		expect(second).toHaveBeenCalledWith({ type: 'orders' });
+
+		stopFirst();
+		stopSecond();
+	});
 });
