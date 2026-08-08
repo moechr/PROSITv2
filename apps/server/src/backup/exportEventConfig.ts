@@ -15,6 +15,7 @@ export interface EventConfigPayload {
 		tipAsChangeEnabled: boolean;
 		graceHoldEnabled: boolean;
 		keepUnprintedVisible: boolean;
+		confirmBeforePayment: boolean;
 	};
 	categories: { name: string; sortOrder: number }[];
 	products: {
@@ -48,9 +49,10 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				tip_as_change_enabled: boolean;
 				grace_hold_enabled: boolean;
 				keep_unprinted_visible: boolean;
+				confirm_before_payment: boolean;
 			}>(
 				`select name, hybrid_mode_enabled, sofortabrechnung_enabled, tip_as_change_enabled,
-				        grace_hold_enabled, keep_unprinted_visible
+				        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment
 				 from events where id = $1`,
 				[eventId]
 			),
@@ -135,7 +137,8 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 			sofortabrechnungEnabled: eventRow.rows[0].sofortabrechnung_enabled,
 			tipAsChangeEnabled: eventRow.rows[0].tip_as_change_enabled,
 			graceHoldEnabled: eventRow.rows[0].grace_hold_enabled,
-			keepUnprintedVisible: eventRow.rows[0].keep_unprinted_visible
+			keepUnprintedVisible: eventRow.rows[0].keep_unprinted_visible,
+			confirmBeforePayment: eventRow.rows[0].confirm_before_payment
 		},
 		categories: categories.rows.map((c) => ({ name: c.name, sortOrder: c.sort_order })),
 		products: products.rows.map((p) => ({

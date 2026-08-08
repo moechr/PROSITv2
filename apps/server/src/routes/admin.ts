@@ -168,9 +168,11 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			tip_as_change_enabled: boolean;
 			grace_hold_enabled: boolean;
 			keep_unprinted_visible: boolean;
+			confirm_before_payment: boolean;
+			verwaltung_pin: string | null;
 		}>(
 			`select id, name, hybrid_mode_enabled, sofortabrechnung_enabled, tip_as_change_enabled,
-			        grace_hold_enabled, keep_unprinted_visible
+			        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, verwaltung_pin
 			 from events order by created_at desc limit 1`
 		);
 		const event = rows[0];
@@ -182,8 +184,49 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			sofortabrechnungEnabled: event.sofortabrechnung_enabled,
 			tipAsChangeEnabled: event.tip_as_change_enabled,
 			graceHoldEnabled: event.grace_hold_enabled,
-			keepUnprintedVisible: event.keep_unprinted_visible
+			keepUnprintedVisible: event.keep_unprinted_visible,
+			confirmBeforePayment: event.confirm_before_payment,
+			// Der PIN selbst geht NIE ans Netz -- jedes Gerät ruft /event ab
+			// (catalog.svelte.ts), auch Bedienung/Ausgabe, die nie in die
+			// Verwaltung kommen. Nur ob überhaupt einer gesetzt ist.
+			verwaltungPinSet: event.verwaltung_pin !== null
 		});
+	});
+
+	/**
+	 * PIN-Sperre fürs Verwaltungsmenü (Ebene 11, hands-on gemeldet,
+	 * 2026-08-08: "das verwaltungsmenü soll über eine pin gesperrt sein") --
+	 * rein clientseitig durchgesetzt ((verwaltung)/+layout.svelte zeigt sonst
+	 * eine Eingabemaske statt der Tabs/Inhalte), kein echter serverseitiger
+	 * Schutz der übrigen Admin-Routen (siehe docs/architecture.md "kein
+	 * Kassen-Login" -- PROSIT hat bewusst keine Sessions/Tokens). Schützt
+	 * gegen zufälligen Zugriff (Neugier, unbeaufsichtigtes Gerät), nicht
+	 * gegen jemanden, der gezielt die API selbst anspricht.
+	 */
+	app.post('/verwaltung-pin/verify', async (request, reply) => {
+		const body = z.object({ pin: z.string() }).safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rows } = await pool.query<{ verwaltung_pin: string | null }>(
+			'select verwaltung_pin from events order by created_at desc limit 1'
+		);
+		const stored = rows[0]?.verwaltung_pin ?? null;
+		if (stored === null || stored !== body.data.pin) return reply.code(403).send({ ok: false });
+		return reply.send({ ok: true });
+	});
+
+	/** Setzt/ändert/löscht den Verwaltungs-PIN -- `pin: null` deaktiviert die Sperre wieder. */
+	app.patch('/verwaltung-pin', async (request, reply) => {
+		const body = z.object({ pin: z.string().min(1).nullable() }).safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		await pool.query('update events set verwaltung_pin = $2 where id = $1', [eventId, body.data.pin]);
+		return reply.send({ verwaltungPinSet: body.data.pin !== null });
 	});
 
 	/**
@@ -204,7 +247,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 				sofortabrechnungEnabled: z.boolean(),
 				tipAsChangeEnabled: z.boolean(),
 				graceHoldEnabled: z.boolean(),
-				keepUnprintedVisible: z.boolean()
+				keepUnprintedVisible: z.boolean(),
+				confirmBeforePayment: z.boolean()
 			})
 			.safeParse(request.body);
 		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
@@ -215,7 +259,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 
 		await pool.query(
 			`update events set name = $2, hybrid_mode_enabled = $3, sofortabrechnung_enabled = $4,
-			        tip_as_change_enabled = $5, grace_hold_enabled = $6, keep_unprinted_visible = $7
+			        tip_as_change_enabled = $5, grace_hold_enabled = $6, keep_unprinted_visible = $7,
+			        confirm_before_payment = $8
 			 where id = $1`,
 			[
 				eventId,
@@ -224,7 +269,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 				body.data.sofortabrechnungEnabled,
 				body.data.tipAsChangeEnabled,
 				body.data.graceHoldEnabled,
-				body.data.keepUnprintedVisible
+				body.data.keepUnprintedVisible,
+				body.data.confirmBeforePayment
 			]
 		);
 		eventBus.publish({ type: 'menu' });

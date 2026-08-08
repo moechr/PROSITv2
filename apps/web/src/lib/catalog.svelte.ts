@@ -87,13 +87,16 @@ export interface EventSettings {
 	tipAsChangeEnabled: boolean;
 	graceHoldEnabled: boolean;
 	keepUnprintedVisible: boolean;
+	/** Bestätigungsdialog vor "Als bezahlt markieren" (Ebene 11, Bassist-Vorbild `payment.confirm`, hands-on gemeldet 2026-08-08) -- gegen Fehltipps beim Kassieren. */
+	confirmBeforePayment: boolean;
 }
 
 const DEFAULT_EVENT_SETTINGS: EventSettings = {
 	sofortabrechnungEnabled: false,
 	tipAsChangeEnabled: false,
 	graceHoldEnabled: false,
-	keepUnprintedVisible: false
+	keepUnprintedVisible: false,
+	confirmBeforePayment: false
 };
 
 /**
@@ -159,7 +162,8 @@ class Catalog {
 				sofortabrechnungEnabled: event.sofortabrechnungEnabled,
 				tipAsChangeEnabled: event.tipAsChangeEnabled,
 				graceHoldEnabled: event.graceHoldEnabled,
-				keepUnprintedVisible: event.keepUnprintedVisible
+				keepUnprintedVisible: event.keepUnprintedVisible,
+				confirmBeforePayment: event.confirmBeforePayment
 			};
 			this.error = null;
 			this.loaded = true;
@@ -209,7 +213,8 @@ class Catalog {
 				sofortabrechnungEnabled: event.sofortabrechnungEnabled,
 				tipAsChangeEnabled: event.tipAsChangeEnabled,
 				graceHoldEnabled: event.graceHoldEnabled,
-				keepUnprintedVisible: event.keepUnprintedVisible
+				keepUnprintedVisible: event.keepUnprintedVisible,
+				confirmBeforePayment: event.confirmBeforePayment
 			};
 			this.persistCache();
 		} catch {

@@ -5,6 +5,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
 	import LineEditor from '$lib/components/LineEditor.svelte';
+	import MessagesButton from '$lib/components/MessagesButton.svelte';
 	import PaymentDialog from '$lib/components/PaymentDialog.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import TableOrderStatus from '$lib/components/TableOrderStatus.svelte';
@@ -291,6 +292,7 @@
 	<p class="missing">Tisch nicht gefunden. <a href="/tables">Zurück zu den Tischen</a></p>
 {:else}
 	<header class="topbar">
+		<MessagesButton />
 		<button class="back" onclick={() => goto('/tables')} aria-label="Zurück">&#8617;</button>
 		<div class="title">
 			<p class="room">{table.roomLabel}</p>

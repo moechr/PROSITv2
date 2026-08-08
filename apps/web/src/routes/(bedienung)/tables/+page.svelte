@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
+	import MessagesButton from '$lib/components/MessagesButton.svelte';
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { fetchTableOverview, POLL_INTERVAL_MS, type TableOverview } from '$lib/orderstate/api';
@@ -60,6 +61,7 @@
 </script>
 
 <header class="topbar">
+	<MessagesButton />
 	<h1>Tische</h1>
 	<button class="quick-jump-toggle" onclick={() => (quickJumpOpen = !quickJumpOpen)}>
 		# Tischnummer
@@ -136,16 +138,22 @@
 	.topbar {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
+		gap: var(--space-3);
 		padding: var(--space-4);
 	}
 
 	h1 {
+		flex: 1;
+		min-width: 0;
 		margin: 0;
 		font-size: 1.4rem;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 	}
 
 	.quick-jump-toggle {
+		flex-shrink: 0;
 		min-height: var(--tap-min);
 		padding: 0 var(--space-4);
 		border-radius: var(--radius);

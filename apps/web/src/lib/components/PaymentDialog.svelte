@@ -243,8 +243,24 @@
 	);
 	let givenTooLow = $derived(givenAmount !== null && givenAmount < selectedTotal);
 
+	/**
+	 * Optionale Rückfrage vor dem eigentlichen Buchen (Ebene 11, Bassist-
+	 * Vorbild `payment.confirm`, hands-on gemeldet 2026-08-08: "was ist mit
+	 * dem bestätigen vor Barzahlung gemeint? baue es einfach mal ein.") --
+	 * global über die Verwaltung ein-/ausschaltbar (`catalog.eventSettings.
+	 * confirmBeforePayment`), gegen Fehltipps beim schnellen Kassieren.
+	 * PROSIT unterscheidet bewusst nicht zwischen bar/Karte (siehe
+	 * docs/architecture.md, "keine Zahlungsarten-Matrix"), die Rückfrage gilt
+	 * deshalb für jede Zahlung. `window.confirm` explizit qualifiziert, weil
+	 * diese Funktion selbst `confirm` heißt und das globale `confirm()`
+	 * sonst sich selbst statt den Browser-Dialog aufrufen würde.
+	 */
 	async function confirm() {
 		if (!bill || !hasSelection || givenTooLow) return;
+		if (catalog.eventSettings.confirmBeforePayment) {
+			const label = isFullSelection ? 'die Gesamtsumme' : 'den Teilbetrag';
+			if (!window.confirm(`${selectedTotal.toFixed(2)} € (${label}) jetzt als bezahlt markieren?`)) return;
+		}
 		const lines = bill.lines
 			.filter((l) => (selected[l.lineId] ?? 0) > 0)
 			.map((l) => ({ lineId: l.lineId, qty: selected[l.lineId] }));

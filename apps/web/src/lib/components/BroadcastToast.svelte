@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { broadcast } from '$lib/broadcast.svelte';
+	import { broadcast, formatBroadcastTime } from '$lib/broadcast.svelte';
 	import BroadcastSheet from './BroadcastSheet.svelte';
 
 	/**
@@ -44,7 +44,10 @@
 				</svg>
 			</span>
 			<span class="body">
-				<span class="sender">{msg.senderName}</span>
+				<span class="meta">
+					<span class="sender">{msg.senderName}</span>
+					<span class="time">{formatBroadcastTime(msg.createdAt)}</span>
+				</span>
 				<span class="text">{msg.message}</span>
 			</span>
 		</button>
@@ -108,10 +111,21 @@
 		gap: 0.1em;
 	}
 
+	.meta {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2);
+	}
+
 	.sender {
 		font-weight: 700;
 		font-size: 0.8rem;
 		opacity: 0.9;
+	}
+
+	.time {
+		font-size: 0.72rem;
+		opacity: 0.75;
 	}
 
 	.text {

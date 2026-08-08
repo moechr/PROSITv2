@@ -25,8 +25,10 @@ async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string 
  * Bewusst NICHT enthalten: Bestellhistorie/Zahlungen/Logs (Betriebsdaten,
  * kein Konfigurationsstand -- dafür ist das separat vorgemerkte pg_dump-
  * Backup für Hardware-Totalausfall gedacht, 1:1-Wiederherstellung auf ein
- * identisches System) und Drucker-Instanzen/-Zuordnung (Venue-spezifische
- * Hardware, ergibt an einem neuen Standort ohnehin keinen Sinn).
+ * identisches System), Drucker-Instanzen/-Zuordnung (Venue-spezifische
+ * Hardware, ergibt an einem neuen Standort ohnehin keinen Sinn) und der
+ * Verwaltungs-PIN (Ebene 11, `events.verwaltung_pin`) -- ein Zugriffs-Geheimnis
+ * gehört nicht in eine Datei, die man an andere Systeme/Personen weiterreicht.
  *
  * Cross-Referenzen (Produkt->Kategorie/Station/Zutaten, Tisch->Raum) laufen
  * bewusst über NAMEN statt IDs -- IDs sind pro System neu vergebene UUIDs,

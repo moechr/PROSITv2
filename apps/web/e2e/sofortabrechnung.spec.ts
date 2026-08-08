@@ -22,17 +22,20 @@ const API_BASE = 'http://localhost:3000';
 const TABLE = 'Tisch 11';
 const PRODUCT = 'Radler 0,5l';
 
+/**
+ * `...event` statt jedes Feld einzeln aufzuzählen (Regression gefunden,
+ * 2026-08-08: diese Funktion listete die Felder einzeln auf, verpasste dabei
+ * das später dazugekommene `confirmBeforePayment` -- der Server lehnt den
+ * PATCH seitdem mit 400 ab, `sofortabrechnungEnabled` wurde nie wirklich
+ * gesetzt, der Test schlug ohne erkennbaren Zusammenhang fehl. Spread ist
+ * robust gegen jedes künftige neue Event-Feld, ohne diese Funktion jedes Mal
+ * mitpflegen zu müssen -- `id`/`verwaltungPinSet` extra rausgenommen, weil
+ * `PATCH /event` die nicht im Body erwartet.
+ */
 async function setSofortabrechnung(request: import('@playwright/test').APIRequestContext, enabled: boolean) {
-	const event = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());
 	await request.patch(`${API_BASE}/event`, {
-		data: {
-			name: event.name,
-			hybridModeEnabled: event.hybridModeEnabled,
-			sofortabrechnungEnabled: enabled,
-			tipAsChangeEnabled: event.tipAsChangeEnabled,
-			graceHoldEnabled: event.graceHoldEnabled,
-			keepUnprintedVisible: event.keepUnprintedVisible
-		}
+		data: { ...event, sofortabrechnungEnabled: enabled }
 	});
 }
 

@@ -425,6 +425,9 @@ export interface AdminEvent {
 	tipAsChangeEnabled: boolean;
 	graceHoldEnabled: boolean;
 	keepUnprintedVisible: boolean;
+	confirmBeforePayment: boolean;
+	/** Nur OB ein PIN gesetzt ist -- der PIN-Wert selbst geht nie ans Netz, siehe verifyVerwaltungPin/setVerwaltungPin unten. */
+	verwaltungPinSet: boolean;
 }
 
 export async function fetchEvent(): Promise<AdminEvent> {
@@ -432,7 +435,7 @@ export async function fetchEvent(): Promise<AdminEvent> {
 	return res.json();
 }
 
-export async function saveEvent(input: Omit<AdminEvent, 'id'>): Promise<void> {
+export async function saveEvent(input: Omit<AdminEvent, 'id' | 'verwaltungPinSet'>): Promise<void> {
 	await ok(
 		await fetch(`${apiBase}/event`, {
 			method: 'PATCH',
@@ -440,6 +443,38 @@ export async function saveEvent(input: Omit<AdminEvent, 'id'>): Promise<void> {
 			body: JSON.stringify(input)
 		}),
 		'Event konnte nicht gespeichert werden'
+	);
+}
+
+/**
+ * PIN-Sperre fürs Verwaltungsmenü (Ebene 11, hands-on gemeldet, 2026-08-08:
+ * "das verwaltungsmenü soll über eine pin gesperrt sein") -- eigene, kleine
+ * Routen statt am großen `saveEvent`-Formular mitzuhängen, weil der PIN
+ * selbst nie im normalen `GET /event`-Ergebnis mitgeschickt wird (das ruft
+ * jedes Gerät ab, auch Bedienung/Ausgabe). `verifyVerwaltungPin` liefert
+ * `true`/`false`, wirft nicht bei falschem PIN (kein Fehlerfall, sondern die
+ * erwartete "falsch eingegeben"-Antwort).
+ */
+export async function verifyVerwaltungPin(pin: string): Promise<boolean> {
+	const res = await fetch(`${apiBase}/verwaltung-pin/verify`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ pin })
+	});
+	if (res.status === 403) return false;
+	if (!res.ok) throw new Error(`PIN konnte nicht geprüft werden (${res.status})`);
+	return true;
+}
+
+/** `pin: null` entfernt die Sperre wieder. */
+export async function setVerwaltungPin(pin: string | null): Promise<void> {
+	await ok(
+		await fetch(`${apiBase}/verwaltung-pin`, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ pin })
+		}),
+		'PIN konnte nicht gespeichert werden'
 	);
 }
 
@@ -495,6 +530,7 @@ export interface EventConfigExport {
 		tipAsChangeEnabled: boolean;
 		graceHoldEnabled: boolean;
 		keepUnprintedVisible: boolean;
+		confirmBeforePayment: boolean;
 	};
 	categories: { name: string; sortOrder: number }[];
 	products: {

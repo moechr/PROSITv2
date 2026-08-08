@@ -25,7 +25,12 @@ test('Broadcast-Nachricht kommt auf einem zweiten Gerät an und markiert sich do
 	await loginAsBedienung(sender, 'Manuel');
 
 	await sender.getByRole('button', { name: 'Menü' }).click();
-	await sender.getByRole('button', { name: 'Nachrichten' }).click();
+	// `.messages-entry` statt eines Rollen-/Namens-Locators (hands-on-Regression
+	// gefunden, 2026-08-08): seit dem neuen direkten Nachrichten-Icon in der
+	// Bedienung (MessagesButton.svelte, "immer ganz links") gibt es zwei
+	// Buttons mit "Nachrichten" im zugänglichen Namen gleichzeitig sichtbar --
+	// die CSS-Klasse bleibt eindeutig.
+	await sender.locator('.messages-entry').click();
 	await sender.getByLabel('Nachricht', { exact: true }).fill(message);
 	await sender.getByRole('button', { name: 'Senden' }).click();
 	await expect(sender.getByText(message)).toBeVisible();
@@ -42,7 +47,7 @@ test('Broadcast-Nachricht kommt auf einem zweiten Gerät an und markiert sich do
 	await expect(menuButton.locator('.unread-dot')).toBeVisible({ timeout: 10000 });
 
 	await menuButton.click();
-	const messagesEntry = receiver.getByRole('button', { name: /Nachrichten/ });
+	const messagesEntry = receiver.locator('.messages-entry');
 	await expect(messagesEntry.locator('.unread-badge')).toBeVisible();
 	await messagesEntry.click();
 	// Der Dev-Fest-Seed sammelt über wiederholte Testläufe weitere

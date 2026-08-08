@@ -110,3 +110,20 @@ class Broadcast {
 }
 
 export const broadcast = new Broadcast();
+
+/**
+ * Lesbarer Zeitstempel für eine Nachricht (Ebene 11, hands-on gemeldet,
+ * 2026-08-08: "Bei den nachrichten selbst einen lesbaren zeitstempel dazu")
+ * -- die reine Uhrzeit reichte bisher, ist bei einem mehrtägigen Fest aber
+ * missverständlich (welcher Tag war das nochmal?), deshalb ab dem Vortag
+ * zusätzlich das Datum voranstellen. Gemeinsam von BroadcastSheet (Liste)
+ * und BroadcastToast (Live-Hinweis) genutzt statt zweimal dieselbe Logik zu
+ * pflegen.
+ */
+export function formatBroadcastTime(ts: number): string {
+	const date = new Date(ts);
+	const time = date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+	if (date.toDateString() === new Date().toDateString()) return time;
+	const dateText = date.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+	return `${dateText} ${time}`;
+}

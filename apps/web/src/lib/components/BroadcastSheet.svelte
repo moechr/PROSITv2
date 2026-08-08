@@ -2,7 +2,7 @@
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { scrollLock } from '$lib/scrollLock';
 	import { session } from '$lib/session.svelte';
-	import { broadcast } from '$lib/broadcast.svelte';
+	import { broadcast, formatBroadcastTime } from '$lib/broadcast.svelte';
 
 	let { onClose }: { onClose: () => void } = $props();
 
@@ -50,9 +50,6 @@
 		}
 	}
 
-	function formatTime(ts: number): string {
-		return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-	}
 </script>
 
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
@@ -74,7 +71,7 @@
 				<div class="message">
 					<div class="meta">
 						<span class="sender">{msg.senderName}</span>
-						<span class="time">{formatTime(msg.createdAt)}</span>
+						<span class="time">{formatBroadcastTime(msg.createdAt)}</span>
 					</div>
 					<p class="text">{msg.message}</p>
 				</div>

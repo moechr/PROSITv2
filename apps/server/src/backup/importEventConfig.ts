@@ -11,7 +11,8 @@ export const importEventConfigSchema = z.object({
 		sofortabrechnungEnabled: z.boolean(),
 		tipAsChangeEnabled: z.boolean(),
 		graceHoldEnabled: z.boolean(),
-		keepUnprintedVisible: z.boolean()
+		keepUnprintedVisible: z.boolean(),
+		confirmBeforePayment: z.boolean()
 	}),
 	categories: z.array(z.object({ name: z.string().min(1), sortOrder: z.number().int() })),
 	products: z.array(
@@ -74,7 +75,8 @@ export class UnknownReferenceError extends Error {}
 export async function importEventConfig(client: PoolClient, eventId: string, data: EventConfigImport): Promise<ImportSummary> {
 	await client.query(
 		`update events set name = $2, hybrid_mode_enabled = $3, sofortabrechnung_enabled = $4,
-		        tip_as_change_enabled = $5, grace_hold_enabled = $6, keep_unprinted_visible = $7
+		        tip_as_change_enabled = $5, grace_hold_enabled = $6, keep_unprinted_visible = $7,
+		        confirm_before_payment = $8
 		 where id = $1`,
 		[
 			eventId,
@@ -83,7 +85,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 			data.event.sofortabrechnungEnabled,
 			data.event.tipAsChangeEnabled,
 			data.event.graceHoldEnabled,
-			data.event.keepUnprintedVisible
+			data.event.keepUnprintedVisible,
+			data.event.confirmBeforePayment
 		]
 	);
 

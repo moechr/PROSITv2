@@ -1,9 +1,64 @@
 <script lang="ts">
 	import { page } from '$app/stores';
+	import { goto } from '$app/navigation';
 	import SettingsSheet from '$lib/components/SettingsSheet.svelte';
 	import { broadcast } from '$lib/broadcast.svelte';
+	import { fetchEvent } from '$lib/admin/api';
+	import { friendlyError } from '$lib/friendlyError';
+	import { verwaltungLock } from '$lib/verwaltungLock.svelte';
 
 	let { children } = $props();
+
+	/**
+	 * PIN-Sperre (Ebene 11, hands-on gemeldet, 2026-08-08: "das
+	 * verwaltungsmenü soll über eine pin gesperrt sein") -- `null` = noch am
+	 * Laden (kein "kurz alles sichtbar, dann Sperrbildschirm"-Flackern),
+	 * danach entweder gar kein PIN gesetzt (weiterhin frei zugänglich wie
+	 * bisher) oder gesperrt, bis `verwaltungLock.unlocked` stimmt. Bei jedem
+	 * Betreten dieses Layouts neu geprüft (nicht nur einmal beim App-Start),
+	 * damit ein frisch in der Event-Seite gesetzter PIN auch ohne Reload
+	 * sofort greift.
+	 */
+	let pinRequired = $state<boolean | null>(null);
+	let pinInput = $state('');
+	let pinError = $state('');
+	let checking = $state(false);
+
+	async function loadPinState() {
+		try {
+			const event = await fetchEvent();
+			pinRequired = event.verwaltungPinSet;
+		} catch {
+			// Netz kurz weg -- lieber vorsichtshalber sperren als versehentlich offenlassen.
+			pinRequired = true;
+		}
+	}
+	loadPinState();
+
+	async function submitPin() {
+		if (!pinInput.trim()) return;
+		checking = true;
+		pinError = '';
+		try {
+			const ok = await verwaltungLock.tryUnlock(pinInput.trim());
+			if (!ok) pinError = 'Falscher PIN.';
+			pinInput = '';
+		} catch (err) {
+			pinError = friendlyError(err, 'PIN konnte nicht geprüft werden');
+		} finally {
+			checking = false;
+		}
+	}
+
+	function leaveWithoutPin() {
+		verwaltungLock.lock();
+		goto('/');
+	}
+
+	/** Fokussiert das PIN-Feld beim Erscheinen -- `use:` statt `autofocus`-Attribut (a11y-Lint). */
+	function focusOnMount(node: HTMLElement) {
+		node.focus();
+	}
 
 	// Vereinheitlicht mit (bedienung)/(station): dasselbe Menü-Icon öffnet
 	// überall dasselbe SettingsSheet (Ansichtswechsel, Einstellungen,
@@ -33,31 +88,56 @@
 	];
 </script>
 
-<div class="shell">
-	<header class="topbar">
-		<h1>Verwaltung</h1>
-		<button class="menu" onclick={() => (settingsOpen = true)} aria-label="Menü">
-			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-				<path d="M4 6h16" />
-				<path d="M4 12h16" />
-				<path d="M4 18h16" />
-			</svg>
-			{#if broadcast.unreadCount > 0}
-				<span class="unread-dot"></span>
+{#if pinRequired === null}
+	<p class="loading">Lädt…</p>
+{:else if pinRequired && !verwaltungLock.unlocked}
+	<div class="lock-screen">
+		<h1>Verwaltung gesperrt</h1>
+		<p class="hint">Bitte PIN eingeben, um fortzufahren.</p>
+		<form onsubmit={(e) => (e.preventDefault(), submitPin())}>
+			<input
+				type="password"
+				inputmode="numeric"
+				autocomplete="off"
+				bind:value={pinInput}
+				placeholder="PIN"
+				aria-label="Verwaltungs-PIN"
+				use:focusOnMount
+			/>
+			{#if pinError}
+				<p class="error">{pinError}</p>
 			{/if}
-		</button>
-	</header>
-
-	<nav class="tabs">
-		{#each tabs as tab (tab.href)}
-			<a href={tab.href} class:active={$page.url.pathname === tab.href}>{tab.label}</a>
-		{/each}
-	</nav>
-
-	<div class="content">
-		{@render children()}
+			<button type="submit" disabled={checking || !pinInput.trim()}>{checking ? 'Prüft …' : 'Entsperren'}</button>
+		</form>
+		<button class="leave" onclick={leaveWithoutPin}>Zurück</button>
 	</div>
-</div>
+{:else}
+	<div class="shell">
+		<header class="topbar">
+			<h1>Verwaltung</h1>
+			<button class="menu" onclick={() => (settingsOpen = true)} aria-label="Menü">
+				<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M4 6h16" />
+					<path d="M4 12h16" />
+					<path d="M4 18h16" />
+				</svg>
+				{#if broadcast.unreadCount > 0}
+					<span class="unread-dot"></span>
+				{/if}
+			</button>
+		</header>
+
+		<nav class="tabs">
+			{#each tabs as tab (tab.href)}
+				<a href={tab.href} class:active={$page.url.pathname === tab.href}>{tab.label}</a>
+			{/each}
+		</nav>
+
+		<div class="content">
+			{@render children()}
+		</div>
+	</div>
+{/if}
 
 {#if settingsOpen}
 	<SettingsSheet onClose={() => (settingsOpen = false)} />
@@ -137,5 +217,76 @@
 	.content {
 		padding: var(--space-4);
 		max-width: 40rem;
+	}
+
+	.loading {
+		padding: var(--space-4);
+		color: var(--color-text-muted);
+	}
+
+	.lock-screen {
+		min-height: 100vh;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-3);
+		padding: var(--space-4);
+		text-align: center;
+	}
+
+	.lock-screen .hint {
+		margin: 0;
+		color: var(--color-text-muted);
+	}
+
+	.lock-screen form {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		width: 100%;
+		max-width: 16rem;
+	}
+
+	.lock-screen input {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		font: inherit;
+		font-size: 1.2rem;
+		text-align: center;
+		letter-spacing: 0.2em;
+	}
+
+	.lock-screen .error {
+		margin: 0;
+		color: var(--color-crit);
+		font-weight: 600;
+		font-size: 0.9rem;
+	}
+
+	.lock-screen button[type='submit'] {
+		min-height: var(--tap-min);
+		border-radius: var(--radius);
+		border: none;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.lock-screen button[type='submit']:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	.lock-screen .leave {
+		border: none;
+		background: none;
+		color: var(--color-text-muted);
+		font-weight: 600;
+		text-decoration: underline;
+		cursor: pointer;
 	}
 </style>

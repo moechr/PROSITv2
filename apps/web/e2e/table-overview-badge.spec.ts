@@ -38,18 +38,12 @@ test.beforeEach(async ({ request }) => {
 	// noch auf "an" stehen, falls deren Nachlauf-Reset ausgefallen ist. Der
 	// Zahldialog würde sonst nach "Bestellung senden" automatisch aufpoppen
 	// und den nachfolgenden "Zurück"-Klick blockieren, mit dieser Spec hier
-	// nichts zu tun.
-	const event = await request.get(`${API_BASE}/event`).then((r) => r.json());
-	await request.patch(`${API_BASE}/event`, {
-		data: {
-			name: event.name,
-			hybridModeEnabled: event.hybridModeEnabled,
-			sofortabrechnungEnabled: false,
-			tipAsChangeEnabled: event.tipAsChangeEnabled,
-			graceHoldEnabled: event.graceHoldEnabled,
-			keepUnprintedVisible: event.keepUnprintedVisible
-		}
-	});
+	// nichts zu tun. `...event` statt jedes Feld einzeln aufzuzählen
+	// (Regression gefunden, 2026-08-08: verpasste dabei das später
+	// dazugekommene `confirmBeforePayment`, der Server lehnte den PATCH
+	// seitdem mit 400 ab) -- robust gegen jedes künftige neue Event-Feld.
+	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	await request.patch(`${API_BASE}/event`, { data: { ...event, sofortabrechnungEnabled: false } });
 });
 
 test('Tischliste: Badge zeigt Anzahl noch offener Positionen, verschwindet sobald fertig', async ({ page, request }) => {

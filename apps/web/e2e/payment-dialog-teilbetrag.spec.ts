@@ -18,23 +18,20 @@ const API_BASE = 'http://localhost:3000';
 const TABLE = 'Tisch 12';
 const PRODUCT = 'Spezi 0,5l';
 
-/** Sofortabrechnung/"Rückgeld als Trinkgeld" sind seit Ebene 11 globale Event-Einstellungen (Verwaltung), kein Tisch-Flag/Menü-Umschalter mehr -- siehe admin.ts PATCH /event. */
+/**
+ * Sofortabrechnung/"Rückgeld als Trinkgeld" sind seit Ebene 11 globale
+ * Event-Einstellungen (Verwaltung), kein Tisch-Flag/Menü-Umschalter mehr --
+ * siehe admin.ts PATCH /event. `...event` statt jedes Feld einzeln
+ * aufzuzählen (Regression gefunden, 2026-08-08: verpasste dabei das später
+ * dazugekommene `confirmBeforePayment`, der Server lehnte den PATCH seitdem
+ * mit 400 ab) -- robust gegen jedes künftige neue Event-Feld.
+ */
 async function patchEventSettings(
 	request: import('@playwright/test').APIRequestContext,
 	patch: Partial<{ sofortabrechnungEnabled: boolean; tipAsChangeEnabled: boolean }>
 ) {
-	const event = await request.get(`${API_BASE}/event`).then((r) => r.json());
-	await request.patch(`${API_BASE}/event`, {
-		data: {
-			name: event.name,
-			hybridModeEnabled: event.hybridModeEnabled,
-			sofortabrechnungEnabled: event.sofortabrechnungEnabled,
-			tipAsChangeEnabled: event.tipAsChangeEnabled,
-			graceHoldEnabled: event.graceHoldEnabled,
-			keepUnprintedVisible: event.keepUnprintedVisible,
-			...patch
-		}
-	});
+	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	await request.patch(`${API_BASE}/event`, { data: { ...event, ...patch } });
 }
 
 test.beforeEach(async ({ request }) => {

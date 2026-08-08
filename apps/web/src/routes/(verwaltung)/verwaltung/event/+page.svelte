@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { friendlyError } from '$lib/friendlyError';
-	import { fetchEvent, saveEvent, type AdminEvent } from '$lib/admin/api';
+	import { fetchEvent, saveEvent, setVerwaltungPin, type AdminEvent } from '$lib/admin/api';
 
 	/**
 	 * Event-Profil (Ebene 11) -- entspricht Bassists `info`/Betriebs-
@@ -30,6 +30,7 @@
 	let tipAsChangeEnabled = $state(false);
 	let graceHoldEnabled = $state(false);
 	let keepUnprintedVisible = $state(false);
+	let confirmBeforePayment = $state(false);
 
 	async function load() {
 		loading = true;
@@ -41,6 +42,7 @@
 			tipAsChangeEnabled = event.tipAsChangeEnabled;
 			graceHoldEnabled = event.graceHoldEnabled;
 			keepUnprintedVisible = event.keepUnprintedVisible;
+			confirmBeforePayment = event.confirmBeforePayment;
 			error = null;
 		} catch (err) {
 			error = friendlyError(err, 'Event konnte nicht geladen werden');
@@ -50,6 +52,51 @@
 	}
 
 	load();
+
+	/**
+	 * PIN-Sperre fürs Verwaltungsmenü (Ebene 11, hands-on gemeldet,
+	 * 2026-08-08: "das verwaltungsmenü soll über eine pin gesperrt sein") --
+	 * eigener kleiner Abschnitt statt am großen Formular oben mitzuhängen:
+	 * der PIN-Wert selbst ist nie Teil von `event`/`fetchEvent()`
+	 * (siehe admin/api.ts), nur `verwaltungPinSet` (ob überhaupt einer da
+	 * ist), deshalb auch ein eigener Speichern-Weg.
+	 */
+	let pinInput = $state('');
+	let pinBusy = $state(false);
+	let pinError = $state('');
+	let pinSavedNotice = $state(false);
+
+	async function savePin() {
+		const trimmed = pinInput.trim();
+		if (!trimmed) return;
+		pinBusy = true;
+		pinError = '';
+		try {
+			await setVerwaltungPin(trimmed);
+			event = event ? { ...event, verwaltungPinSet: true } : event;
+			pinInput = '';
+			pinSavedNotice = true;
+			setTimeout(() => (pinSavedNotice = false), 2500);
+		} catch (err) {
+			pinError = friendlyError(err, 'PIN konnte nicht gespeichert werden');
+		} finally {
+			pinBusy = false;
+		}
+	}
+
+	async function removePin() {
+		if (!confirm('PIN-Sperre wirklich entfernen? Die Verwaltung ist danach für alle Geräte ohne PIN erreichbar.')) return;
+		pinBusy = true;
+		pinError = '';
+		try {
+			await setVerwaltungPin(null);
+			event = event ? { ...event, verwaltungPinSet: false } : event;
+		} catch (err) {
+			pinError = friendlyError(err, 'PIN konnte nicht entfernt werden');
+		} finally {
+			pinBusy = false;
+		}
+	}
 
 	async function save() {
 		const trimmed = name.trim();
@@ -62,7 +109,8 @@
 			sofortabrechnungEnabled,
 			tipAsChangeEnabled,
 			graceHoldEnabled,
-			keepUnprintedVisible
+			keepUnprintedVisible,
+			confirmBeforePayment
 		};
 		try {
 			await saveEvent(patch);
@@ -119,6 +167,14 @@
 			<p class="field-hint">Blendet im Zahldialog die Option "Gast lässt das Rückgeld als Trinkgeld da" ein.</p>
 
 			<label class="checkbox-field">
+				<input type="checkbox" bind:checked={confirmBeforePayment} />
+				Bestätigung vor dem Kassieren
+			</label>
+			<p class="field-hint">
+				Zeigt vor "Als bezahlt markieren" eine kurze Rückfrage mit dem Betrag -- gegen Fehltipps beim schnellen Kassieren.
+			</p>
+
+			<label class="checkbox-field">
 				<input type="checkbox" bind:checked={graceHoldEnabled} />
 				Kurze Halte-Pause vor dem Nachrücken
 			</label>
@@ -139,6 +195,41 @@
 			<button type="submit" disabled={saving}>Speichern</button>
 			{#if savedNotice}<span class="saved">Gespeichert.</span>{/if}
 		</form>
+	{/if}
+</section>
+
+<section>
+	<h2>Zugriff</h2>
+	<p class="hint">
+		{#if event?.verwaltungPinSet}
+			PIN-Sperre ist aktiv -- die Verwaltung fragt bei jedem frischen Seitenaufruf danach.
+		{:else}
+			Kein PIN gesetzt -- die Verwaltung ist frei zugänglich, ohne Rückfrage.
+		{/if}
+	</p>
+
+	{#if pinError}
+		<p class="error">{pinError}</p>
+	{/if}
+
+	{#if !loading}
+		<form class="pin-form" onsubmit={(e) => (e.preventDefault(), savePin())}>
+			<input
+				type="password"
+				inputmode="numeric"
+				autocomplete="off"
+				bind:value={pinInput}
+				placeholder={event?.verwaltungPinSet ? 'Neuer PIN' : 'PIN festlegen'}
+				aria-label="Verwaltungs-PIN"
+			/>
+			<button type="submit" disabled={pinBusy || !pinInput.trim()}>
+				{event?.verwaltungPinSet ? 'PIN ändern' : 'PIN setzen'}
+			</button>
+			{#if event?.verwaltungPinSet}
+				<button type="button" class="danger" disabled={pinBusy} onclick={removePin}>PIN entfernen</button>
+			{/if}
+		</form>
+		{#if pinSavedNotice}<span class="saved">Gespeichert.</span>{/if}
 	{/if}
 </section>
 
@@ -226,5 +317,45 @@
 	.saved {
 		font-size: 0.85rem;
 		color: var(--color-ok, var(--color-accent));
+	}
+
+	.pin-form {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		max-width: 24rem;
+	}
+
+	.pin-form input {
+		flex: 1;
+		min-width: 8rem;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		font: inherit;
+		color: var(--color-text);
+	}
+
+	.pin-form button {
+		flex-shrink: 0;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-4);
+		border-radius: var(--radius-sm);
+		border: none;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.pin-form button:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	.pin-form button.danger {
+		background: var(--color-crit-bg);
+		color: var(--color-crit);
 	}
 </style>
