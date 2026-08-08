@@ -184,6 +184,127 @@ export async function previewBonSettings(settings: Partial<BonSettings>): Promis
 	return data.preview;
 }
 
+/**
+ * Personal-Verwaltung (Ebene 11) -- `role` entspricht der bestehenden
+ * DB-Check-Constraint auf `staff.role`. Kein Passwort-Hashing, `pin`
+ * bleibt Klartext (Projekt-Entscheidung "kein Kassen-Login").
+ */
+export interface AdminStaff {
+	id: string;
+	name: string;
+	role: 'kellner' | 'station' | 'admin';
+	pin: string | null;
+}
+
+export type StaffInput = Omit<AdminStaff, 'id'>;
+
+export async function fetchStaff(): Promise<AdminStaff[]> {
+	const res = await ok(await fetch(`${apiBase}/staff`), 'Personal konnte nicht geladen werden');
+	const data = (await res.json()) as { staff: AdminStaff[] };
+	return data.staff;
+}
+
+export async function createStaff(input: StaffInput): Promise<{ id: string }> {
+	const res = await ok(
+		await fetch(`${apiBase}/staff`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(input)
+		}),
+		'Person konnte nicht angelegt werden'
+	);
+	return res.json();
+}
+
+export async function updateStaff(id: string, input: StaffInput): Promise<void> {
+	await ok(
+		await fetch(`${apiBase}/staff/${id}`, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(input)
+		}),
+		'Person konnte nicht gespeichert werden'
+	);
+}
+
+export async function deleteStaff(id: string): Promise<void> {
+	await ok(await fetch(`${apiBase}/staff/${id}`, { method: 'DELETE' }), 'Person konnte nicht gelöscht werden');
+}
+
+/**
+ * Stationen-Stammdaten (Ebene 11) -- Name/Druckzeitpunkt/Änderungsfenster.
+ * Die Druckerzuordnung selbst (`printInstanceId`) bleibt auf der
+ * bestehenden Drucker-Seite (`assignStationPrinter` oben), hier nur zum
+ * Lesen mitgeführt, damit die Stationen-Liste vollständig ist.
+ */
+export interface AdminStation {
+	id: string;
+	name: string;
+	printTiming: 'eingang' | 'fertigstellung';
+	releaseDelaySeconds: number;
+	printInstanceId: string | null;
+}
+
+export type StationInput = Omit<AdminStation, 'id' | 'printInstanceId'>;
+
+export async function fetchStationsAdmin(): Promise<AdminStation[]> {
+	const res = await ok(await fetch(`${apiBase}/stations`), 'Stationen konnten nicht geladen werden');
+	const data = (await res.json()) as { stations: AdminStation[] };
+	return data.stations;
+}
+
+export async function createStation(input: StationInput): Promise<{ id: string }> {
+	const res = await ok(
+		await fetch(`${apiBase}/stations`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(input)
+		}),
+		'Station konnte nicht angelegt werden'
+	);
+	return res.json();
+}
+
+export async function updateStation(id: string, input: StationInput): Promise<void> {
+	await ok(
+		await fetch(`${apiBase}/stations/${id}`, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(input)
+		}),
+		'Station konnte nicht gespeichert werden'
+	);
+}
+
+/** Löscht auch bei bestehenden Produktzuordnungen (`product_stations` CASCADE) -- `unroutedProducts` zeigt der UI, welche Produkte danach ohne Station dastehen. */
+export async function deleteStation(id: string): Promise<{ unroutedProducts: string[] }> {
+	const res = await ok(await fetch(`${apiBase}/stations/${id}`, { method: 'DELETE' }), 'Station konnte nicht gelöscht werden');
+	return res.json();
+}
+
+/** Event-Profil (Ebene 11) -- ein deployter Server bedient genau ein laufendes Fest, deshalb ohne `:id`. */
+export interface AdminEvent {
+	id: string;
+	name: string;
+	hybridModeEnabled: boolean;
+}
+
+export async function fetchEvent(): Promise<AdminEvent> {
+	const res = await ok(await fetch(`${apiBase}/event`), 'Event konnte nicht geladen werden');
+	return res.json();
+}
+
+export async function saveEvent(input: Omit<AdminEvent, 'id'>): Promise<void> {
+	await ok(
+		await fetch(`${apiBase}/event`, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(input)
+		}),
+		'Event konnte nicht gespeichert werden'
+	);
+}
+
 export interface QueuedPrintJob {
 	id: string;
 	createdAt: number;

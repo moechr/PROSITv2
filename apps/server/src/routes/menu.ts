@@ -250,8 +250,14 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		const eventId = await currentEventId(pool);
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
-		const { rows } = await pool.query<{ id: string; name: string; print_timing: string; print_instance_id: string | null }>(
-			'select id, name, print_timing, print_instance_id from stations where event_id = $1 order by sort_order, name',
+		const { rows } = await pool.query<{
+			id: string;
+			name: string;
+			print_timing: string;
+			print_instance_id: string | null;
+			release_delay_seconds: number;
+		}>(
+			'select id, name, print_timing, print_instance_id, release_delay_seconds from stations where event_id = $1 order by sort_order, name',
 			[eventId]
 		);
 		return reply.send({
@@ -259,7 +265,8 @@ export function registerMenuRoutes(app: FastifyInstance) {
 				id: s.id,
 				name: s.name,
 				printTiming: s.print_timing,
-				printInstanceId: s.print_instance_id
+				printInstanceId: s.print_instance_id,
+				releaseDelaySeconds: s.release_delay_seconds
 			}))
 		});
 	});
@@ -467,6 +474,24 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			return reply.code(409).send({
 				error: 'ingredient_in_use',
 				message: `Wird noch als Zutat verwendet in: ${usedBy.map((r) => r.name).join(', ')}. Dort zuerst entfernen.`
+			});
+		}
+
+		/**
+		 * `order_lines.product_id` steht seit `0004_teardown_cascade.sql` auf
+		 * `on delete cascade` (bewusst, damit ein komplettes Event-Löschen
+		 * durchkaskadiert) -- ein rohes `delete from products` würde hier also
+		 * NICHT mit 23503 scheitern, sondern still echte Bestellhistorie
+		 * mitlöschen. Deshalb explizit vorab prüfen statt (wie vorher) auf den
+		 * nie eintretenden FK-Fehler zu warten -- derselbe Fehlerklasse wie der
+		 * schon behobene Zutaten-Cascade-Bug, hier aber mit echten
+		 * Bestelldaten statt nur einer Zutatenliste.
+		 */
+		const { rows: ordered } = await pool.query('select 1 from order_lines where product_id = $1 limit 1', [params.data.id]);
+		if (ordered.length > 0) {
+			return reply.code(409).send({
+				error: 'in_use',
+				message: 'Produkt wurde bereits bestellt und kann deshalb nicht gelöscht werden -- stattdessen Bestand auf 0 setzen.'
 			});
 		}
 
