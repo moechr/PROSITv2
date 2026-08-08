@@ -1,0 +1,182 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { getPool } from '../db.js';
+
+/** Dieselbe "das aktuelle Event"-Konvention wie in menu.ts/orderStatus.ts/printing.ts -- siehe dortige Begründung. */
+async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string | null> {
+	const { rows } = await pool.query<{ id: string }>('select id from events order by created_at desc limit 1');
+	return rows[0]?.id ?? null;
+}
+
+/**
+ * Verwaltungsbereiche, die weder zur Speisekarte/zum Sitzplan (menu.ts) noch
+ * zur Druckwarteschlange (printing.ts) gehören (Ebene 11): Personal,
+ * Stationen-Stammdaten (Name/Druckzeitpunkt/Änderungsfenster -- die
+ * Drucker-*Zuordnung* einer Station bleibt bewusst in printing.ts, dort
+ * schon vorhanden und getestet) und das Event-Profil selbst.
+ */
+export function registerAdminRoutes(app: FastifyInstance) {
+	// ── Personal ──────────────────────────────────────────────────────────
+	// Kein Passwort-Hashing, `pin` bleibt Klartext (Projekt-Entscheidung:
+	// "kein Kassen-Login", siehe docs/architecture.md) -- dieselbe
+	// `staff.pin`-Spalte, die es schon vor diesem Admin-UI gab.
+
+	app.get('/staff', async (_request, reply) => {
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const { rows } = await pool.query<{ id: string; name: string; role: string; pin: string | null }>(
+			'select id, name, role, pin from staff where event_id = $1 order by name',
+			[eventId]
+		);
+		return reply.send({ staff: rows.map((s) => ({ id: s.id, name: s.name, role: s.role, pin: s.pin })) });
+	});
+
+	const staffBody = z.object({
+		name: z.string().min(1),
+		role: z.enum(['kellner', 'station', 'admin']),
+		pin: z.string().nullable()
+	});
+
+	app.post('/staff', async (request, reply) => {
+		const body = staffBody.safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const {
+			rows: [row]
+		} = await pool.query<{ id: string }>('insert into staff (event_id, name, role, pin) values ($1, $2, $3, $4) returning id', [
+			eventId,
+			body.data.name,
+			body.data.role,
+			body.data.pin
+		]);
+		return reply.code(201).send({ id: row.id });
+	});
+
+	app.patch('/staff/:id', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		const body = staffBody.safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rowCount } = await pool.query('update staff set name = $2, role = $3, pin = $4 where id = $1', [
+			params.data.id,
+			body.data.name,
+			body.data.role,
+			body.data.pin
+		]);
+		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+		return reply.send({ id: params.data.id });
+	});
+
+	/** `orders.staff_id`/`order_lines.finished_by`/`cancelled_by` stehen auf `on delete set null` -- unkritisch, kein Vorab-Check wie bei Produkten/Kategorien nötig. */
+	app.delete('/staff/:id', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rowCount } = await pool.query('delete from staff where id = $1', [params.data.id]);
+		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+		return reply.send({ id: params.data.id });
+	});
+
+	// ── Stationen (Stammdaten) ───────────────────────────────────────────
+	// Druckerzuordnung bleibt in printing.ts (PATCH /stations/:id/print-instance).
+
+	const stationBody = z.object({
+		name: z.string().min(1),
+		printTiming: z.enum(['eingang', 'fertigstellung']),
+		releaseDelaySeconds: z.number().int().min(0)
+	});
+
+	app.post('/stations', async (request, reply) => {
+		const body = stationBody.safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const {
+			rows: [row]
+		} = await pool.query<{ id: string }>(
+			'insert into stations (event_id, name, print_timing, release_delay_seconds) values ($1, $2, $3, $4) returning id',
+			[eventId, body.data.name, body.data.printTiming, body.data.releaseDelaySeconds]
+		);
+		return reply.code(201).send({ id: row.id });
+	});
+
+	app.patch('/stations/:id', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		const body = stationBody.safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rowCount } = await pool.query(
+			'update stations set name = $2, print_timing = $3, release_delay_seconds = $4 where id = $1',
+			[params.data.id, body.data.name, body.data.printTiming, body.data.releaseDelaySeconds]
+		);
+		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+		return reply.send({ id: params.data.id });
+	});
+
+	/**
+	 * `product_stations` steht auf `on delete cascade` -- betroffene Produkte
+	 * verlieren also stumm ihre Zuordnung, kein DB-Fehler. Anders als beim
+	 * Kategorie-Löschen (wo "ohne Kategorie" ein normaler, harmloser Zustand
+	 * ist) bedeutet "kein Station mehr" hier: die Position taucht in KEINER
+	 * Stations-Ansicht mehr auf, dauerhaft unsichtbar (derselbe Fall, den der
+	 * Guardrail in db/seed.ts abfängt) -- deshalb vorab zählen und der UI für
+	 * eine Warnung mitgeben, kein stiller Datenverlust wie beim Zutaten-Bug.
+	 */
+	app.delete('/stations/:id', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rows: affected } = await pool.query<{ name: string }>(
+			`select p.name from product_stations ps join products p on p.id = ps.product_id where ps.station_id = $1`,
+			[params.data.id]
+		);
+
+		const { rowCount } = await pool.query('delete from stations where id = $1', [params.data.id]);
+		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+		return reply.send({ id: params.data.id, unroutedProducts: affected.map((r) => r.name) });
+	});
+
+	// ── Event-Profil ─────────────────────────────────────────────────────
+	// Ein deployter Server bedient genau ein laufendes Fest (siehe die
+	// currentEventId-Konvention oben) -- deshalb PATCH ohne :id, "das
+	// aktuelle Event" ist implizit gemeint, genau wie bei jedem GET hier.
+
+	app.get('/event', async (_request, reply) => {
+		const pool = getPool();
+		const { rows } = await pool.query<{ id: string; name: string; hybrid_mode_enabled: boolean }>(
+			'select id, name, hybrid_mode_enabled from events order by created_at desc limit 1'
+		);
+		const event = rows[0];
+		if (!event) return reply.code(404).send({ error: 'no_event' });
+		return reply.send({ id: event.id, name: event.name, hybridModeEnabled: event.hybrid_mode_enabled });
+	});
+
+	app.patch('/event', async (request, reply) => {
+		const body = z.object({ name: z.string().min(1), hybridModeEnabled: z.boolean() }).safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		await pool.query('update events set name = $2, hybrid_mode_enabled = $3 where id = $1', [
+			eventId,
+			body.data.name,
+			body.data.hybridModeEnabled
+		]);
+		return reply.send({ id: eventId, name: body.data.name, hybridModeEnabled: body.data.hybridModeEnabled });
+	});
+}
