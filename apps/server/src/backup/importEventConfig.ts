@@ -12,7 +12,8 @@ export const importEventConfigSchema = z.object({
 		tipAsChangeEnabled: z.boolean(),
 		graceHoldEnabled: z.boolean(),
 		keepUnprintedVisible: z.boolean(),
-		confirmBeforePayment: z.boolean()
+		confirmBeforePayment: z.boolean(),
+		direktverkaufEnabled: z.boolean()
 	}),
 	categories: z.array(z.object({ name: z.string().min(1), sortOrder: z.number().int() })),
 	products: z.array(
@@ -76,7 +77,7 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 	await client.query(
 		`update events set name = $2, hybrid_mode_enabled = $3, sofortabrechnung_enabled = $4,
 		        tip_as_change_enabled = $5, grace_hold_enabled = $6, keep_unprinted_visible = $7,
-		        confirm_before_payment = $8
+		        confirm_before_payment = $8, direktverkauf_enabled = $9
 		 where id = $1`,
 		[
 			eventId,
@@ -86,7 +87,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 			data.event.tipAsChangeEnabled,
 			data.event.graceHoldEnabled,
 			data.event.keepUnprintedVisible,
-			data.event.confirmBeforePayment
+			data.event.confirmBeforePayment,
+			data.event.direktverkaufEnabled
 		]
 	);
 

@@ -1,0 +1,75 @@
+import { expect, test } from '@playwright/test';
+
+/**
+ * Deckt Direktverkauf/Bon-Verkauf ab (Ebene 11, hands-on gemeldet,
+ * 2026-08-08: "dann soll es auch einen direktverkaufsmöglichkeit geben.
+ * dies aber nur, wenn es in der konfig aktiviert wird... Der kunde erhält
+ * einen Bon, den gibt er an der ausgabe ab"). Voller Ablauf: Feature
+ * einschalten -> Artikel wählen -> kassieren -> Bon-Nummer erscheint -> an
+ * der zuständigen Ausgabestelle taucht dieselbe Bon-Nummer als offene
+ * Position auf (mit Prioritäts-Badge) -> fertig markieren funktioniert
+ * normal. "Radler 0,5l" (Theke, sofort freigegeben).
+ */
+
+const API_BASE = 'http://localhost:3000';
+const PRODUCT = 'Radler 0,5l';
+
+async function setDirektverkauf(request: import('@playwright/test').APIRequestContext, enabled: boolean) {
+	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	await request.patch(`${API_BASE}/event`, { data: { ...event, direktverkaufEnabled: enabled } });
+}
+
+test.afterEach(async ({ request }) => {
+	await setDirektverkauf(request, false);
+});
+
+test('Direktverkauf: Bon verkaufen, an der Ausgabestelle mit Prioritäts-Badge sehen, fertig markieren', async ({ page, request }) => {
+	await setDirektverkauf(request, true);
+
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/tables');
+
+	await page.getByRole('link', { name: 'Kasse' }).click();
+	await page.waitForURL('**/kasse');
+
+	await page.getByRole('button', { name: PRODUCT, exact: true }).click();
+	await page.getByRole('button', { name: /Kassieren/ }).click();
+
+	await expect(page.getByText(/^Bon\s/)).toBeVisible({ timeout: 10000 });
+	const ticketText = await page.locator('.ticket-hint').innerText();
+	const ticketLabel = ticketText.replace('Bon ', '').trim();
+	expect(ticketLabel).toMatch(/^Tisch \d+$/);
+
+	await page.getByRole('button', { name: 'Als bezahlt markieren' }).click();
+	await expect(page.getByRole('heading', { name: new RegExp(`^Bon Nr\\. ${ticketLabel}$`) })).toBeVisible({ timeout: 10000 });
+
+	// An der zuständigen Ausgabestelle (Theke) taucht dieselbe Bon-Nummer als
+	// offene, priorisierte Position auf.
+	await page.goto('/station');
+	await page.getByRole('button', { name: 'Theke', exact: true }).click();
+	await page.waitForURL(/\/station\/.+/);
+
+	const ticketGroup = page.locator('.table-group', { has: page.locator('.table-name', { hasText: ticketLabel }) });
+	await expect(ticketGroup).toBeVisible({ timeout: 10000 });
+	await expect(ticketGroup.locator('.direktverkauf-badge')).toBeVisible();
+
+	const line = ticketGroup.locator('.line', { hasText: PRODUCT });
+	await expect(line).toBeVisible();
+	await line.getByRole('button', { name: 'Bon drucken und abschließen' }).click();
+	await expect(line).not.toBeVisible();
+});
+
+test('Direktverkauf: Kasse-Zugang ist unsichtbar, solange in der Verwaltung nicht eingeschaltet', async ({ page, request }) => {
+	await setDirektverkauf(request, false);
+
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/tables');
+
+	await expect(page.getByRole('link', { name: 'Kasse' })).toHaveCount(0);
+});

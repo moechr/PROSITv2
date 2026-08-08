@@ -204,6 +204,15 @@
 		return [...byTable.entries()]
 			.map(([tableId, { tableLabel, lines }]) => ({ tableId, tableLabel, lines }))
 			.sort((a, b) => {
+				// Direktverkauf/Bon-Verkauf (Ebene 11, hands-on gemeldet,
+				// 2026-08-08: "Bonverkauf soll... priorisiert behandelt werden")
+				// -- der Gast wartet live davor, anders als bei einer
+				// Tischbestellung, die die Bedienung später serviert. Ein
+				// Direktverkauf-"Tisch" enthält immer nur Direktverkauf-Zeilen
+				// (eigene Bon-Nummer pro Verkauf), `.some()` reicht deshalb.
+				const aPriority = a.lines.some(({ line }) => line.isDirektverkauf) ? 0 : 1;
+				const bPriority = b.lines.some(({ line }) => line.isDirektverkauf) ? 0 : 1;
+				if (aPriority !== bPriority) return aPriority - bPriority;
 				const oldestA = Math.min(...a.lines.map(({ line }) => line.orderedAt));
 				const oldestB = Math.min(...b.lines.map(({ line }) => line.orderedAt));
 				return oldestA - oldestB;
@@ -333,7 +342,12 @@
 					     fertig" oben würde beim Scrollen aus dem Blick geraten. `sticky` hält
 					     ihn zusätzlich sichtbar. -->
 					<div class="table-side">
-						<span class="table-name">{group.tableLabel}</span>
+						<span class="table-name">
+							{#if group.lines[0]?.line.isDirektverkauf}
+								<span class="direktverkauf-badge" title="Direktverkauf -- Gast wartet vor Ort">⚡</span>
+							{/if}
+							{group.tableLabel}
+						</span>
 						<button
 							class="print-all"
 							disabled={!hasPrintable || pending.has(`table:${group.tableId}`)}
@@ -448,6 +462,10 @@
 		font-weight: 700;
 		color: var(--color-text-muted);
 		text-align: right;
+	}
+
+	.direktverkauf-badge {
+		color: var(--color-warn);
 	}
 
 	.print-all {

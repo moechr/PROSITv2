@@ -37,6 +37,8 @@ export interface ServerLine {
 	 * Feld ganz (ältere gecachte Antwort), wird es wie `null` behandelt.
 	 */
 	printStatus?: 'queued' | 'printed' | null;
+	/** Direktverkauf/Bon-Verkauf (Ebene 11) -- Gast wartet live vor Ort, anders als eine Tischbestellung. Fehlt das Feld ganz (ältere gecachte Antwort), wird es wie `false` behandelt. */
+	isDirektverkauf?: boolean;
 }
 
 export interface ServerOrder {

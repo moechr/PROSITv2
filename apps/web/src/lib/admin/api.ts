@@ -426,6 +426,7 @@ export interface AdminEvent {
 	graceHoldEnabled: boolean;
 	keepUnprintedVisible: boolean;
 	confirmBeforePayment: boolean;
+	direktverkaufEnabled: boolean;
 	/** Nur OB ein PIN gesetzt ist -- der PIN-Wert selbst geht nie ans Netz, siehe verifyVerwaltungPin/setVerwaltungPin unten. */
 	verwaltungPinSet: boolean;
 }
@@ -531,6 +532,7 @@ export interface EventConfigExport {
 		graceHoldEnabled: boolean;
 		keepUnprintedVisible: boolean;
 		confirmBeforePayment: boolean;
+		direktverkaufEnabled: boolean;
 	};
 	categories: { name: string; sortOrder: number }[];
 	products: {

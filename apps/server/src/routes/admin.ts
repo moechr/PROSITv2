@@ -169,10 +169,11 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			grace_hold_enabled: boolean;
 			keep_unprinted_visible: boolean;
 			confirm_before_payment: boolean;
+			direktverkauf_enabled: boolean;
 			verwaltung_pin: string | null;
 		}>(
 			`select id, name, hybrid_mode_enabled, sofortabrechnung_enabled, tip_as_change_enabled,
-			        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, verwaltung_pin
+			        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, direktverkauf_enabled, verwaltung_pin
 			 from events order by created_at desc limit 1`
 		);
 		const event = rows[0];
@@ -186,6 +187,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			graceHoldEnabled: event.grace_hold_enabled,
 			keepUnprintedVisible: event.keep_unprinted_visible,
 			confirmBeforePayment: event.confirm_before_payment,
+			direktverkaufEnabled: event.direktverkauf_enabled,
 			// Der PIN selbst geht NIE ans Netz -- jedes Gerät ruft /event ab
 			// (catalog.svelte.ts), auch Bedienung/Ausgabe, die nie in die
 			// Verwaltung kommen. Nur ob überhaupt einer gesetzt ist.
@@ -248,7 +250,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 				tipAsChangeEnabled: z.boolean(),
 				graceHoldEnabled: z.boolean(),
 				keepUnprintedVisible: z.boolean(),
-				confirmBeforePayment: z.boolean()
+				confirmBeforePayment: z.boolean(),
+				direktverkaufEnabled: z.boolean()
 			})
 			.safeParse(request.body);
 		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
@@ -260,7 +263,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 		await pool.query(
 			`update events set name = $2, hybrid_mode_enabled = $3, sofortabrechnung_enabled = $4,
 			        tip_as_change_enabled = $5, grace_hold_enabled = $6, keep_unprinted_visible = $7,
-			        confirm_before_payment = $8
+			        confirm_before_payment = $8, direktverkauf_enabled = $9
 			 where id = $1`,
 			[
 				eventId,
@@ -270,7 +273,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 				body.data.tipAsChangeEnabled,
 				body.data.graceHoldEnabled,
 				body.data.keepUnprintedVisible,
-				body.data.confirmBeforePayment
+				body.data.confirmBeforePayment,
+				body.data.direktverkaufEnabled
 			]
 		);
 		eventBus.publish({ type: 'menu' });

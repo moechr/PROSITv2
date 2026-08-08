@@ -31,6 +31,7 @@
 	let graceHoldEnabled = $state(false);
 	let keepUnprintedVisible = $state(false);
 	let confirmBeforePayment = $state(false);
+	let direktverkaufEnabled = $state(false);
 
 	async function load() {
 		loading = true;
@@ -43,6 +44,7 @@
 			graceHoldEnabled = event.graceHoldEnabled;
 			keepUnprintedVisible = event.keepUnprintedVisible;
 			confirmBeforePayment = event.confirmBeforePayment;
+			direktverkaufEnabled = event.direktverkaufEnabled;
 			error = null;
 		} catch (err) {
 			error = friendlyError(err, 'Event konnte nicht geladen werden');
@@ -110,7 +112,8 @@
 			tipAsChangeEnabled,
 			graceHoldEnabled,
 			keepUnprintedVisible,
-			confirmBeforePayment
+			confirmBeforePayment,
+			direktverkaufEnabled
 		};
 		try {
 			await saveEvent(patch);
@@ -190,6 +193,15 @@
 			<p class="field-hint">
 				Eine abgeschlossene Position bleibt in "Offene Bestellungen" stehen, solange der Bon noch nicht wirklich gedruckt
 				wurde -- in der Testphase ohne echten Druck bitte ausgeschaltet lassen, sonst wird die Liste nie leer.
+			</p>
+
+			<label class="checkbox-field">
+				<input type="checkbox" bind:checked={direktverkaufEnabled} />
+				Direktverkauf (Bon-Verkauf)
+			</label>
+			<p class="field-hint">
+				Blendet in der Bedienung eine eigene Kasse ein: Artikel wählen, sofort kassieren, Bon mit Nummer drucken -- der
+				Gast holt sich die Ware damit an der zuständigen Ausgabestelle ab, ohne dass dort Geld fließt.
 			</p>
 
 			<button type="submit" disabled={saving}>Speichern</button>

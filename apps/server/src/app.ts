@@ -3,6 +3,7 @@ import Fastify from 'fastify';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerBackupRoutes } from './routes/backup.js';
 import { registerBroadcastRoutes } from './routes/broadcasts.js';
+import { registerDirektverkaufRoutes } from './routes/direktverkauf.js';
 import { registerEventRoutes } from './routes/events.js';
 import { registerMenuRoutes } from './routes/menu.js';
 import { registerOrderRoutes } from './routes/orders.js';
@@ -44,6 +45,7 @@ export function buildApp() {
 	registerBroadcastRoutes(app);
 	registerBackupRoutes(app);
 	registerReportRoutes(app);
+	registerDirektverkaufRoutes(app);
 
 	return app;
 }

@@ -219,8 +219,11 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
 		const [rooms, tables] = await Promise.all([
+			// is_direktverkauf-Raum (Ebene 11) bewusst ausgeblendet -- kein
+			// normaler Tisch zum Bedienen, wird ausschließlich automatisch von
+			// routes/direktverkauf.ts verwaltet (siehe dort).
 			pool.query<{ id: string; label: string }>(
-				'select id, label from rooms where event_id = $1 order by sort_order, label',
+				'select id, label from rooms where event_id = $1 and not is_direktverkauf order by sort_order, label',
 				[eventId]
 			),
 			// display_name ist eine generierte Spalte (0011_table_number_primary.sql)

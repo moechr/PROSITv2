@@ -63,6 +63,12 @@
 <header class="topbar">
 	<MessagesButton />
 	<h1>Tische</h1>
+	<!-- Nur sichtbar, wenn in der Verwaltung eingeschaltet (Ebene 11,
+	     hands-on gemeldet, 2026-08-08: "dies aber nur, wenn es in der
+	     konfig aktiviert wird"). -->
+	{#if catalog.eventSettings.direktverkaufEnabled}
+		<a class="kasse-link" href="/kasse">Kasse</a>
+	{/if}
 	<button class="quick-jump-toggle" onclick={() => (quickJumpOpen = !quickJumpOpen)}>
 		# Tischnummer
 	</button>
@@ -161,6 +167,20 @@
 		background: var(--color-surface);
 		font-weight: 600;
 		cursor: pointer;
+	}
+
+	.kasse-link {
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-4);
+		border-radius: var(--radius);
+		border: none;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font-weight: 700;
+		text-decoration: none;
 	}
 
 	.quick-jump {

@@ -89,6 +89,8 @@ export interface EventSettings {
 	keepUnprintedVisible: boolean;
 	/** Bestätigungsdialog vor "Als bezahlt markieren" (Ebene 11, Bassist-Vorbild `payment.confirm`, hands-on gemeldet 2026-08-08) -- gegen Fehltipps beim Kassieren. */
 	confirmBeforePayment: boolean;
+	/** Direktverkauf/Bon-Verkauf (Ebene 11, hands-on gemeldet 2026-08-08) -- blendet den Kasse-Zugang in der Bedienung erst ein, wenn hier eingeschaltet. */
+	direktverkaufEnabled: boolean;
 }
 
 const DEFAULT_EVENT_SETTINGS: EventSettings = {
@@ -96,7 +98,8 @@ const DEFAULT_EVENT_SETTINGS: EventSettings = {
 	tipAsChangeEnabled: false,
 	graceHoldEnabled: false,
 	keepUnprintedVisible: false,
-	confirmBeforePayment: false
+	confirmBeforePayment: false,
+	direktverkaufEnabled: false
 };
 
 /**
@@ -163,7 +166,8 @@ class Catalog {
 				tipAsChangeEnabled: event.tipAsChangeEnabled,
 				graceHoldEnabled: event.graceHoldEnabled,
 				keepUnprintedVisible: event.keepUnprintedVisible,
-				confirmBeforePayment: event.confirmBeforePayment
+				confirmBeforePayment: event.confirmBeforePayment,
+				direktverkaufEnabled: event.direktverkaufEnabled
 			};
 			this.error = null;
 			this.loaded = true;
@@ -214,7 +218,8 @@ class Catalog {
 				tipAsChangeEnabled: event.tipAsChangeEnabled,
 				graceHoldEnabled: event.graceHoldEnabled,
 				keepUnprintedVisible: event.keepUnprintedVisible,
-				confirmBeforePayment: event.confirmBeforePayment
+				confirmBeforePayment: event.confirmBeforePayment,
+				direktverkaufEnabled: event.direktverkaufEnabled
 			};
 			this.persistCache();
 		} catch {

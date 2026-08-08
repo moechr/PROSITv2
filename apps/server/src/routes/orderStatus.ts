@@ -52,6 +52,7 @@ interface LineRow {
 	order_created_at: string;
 	print_job_id: string | null;
 	print_job_printed_at: string | null;
+	is_direktverkauf: boolean;
 }
 
 function toEpochMs(value: string): number {
@@ -82,7 +83,11 @@ function mapRowToLine(row: LineRow) {
 		// dann gar nicht erst (hands-on gemeldet, 2026-08-05: "nur im aktuellen
 		// Arbeitsablauf mit den Bons"). 'queued' = Job wartet noch auf einen
 		// lokalen Druck-Client, 'printed' = per DELETE /print-jobs/:id bestätigt.
-		printStatus: row.print_job_id === null ? null : row.print_job_printed_at !== null ? 'printed' : 'queued'
+		printStatus: row.print_job_id === null ? null : row.print_job_printed_at !== null ? 'printed' : 'queued',
+		// Direktverkauf/Bon-Verkauf (Ebene 11): Gast wartet live vor Ort, im
+		// Gegensatz zur Tischbestellung, wo die Bedienung später serviert --
+		// der Client hebt diese Positionen hervor/priorisiert sie.
+		isDirektverkauf: row.is_direktverkauf
 	};
 }
 
@@ -105,10 +110,12 @@ const lineSelect = `
 		-- der Freitext-Name aus apps/web's session.currentUser.
 		coalesce(o.waiter_name, staff.name) as staff_name,
 		station.station_id,
-		print_job.id as print_job_id, print_job.printed_at as print_job_printed_at
+		print_job.id as print_job_id, print_job.printed_at as print_job_printed_at,
+		r.is_direktverkauf
 	from order_lines ol
 	join orders o on o.id = ol.order_id
 	join tables t on t.id = o.table_id
+	join rooms r on r.id = t.room_id
 	left join staff on staff.id = o.staff_id
 	left join lateral (
 		select ps.station_id from product_stations ps where ps.product_id = ol.product_id limit 1
