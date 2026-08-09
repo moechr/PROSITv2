@@ -1,0 +1,51 @@
+import type { EscPosOp } from './escpos.js';
+import { loadReceiptData, renderReceipt } from './renderReceipt.js';
+import { loadTicketData, renderTicket, type BonSettings, type Queryable } from './renderTicket.js';
+
+/** Eine Zeile aus `print_jobs`, soweit fürs Rendern gebraucht. */
+export interface PrintJobRow {
+	id: string;
+	order_line_id: string | null;
+	order_id: string | null;
+	station_id: string | null;
+	kind: string;
+}
+
+/**
+ * Rendert einen Job aus der Warteschlange zu ESC/POS-Operationen -- die eine
+ * Stelle, an der die Verzweigung nach `kind` passiert:
+ *
+ * - 'ticket'  = Arbeitsbon einer einzelnen Position (Fertigstellung an der
+ *               Station), Datenquelle `loadTicketData`.
+ * - 'receipt' = Abholschein einer ganzen Bestellung (Kassieren an der
+ *               POS-Kasse), Datenquelle `loadReceiptData`; `station_id`
+ *               entscheidet, ob auf eine Ausgabestelle gefiltert wird.
+ *
+ * Bewusst hier statt in `routes/printing.ts`: seit es neben dem Poll-Endpunkt
+ * auch den serverseitigen Spooler (`spooler.ts`, transport='network') gibt,
+ * brauchen ZWEI Aufrufer exakt dieselbe Verzweigung -- doppelt gepflegt
+ * würde früher oder später einer der beiden einen neuen `kind`-Wert
+ * verpassen.
+ *
+ * `null` heißt "zu diesem Job gibt es keine Daten mehr" (Position/Bestellung
+ * inzwischen gelöscht -- sollte praktisch nie vorkommen); Aufrufer
+ * überspringen den Job dann, statt zu crashen.
+ */
+export async function renderJob(
+	client: Queryable,
+	job: PrintJobRow,
+	settings: BonSettings
+): Promise<EscPosOp[] | null> {
+	if (job.kind === 'receipt') {
+		if (!job.order_id) return null;
+		const data = await loadReceiptData(client, job.order_id, job.station_id);
+		return data ? renderReceipt(data, settings) : null;
+	}
+
+	if (!job.order_line_id) return null;
+	const data = await loadTicketData(client, job.order_line_id);
+	return data ? renderTicket(data, settings) : null;
+}
+
+/** Spaltenliste für `print_jobs`-Abfragen, die anschließend `renderJob()` füttern. */
+export const PRINT_JOB_COLUMNS = 'id, order_line_id, order_id, station_id, kind';

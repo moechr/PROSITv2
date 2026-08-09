@@ -10,9 +10,13 @@
 		fetchEvent,
 		fetchNextPrintJobs,
 		fetchPrintInstances,
+		savePrintInstanceConfig,
 		saveEvent,
+		testPrint,
 		type AdminEvent,
 		type PrintInstance,
+		type PrintInstanceConfig,
+		type PrintTransport,
 		type QueuedPrintJob
 	} from '$lib/admin/api';
 
@@ -40,6 +44,94 @@
 	 * docs/architecture.md), ist "bestätigen" hier zugleich der einzige Weg,
 	 * die Warteschlange abzuarbeiten.
 	 */
+	/**
+	 * Transport-Konfiguration je Drucker (Ebene 8, 2026-08-10). Bewusst
+	 * "wie wird der Drucker erreicht" statt "von welcher Station bekommt er
+	 * seine Daten": ein Browser/Tablet kann einen Drucker gar nicht selbst
+	 * ansteuern (kein Raw-TCP, WebUSB nicht auf iOS), die Stations-Zuordnung
+	 * weiter unten bleibt deshalb die reine Workflow-Frage "wessen Bons landen
+	 * hier". Siehe docs/architecture.md, Ebene 8.
+	 */
+	const DEFAULT_PRINTER_PORT = 9100;
+	let configSaving = $state(new Set<string>());
+	let testPrintNotice = $state<Record<string, { ok: boolean; text: string }>>({});
+
+	function formatSince(timestamp: number): string {
+		const seconds = Math.max(0, Math.round((Date.now() - timestamp) / 1000));
+		if (seconds < 60) return 'gerade eben';
+		const minutes = Math.round(seconds / 60);
+		if (minutes < 60) return `vor ${minutes} Min.`;
+		return `vor ${Math.round(minutes / 60)} Std.`;
+	}
+
+	async function saveConfig(instance: PrintInstance, patch: Partial<PrintInstanceConfig>) {
+		const next = new Set(configSaving);
+		next.add(instance.id);
+		configSaving = next;
+		try {
+			const config: PrintInstanceConfig = {
+				transport: patch.transport ?? instance.transport,
+				host: patch.host !== undefined ? patch.host : instance.host,
+				port: patch.port !== undefined ? patch.port : instance.port
+			};
+			await savePrintInstanceConfig(instance.id, config);
+			// Neu laden statt lokal zu mischen -- der Server räumt beim
+			// Umkonfigurieren u.a. last_error weg, das soll die Anzeige
+			// mitbekommen.
+			await load();
+			error = null;
+		} catch (err) {
+			error = friendlyError(err, 'Drucker-Einstellungen konnten nicht gespeichert werden');
+		} finally {
+			const cleared = new Set(configSaving);
+			cleared.delete(instance.id);
+			configSaving = cleared;
+		}
+	}
+
+	function changeTransport(instance: PrintInstance, transport: PrintTransport) {
+		// Beim Wechsel auf 'network' braucht der Server zwingend host+port
+		// (DB-Constraint) -- Port mit dem üblichen 9100 vorbelegen, damit die
+		// Auswahl allein noch nicht scheitert. Ohne Adresse wird erst gar nicht
+		// gespeichert, sonst käme eine 400 zurück, die niemand erklären kann.
+		if (transport === 'network') {
+			const host = instance.host ?? '';
+			if (!host.trim()) {
+				instances = instances.map((i) => (i.id === instance.id ? { ...i, transport, port: i.port ?? DEFAULT_PRINTER_PORT } : i));
+				return;
+			}
+			saveConfig(instance, { transport, host, port: instance.port ?? DEFAULT_PRINTER_PORT });
+			return;
+		}
+		saveConfig(instance, { transport, host: null, port: null });
+	}
+
+	function changeHostPort(instance: PrintInstance, host: string | null, port: number | null) {
+		const trimmed = host?.trim() ?? '';
+		if (!trimmed) return;
+		saveConfig(instance, { transport: 'network', host: trimmed, port: port ?? DEFAULT_PRINTER_PORT });
+	}
+
+	async function runTestPrint(instanceId: string) {
+		const next = new Set(configSaving);
+		next.add(instanceId);
+		configSaving = next;
+		try {
+			await testPrint(instanceId);
+			testPrintNotice = { ...testPrintNotice, [instanceId]: { ok: true, text: 'Testdruck rausgeschickt.' } };
+			await load();
+		} catch (err) {
+			testPrintNotice = {
+				...testPrintNotice,
+				[instanceId]: { ok: false, text: friendlyError(err, 'Testdruck fehlgeschlagen') }
+			};
+		} finally {
+			const cleared = new Set(configSaving);
+			cleared.delete(instanceId);
+			configSaving = cleared;
+		}
+	}
+
 	let expandedQueue = $state<string | null>(null);
 	let queueJobs = $state<QueuedPrintJob[]>([]);
 	let queueLoading = $state(false);
@@ -230,6 +322,71 @@
 							<button class="remove" onclick={() => removeInstance(instance.id)} aria-label="Drucker entfernen">✕</button>
 						</div>
 					</div>
+
+					<div class="transport">
+						<label class="transport-field">
+							<span>Anbindung</span>
+							<select
+								value={instance.transport}
+								disabled={configSaving.has(instance.id)}
+								onchange={(e) => changeTransport(instance, (e.target as HTMLSelectElement).value as PrintTransport)}
+							>
+								<option value="manual">Nur Warteschlange (hier bestätigen)</option>
+								<option value="network">Netzwerkdrucker (Server druckt direkt)</option>
+								<option value="agent">Lokaler Druck-Agent (USB)</option>
+							</select>
+						</label>
+
+						{#if instance.transport === 'network'}
+							<label class="transport-field host">
+								<span>Adresse</span>
+								<input
+									type="text"
+									placeholder="192.168.1.50"
+									value={instance.host ?? ''}
+									disabled={configSaving.has(instance.id)}
+									onchange={(e) => changeHostPort(instance, (e.target as HTMLInputElement).value, instance.port)}
+								/>
+							</label>
+							<label class="transport-field port">
+								<span>Port</span>
+								<input
+									type="number"
+									value={instance.port ?? DEFAULT_PRINTER_PORT}
+									disabled={configSaving.has(instance.id)}
+									onchange={(e) => changeHostPort(instance, instance.host, Number((e.target as HTMLInputElement).value))}
+								/>
+							</label>
+							<button
+								class="test-print"
+								disabled={configSaving.has(instance.id) || !instance.host}
+								onclick={() => runTestPrint(instance.id)}
+							>
+								Testdruck
+							</button>
+						{/if}
+					</div>
+
+					<p class="printer-status">
+						{#if instance.transport === 'agent'}
+							<span class="status-label">Wartet auf einen lokalen Agenten.</span>
+						{/if}
+						{#if instance.lastError}
+							<span class="status-error">Letzter Fehler: {instance.lastError}</span>
+						{:else if instance.lastSeenAt}
+							<span class="status-ok">Zuletzt aktiv: {formatSince(instance.lastSeenAt)}</span>
+						{:else if instance.transport !== 'manual'}
+							<span class="status-label">Noch kein Lebenszeichen.</span>
+						{/if}
+						{#if instance.pendingJobs > 0}
+							<span class="status-pending">{instance.pendingJobs} wartend</span>
+						{/if}
+						{#if testPrintNotice[instance.id]}
+							<span class:status-error={!testPrintNotice[instance.id].ok} class:status-ok={testPrintNotice[instance.id].ok}>
+								{testPrintNotice[instance.id].text}
+							</span>
+						{/if}
+					</p>
 					{#if expandedQueue === instance.id}
 						<div class="queue">
 							{#if queueError}
@@ -256,9 +413,15 @@
 								</ul>
 							{/if}
 							<p class="hint queue-hint">
-								Aktualisiert sich automatisch alle paar Sekunden. Solange es noch keinen echten Druck-Client gibt (nur
-								Software-Vorschau, siehe Architekturdoku), ist "bestätigen" der einzige Weg, einen Job aus der
-								Warteschlange zu entfernen.
+								Aktualisiert sich automatisch alle paar Sekunden.
+								{#if instance.transport === 'network'}
+									Bei einem Netzwerkdrucker arbeitet der Server die Warteschlange selbst ab -- was hier steht, ist noch
+									nicht gedruckt (z. B. weil der Drucker aus ist). "Bestätigen" verwirft den Job von Hand.
+								{:else if instance.transport === 'agent'}
+									Diese Jobs holt der lokale Druck-Agent ab.
+								{:else}
+									Bei dieser Anbindung ist "bestätigen" der einzige Weg, einen Job aus der Warteschlange zu entfernen.
+								{/if}
 							</p>
 						</div>
 					{/if}
@@ -445,6 +608,86 @@
 		color: var(--color-accent);
 		cursor: pointer;
 		min-height: 2.2em;
+	}
+
+	.transport {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
+	}
+
+	.transport-field {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2em;
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
+	}
+
+	.transport-field select,
+	.transport-field input {
+		font-size: 0.9rem;
+		padding: 0.35em 0.5em;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		background: var(--color-surface);
+		color: var(--color-text);
+		min-height: 2.2em;
+	}
+
+	.transport-field.host input {
+		width: 11em;
+	}
+
+	.transport-field.port input {
+		width: 6em;
+	}
+
+	.test-print {
+		border: 1px solid var(--color-border);
+		background: none;
+		border-radius: var(--radius-sm);
+		padding: 0.35em 0.8em;
+		font-size: 0.8rem;
+		font-weight: 600;
+		color: var(--color-accent);
+		cursor: pointer;
+		min-height: 2.2em;
+	}
+
+	.test-print:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	.printer-status {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin: var(--space-2) 0 0;
+		font-size: 0.8rem;
+	}
+
+	.printer-status:empty {
+		display: none;
+	}
+
+	.status-label {
+		color: var(--color-text-muted);
+	}
+
+	.status-ok {
+		color: var(--color-ok);
+	}
+
+	.status-error {
+		color: var(--color-crit);
+	}
+
+	.status-pending {
+		color: var(--color-text-muted);
 	}
 
 	.queue {

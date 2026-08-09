@@ -1,7 +1,16 @@
 import { buildApp } from './app.js';
+import { getPool } from './db.js';
+import { startSpooler } from './printing/spooler.js';
 
 const app = buildApp();
 const port = Number(process.env.PORT ?? 3000);
+
+// Bewusst hier und nicht in `buildApp()`: der Spooler öffnet TCP-Verbindungen
+// zu echten Druckern und läuft auf einem Timer -- `buildApp()` soll
+// nebenwirkungsfrei bleiben, damit Tests eine App-Instanz bauen können, ohne
+// dass im Hintergrund gedruckt wird (siehe Kommentar dort). Holt beim Start
+// auch die Jobs nach, die vor einem Neustart liegen geblieben sind.
+startSpooler(getPool());
 
 // '::' statt '0.0.0.0' -- Dual-Stack (Node/libuv löscht IPV6_V6ONLY beim Binden
 // auf '::' auch unter Windows, sofern nicht explizit `ipv6Only: true` gesetzt

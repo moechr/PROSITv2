@@ -4,8 +4,35 @@ import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
 import { buildEscPosBytes } from '../printing/escpos.js';
 import { renderPreviewText } from '../printing/escposPreview.js';
-import { loadReceiptData, renderReceipt } from '../printing/renderReceipt.js';
-import { DEFAULT_BON_SETTINGS, loadBonSettings, loadTicketData, renderTicket, type BonSettings } from '../printing/renderTicket.js';
+import { PRINT_JOB_COLUMNS, renderJob, type PrintJobRow } from '../printing/renderJob.js';
+import { notifySpooler, sendToNetworkPrinter } from '../printing/spooler.js';
+import { DEFAULT_BON_SETTINGS, loadBonSettings, renderTicket, type BonSettings, type TicketData } from '../printing/renderTicket.js';
+
+/**
+ * Beispielbon ohne echte Position -- geteilt von der Layout-Vorschau in der
+ * Verwaltung und vom Testdruck auf einen echten Drucker.
+ */
+function sampleTicket(): TicketData {
+	const now = new Date();
+	return {
+		productName: 'Currywurst mit Pommes',
+		note: 'extra scharf',
+		unitPrice: 6.5,
+		tableLabel: 'Tisch 7',
+		waiterName: 'Manuel',
+		shortLineId: 'A3F2',
+		// "bestellt" ein paar Minuten vor "gedruckt", damit die Vorschau auch
+		// zeigt, dass beide Zeiten unterschiedlich sein können, nicht nur zwei
+		// identische Stempel.
+		orderedAt: new Date(now.getTime() - 6 * 60_000),
+		printedAt: now
+	};
+}
+
+/** Obergrenze fürs Offenhalten einer next-jobs-Anfrage (Long-Poll), s.u. */
+const MAX_LONG_POLL_MS = 30_000;
+/** Nachschau-Takt innerhalb eines Long-Polls. */
+const LONG_POLL_STEP_MS = 500;
 
 /** Dieselbe "das aktuelle Event" -Konvention wie in menu.ts/orderStatus.ts -- siehe dortige Begründung. */
 async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string | null> {
@@ -32,11 +59,84 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		const eventId = await currentEventId(pool);
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
-		const { rows } = await pool.query<{ id: string; name: string }>(
-			'select id, name from print_instances where event_id = $1 order by name',
+		const { rows } = await pool.query<{
+			id: string;
+			name: string;
+			transport: string;
+			host: string | null;
+			port: number | null;
+			last_seen_at: Date | null;
+			last_error: string | null;
+			last_error_at: Date | null;
+			pending_jobs: string;
+		}>(
+			`select i.id, i.name, i.transport, i.host, i.port, i.last_seen_at, i.last_error, i.last_error_at,
+				(select count(*) from print_jobs j where j.print_instance_id = i.id and j.printed_at is null) as pending_jobs
+			from print_instances i
+			where i.event_id = $1
+			order by i.name`,
 			[eventId]
 		);
-		return reply.send({ printInstances: rows });
+		return reply.send({
+			printInstances: rows.map((r) => ({
+				id: r.id,
+				name: r.name,
+				transport: r.transport,
+				host: r.host,
+				port: r.port,
+				lastSeenAt: r.last_seen_at?.getTime() ?? null,
+				lastError: r.last_error,
+				lastErrorAt: r.last_error_at?.getTime() ?? null,
+				pendingJobs: Number(r.pending_jobs)
+			}))
+		});
+	});
+
+	/**
+	 * Transport-Konfiguration eines Druckers (Ebene 8, 2026-08-10): WIE der
+	 * Drucker erreicht wird, nicht "von welcher Station er seine Daten
+	 * bekommt" -- siehe Migration 0017 und docs/architecture.md für die
+	 * Begründung dieser Unterscheidung.
+	 */
+	app.patch('/print-instances/:id', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		const body = z
+			.object({
+				name: z.string().min(1).optional(),
+				transport: z.enum(['manual', 'network', 'agent']),
+				host: z.string().nullable(),
+				port: z.number().int().min(1).max(65535).nullable()
+			})
+			// Der DB-Check erzwingt dasselbe (print_instances_network_needs_host_check) --
+			// hier zusätzlich, damit der Client eine saubere 400 statt eines
+			// 500ers aus dem Constraint bekommt.
+			.refine((b) => b.transport !== 'network' || (b.host !== null && b.host.trim() !== '' && b.port !== null), {
+				message: 'network braucht host und port'
+			})
+			.safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rowCount } = await pool.query(
+			`update print_instances set
+				name = coalesce($2, name),
+				transport = $3,
+				host = $4,
+				port = $5,
+				-- Beim Umkonfigurieren den alten Fehlertext verwerfen: er bezieht
+				-- sich auf das vorherige Ziel und wäre danach irreführend.
+				last_error = null,
+				last_error_at = null
+			where id = $1`,
+			[params.data.id, body.data.name ?? null, body.data.transport, body.data.host, body.data.port]
+		);
+		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+
+		// Ein Drucker, der gerade erst auf 'network' gestellt wurde, soll seine
+		// schon wartenden Jobs sofort bekommen, nicht erst beim Sicherheits-Tick.
+		notifySpooler();
+
+		return reply.send({ id: params.data.id, ...body.data });
 	});
 
 	app.post('/print-instances', async (request, reply) => {
@@ -94,6 +194,14 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
 		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
 
+		// `wait` (ms) ist opt-in und standardmäßig 0: die Verwaltungs-Ansicht
+		// pollt diese Route in festem Takt und soll keine Verbindung offen
+		// halten; ein echter Agent gibt z.B. wait=25000 an und bekommt seinen
+		// Job dadurch praktisch verzögerungsfrei.
+		const query = z.object({ wait: z.coerce.number().int().min(0).max(MAX_LONG_POLL_MS).default(0) }).safeParse(request.query);
+		if (!query.success) return reply.code(400).send({ error: 'invalid_request' });
+		const waitMs = query.data.wait;
+
 		const pool = getPool();
 		const { rows: instanceRows } = await pool.query<{ event_id: string }>(
 			'select event_id from print_instances where id = $1',
@@ -102,50 +210,105 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		if (!instanceRows[0]) return reply.code(404).send({ error: 'not_found' });
 
 		const settings = await loadBonSettings(pool, instanceRows[0].event_id);
-		const { rows: jobRows } = await pool.query<{
-			id: string;
-			order_line_id: string | null;
-			order_id: string | null;
-			station_id: string | null;
-			kind: string;
-			created_at: Date;
-		}>(
-			`select id, order_line_id, order_id, station_id, kind, created_at from print_jobs
-			where print_instance_id = $1 and printed_at is null
-			order by created_at
-			limit 20`,
-			[params.data.id]
-		);
 
-		const jobs = [];
-		for (const job of jobRows) {
-			// 'ticket' = Arbeitsbon einer einzelnen Position (Fertigstellung an
-			// der Station), 'receipt' = Abholschein einer ganzen Bestellung
-			// (Kassieren an der POS-Kasse, siehe renderReceipt.ts) -- beide
-			// teilen sich dieselbe Warteschlange/Poll-API, unterscheiden sich
-			// nur in Datenquelle und Layout.
-			const ops =
-				job.kind === 'receipt'
-					? await (async () => {
-							if (!job.order_id) return null;
-							const data = await loadReceiptData(pool, job.order_id, job.station_id);
-							return data ? renderReceipt(data, settings) : null;
-						})()
-					: await (async () => {
-							if (!job.order_line_id) return null;
-							const data = await loadTicketData(pool, job.order_line_id);
-							return data ? renderTicket(data, settings) : null;
-						})();
-			if (!ops) continue; // Position/Bestellung inzwischen gelöscht (sollte praktisch nie vorkommen) -- Job trotzdem überspringen statt zu crashen.
-			jobs.push({
-				id: job.id,
-				createdAt: job.created_at.getTime(),
-				preview: renderPreviewText(ops),
-				escposBase64: buildEscPosBytes(ops).toString('base64')
-			});
+		async function collectJobs() {
+			const { rows: jobRows } = await pool.query<PrintJobRow & { created_at: Date }>(
+				`select ${PRINT_JOB_COLUMNS}, created_at from print_jobs
+				where print_instance_id = $1 and printed_at is null
+				order by created_at
+				limit 20`,
+				[params.data!.id]
+			);
+
+			const jobs = [];
+			for (const job of jobRows) {
+				const ops = await renderJob(pool, job, settings);
+				if (!ops) continue; // Position/Bestellung inzwischen gelöscht (sollte praktisch nie vorkommen) -- Job trotzdem überspringen statt zu crashen.
+				jobs.push({
+					id: job.id,
+					createdAt: job.created_at.getTime(),
+					preview: renderPreviewText(ops),
+					escposBase64: buildEscPosBytes(ops).toString('base64')
+				});
+			}
+			return jobs;
+		}
+
+		// Jeder Abruf ist ein Lebenszeichen des Agenten -- damit die Verwaltung
+		// einen toten von einem unbenutzten Drucker unterscheiden kann. Nur für
+		// 'agent': bei 'network' setzt der Spooler last_seen_at beim
+		// tatsächlichen Druck, und die Verwaltungs-Warteschlange ruft diese
+		// Route ebenfalls auf (sie würde sonst ein Lebenszeichen vortäuschen,
+		// das von keinem Drucker kommt).
+		await pool.query("update print_instances set last_seen_at = now() where id = $1 and transport = 'agent'", [
+			params.data.id
+		]);
+
+		let jobs = await collectJobs();
+
+		// Long-Poll: nichts da -> die Anfrage kurz offenhalten, statt den
+		// Client in ein festes Poll-Intervall zu zwingen. Das Poll-Intervall
+		// war bisher mit Abstand der größte Zeitanteil der ganzen Druckkette
+		// (Sekunden gegenüber 1-5 ms für den Netz-Hop zum Drucker). Ein Client,
+		// der weiterhin stumpf in festem Takt pollt, funktioniert unverändert --
+		// er bekommt dann eben sofort eine leere Antwort.
+		if (jobs.length === 0 && waitMs > 0) {
+			const deadline = Date.now() + waitMs;
+			while (Date.now() < deadline) {
+				await new Promise((resolve) => setTimeout(resolve, LONG_POLL_STEP_MS));
+				jobs = await collectJobs();
+				if (jobs.length > 0) break;
+			}
 		}
 
 		return reply.send({ jobs });
+	});
+
+	/**
+	 * Testdruck: schickt einen Beispielbon SOFORT und synchron an den Drucker
+	 * und meldet Erfolg oder den konkreten Fehler zurück -- bewusst nicht über
+	 * die Warteschlange, denn bei der Ersteinrichtung vor Ort ist genau die
+	 * Frage "kommt der Drucker unter dieser Adresse überhaupt zustande" die
+	 * interessante, und die Antwort soll direkt am Knopf stehen statt in einer
+	 * Warteschlange zu versanden. Nutzt dieselben Beispieldaten wie die
+	 * Bon-Layout-Vorschau weiter unten.
+	 */
+	app.post('/print-instances/:id/test-print', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rows } = await pool.query<{ event_id: string; transport: string; host: string | null; port: number | null }>(
+			'select event_id, transport, host, port from print_instances where id = $1',
+			[params.data.id]
+		);
+		const instance = rows[0];
+		if (!instance) return reply.code(404).send({ error: 'not_found' });
+		if (instance.transport !== 'network' || !instance.host || !instance.port) {
+			// Bei 'manual'/'agent' gibt es serverseitig niemanden anzusprechen --
+			// dort ist die Warteschlangen-Vorschau der richtige Weg.
+			return reply.code(409).send({ error: 'not_network', message: 'Testdruck gibt es nur für Netzwerkdrucker.' });
+		}
+
+		const settings = await loadBonSettings(pool, instance.event_id);
+		const ops = renderTicket(sampleTicket(), settings);
+
+		try {
+			await sendToNetworkPrinter(instance.host, instance.port, buildEscPosBytes(ops));
+		} catch (err) {
+			const message = (err as Error).message;
+			await pool.query('update print_instances set last_error = $2, last_error_at = now() where id = $1', [
+				params.data.id,
+				message
+			]);
+			return reply.code(502).send({ error: 'print_failed', message });
+		}
+
+		await pool.query(
+			'update print_instances set last_seen_at = now(), last_error = null, last_error_at = null where id = $1',
+			[params.data.id]
+		);
+		return reply.send({ ok: true });
 	});
 
 	app.delete('/print-jobs/:id', async (request, reply) => {
@@ -218,23 +381,7 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
 
 		const settings: BonSettings = { ...DEFAULT_BON_SETTINGS, ...body.data };
-		const now = new Date();
-		const ops = renderTicket(
-			{
-				productName: 'Currywurst mit Pommes',
-				note: 'extra scharf',
-				unitPrice: 6.5,
-				tableLabel: 'Tisch 7',
-				waiterName: 'Manuel',
-				shortLineId: 'A3F2',
-				// Beispieldaten ohne echte Position -- "bestellt" ein paar Minuten
-				// vor "gedruckt", damit die Vorschau auch zeigt, dass beide Zeiten
-				// unterschiedlich sein können, nicht nur zwei identische Stempel.
-				orderedAt: new Date(now.getTime() - 6 * 60_000),
-				printedAt: now
-			},
-			settings
-		);
+		const ops = renderTicket(sampleTicket(), settings);
 		return reply.send({ preview: renderPreviewText(ops) });
 	});
 }

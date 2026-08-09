@@ -1,8 +1,63 @@
 import { apiBase } from '../api';
 
+/**
+ * `transport` = WIE der Drucker erreicht wird (Ebene 8, 2026-08-10) -- nicht
+ * "von welcher Station er seine Daten bekommt", siehe Migration 0017 und
+ * docs/architecture.md:
+ * - 'manual'  Job wartet, wird hier in der Verwaltung bestätigt
+ * - 'network' Server schickt die Bytes selbst an host:port
+ * - 'agent'   ein lokaler Prozess holt sie ab (USB-Drucker)
+ */
+export type PrintTransport = 'manual' | 'network' | 'agent';
+
 export interface PrintInstance {
 	id: string;
 	name: string;
+	transport: PrintTransport;
+	host: string | null;
+	port: number | null;
+	/** Letztes Lebenszeichen (ms seit Epoch): erfolgreicher Druck bzw. Agent-Abruf. */
+	lastSeenAt: number | null;
+	lastError: string | null;
+	lastErrorAt: number | null;
+	pendingJobs: number;
+}
+
+export interface PrintInstanceConfig {
+	name?: string;
+	transport: PrintTransport;
+	host: string | null;
+	port: number | null;
+}
+
+export async function savePrintInstanceConfig(id: string, config: PrintInstanceConfig): Promise<void> {
+	await ok(
+		await fetch(`${apiBase}/print-instances/${id}`, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(config)
+		}),
+		'Drucker-Einstellungen konnten nicht gespeichert werden'
+	);
+}
+
+/**
+ * Schickt sofort einen Beispielbon an den Drucker. Bewusst synchron mit
+ * echter Erfolgs-/Fehlermeldung statt über die Warteschlange -- bei der
+ * Einrichtung vor Ort ist genau "kommt eine Verbindung zustande" die Frage.
+ */
+export async function testPrint(id: string): Promise<void> {
+	const res = await fetch(`${apiBase}/print-instances/${id}/test-print`, { method: 'POST' });
+	if (res.ok) return;
+	// Anders als bei `ok()` hier bewusst die Server-Meldung durchreichen: bei
+	// der Einrichtung vor Ort ist der konkrete Grund ("ECONNREFUSED
+	// 192.168.x.y:9100", "Zeitüberschreitung") die eigentliche Information,
+	// ein generisches "Testdruck fehlgeschlagen (502)" hilft niemandem.
+	const message = await res
+		.json()
+		.then((body: { message?: string }) => body.message)
+		.catch(() => undefined);
+	throw new Error(message ? `Testdruck fehlgeschlagen: ${message}` : `Testdruck fehlgeschlagen (${res.status})`);
 }
 
 /**

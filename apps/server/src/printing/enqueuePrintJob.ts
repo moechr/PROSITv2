@@ -1,6 +1,18 @@
 import type { PoolClient } from 'pg';
 
 /**
+ * Weckt den serverseitigen Spooler (`spooler.ts`, transport='network').
+ * Läuft absichtlich in DERSELBEN Transaktion wie das Einfügen des Jobs:
+ * Postgres stellt die Benachrichtigung erst beim Commit zu und bei einem
+ * Rollback gar nicht -- der Spooler wird also nie geweckt, bevor er die Zeile
+ * sehen kann, und nie für einen Job, den es am Ende nicht gibt. Siehe
+ * `startListening()` in spooler.ts für die ausführliche Begründung.
+ */
+async function wakeSpooler(client: PoolClient): Promise<void> {
+	await client.query("select pg_notify('print_jobs', '')");
+}
+
+/**
  * Reiht einen Arbeitsbon-Job für jede Station ein, die dieses Produkt bedient
  * UND einen Drucker (`print_instance_id`) zugewiesen hat -- m:n über
  * `product_stations` (Ebene 6: ein Produkt kann mehreren Stationen
@@ -19,6 +31,7 @@ export async function enqueuePrintJob(client: PoolClient, orderLineId: string, p
 		where ps.product_id = $2 and s.print_instance_id is not null`,
 		[orderLineId, productId]
 	);
+	await wakeSpooler(client);
 }
 
 export type PosKasseReceiptMode = 'aus' | 'pro_station' | 'einzelbon';
@@ -80,6 +93,7 @@ export async function enqueueReceiptJobs(
 			where ol.order_id = $3::uuid and ol.result = 'gebucht' and ol.status <> 'storniert'`,
 			[posKassePrintInstanceId, orderId, orderId]
 		);
+		await wakeSpooler(client);
 		return;
 	}
 
@@ -89,4 +103,5 @@ export async function enqueueReceiptJobs(
 		values ($1, $2, null, 'receipt')`,
 		[posKassePrintInstanceId, orderId]
 	);
+	await wakeSpooler(client);
 }
