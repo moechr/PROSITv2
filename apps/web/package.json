@@ -11,7 +11,8 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "stress": "tsx stress/run.ts"
+    "stress": "tsx stress/run.ts",
+    "stress:analyze": "tsx stress/analyze.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.0",

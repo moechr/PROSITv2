@@ -27,6 +27,7 @@ import { registerActor, unregisterActor, listActors } from './stats.js';
 import { runWaiterLoop } from './actorWaiter.js';
 import { runStationLoop, type StationTarget } from './actorStation.js';
 import { startControlServer } from './controlServer.js';
+import { logEvent, logFilePath, closeLog } from './logger.js';
 
 const BASE_URL = process.env.STRESS_BASE_URL ?? 'http://localhost:5183';
 const API_BASE = process.env.STRESS_API_BASE ?? 'http://localhost:3000';
@@ -91,6 +92,31 @@ async function spawnActor(role: Role, station?: { id: string; name: string }) {
 	// und den ganzen Zahlschritt hängen lassen -- siehe payment-confirm-
 	// dialog.spec.ts für dieselbe Falle.
 	page.on('dialog', (d) => d.accept().catch(() => {}));
+
+	// Persistentes Protokoll für die Nachbetrachtung (hands-on gemeldet,
+	// 2026-08-09: "ist es dann auch möglich die fehler von den tests zu
+	// analysieren?", siehe logger.ts/analyze.ts). `pageerror` ist das
+	// wertvollste Signal hier -- ein unbehandelter Fehler IM Browser ist ein
+	// echter PROSIT-Bug, kein Nebeneffekt des Chaos-Werkzeugs. `console`/
+	// `requestfailed`/5xx-Antworten liefern zusätzlichen Kontext, auch wenn
+	// ein Teil davon durch absichtlich injizierte Ausfallszenarien erwartbar
+	// ist (in `npm run stress:analyze` entsprechend eingeordnet).
+	page.on('pageerror', (err) => {
+		logEvent({ actorId: id, role, type: 'pageerror', message: err.message, stack: err.stack });
+	});
+	page.on('console', (msg) => {
+		if (msg.type() === 'error' || msg.type() === 'warning') {
+			logEvent({ actorId: id, role, type: 'console', level: msg.type(), text: msg.text() });
+		}
+	});
+	page.on('requestfailed', (req) => {
+		logEvent({ actorId: id, role, type: 'requestfailed', url: req.url(), method: req.method(), failure: req.failure()?.errorText });
+	});
+	page.on('response', (res) => {
+		if (res.status() >= 500) {
+			logEvent({ actorId: id, role, type: 'server_error', url: res.url(), method: res.request().method(), status: res.status() });
+		}
+	});
 
 	const name =
 		role === 'waiter'
@@ -207,6 +233,9 @@ async function shutdown() {
 	updateConfig({ waiterCount: 0, stationWorkerCount: 0, realStationWindows: false });
 	for (const a of [...running]) a.stopRequested = true;
 	await Promise.all(running.map((a) => a.done));
+	console.log(`Protokoll dieses Laufs: ${logFilePath}`);
+	console.log('Auswertung: npm run stress:analyze');
+	await closeLog();
 	process.exit(0);
 }
 
@@ -230,6 +259,7 @@ async function main() {
 	console.log(`Steuerseite: http://localhost:${CONTROL_PORT}`);
 	console.log(`Zielsystem: ${BASE_URL} (API: ${API_BASE})`);
 	console.log(`Echte Ausgabestellen gefunden: ${realStations.map((s) => s.name).join(', ') || '(keine)'}`);
+	console.log(`Protokoll: ${logFilePath}`);
 	console.log(`Start-Konfiguration: ${JSON.stringify(getConfig())}`);
 	console.log('Strg+C beendet alle Fenster sauber.\n');
 

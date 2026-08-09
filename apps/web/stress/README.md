@@ -46,6 +46,7 @@ Steuerseite):
 - `STRESS_WAITERS` / `STRESS_STATIONS` -- Start-Fensterzahl statt der Defaults (6 Kellner, 1 Supervision-Fenster)
 - `STRESS_REAL_STATIONS` -- `0`, um beim Start keine echten Ausgabestellen-Fenster zu öffnen (Default an)
 - `STRESS_SCREEN_W` -- Bildschirmbreite für das Kachel-Raster der Fenster, Default `1920`
+- `STRESS_VIEWPORT_W` / `STRESS_VIEWPORT_H` -- Viewport-Größe je Fenster, Default `390`×`760` (telefonartig hochkant, siehe "Bekannte Grenzen")
 
 `Strg+C` im Terminal beendet alle Fenster sauber (jedes läuft seinen
 aktuellen Schritt zu Ende, statt mitten in einer Bestellung hart zu
@@ -120,11 +121,47 @@ der eigentliche "was passiert wirklich beim Totalausfall"-Test.
 Hält alle Fenster an, ohne sie zu schließen -- zum kurzen
 Zuschauen/Screenshotten, ohne den Lauf neu starten zu müssen.
 
+## Fehler analysieren
+
+Jeder Lauf schreibt sein eigenes, persistentes Protokoll nach
+`stress/logs/stress-<Startzeit>.jsonl` (ein JSON-Objekt pro Zeile, lokal,
+nicht eingecheckt) -- die Steuerseite zeigt nur den JEWEILS LETZTEN
+Fehler/das letzte Ausfallereignis je Fenster, das Protokoll dagegen den
+ganzen Lauf. Erfasst wird:
+
+- **`pageerror`** -- unbehandelte Fehler IM Browser (echte PROSIT-Bugs, kein
+  Chaos-Nebeneffekt -- das wertvollste Signal hier).
+- **`console`** -- Console-Fehler/-Warnungen der App.
+- **`server_error`** -- jede HTTP-5xx-Antwort (kann absichtlich injizierte
+  Chaos-500er enthalten, siehe `chaos`-Einträge zum zeitlichen Abgleich).
+- **`requestfailed`** -- fehlgeschlagene Netzwerk-Requests (bei aktivem
+  Verbindungsabbruch-Chaos erwartet).
+- **`actor_error`** -- Fehler in der Playwright-Aktionsschleife selbst (z. B.
+  ein Timeout beim Klicken -- kann ein Werkzeug-Problem sein, siehe das
+  Viewport-Beispiel unten, oder ein echtes UI-Problem).
+- **`chaos`** -- jedes ausgelöste Ausfallszenario, zum Abgleich mit den
+  obigen Einträgen.
+
+Aggregierte Übersicht statt roher Zeilen:
+
+```
+npm run stress:analyze              # zuletzt geschriebener Lauf
+npm run stress:analyze -- stress/logs/stress-2026-08-09_18-30-00.jsonl
+```
+
+Gruppiert gleichartige Ereignisse und zeigt Häufigkeiten. Für eine gezielte
+Nachfrage bleibt die Rohdatei jederzeit per Grep/Read einsehbar -- z. B. "wie
+sah der erste `pageerror` aus" oder "was geschah bei Fenster 7 kurz vor dem
+Fehler". Genau dafür gedacht, das Werkzeug (oder wer sonst die Datei liest)
+danach fragen zu können, statt Fehler nur live auf der Steuerseite
+vorbeiziehen zu sehen.
+
 ## Aufbau
 
 - `config.ts` -- geteilte, live änderbare Zielkonfiguration (inkl. `chaos`-Bündel).
 - `stats.ts` -- Live-Zustand aller laufenden Fenster (Zähler + Latenzen als exponentiell geglätteter Mittelwert, dasselbe Prinzip wie `products.avg_prep_seconds`).
 - `chaos.ts` -- die einzelnen Ausfallszenarien, jedes eine kleine, unabhängige Funktion.
+- `logger.ts` / `analyze.ts` -- persistentes JSONL-Protokoll je Lauf + aggregierte Auswertung (siehe "Fehler analysieren" oben).
 - `lib.ts` -- kleine Zufalls-/Timing-Helfer.
 - `actorWaiter.ts` / `actorStation.ts` -- die eigentlichen Aktionsschleifen
   pro Fenster-Rolle, wiederverwenden dieselben UI-Selektoren wie die

@@ -1,14 +1,16 @@
 /**
  * Live-Zustand aller gerade laufenden Actor-Fenster, für die Steuerseite
- * (control.html, per /api/status abgefragt). Bewusst kein Verlauf/Log über
- * die Prozesslaufzeit hinaus -- der Stresstest ist ein Wegwerf-Werkzeug für
- * eine einzelne Sitzung, kein Monitoring-System.
+ * (control.html, per /api/status abgefragt). Nur der JEWEILS LETZTE Fehler/
+ * das letzte Ausfallereignis pro Fenster -- für eine echte Nachbetrachtung
+ * über den ganzen Lauf hinweg schreibt setActorState()/recordChaosEvent()
+ * zusätzlich in logger.ts (persistentes JSONL-Protokoll, siehe dort).
  *
  * Latenzen (Responsiveness, hands-on gemeldet 2026-08-09) laufen als
  * exponentiell geglätteter gleitender Mittelwert -- dasselbe Prinzip wie
  * `products.avg_prep_seconds` (apps/server/src/menu/avgPrepTime.ts), hier
  * nur clientseitig fürs Stresstest-Dashboard statt serverseitig persistiert.
  */
+import { logEvent } from './logger.js';
 
 export type ActorRole = 'waiter' | 'station';
 export type ActorState = 'startet' | 'denkt nach' | 'bestellt' | 'kassiert' | 'räumt Station ab' | 'wartet' | 'Fehler' | 'stoppt';
@@ -52,12 +54,17 @@ export function setActorState(id: number, state: ActorState, error?: string) {
 	if (!a) return;
 	a.state = state;
 	a.since = Date.now();
-	if (error !== undefined) a.lastError = error;
+	if (error !== undefined) {
+		a.lastError = error;
+		logEvent({ actorId: id, role: a.role, type: 'actor_error', message: error });
+	}
 }
 
 export function recordChaosEvent(id: number, label: string) {
 	const a = actors.get(id);
-	if (a) a.lastChaosEvent = label;
+	if (!a) return;
+	a.lastChaosEvent = label;
+	logEvent({ actorId: id, role: a.role, type: 'chaos', event: label });
 }
 
 export function bumpOrders(id: number, ok: boolean) {
