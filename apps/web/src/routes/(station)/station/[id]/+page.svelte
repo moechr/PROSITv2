@@ -188,20 +188,40 @@
 		}
 	}
 
-	async function handlePrint(lineId: string, scope: PrintScope) {
+	/**
+	 * Meldet zurück, OB der Server den Abschluss bestätigt hat (hands-on
+	 * gemeldet, 2026-08-10: "die gefahr ist nun, dass abgearbeitet wird obwohl
+	 * gar keine verbindung zum server besteht"). `StationSummary` zieht eine
+	 * angetippte Einheit sofort lokal ab, damit der nächste Tap die nächste
+	 * trifft -- ohne diese Rückmeldung bliebe der Abzug auch dann stehen, wenn
+	 * gar nichts ankam, und der Zähler liefe scheinbar sauber runter, während
+	 * in Wirklichkeit nichts abgeschlossen wurde.
+	 *
+	 * Zusätzlich: ein Fehler OHNE Serverantwort (Netz weg, Zeitüberschreitung)
+	 * kommt nicht nur an die Zeile, sondern auch ins Banner oben. Diese
+	 * Ansicht hat bis heute keine echte Verbindungsanzeige (`stale` unten ist
+	 * nur ein Simulationsschalter), ein rein zeilenweiser Hinweis wäre beim
+	 * schnellen Abarbeiten sonst leicht zu übersehen.
+	 */
+	async function handlePrint(lineId: string, scope: PrintScope): Promise<boolean> {
 		try {
 			await printLine(lineId, scope);
+			return true;
 		} catch (err) {
 			reportLineError(err, lineId, 'Drucken fehlgeschlagen');
+			if (!(err instanceof LineActionError)) loadError = friendlyError(err, 'Drucken fehlgeschlagen');
+			return false;
 		}
 	}
 
-	async function handlePrintBatch(lineIds: string[], scope: PrintScope) {
+	async function handlePrintBatch(lineIds: string[], scope: PrintScope): Promise<boolean> {
 		try {
 			await printLinesBatch(lineIds, scope);
+			return true;
 		} catch (err) {
 			loadError = friendlyError(err, 'Drucken fehlgeschlagen');
 			reportLineError(err, lineIds[0], 'Drucken fehlgeschlagen');
+			return false;
 		}
 	}
 

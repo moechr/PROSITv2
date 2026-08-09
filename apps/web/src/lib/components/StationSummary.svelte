@@ -58,9 +58,10 @@
 		onSetStatus?: (lineId: string, status: LineStatus) => void | Promise<void>;
 		/** Für "alle N zurückholen" bei einer Batch-Gruppe -- eine Transaktion statt N Einzelaufrufen, siehe undoGroup() unten. */
 		onSetStatusBatch?: (lineIds: string[], status: LineStatus) => void | Promise<void>;
-		onPrint?: (lineId: string, scope: PrintScope) => void | Promise<void>;
+		/** `false` = der Server hat NICHT bestätigt (Netz weg, Fehler) -- ein lokal schon abgezogener Posten wird dann sofort zurückgeholt, siehe `dispatched`. */
+		onPrint?: (lineId: string, scope: PrintScope) => void | Promise<void | boolean>;
 		/** Für "alle" bei mehreren zugrunde liegenden Zeilen -- eine Transaktion, damit sie sich für das gruppierte Zurückholen als zusammengehörig erkennen lassen. */
-		onPrintBatch?: (lineIds: string[], scope: PrintScope) => void | Promise<void>;
+		onPrintBatch?: (lineIds: string[], scope: PrintScope) => void | Promise<void | boolean>;
 	} = $props();
 
 	/** Sperrt den jeweiligen Button, solange seine eigene Anfrage läuft -- siehe pendingActions.svelte.ts. */
@@ -323,6 +324,25 @@
 	}
 
 	/**
+	 * Nimmt den lokalen Abzug sofort zurück, wenn der Server NICHT bestätigt
+	 * hat (hands-on gemeldet, 2026-08-10: "die gefahr ist nun, dass
+	 * abgearbeitet wird obwohl gar keine verbindung zum server besteht").
+	 * Ohne das liefe der Zähler bei fehlender Verbindung scheinbar sauber
+	 * runter, obwohl nichts abgeschlossen wurde -- die Einheit käme erst nach
+	 * Ablauf der TTL zurück, und der Fehlerhinweis hinge derweil an einer
+	 * gerade ausgeblendeten Zeile.
+	 */
+	function revertDispatched(lineId: string, units: number) {
+		const existing = dispatched[lineId];
+		if (!existing) return;
+		const remaining = existing.units - units;
+		const next = { ...dispatched };
+		if (remaining > 0) next[lineId] = { ...existing, units: remaining };
+		else delete next[lineId];
+		dispatched = next;
+	}
+
+	/**
 	 * Räumt Einträge weg, sobald der Server nachgezogen hat (Zeile ganz weg
 	 * oder Menge verändert). Die TTL im Filter unten ist zusätzlich das
 	 * Sicherheitsnetz für den Fall, dass der Druck fehlschlug -- dann taucht
@@ -481,14 +501,18 @@
 	});
 
 	/** "Einen drucken": druckt/schließt eine Einheit der ältesten Position der Gruppe ab (spaltet bei qty>1 serverseitig ab) — FIFO über alle Tische hinweg. */
-	function printOldest(group: ProductGroup) {
+	async function printOldest(group: ProductGroup) {
 		// `group.lines` stammt aus `effectiveOpen`, enthält also nur noch nicht
 		// abgeschickte Einheiten -- [0] ist damit auch beim schnellen
 		// Hintereinandertippen immer die NÄCHSTE, nie erneut dieselbe.
 		const target = group.lines[0];
 		if (!target) return;
 		markDispatched(target.line.lineId, 1);
-		return onPrint?.(target.line.lineId, 'one');
+		// `false` heißt: der Server hat nicht bestätigt -> Abzug zurücknehmen,
+		// die Einheit erscheint sofort wieder als offen.
+		if ((await onPrint?.(target.line.lineId, 'one')) === false) {
+			revertDispatched(target.line.lineId, 1);
+		}
 	}
 
 	/** Ab dieser Menge fragt "Alle drucken" sicherheitshalber nach — ein Fehltipp soll nicht versehentlich zweistellig viele Bons auf einmal auslösen. */
@@ -512,15 +536,19 @@
 		// Genau wie bei "1×" lokal schon abziehen -- sonst stünde die Gruppe bis
 		// zur Aktualisierung unverändert da und ein weiterer Tap ginge an
 		// dieselben, bereits abgeschlossenen Zeilen.
-		for (const { line } of group.lines) markDispatched(line.lineId, line.qty);
+		const dispatchedNow = group.lines.map(({ line }) => ({ lineId: line.lineId, qty: line.qty }));
+		for (const { lineId, qty } of dispatchedNow) markDispatched(lineId, qty);
 
 		if (group.lines.length > 1 && onPrintBatch) {
-			await onPrintBatch(
-				group.lines.map(({ line }) => line.lineId),
-				'all'
-			);
+			if ((await onPrintBatch(dispatchedNow.map((l) => l.lineId), 'all')) === false) {
+				// Der Batch ist EINE Server-Transaktion -- schlägt er fehl, ist
+				// keine der Zeilen abgeschlossen, also alle zurückholen.
+				for (const { lineId, qty } of dispatchedNow) revertDispatched(lineId, qty);
+			}
 		} else {
-			for (const { line } of group.lines) await onPrint(line.lineId, 'all');
+			for (const { lineId, qty } of dispatchedNow) {
+				if ((await onPrint(lineId, 'all')) === false) revertDispatched(lineId, qty);
+			}
 		}
 	}
 

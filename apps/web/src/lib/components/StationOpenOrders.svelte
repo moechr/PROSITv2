@@ -40,9 +40,9 @@
 		 */
 		supervision?: boolean;
 		/** "Bon drucken" schließt die Position direkt ab (Festzelt-Modus/Ebene 7) — kein separater "gestartet"-Zwischenschritt mehr. */
-		onPrint: (lineId: string, scope: PrintScope) => void | Promise<void>;
+		onPrint: (lineId: string, scope: PrintScope) => void | Promise<void | boolean>;
 		/** Für "Alle Bons drucken" (mehrere Zeilen auf einmal) -- eine Transaktion, damit sie sich für das gruppierte Zurückholen als zusammengehörig erkennen lassen. */
-		onPrintBatch: (lineIds: string[], scope: PrintScope) => void | Promise<void>;
+		onPrintBatch: (lineIds: string[], scope: PrintScope) => void | Promise<void | boolean>;
 	} = $props();
 
 	/** Sperrt den jeweiligen Button, solange seine eigene Anfrage läuft -- siehe pendingActions.svelte.ts. */

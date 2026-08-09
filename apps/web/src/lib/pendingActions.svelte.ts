@@ -100,8 +100,13 @@ export function createPendingTracker() {
 		slowIds = next;
 	}
 
-	/** Führt `action` aus, sperrt `id` währenddessen; ignoriert einen weiteren Tap auf dieselbe `id`, solange sie schon läuft. */
-	function run(id: string, action: () => void | Promise<void>) {
+	/**
+	 * Führt `action` aus, sperrt `id` währenddessen; ignoriert einen weiteren
+	 * Tap auf dieselbe `id`, solange sie schon läuft. Der Rückgabewert von
+	 * `action` interessiert hier nicht (manche Handler melden per `boolean`,
+	 * ob der Server bestätigt hat) -- gewartet wird nur auf das Auflösen.
+	 */
+	function run(id: string, action: () => unknown) {
 		if (pendingIds.has(id)) return;
 		add(id);
 
