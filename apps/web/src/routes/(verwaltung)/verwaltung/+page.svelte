@@ -7,8 +7,11 @@
 		assignStationPrinter,
 		createPrintInstance,
 		deletePrintInstance,
+		fetchEvent,
 		fetchNextPrintJobs,
 		fetchPrintInstances,
+		saveEvent,
+		type AdminEvent,
 		type PrintInstance,
 		type QueuedPrintJob
 	} from '$lib/admin/api';
@@ -150,6 +153,51 @@
 			saving = cleared;
 		}
 	}
+
+	/**
+	 * Abholschein-Druck an der POS-Kasse (Ebene 11, hands-on gemeldet,
+	 * 2026-08-10: "Per option in der verwaltung soll es auf jedenfall
+	 * möglich sein, dass an der POS-Kasse direkt die Abholscheine gedruckt
+	 * werden können ... Bei der druckerzuordnugn sollte dann der POS
+	 * Kassendrucker auch mit auftauchen"). Bewusst HIER auf der Drucker-Seite
+	 * statt auf der Event-Einstellungsseite -- inhaltlich gehört die Frage
+	 * "welcher Drucker bekommt was" zur bestehenden Drucker-Zuordnung
+	 * darunter, nicht zu den Ja/Nein-Schaltern dort. Modus 'pro_station'
+	 * braucht keine eigene Zuordnung -- nutzt die Drucker, die den
+	 * Ausgabestellen unten ohnehin schon zugewiesen sind.
+	 */
+	let posEvent = $state<AdminEvent | null>(null);
+	let posSaving = $state(false);
+	let posError = $state<string | null>(null);
+
+	async function loadPosKasseSettings() {
+		try {
+			posEvent = await fetchEvent();
+		} catch (err) {
+			posError = friendlyError(err, 'POS-Kasse-Einstellungen konnten nicht geladen werden');
+		}
+	}
+	loadPosKasseSettings();
+
+	async function savePosKasseSettings(patch: Partial<Pick<AdminEvent, 'posKasseReceiptMode' | 'posKassePrintInstanceId'>>) {
+		if (!posEvent) return;
+		const previous = posEvent;
+		posEvent = { ...posEvent, ...patch };
+		posSaving = true;
+		posError = null;
+		try {
+			// `...rest` statt jedes Feld einzeln (dieselbe Regressionsklasse wie
+			// beim Event-Formular, siehe dortiger Kommentar) -- robust gegen jedes
+			// künftige neue Event-Feld, das diese Seite nicht selbst kennt.
+			const { id, verwaltungPinSet, ...rest } = posEvent;
+			await saveEvent(rest);
+		} catch (err) {
+			posEvent = previous;
+			posError = friendlyError(err, 'POS-Kasse-Einstellungen konnten nicht gespeichert werden');
+		} finally {
+			posSaving = false;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -248,6 +296,68 @@
 		</ul>
 	{/if}
 </section>
+
+{#if catalog.eventSettings.direktverkaufEnabled}
+	<section>
+		<h2>POS-Kasse (Abholscheine)</h2>
+		<p class="hint">
+			Druckt beim Kassieren an der POS-Kasse sofort Abholscheine -- unabhängig davon, wann eine Station eine Position
+			später als fertig markiert.
+		</p>
+
+		{#if posError}
+			<p class="error">{posError}</p>
+		{/if}
+
+		{#if !posEvent}
+			<p class="muted">Lädt…</p>
+		{:else}
+			<div class="pos-kasse-settings">
+				<label class="pos-field">
+					<span>Modus</span>
+					<select
+						value={posEvent.posKasseReceiptMode}
+						disabled={posSaving}
+						onchange={(e) =>
+							savePosKasseSettings({
+								posKasseReceiptMode: (e.target as HTMLSelectElement).value as AdminEvent['posKasseReceiptMode']
+							})}
+					>
+						<option value="aus">Aus</option>
+						<option value="pro_station">Ein Bon pro Ausgabestelle</option>
+						<option value="einzelbon">Ein Sammelbon</option>
+					</select>
+				</label>
+
+				{#if posEvent.posKasseReceiptMode === 'pro_station'}
+					<p class="pos-hint">
+						Nutzt die Drucker, die den Ausgabestellen oben schon zugeordnet sind -- keine eigene Zuordnung nötig.
+					</p>
+				{:else if posEvent.posKasseReceiptMode === 'einzelbon'}
+					<label class="pos-field">
+						<span>POS-Kassendrucker</span>
+						<select
+							value={posEvent.posKassePrintInstanceId ?? ''}
+							disabled={posSaving}
+							onchange={(e) => {
+								const value = (e.target as HTMLSelectElement).value;
+								savePosKasseSettings({ posKassePrintInstanceId: value === '' ? null : value });
+							}}
+						>
+							<option value="">Kein Drucker</option>
+							{#each instances as instance (instance.id)}
+								<option value={instance.id}>{instance.name}</option>
+							{/each}
+						</select>
+					</label>
+					{#if !posEvent.posKassePrintInstanceId}
+						<p class="pos-hint warn">Ohne Drucker wird kein Sammelbon gedruckt.</p>
+					{/if}
+				{/if}
+			</div>
+		{/if}
+	</section>
+{/if}
 
 <style>
 	section {
@@ -426,5 +536,31 @@
 		border-radius: var(--radius-sm);
 		border: 1px solid var(--color-border);
 		font: inherit;
+	}
+
+	.pos-kasse-settings {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		max-width: 20rem;
+	}
+
+	.pos-field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+	}
+
+	.pos-hint {
+		margin: calc(var(--space-2) * -1) 0 0;
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
+	}
+
+	.pos-hint.warn {
+		color: var(--color-warn);
 	}
 </style>

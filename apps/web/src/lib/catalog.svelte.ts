@@ -91,6 +91,10 @@ export interface EventSettings {
 	confirmBeforePayment: boolean;
 	/** Direktverkauf/Bon-Verkauf (Ebene 11, hands-on gemeldet 2026-08-08) -- blendet den Kasse-Zugang in der Bedienung erst ein, wenn hier eingeschaltet. */
 	direktverkaufEnabled: boolean;
+	/** Abholschein-Druck beim Kassieren an der POS-Kasse (Ebene 11, hands-on gemeldet 2026-08-10) -- 'aus', oder ein Bon pro betroffener Ausgabestelle ('pro_station'), oder ein Sammelbon ('einzelbon'). */
+	posKasseReceiptMode: 'aus' | 'pro_station' | 'einzelbon';
+	/** Nur für den Modus 'einzelbon' relevant -- welcher Drucker den Sammelbon bekommt. Der Modus 'pro_station' nutzt stattdessen die ohnehin vorhandene Zuordnung je Ausgabestelle. */
+	posKassePrintInstanceId: string | null;
 }
 
 const DEFAULT_EVENT_SETTINGS: EventSettings = {
@@ -99,7 +103,9 @@ const DEFAULT_EVENT_SETTINGS: EventSettings = {
 	graceHoldEnabled: false,
 	keepUnprintedVisible: false,
 	confirmBeforePayment: false,
-	direktverkaufEnabled: false
+	direktverkaufEnabled: false,
+	posKasseReceiptMode: 'aus',
+	posKassePrintInstanceId: null
 };
 
 /**
@@ -167,7 +173,9 @@ class Catalog {
 				graceHoldEnabled: event.graceHoldEnabled,
 				keepUnprintedVisible: event.keepUnprintedVisible,
 				confirmBeforePayment: event.confirmBeforePayment,
-				direktverkaufEnabled: event.direktverkaufEnabled
+				direktverkaufEnabled: event.direktverkaufEnabled,
+				posKasseReceiptMode: event.posKasseReceiptMode,
+				posKassePrintInstanceId: event.posKassePrintInstanceId
 			};
 			this.error = null;
 			this.loaded = true;
@@ -219,7 +227,9 @@ class Catalog {
 				graceHoldEnabled: event.graceHoldEnabled,
 				keepUnprintedVisible: event.keepUnprintedVisible,
 				confirmBeforePayment: event.confirmBeforePayment,
-				direktverkaufEnabled: event.direktverkaufEnabled
+				direktverkaufEnabled: event.direktverkaufEnabled,
+				posKasseReceiptMode: event.posKasseReceiptMode,
+				posKassePrintInstanceId: event.posKassePrintInstanceId
 			};
 			this.persistCache();
 		} catch {

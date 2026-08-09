@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import { eventBus } from '../events/bus.js';
+import { enqueueReceiptJobs, type PosKasseReceiptMode } from '../printing/enqueuePrintJob.js';
 
 export class TableNotFoundError extends Error {
 	constructor(tableId: string) {
@@ -146,6 +147,38 @@ export async function payTableLines(
 			line.lineId,
 			line.qty
 		]);
+	}
+
+	// Abholschein-Druck bei Zahlung an der POS-Kasse (Ebene 11, hands-on
+	// gemeldet, 2026-08-10: "an der POS-Kasse direkt die Abholscheine
+	// gedruckt werden können") -- greift NUR für Direktverkauf-Tische
+	// (`rooms.is_direktverkauf`), eine ganz normale Tischrechnung im
+	// regulären Zahldialog löst hier nichts aus. Reiner Zusatzschritt in
+	// derselben Transaktion, ohne Effekt auf den Zahl-Erfolg selbst (gleiches
+	// Prinzip wie `enqueuePrintJob()` in printLine.ts) -- ein fehlendes
+	// Event/eine fehlende Konfiguration führt einfach zu keinem Druckjob,
+	// nie zu einem Fehler beim Kassieren.
+	const { rows: contextRows } = await client.query<{
+		is_direktverkauf: boolean;
+		pos_kasse_receipt_mode: PosKasseReceiptMode;
+		pos_kasse_print_instance_id: string | null;
+	}>(
+		`select r.is_direktverkauf, e.pos_kasse_receipt_mode, e.pos_kasse_print_instance_id
+		from tables t
+		join rooms r on r.id = t.room_id
+		join events e on e.id = t.event_id
+		where t.id = $1`,
+		[tableId]
+	);
+	const context = contextRows[0];
+	if (context?.is_direktverkauf && context.pos_kasse_receipt_mode !== 'aus') {
+		const { rows: orderRows } = await client.query<{ order_id: string }>(
+			'select distinct order_id from order_lines where id = any($1::uuid[])',
+			[paidLines.map((l) => l.lineId)]
+		);
+		for (const { order_id } of orderRows) {
+			await enqueueReceiptJobs(client, order_id, context.pos_kasse_receipt_mode, context.pos_kasse_print_instance_id);
+		}
 	}
 
 	eventBus.publish({ type: 'orders' });

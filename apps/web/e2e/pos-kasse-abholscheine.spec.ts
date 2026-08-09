@@ -1,0 +1,134 @@
+import { expect, test, type APIRequestContext } from '@playwright/test';
+
+/**
+ * Deckt den Abholschein-Druck an der POS-Kasse ab (Ebene 11, hands-on
+ * gemeldet, 2026-08-10: "Per option in der verwaltung soll es auf jedenfall
+ * möglich sein, dass an der POS-Kasse direkt die Abholscheine gedruckt
+ * werden können. pro Abholstation dann ein bon - oder auch nur einer
+ * (konfigurierbar)"). Beide Modi voll durchgespielt: Verkauf an der
+ * POS-Kasse -> Zahlung -> Job(s) tauchen in der richtigen Drucker-
+ * Warteschlange in der Verwaltung auf, mit dem erwarteten Inhalt.
+ *
+ * "Radler 0,5l" (Theke) und "Bier 0,5l" (Theke) -- beide an derselben
+ * Station, damit der "pro Ausgabestelle"-Test genau EINEN Job erwartet
+ * (zwei verschiedene Produkte derselben Station gehören auf denselben
+ * Abholschein).
+ */
+
+const API_BASE = 'http://localhost:3000';
+const PRODUCT_A = 'Radler 0,5l';
+const PRODUCT_B = 'Bier 0,5l';
+
+async function setEventPatch(request: APIRequestContext, patch: Record<string, unknown>) {
+	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	await request.patch(`${API_BASE}/event`, { data: { ...event, ...patch } });
+}
+
+// Über den Testlauf hinweg gesammelt, damit `afterEach` sie IMMER aufräumt
+// (nicht erst am Ende jedes Testkörpers) -- ein Fehlschlag mitten im Test
+// würde sonst den Aufräum-Aufruf am Ende überspringen und einen Test-
+// Drucker mit fest verdrahtetem Namen für den nächsten Lauf hinterlassen
+// (real passiert: zwei "Theke-Testdrucker (e2e)"-Instanzen gleichzeitig,
+// Locator danach nicht mehr eindeutig).
+let createdInstanceIds: string[] = [];
+
+async function createPrintInstance(request: APIRequestContext, name: string): Promise<string> {
+	const res = await request.post(`${API_BASE}/print-instances`, { data: { name } });
+	const id = (await res.json()).id;
+	createdInstanceIds.push(id);
+	return id;
+}
+
+async function assignStation(request: APIRequestContext, stationName: string, printInstanceId: string | null) {
+	const stations = await request.get(`${API_BASE}/stations`).then((r) => r.json());
+	const station = stations.stations.find((s: { name: string }) => s.name === stationName);
+	await request.patch(`${API_BASE}/stations/${station.id}/print-instance`, { data: { printInstanceId } });
+}
+
+test.afterEach(async ({ request }) => {
+	await setEventPatch(request, { direktverkaufEnabled: false, posKasseReceiptMode: 'aus', posKassePrintInstanceId: null });
+	await assignStation(request, 'Theke', null);
+	for (const id of createdInstanceIds) await request.delete(`${API_BASE}/print-instances/${id}`).catch(() => {});
+	createdInstanceIds = [];});
+
+async function buyAtPosKasse(page: import('@playwright/test').Page, products: string[]) {
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/tables');
+
+	await page.getByRole('button', { name: 'Menü' }).click();
+	await page.getByRole('link', { name: 'POS-Kasse', exact: true }).click();
+	await page.waitForURL('**/kasse');
+
+	for (const product of products) {
+		await page.getByRole('button', { name: product, exact: true }).click();
+	}
+	await page.getByRole('button', { name: /^Kassieren/ }).click();
+	await page.locator('.ticket-hint').waitFor({ timeout: 10000 });
+	await page.getByRole('button', { name: 'Als bezahlt markieren' }).click();
+	await expect(page.getByRole('heading', { name: /^Bon Nr\./ })).toBeVisible({ timeout: 10000 });
+}
+
+async function openQueue(page: import('@playwright/test').Page, instanceName: string) {
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/verwaltung');
+	await page.getByRole('link', { name: 'Drucker' }).click();
+
+	const row = page.locator('.instance-item', { has: page.locator('.instance-row', { hasText: instanceName }) });
+	await row.getByRole('button', { name: /Warteschlange/ }).click();
+	return row;
+}
+
+test('Abholscheine "pro Ausgabestelle": ein Bon für die betroffene Station, nutzt deren bestehende Druckerzuordnung', async ({
+	page,
+	request
+}) => {
+	const instanceId = await createPrintInstance(request, 'Theke-Testdrucker (e2e)');
+	await assignStation(request, 'Theke', instanceId);
+	await setEventPatch(request, { direktverkaufEnabled: true, posKasseReceiptMode: 'pro_station' });
+
+	await buyAtPosKasse(page, [PRODUCT_A, PRODUCT_B]);
+
+	const row = await openQueue(page, 'Theke-Testdrucker (e2e)');
+	const jobs = row.locator('.job-preview');
+	await expect(jobs).toHaveCount(1, { timeout: 8000 });
+	await expect(jobs.first()).toContainText('Abholung: Theke');
+	await expect(jobs.first()).toContainText(PRODUCT_A);
+	await expect(jobs.first()).toContainText(PRODUCT_B);
+});
+
+test('Abholscheine "Einzelbon": genau ein Sammelbon am zugewiesenen POS-Kassendrucker', async ({ page, request }) => {
+	const instanceId = await createPrintInstance(request, 'POS-Testdrucker (e2e)');
+	await setEventPatch(request, {
+		direktverkaufEnabled: true,
+		posKasseReceiptMode: 'einzelbon',
+		posKassePrintInstanceId: instanceId
+	});
+
+	await buyAtPosKasse(page, [PRODUCT_A, PRODUCT_B]);
+
+	const row = await openQueue(page, 'POS-Testdrucker (e2e)');
+	const jobs = row.locator('.job-preview');
+	await expect(jobs).toHaveCount(1, { timeout: 8000 });
+	await expect(jobs.first()).toContainText('Abholschein -- alle Positionen');
+	await expect(jobs.first()).toContainText(PRODUCT_A);
+	await expect(jobs.first()).toContainText(PRODUCT_B);
+});
+
+test('Modus "Aus" (Default): kein Abholschein-Job beim Kassieren', async ({ page, request }) => {
+	const instanceId = await createPrintInstance(request, 'Ungenutzt-Testdrucker (e2e)');
+	await assignStation(request, 'Theke', instanceId);
+	await setEventPatch(request, { direktverkaufEnabled: true, posKasseReceiptMode: 'aus' });
+
+	await buyAtPosKasse(page, [PRODUCT_A]);
+
+	const row = await openQueue(page, 'Ungenutzt-Testdrucker (e2e)');
+	// Kein "fertig"-Vorgang an einer Station in diesem Test -> auch kein
+	// 'ticket'-Job zu erwarten, die Warteschlange muss also komplett leer sein.
+	await expect(row.getByText('Nichts in der Warteschlange.')).toBeVisible({ timeout: 8000 });
+});

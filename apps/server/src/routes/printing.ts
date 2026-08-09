@@ -4,6 +4,7 @@ import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
 import { buildEscPosBytes } from '../printing/escpos.js';
 import { renderPreviewText } from '../printing/escposPreview.js';
+import { loadReceiptData, renderReceipt } from '../printing/renderReceipt.js';
 import { DEFAULT_BON_SETTINGS, loadBonSettings, loadTicketData, renderTicket, type BonSettings } from '../printing/renderTicket.js';
 
 /** Dieselbe "das aktuelle Event" -Konvention wie in menu.ts/orderStatus.ts -- siehe dortige Begründung. */
@@ -101,8 +102,15 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		if (!instanceRows[0]) return reply.code(404).send({ error: 'not_found' });
 
 		const settings = await loadBonSettings(pool, instanceRows[0].event_id);
-		const { rows: jobRows } = await pool.query<{ id: string; order_line_id: string; kind: string; created_at: Date }>(
-			`select id, order_line_id, kind, created_at from print_jobs
+		const { rows: jobRows } = await pool.query<{
+			id: string;
+			order_line_id: string | null;
+			order_id: string | null;
+			station_id: string | null;
+			kind: string;
+			created_at: Date;
+		}>(
+			`select id, order_line_id, order_id, station_id, kind, created_at from print_jobs
 			where print_instance_id = $1 and printed_at is null
 			order by created_at
 			limit 20`,
@@ -111,9 +119,24 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 
 		const jobs = [];
 		for (const job of jobRows) {
-			const data = await loadTicketData(pool, job.order_line_id);
-			if (!data) continue; // Position inzwischen gelöscht (sollte praktisch nie vorkommen, order_lines wird nie hart gelöscht) -- Job trotzdem überspringen statt zu crashen.
-			const ops = renderTicket(data, settings);
+			// 'ticket' = Arbeitsbon einer einzelnen Position (Fertigstellung an
+			// der Station), 'receipt' = Abholschein einer ganzen Bestellung
+			// (Kassieren an der POS-Kasse, siehe renderReceipt.ts) -- beide
+			// teilen sich dieselbe Warteschlange/Poll-API, unterscheiden sich
+			// nur in Datenquelle und Layout.
+			const ops =
+				job.kind === 'receipt'
+					? await (async () => {
+							if (!job.order_id) return null;
+							const data = await loadReceiptData(pool, job.order_id, job.station_id);
+							return data ? renderReceipt(data, settings) : null;
+						})()
+					: await (async () => {
+							if (!job.order_line_id) return null;
+							const data = await loadTicketData(pool, job.order_line_id);
+							return data ? renderTicket(data, settings) : null;
+						})();
+			if (!ops) continue; // Position/Bestellung inzwischen gelöscht (sollte praktisch nie vorkommen) -- Job trotzdem überspringen statt zu crashen.
 			jobs.push({
 				id: job.id,
 				createdAt: job.created_at.getTime(),

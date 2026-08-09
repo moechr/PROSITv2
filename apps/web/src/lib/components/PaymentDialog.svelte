@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BanknoteSuggestions from '$lib/components/BanknoteSuggestions.svelte';
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
 	import Spinner from '$lib/components/Spinner.svelte';
 	import { catalog } from '$lib/catalog.svelte';
@@ -175,37 +176,6 @@
 	function toggleAll() {
 		if (!bill || isFullSelection) return;
 		selected = Object.fromEntries(bill.lines.map((l) => [l.lineId, l.openQty]));
-	}
-
-	/**
-	 * Schnellvorschläge fürs "erhalten"-Feld — echte Scheinwerte (Bassist-
-	 * Vorbild S.23: dort eine eigene Barzahlungs-Ansicht mit Schein-Buttons,
-	 * hier bewusst dieselbe eine "Erhalten"-Eingabe wie beim Trinkgeld
-	 * weiterverwendet, kein separater Kassenmodus). Erste Version rundete
-	 * stattdessen nur auf den nächsten 1/5/10er — ergab Vorschläge wie
-	 * "195 €", die kein Gast je tatsächlich in der Hand hätte.
-	 */
-	const BANKNOTES = [5, 10, 20, 50, 100, 200, 500];
-	function billSuggestions(total: number): number[] {
-		if (total <= 0) return [];
-		const notes = BANKNOTES.filter((n) => n >= total);
-		if (notes.length > 0) return notes.slice(0, 3);
-		// Größer als der größte Schein (500 €) -- fällt zurück auf den nächsten Hunderter.
-		return [Math.ceil(total / 100) * 100];
-	}
-
-	/** Angelehnt an die echten Euro-Scheinfarben — auf einen Blick als "das ist ein Schein" erkennbar, nicht nur eine Zahl. */
-	const NOTE_COLORS: Record<number, string> = {
-		5: '#8c8c8c',
-		10: '#b3352b',
-		20: '#1c5aa8',
-		50: '#e07b1e',
-		100: '#2e7d46',
-		200: '#c9a520',
-		500: '#7b3fa0'
-	};
-	function noteColor(amount: number): string {
-		return NOTE_COLORS[amount] ?? '#4a5568';
 	}
 
 	let givenAmount = $derived.by(() => {
@@ -388,20 +358,7 @@
 						<span class="erhalten-placeholder">{selectedTotal.toFixed(2).replace('.', ',')}&nbsp;€</span>
 					{/if}
 				</button>
-				{#if billSuggestions(selectedTotal).length > 0}
-					<div class="suggestions">
-						{#each billSuggestions(selectedTotal) as amount (amount)}
-							<button
-								class="note-chip"
-								style="--note-color: {noteColor(amount)}"
-								onclick={() => (givenText = amount.toFixed(2))}
-							>
-								<span class="note-value">{amount}</span>
-								<span class="note-currency">€</span>
-							</button>
-						{/each}
-					</div>
-				{/if}
+				<BanknoteSuggestions total={selectedTotal} onSelect={(amount) => (givenText = amount.toFixed(2))} />
 			</div>
 			<!-- Fester Platzhalter, immer gerendert (auch leer): ohne das hier
 			     reservierte Mindesthöhe sprang der Bestätigen-Button beim Tippen im
@@ -748,42 +705,6 @@
 		font-weight: 600;
 		font-size: 0.95rem;
 		cursor: pointer;
-	}
-
-	.suggestions {
-		flex-shrink: 0;
-		display: flex;
-		gap: var(--space-2);
-	}
-
-	/* Klein abgebildeter Schein statt einer reinen Textschaltfläche (Nutzer-
-	   feedback) -- Seitenverhältnis/Farbe lehnen sich an echte Euro-Scheine
-	   an, damit auf einen Blick klar ist "das ist ein Geldschein", nicht nur
-	   eine beliebige Zahl. */
-	.note-chip {
-		flex-shrink: 0;
-		width: 3rem;
-		aspect-ratio: 2 / 1;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		border-radius: 4px;
-		border: 1px solid rgb(0 0 0 / 20%);
-		background: var(--note-color);
-		color: white;
-		cursor: pointer;
-	}
-
-	.note-value {
-		font-weight: 700;
-		font-size: 0.8rem;
-		line-height: 1.1;
-	}
-
-	.note-currency {
-		font-size: 0.55rem;
-		opacity: 0.85;
 	}
 
 	/* Feste Mindesthöhe -- bleibt leer, aber gleich hoch, wenn (noch) nichts

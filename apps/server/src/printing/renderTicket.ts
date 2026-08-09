@@ -7,7 +7,7 @@ import type { EscPosOp } from './escpos.js';
  * genauso wie ein expliziter `PoolClient` innerhalb einer laufenden
  * Transaktion (siehe printLine.ts). Beide erfüllen dieses schmale Interface.
  */
-type Queryable = Pick<PoolClient, 'query'>;
+export type Queryable = Pick<PoolClient, 'query'>;
 
 export interface TicketData {
 	productName: string;
@@ -103,7 +103,7 @@ export async function loadBonSettings(client: Queryable, eventId: string): Promi
  * ein Vereinsfest kann sich über mehrere Tage erstrecken, eine reine Uhrzeit
  * wäre dann mehrdeutig.
  */
-function formatDateTime(ts: Date | null): string {
+export function formatDateTime(ts: Date | null): string {
 	if (!ts) return '';
 	return ts.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }

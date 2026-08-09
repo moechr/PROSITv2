@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import BanknoteSuggestions from '$lib/components/BanknoteSuggestions.svelte';
 	import LineEditor from '$lib/components/LineEditor.svelte';
 	import MessagesButton from '$lib/components/MessagesButton.svelte';
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
@@ -215,7 +216,7 @@
 </script>
 
 <svelte:head>
-	<title>Kasse · Direktverkauf</title>
+	<title>POS-Kasse · Direktverkauf</title>
 </svelte:head>
 
 <div class="kasse-layout">
@@ -223,7 +224,7 @@
 		<header class="topbar">
 			<MessagesButton />
 			<button class="back" onclick={() => goto('/tables')} aria-label="Zurück">&#8617;</button>
-			<h1>Kasse</h1>
+			<h1>POS-Kasse</h1>
 		</header>
 
 		<div class="categories">
@@ -334,7 +335,11 @@
 				     abkassieren direkt einen 'gegeben' betrag eintippen kann.
 				     nicht das zahlenfeld als overlay") -- immer sichtbar, sobald
 				     ein Bon zum Kassieren bereitsteht, kein zusätzlicher Tap zum
-				     Öffnen mehr nötig. -->
+				     Öffnen mehr nötig. Schein-Schnellauswahl davor (hands-on
+				     gemeldet, 2026-08-10: "die euro schein schnelltippeingabe soll
+				     auch in die POS Kasse mit rein") -- dieselbe Komponente wie im
+				     Zahldialog. -->
+				<BanknoteSuggestions {total} onSelect={(amount) => (givenText = amount.toFixed(2))} />
 				<NumericKeypad
 					label="Erhalten (optional)"
 					maxLength={6}

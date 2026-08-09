@@ -58,7 +58,7 @@
 	let views = $derived<{ href: string; label: string }[]>([
 		{ href: '/tables', label: 'Bestellung' },
 		{ href: '/station', label: 'Ausgabe' },
-		...(catalog.eventSettings.direktverkaufEnabled ? [{ href: '/kasse', label: 'Kasse' }] : []),
+		...(catalog.eventSettings.direktverkaufEnabled ? [{ href: '/kasse', label: 'POS-Kasse' }] : []),
 		{ href: '/verwaltung', label: 'Verwaltung' }
 	]);
 

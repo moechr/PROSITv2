@@ -102,10 +102,19 @@
 
 	async function save() {
 		const trimmed = name.trim();
-		if (!trimmed) return;
+		if (!trimmed || !event) return;
 		saving = true;
 		savedNotice = false;
+		// `...rest` statt jedes Feld einzeln aufzuzählen (Regression sonst schon
+		// mehrfach real aufgetreten, zuletzt beim Hinzufügen von
+		// posKasseReceiptMode/posKassePrintInstanceId, 2026-08-10 -- dieses
+		// Formular hat für die beiden keine eigenen Felder, ohne Spread wäre
+		// die POS-Kasse-Druckerzuordnung bei jedem Speichern hier stillschweigend
+		// auf 'aus'/null zurückgesetzt worden). Robust gegen jedes künftige neue
+		// Event-Feld, das diese Seite nicht selbst verwaltet.
+		const { id, verwaltungPinSet, ...rest } = event;
 		const patch = {
+			...rest,
 			name: trimmed,
 			hybridModeEnabled,
 			sofortabrechnungEnabled,
