@@ -138,21 +138,36 @@ describe.skipIf(!process.env.DATABASE_URL)('enqueueReceiptJobs / loadReceiptData
 		expect(rows).toHaveLength(0);
 	});
 
-	it("mode 'pro_station' reiht einen Job pro Station mit Drucker ein, keinen für Stationen ohne Drucker", async () => {
+	it("mode 'pro_station' reiht einen Job pro betroffener Station ein, ALLE am selben konfigurierten POS-Kasse-Drucker (nicht am jeweils eigenen Stationsdrucker)", async () => {
 		const orderId = await bookedOrder([
 			{ productId: bierId, name: 'Bier 0,5l', qty: 2 },
 			{ productId: currywurstId, name: 'Currywurst', qty: 1 }
 		]);
-		await withClient((client) => enqueueReceiptJobs(client, orderId, 'pro_station', null));
+		await withClient((client) => enqueueReceiptJobs(client, orderId, 'pro_station', kuecheDruckerId));
 
 		const { rows } = await pool.query<{ station_id: string; print_instance_id: string; kind: string }>(
 			'select station_id, print_instance_id, kind from print_jobs where order_id = $1 order by station_id',
 			[orderId]
 		);
-		expect(rows).toHaveLength(2); // Theke + Kueche, NICHT die druckerlose Station
+		// Theke (Bier) + Kueche (Currywurst) + "Ohne Drucker" (Currywurst ist laut
+		// beforeAll auch dieser druckerlosen Station zugeordnet) -- anders als
+		// beim alten (falschen) Verhalten spielt eine EIGENE Druckerzuordnung der
+		// Station hier keine Rolle mehr, jede betroffene Station bekommt ein Job.
+		expect(rows).toHaveLength(3);
 		expect(rows.every((r) => r.kind === 'receipt')).toBe(true);
+		// ALLE Jobs landen am konfigurierten POS-Kasse-Drucker (kuecheDruckerId),
+		// NICHT an der jeweils eigenen Stationsdruckerzuordnung (thekeDruckerId für Theke).
+		expect(rows.every((r) => r.print_instance_id === kuecheDruckerId)).toBe(true);
 		const stationIds = rows.map((r) => r.station_id).sort();
-		expect(stationIds).toEqual([kuecheId, thekeId].sort());
+		expect(stationIds).toEqual([kuecheId, stationOhneDruckerId, thekeId].sort());
+	});
+
+	it("mode 'pro_station' ohne konfigurierten Drucker reiht still keinen Job ein (kein Fehler)", async () => {
+		const orderId = await bookedOrder([{ productId: bierId, name: 'Bier 0,5l', qty: 1 }]);
+		await expect(withClient((client) => enqueueReceiptJobs(client, orderId, 'pro_station', null))).resolves.not.toThrow();
+
+		const { rows } = await pool.query('select id from print_jobs where order_id = $1', [orderId]);
+		expect(rows).toHaveLength(0);
 	});
 
 	it("mode 'einzelbon' reiht genau einen Job ohne station_id ein, wenn ein Drucker konfiguriert ist", async () => {

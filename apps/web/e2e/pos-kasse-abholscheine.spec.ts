@@ -84,22 +84,38 @@ async function openQueue(page: import('@playwright/test').Page, instanceName: st
 	return row;
 }
 
-test('Abholscheine "pro Ausgabestelle": ein Bon für die betroffene Station, nutzt deren bestehende Druckerzuordnung', async ({
+test('Abholscheine "pro Ausgabestelle": ein Bon für die betroffene Station, an EINEM konfigurierten Drucker -- NICHT an der eigenen Druckerzuordnung der Station', async ({
 	page,
 	request
 }) => {
-	const instanceId = await createPrintInstance(request, 'Theke-Testdrucker (e2e)');
-	await assignStation(request, 'Theke', instanceId);
-	await setEventPatch(request, { direktverkaufEnabled: true, posKasseReceiptMode: 'pro_station' });
+	// Theke bekommt einen EIGENEN Drucker zugewiesen, der aber für den
+	// Abholschein-Druck keine Rolle spielen darf (Korrektur 2026-08-10: "es
+	// geht hier nichts ums drucken direkt an der Station") -- die Station
+	// druckt an diesem nur ihren normalen Arbeitsbon, siehe unten.
+	const thekeOwnPrinterId = await createPrintInstance(request, 'Theke-Eigener-Testdrucker (e2e)');
+	await assignStation(request, 'Theke', thekeOwnPrinterId);
+
+	const posKassePrinterId = await createPrintInstance(request, 'POS-Kasse-Sammel-Testdrucker (e2e)');
+	await setEventPatch(request, {
+		direktverkaufEnabled: true,
+		posKasseReceiptMode: 'pro_station',
+		posKassePrintInstanceId: posKassePrinterId
+	});
 
 	await buyAtPosKasse(page, [PRODUCT_A, PRODUCT_B]);
 
-	const row = await openQueue(page, 'Theke-Testdrucker (e2e)');
-	const jobs = row.locator('.job-preview');
+	const posKasseRow = await openQueue(page, 'POS-Kasse-Sammel-Testdrucker (e2e)');
+	const jobs = posKasseRow.locator('.job-preview');
 	await expect(jobs).toHaveCount(1, { timeout: 8000 });
 	await expect(jobs.first()).toContainText('Abholung: Theke');
 	await expect(jobs.first()).toContainText(PRODUCT_A);
 	await expect(jobs.first()).toContainText(PRODUCT_B);
+
+	// An der eigenen Druckerzuordnung der Station darf KEIN Abholschein-Job
+	// landen -- dort läuft (unverändert, separates Feature) nur der normale
+	// Arbeitsbon beim Fertigmarkieren, hier gar nicht erst ausgelöst.
+	const thekeRow = await openQueue(page, 'Theke-Eigener-Testdrucker (e2e)');
+	await expect(thekeRow.getByText('Nichts in der Warteschlange.')).toBeVisible({ timeout: 8000 });
 });
 
 test('Abholscheine "Einzelbon": genau ein Sammelbon am zugewiesenen POS-Kassendrucker', async ({ page, request }) => {

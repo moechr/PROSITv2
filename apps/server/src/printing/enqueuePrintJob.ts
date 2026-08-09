@@ -30,17 +30,28 @@ export type PosKasseReceiptMode = 'aus' | 'pro_station' | 'einzelbon';
  * `enqueuePrintJob()` oben.
  *
  * `'pro_station'`: ein Job PRO Ausgabestelle, die mindestens eine Position
- * dieser Bestellung bedient UND einen Drucker zugewiesen hat -- nutzt
- * dieselbe, ohnehin schon vorhandene Stations-Drucker-Zuordnung wie die
- * Arbeitsbons (`stations.print_instance_id`), KEINE eigene Zuordnung nötig.
- * `station_id` markiert, für welche Station der jeweilige Job gedacht ist
- * (steuert beim Rendern, auf welche Positionen gefiltert wird, siehe
- * renderReceipt.ts).
+ * dieser Bestellung bedient -- ALLE diese Einzelzettel gehen an denselben
+ * einen, in der Verwaltung zugewiesenen POS-Kasse-Drucker (Korrektur
+ * 2026-08-10, hands-on: ursprünglich fälschlich an den jeweils EIGENEN
+ * Drucker jeder Station geroutet -- das war falsch, "es geht hier nichts
+ * ums drucken direkt an der Station"). Die Station selbst bekommt dabei
+ * KEINEN Abholschein-Job -- sie druckt weiterhin nur ihren ganz normalen
+ * Arbeitsbon (`kind='ticket'`) beim Fertigmarkieren wie bisher, komplett
+ * unverändert; Personal gleicht Kundenbon/Abholschein manuell damit ab.
+ * `station_id` markiert trotzdem, für welche Station der jeweilige Job
+ * gedacht ist (steuert beim Rendern, auf welche Positionen gefiltert wird,
+ * siehe renderReceipt.ts) -- nur das Druckziel hat sich geändert, nicht der
+ * Inhalt.
  *
  * `'einzelbon'`: genau EIN Job mit allen Positionen (`station_id = null`),
- * an den in der Verwaltung zugewiesenen POS-Kasse-Drucker -- übersprungen,
- * wenn keiner konfiguriert ist (still, kein Fehler: der Zahlvorgang selbst
- * darf davon nie abhängen, gleiches Prinzip wie bei `enqueuePrintJob()`).
+ * an denselben POS-Kasse-Drucker wie oben.
+ *
+ * Beide Modi nutzen dasselbe `posKassePrintInstanceId`-Feld -- ein Verkauf
+ * hat ohnehin immer nur einen aktiven Modus, ein gemeinsames Feld reicht
+ * (bewusste Entscheidung, kein zweites Druckerfeld). Ohne konfigurierten
+ * Drucker wird in beiden Modi still kein Job eingereiht (kein Fehler: der
+ * Zahlvorgang selbst darf davon nie abhängen, gleiches Prinzip wie bei
+ * `enqueuePrintJob()`).
  *
  * `'aus'`: no-op.
  */
@@ -51,9 +62,10 @@ export async function enqueueReceiptJobs(
 	posKassePrintInstanceId: string | null
 ): Promise<void> {
 	if (mode === 'aus') return;
+	if (!posKassePrintInstanceId) return;
 
 	if (mode === 'pro_station') {
-		// $1 zweimal an unterschiedlichen Stellen (einmal als einzufügender
+		// $2 zweimal an unterschiedlichen Stellen (einmal als einzufügender
 		// Wert, einmal im WHERE-Vergleich) ließ Postgres trotz identischen
 		// Werts nicht zuverlässig auf uuid schließen ("inconsistent types
 		// deduced for parameter $1", real beim Testen aufgefallen) --
@@ -61,18 +73,17 @@ export async function enqueueReceiptJobs(
 		// wiederzuverwenden.
 		await client.query(
 			`insert into print_jobs (print_instance_id, order_id, station_id, kind)
-			select distinct s.print_instance_id, $1::uuid, s.id, 'receipt'
+			select distinct $1::uuid, $2::uuid, s.id, 'receipt'
 			from order_lines ol
 			join product_stations ps on ps.product_id = ol.product_id
 			join stations s on s.id = ps.station_id
-			where ol.order_id = $2::uuid and ol.result = 'gebucht' and ol.status <> 'storniert' and s.print_instance_id is not null`,
-			[orderId, orderId]
+			where ol.order_id = $3::uuid and ol.result = 'gebucht' and ol.status <> 'storniert'`,
+			[posKassePrintInstanceId, orderId, orderId]
 		);
 		return;
 	}
 
 	// mode === 'einzelbon'
-	if (!posKassePrintInstanceId) return;
 	await client.query(
 		`insert into print_jobs (print_instance_id, order_id, station_id, kind)
 		values ($1, $2, null, 'receipt')`,

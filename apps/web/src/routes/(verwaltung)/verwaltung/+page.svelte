@@ -329,11 +329,7 @@
 					</select>
 				</label>
 
-				{#if posEvent.posKasseReceiptMode === 'pro_station'}
-					<p class="pos-hint">
-						Nutzt die Drucker, die den Ausgabestellen oben schon zugeordnet sind -- keine eigene Zuordnung nötig.
-					</p>
-				{:else if posEvent.posKasseReceiptMode === 'einzelbon'}
+				{#if posEvent.posKasseReceiptMode !== 'aus'}
 					<label class="pos-field">
 						<span>POS-Kassendrucker</span>
 						<select
@@ -351,7 +347,17 @@
 						</select>
 					</label>
 					{#if !posEvent.posKassePrintInstanceId}
-						<p class="pos-hint warn">Ohne Drucker wird kein Sammelbon gedruckt.</p>
+						<p class="pos-hint warn">
+							{posEvent.posKasseReceiptMode === 'pro_station'
+								? 'Ohne Drucker werden keine Abholscheine gedruckt.'
+								: 'Ohne Drucker wird kein Sammelbon gedruckt.'}
+						</p>
+					{:else if posEvent.posKasseReceiptMode === 'pro_station'}
+						<p class="pos-hint">
+							Alle Einzelzettel (einer pro betroffener Ausgabestelle) kommen an diesem einen Drucker heraus -- die
+							Ausgabestellen selbst bekommen dabei keinen eigenen Abholschein, sondern drucken wie gewohnt nur
+							ihren normalen Arbeitsbon beim Fertigmarkieren.
+						</p>
 					{/if}
 				{/if}
 			</div>
