@@ -4,6 +4,7 @@
 	import type { PrintScope, StationLine } from '$lib/orderstate/api';
 	import { formatWaitTime, shortLineId, waitVariant, type LineStatus } from '$lib/orderstate/orderStatus';
 	import { createPendingTracker } from '$lib/pendingActions.svelte';
+	import Spinner from '$lib/components/Spinner.svelte';
 	import { computeGraceDisplay } from '$lib/graceHold';
 	import { computeGridFit } from '$lib/gridFit';
 	import { catalog } from '$lib/catalog.svelte';
@@ -556,6 +557,23 @@
 	}
 </script>
 
+<!--
+	Häkchen ODER Spinner -- solange die eigene Anfrage läuft, ersetzt der
+	Spinner das Häkchen (hands-on gemeldet, 2026-08-10: "wann immer auf den
+	server gewartet wird bei langsamen verbindungen"). Bewusst ersetzt statt
+	danebengestellt: die Aktion ist ja noch nicht passiert, ein weiterhin
+	sichtbares Häkchen würde das Gegenteil signalisieren.
+-->
+{#snippet actionIcon(key: string, size: number)}
+	{#if pending.has(key)}
+		<Spinner {size} />
+	{:else}
+		<svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<path d="M20 6 9 17l-5-5" />
+		</svg>
+	{/if}
+{/snippet}
+
 <div class="panel">
 	<div class="panel-header">
 		{#if !interactive}
@@ -693,14 +711,16 @@
 									     gleichzeitig anfassen können. -->
 									<button
 										class="print-one"
+										class:is-pending={pending.has(group.key)}
+										class:is-slow={pending.isSlow(group.key)}
 										disabled={pending.has(group.key)}
 										onclick={() => pending.run(group.key, () => printOldest(group))}
 										aria-label="Einen Bon drucken und abschließen"
-										title="Einen Bon drucken und abschließen"
+										title={pending.isSlow(group.key)
+											? 'Wird gesendet – dauert länger als gewöhnlich'
+											: 'Einen Bon drucken und abschließen'}
 									>
-										<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-											<path d="M20 6 9 17l-5-5" />
-										</svg>
+										{@render actionIcon(group.key, 16)}
 										1×
 									</button>
 									<!-- Bei Menge 1 unsichtbar statt weggelassen (hands-on gemeldet,
@@ -713,16 +733,18 @@
 									<button
 										class="print-all-group"
 										class:invisible={group.qty <= 1}
+										class:is-pending={pending.has(group.key)}
+										class:is-slow={pending.isSlow(group.key)}
 										disabled={group.qty <= 1 || pending.has(group.key)}
 										tabindex={group.qty <= 1 ? -1 : 0}
 										aria-hidden={group.qty <= 1}
 										onclick={() => pending.run(group.key, () => printAll(group))}
 										aria-label="Alle Bons dieser Position drucken und abschließen"
-										title="Alle Bons dieser Position drucken und abschließen"
+										title={pending.isSlow(group.key)
+											? 'Wird gesendet – dauert länger als gewöhnlich'
+											: 'Alle Bons dieser Position drucken und abschließen'}
 									>
-										<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-											<path d="M20 6 9 17l-5-5" />
-										</svg>
+										{@render actionIcon(group.key, 16)}
 										alle
 									</button>
 								</div>
@@ -750,14 +772,16 @@
 							     nichts kaputt. -->
 							<button
 								class="kiosk-check"
+								class:is-pending={pending.has(group.key)}
+								class:is-slow={pending.isSlow(group.key)}
 								disabled={pending.has(group.key)}
 								onclick={() => pending.run(group.key, () => printOldest(group))}
 								aria-label="Eine Einheit abschließen"
-								title="Eine Einheit abschließen"
+								title={pending.isSlow(group.key)
+									? 'Wird gesendet – dauert länger als gewöhnlich'
+									: 'Eine Einheit abschließen'}
 							>
-								<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-									<path d="M20 6 9 17l-5-5" />
-								</svg>
+								{@render actionIcon(group.key, 20)}
 							</button>
 						{/if}
 						{#if !interactive}
@@ -878,14 +902,21 @@
 							{#if interactive}
 								<button
 									class="undo batch-undo"
+									class:is-pending={pending.has(group.key)}
+									class:is-slow={pending.isSlow(group.key)}
 									disabled={pending.has(group.key)}
 									onclick={() => pending.run(group.key, () => undoGroup(group))}
 								>
-									<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										<path d="M9 14 4 9l5-5" />
-										<path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-									</svg>
-									alle {group.entries.length} zurückholen
+									{#if pending.has(group.key)}
+										<Spinner size={14} />
+										{pending.isSlow(group.key) ? 'Dauert länger …' : 'Wird zurückgeholt …'}
+									{:else}
+										<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="M9 14 4 9l5-5" />
+											<path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+										</svg>
+										alle {group.entries.length} zurückholen
+									{/if}
 								</button>
 							{/if}
 							{#if batchError}
@@ -924,14 +955,21 @@
 							{:else if interactive}
 								<button
 									class="undo"
+									class:is-pending={pending.has(line.lineId)}
+									class:is-slow={pending.isSlow(line.lineId)}
 									disabled={pending.has(line.lineId)}
 									onclick={() => pending.run(line.lineId, () => onSetStatus?.(line.lineId, 'offen'))}
 								>
-									<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										<path d="M9 14 4 9l5-5" />
-										<path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-									</svg>
-									zurückholen
+									{#if pending.has(line.lineId)}
+										<Spinner size={14} />
+										{pending.isSlow(line.lineId) ? 'Dauert länger …' : 'Wird zurückgeholt …'}
+									{:else}
+										<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="M9 14 4 9l5-5" />
+											<path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+										</svg>
+										zurückholen
+									{/if}
 								</button>
 							{/if}
 						</div>
@@ -995,15 +1033,21 @@
 							{:else}
 								<button
 									class="kiosk-finished-undo"
+									class:is-pending={pending.has(line.lineId)}
+									class:is-slow={pending.isSlow(line.lineId)}
 									disabled={pending.has(line.lineId)}
 									onclick={() => pending.run(line.lineId, () => onSetStatus?.(line.lineId, 'offen'))}
 									aria-label="Zurückholen"
-									title="Zurückholen"
+									title={pending.isSlow(line.lineId) ? 'Wird zurückgeholt – dauert länger als gewöhnlich' : 'Zurückholen'}
 								>
-									<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										<path d="M9 14 4 9l5-5" />
-										<path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-									</svg>
+									{#if pending.has(line.lineId)}
+										<Spinner size={13} />
+									{:else}
+										<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="M9 14 4 9l5-5" />
+											<path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+										</svg>
+									{/if}
 								</button>
 							{/if}
 						</span>
@@ -1438,6 +1482,32 @@
 	.undo:disabled {
 		opacity: 0.5;
 		cursor: default;
+	}
+
+	/* Läuft gerade: hervorheben statt ausgrauen (hands-on gemeldet,
+	   2026-08-10) -- das gerade bearbeitete Element soll auffallen, nicht
+	   verschwinden. Überschreibt deshalb bewusst das :disabled-Ausgrauen. */
+	.print-one.is-pending,
+	.print-all-group.is-pending,
+	.undo.is-pending,
+	.kiosk-check.is-pending,
+	.kiosk-finished-undo.is-pending {
+		opacity: 1;
+		border-color: var(--color-accent);
+		color: var(--color-accent);
+		background: var(--color-accent-soft);
+	}
+
+	/* Dauert ungewöhnlich lange -- Warnfarbe, damit "läuft" und "hängt
+	   vermutlich" unterscheidbar bleiben. */
+	.print-one.is-slow,
+	.print-all-group.is-slow,
+	.undo.is-slow,
+	.kiosk-check.is-slow,
+	.kiosk-finished-undo.is-slow {
+		border-color: var(--color-warn);
+		color: var(--color-warn);
+		background: var(--color-warn-bg);
 	}
 
 	/* Kiosk-Kopfzeile als echte Zeile über die volle Breite (hands-on

@@ -3,6 +3,7 @@
 	import type { PrintScope, StationLine } from '$lib/orderstate/api';
 	import { formatWaitTime, shortLineId, waitMinutes, waitVariant, type ServerLine } from '$lib/orderstate/orderStatus';
 	import { createPendingTracker } from '$lib/pendingActions.svelte';
+	import Spinner from '$lib/components/Spinner.svelte';
 	import { computeGraceDisplay } from '$lib/graceHold';
 	import { catalog } from '$lib/catalog.svelte';
 
@@ -322,14 +323,31 @@
 										{:else}
 											<button
 												class="print-one"
+												class:is-pending={pending.has(line.lineId)}
+												class:is-slow={pending.isSlow(line.lineId)}
 												disabled={pending.has(line.lineId)}
 												onclick={() => pending.run(line.lineId, () => onPrint(line.lineId, 'all'))}
-												aria-label="Bon drucken und abschließen"
-												title="Bon drucken und abschließen"
+												aria-label={pending.has(line.lineId)
+													? pending.isSlow(line.lineId)
+														? 'Wird gesendet – dauert länger als gewöhnlich'
+														: 'Wird gesendet …'
+													: 'Bon drucken und abschließen'}
+												title={pending.has(line.lineId)
+													? pending.isSlow(line.lineId)
+														? 'Wird gesendet – dauert länger als gewöhnlich'
+														: 'Wird gesendet …'
+													: 'Bon drucken und abschließen'}
 											>
-												<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-													<path d="M20 6 9 17l-5-5" />
-												</svg>
+												<!-- Das Häkchen weicht dem Spinner, statt danebenzustehen: die
+												     Aktion ist noch nicht passiert, ein weiterhin sichtbares
+												     Häkchen würde genau das Gegenteil signalisieren. -->
+												{#if pending.has(line.lineId)}
+													<Spinner size={18} />
+												{:else}
+													<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+														<path d="M20 6 9 17l-5-5" />
+													</svg>
+												{/if}
 											</button>
 										{/if}
 									</div>
@@ -350,13 +368,20 @@
 						</span>
 						<button
 							class="print-all"
+							class:is-pending={pending.has(`table:${group.tableId}`)}
+							class:is-slow={pending.isSlow(`table:${group.tableId}`)}
 							disabled={!hasPrintable || pending.has(`table:${group.tableId}`)}
 							onclick={() => pending.run(`table:${group.tableId}`, () => printAllInTable(group.lines))}
 						>
-							<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-								<path d="M20 6 9 17l-5-5" />
-							</svg>
-							Alle Bons drucken
+							{#if pending.has(`table:${group.tableId}`)}
+								<Spinner size={16} />
+								{pending.isSlow(`table:${group.tableId}`) ? 'Dauert länger …' : 'Wird gesendet …'}
+							{:else}
+								<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<path d="M20 6 9 17l-5-5" />
+								</svg>
+								Alle Bons drucken
+							{/if}
 						</button>
 					</div>
 				</div>
@@ -579,6 +604,26 @@
 	.print-all:disabled {
 		opacity: 0.5;
 		cursor: default;
+	}
+
+	/* Läuft gerade: NICHT ausgrauen, sondern hervorheben (hands-on gemeldet,
+	   2026-08-10) -- "das item das gerade bearbeitet wird" soll auffallen, nicht
+	   verschwinden. Überschreibt deshalb bewusst das :disabled-Ausgrauen oben. */
+	.print-one.is-pending,
+	.print-all.is-pending {
+		opacity: 1;
+		border-color: var(--color-accent);
+		color: var(--color-accent);
+		background: var(--color-accent-soft);
+	}
+
+	/* Dauert ungewöhnlich lange -- Warnfarbe statt Akzent, damit man den
+	   Unterschied zwischen "läuft" und "hängt vermutlich" sieht. */
+	.print-one.is-slow,
+	.print-all.is-slow {
+		border-color: var(--color-warn);
+		color: var(--color-warn);
+		background: var(--color-warn-bg);
 	}
 
 	.wait {

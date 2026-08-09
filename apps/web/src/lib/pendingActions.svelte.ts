@@ -19,11 +19,59 @@
  */
 const PENDING_TIMEOUT_MS = 9000;
 
+/**
+ * Ab hier gilt eine laufende Anfrage als "dauert länger als gewöhnlich" und
+ * die Anzeige eskaliert (hands-on gemeldet, 2026-08-10: "wann immer auf den
+ * server gewartet wird bei langsamen verbindungen"). Bewusst derselbe
+ * Schwellwert wie im Zahldialog, damit sich die App überall gleich anfühlt.
+ */
+const SLOW_AFTER_MS = 3000;
+
+/**
+ * Dasselbe "dauert länger als gewöhnlich" für eine EINZELNE laufende Aktion,
+ * ohne Schlüssel -- für Stellen mit genau einem gleichzeitigen Vorgang
+ * (Zahldialog, POS-Kasse). Teilt sich bewusst `SLOW_AFTER_MS` mit dem
+ * Tracker oben, damit die Schwelle nur an einer Stelle steht.
+ */
+export function createSlowFlag() {
+	let slow = $state(false);
+	let timer: ReturnType<typeof setTimeout> | null = null;
+
+	return {
+		get value() {
+			return slow;
+		},
+		/** Beim Start der Anfrage aufrufen. */
+		start() {
+			if (timer) clearTimeout(timer);
+			slow = false;
+			timer = setTimeout(() => (slow = true), SLOW_AFTER_MS);
+		},
+		/** Im `finally` der Anfrage aufrufen. */
+		stop() {
+			if (timer) clearTimeout(timer);
+			timer = null;
+			slow = false;
+		}
+	};
+}
+
 export function createPendingTracker() {
 	let pendingIds = $state(new Set<string>());
+	let slowIds = $state(new Set<string>());
 
 	function has(id: string): boolean {
 		return pendingIds.has(id);
+	}
+
+	/**
+	 * true, sobald diese eine Anfrage die Schwelle überschritten hat -- gedacht
+	 * für einen zusätzlichen Hinweis am betroffenen Element, nicht als Ersatz
+	 * für `has()` (der Spinner läuft von Anfang an, nur der Text/die Färbung
+	 * eskaliert).
+	 */
+	function isSlow(id: string): boolean {
+		return slowIds.has(id);
 	}
 
 	function add(id: string) {
@@ -33,10 +81,23 @@ export function createPendingTracker() {
 	}
 
 	function remove(id: string) {
-		if (!pendingIds.has(id)) return;
-		const next = new Set(pendingIds);
-		next.delete(id);
-		pendingIds = next;
+		if (pendingIds.has(id)) {
+			const next = new Set(pendingIds);
+			next.delete(id);
+			pendingIds = next;
+		}
+		if (slowIds.has(id)) {
+			const next = new Set(slowIds);
+			next.delete(id);
+			slowIds = next;
+		}
+	}
+
+	function markSlow(id: string) {
+		if (!pendingIds.has(id) || slowIds.has(id)) return;
+		const next = new Set(slowIds);
+		next.add(id);
+		slowIds = next;
 	}
 
 	/** Führt `action` aus, sperrt `id` währenddessen; ignoriert einen weiteren Tap auf dieselbe `id`, solange sie schon läuft. */
@@ -45,9 +106,11 @@ export function createPendingTracker() {
 		add(id);
 
 		let settled = false;
+		const slowTimer = setTimeout(() => markSlow(id), SLOW_AFTER_MS);
 		const clear = () => {
 			if (settled) return;
 			settled = true;
+			clearTimeout(slowTimer);
 			remove(id);
 		};
 
@@ -59,6 +122,7 @@ export function createPendingTracker() {
 
 	return {
 		has,
+		isSlow,
 		run
 	};
 }

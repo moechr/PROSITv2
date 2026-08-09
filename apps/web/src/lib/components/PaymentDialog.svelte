@@ -4,6 +4,7 @@
 	import Spinner from '$lib/components/Spinner.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { fetchTableBill, payTable, type TableBill } from '$lib/orderstate/api';
+	import { createSlowFlag } from '$lib/pendingActions.svelte';
 	import { scrollLock } from '$lib/scrollLock';
 	import { session } from '$lib/session.svelte';
 	import { subscribeToEvents } from '$lib/sse';
@@ -44,7 +45,7 @@
 	 * der user mit einer progress/status bar etc. bei hängenden
 	 * verbindungen bespaßt werden?").
 	 */
-	let slowConnection = $state(false);
+	const slow = createSlowFlag();
 	let error = $state('');
 
 	// `loading` blendet nur den allerersten Ladevorgang ein — ein SSE-getriebenes
@@ -246,9 +247,8 @@
 			.filter((l) => (selected[l.lineId] ?? 0) > 0)
 			.map((l) => ({ lineId: l.lineId, qty: selected[l.lineId] }));
 		paying = true;
-		slowConnection = false;
 		error = '';
-		const slowTimer = setTimeout(() => (slowConnection = true), 3000);
+		slow.start();
 		try {
 			await payTable(tableId, lines, keepAsTip ? difference : 0, session.currentUser);
 			onPaid();
@@ -260,9 +260,8 @@
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Bezahlen fehlgeschlagen.';
 		} finally {
-			clearTimeout(slowTimer);
 			paying = false;
-			slowConnection = false;
+			slow.stop();
 		}
 	}
 </script>
@@ -394,7 +393,7 @@
 			<button class="confirm" onclick={confirm} disabled={paying || !hasSelection || givenTooLow}>
 				{#if paying}
 					<Spinner size={15} />
-					{slowConnection ? 'Wird gebucht … dauert länger als gewöhnlich' : 'Wird gebucht …'}
+					{slow.value ? 'Wird gebucht … dauert länger als gewöhnlich' : 'Wird gebucht …'}
 				{:else}
 					Als bezahlt markieren
 				{/if}

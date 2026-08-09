@@ -4,6 +4,8 @@
 	import LineEditor from '$lib/components/LineEditor.svelte';
 	import MessagesButton from '$lib/components/MessagesButton.svelte';
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
+	import Spinner from '$lib/components/Spinner.svelte';
+	import { createSlowFlag } from '$lib/pendingActions.svelte';
 	import { addUnit, applyLineChanges, cartCount, cartTotal, removeLine, type CartLine } from '$lib/cart';
 	import { apiBase } from '$lib/api';
 	import { catalog, isLowStock } from '$lib/catalog.svelte';
@@ -114,6 +116,15 @@
 	let paying = $state(false);
 	let payError = $state('');
 
+	/**
+	 * Beide Schritte an der POS-Kasse gehen bewusst direkt (ohne Outbox) an den
+	 * Server -- der Gast steht davor und wartet. Bei langsamer Verbindung soll
+	 * deshalb sichtbar sein, dass etwas läuft, und ab 3s auch, dass es länger
+	 * dauert als gewöhnlich (hands-on gemeldet, 2026-08-10).
+	 */
+	const slowBooking = createSlowFlag();
+	const slowPaying = createSlowFlag();
+
 	function centsToAmountText(digits: string): string {
 		const cents = parseInt(digits, 10) || 0;
 		return (cents / 100).toFixed(2);
@@ -133,6 +144,7 @@
 		booking = true;
 		bookError = '';
 		soldOutNames = [];
+		slowBooking.start();
 		try {
 			const ticketRes = await fetch(`${apiBase}/direktverkauf/ticket`, { method: 'POST' });
 			if (!ticketRes.ok) {
@@ -183,6 +195,7 @@
 			bookError = friendlyError(err, 'Bon konnte nicht angelegt werden');
 		} finally {
 			booking = false;
+			slowBooking.stop();
 		}
 	}
 
@@ -193,6 +206,7 @@
 		}
 		paying = true;
 		payError = '';
+		slowPaying.start();
 		try {
 			await payTable(ticketTableId, bookedLines, 0, session.currentUser);
 			step = 'done';
@@ -200,6 +214,7 @@
 			payError = friendlyError(err, 'Kassieren fehlgeschlagen');
 		} finally {
 			paying = false;
+			slowPaying.stop();
 		}
 	}
 
@@ -306,7 +321,10 @@
 		{:else if step === 'checkout'}
 			<h2>Kassieren</h2>
 			{#if booking}
-				<p class="hint">Bon wird angelegt…</p>
+				<p class="hint pending-hint">
+					<Spinner size={15} />
+					{slowBooking.value ? 'Bon wird angelegt … dauert länger als gewöhnlich' : 'Bon wird angelegt…'}
+				</p>
 			{:else if bookError}
 				<p class="error">{bookError}</p>
 				<button class="secondary" onclick={newSale}>Neuer Verkauf</button>
@@ -326,7 +344,12 @@
 				{/if}
 
 				<button class="primary" onclick={confirmPayment} disabled={paying}>
-					{paying ? 'Wird gebucht…' : 'Als bezahlt markieren'}
+					{#if paying}
+						<Spinner size={15} />
+						{slowPaying.value ? 'Wird gebucht … dauert länger als gewöhnlich' : 'Wird gebucht…'}
+					{:else}
+						Als bezahlt markieren
+					{/if}
 				</button>
 				<button class="secondary" onclick={newSale} disabled={paying}>Abbrechen</button>
 
@@ -655,6 +678,14 @@
 
 	.hint {
 		color: var(--color-text-muted);
+	}
+
+	/* Spinner und Text auf einer Linie -- der Spinner ist inline-block, ohne
+	   flex säße er sonst auf der Grundlinie statt mittig zum Text. */
+	.pending-hint {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
 	}
 
 	.ticket-hint {
