@@ -1,6 +1,19 @@
 import { apiBase } from '../api';
 import { clockSync } from '../clockSync.svelte';
+import { fetchWithTimeout } from '../fetchWithTimeout';
 import type { LineStatus, ServerLine, ServerOrder } from './orderStatus';
+
+/**
+ * Alle Aufrufe in dieser Datei sind direkte, synchrone API-Aufrufe (im
+ * Unterschied zum Bestellen selbst, das über die Outbox läuft, siehe
+ * `$lib/api.ts`) -- jemand wartet aktiv auf ein Ergebnis (Bezahlen, Bon
+ * abschließen, Status ändern). Ohne Timeout kann ein hängender Request
+ * (z. B. bei einer echten Netzwerk-Interface-Umstellung) ein UI-Element
+ * dauerhaft in seinem "läuft gerade"-Zustand einfrieren lassen -- gefunden
+ * per Stresstest-Protokoll (2026-08-09, siehe apps/web/stress/README.md).
+ * `fetch` deshalb hier durchgehend durch `fetchWithTimeout` ersetzt (8s
+ * Default, siehe dortige Begründung).
+ */
 
 /**
  * SSE (Ebene 4) treibt jetzt die eigentliche Aktualisierung (siehe
@@ -27,7 +40,7 @@ export interface StationLine {
 }
 
 export async function fetchTableOrders(tableId: string): Promise<ServerOrder[]> {
-	const res = await fetch(`${apiBase}/tables/${tableId}/orders`);
+	const res = await fetchWithTimeout(`${apiBase}/tables/${tableId}/orders`);
 	clockSync.fromResponse(res);
 	if (!res.ok) throw new Error(`Bestellstatus konnte nicht geladen werden (${res.status})`);
 	return res.json();
@@ -35,7 +48,7 @@ export async function fetchTableOrders(tableId: string): Promise<ServerOrder[]> 
 
 /** Server-gestützte Bestellhistorie einer Bedienung (Freitext-Name) — für "Meine Bestellungen", übersteht Reload/Geräte-/App-Wechsel. */
 export async function fetchWaiterOrders(waiterName: string): Promise<ServerOrder[]> {
-	const res = await fetch(`${apiBase}/waiters/${encodeURIComponent(waiterName)}/orders`);
+	const res = await fetchWithTimeout(`${apiBase}/waiters/${encodeURIComponent(waiterName)}/orders`);
 	clockSync.fromResponse(res);
 	if (!res.ok) throw new Error(`Bestellhistorie konnte nicht geladen werden (${res.status})`);
 	return res.json();
@@ -62,7 +75,7 @@ export async function fetchStationLines(stationId: string): Promise<StationLines
 		stationId === SUPERVISION_STATION_ID
 			? `${apiBase}/stations/open-lines/all`
 			: `${apiBase}/stations/${stationId}/open-lines`;
-	const res = await fetch(url);
+	const res = await fetchWithTimeout(url);
 	if (!res.ok) throw new Error(`Stationsdaten konnten nicht geladen werden (${res.status})`);
 	const hoursHeader = res.headers.get('X-Finished-History-Hours');
 	const finishedHistoryHours = hoursHeader !== null && hoursHeader !== '' ? Number(hoursHeader) : null;
@@ -93,7 +106,7 @@ async function throwLineActionError(res: Response, fallback: string): Promise<ne
 }
 
 export async function setLineStatus(lineId: string, status: LineStatus): Promise<void> {
-	const res = await fetch(`${apiBase}/order-lines/${lineId}`, {
+	const res = await fetchWithTimeout(`${apiBase}/order-lines/${lineId}`, {
 		method: 'PATCH',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ status })
@@ -110,7 +123,7 @@ export async function setLineStatus(lineId: string, status: LineStatus): Promise
  * gemessen: >200 Ladungen in ~3s).
  */
 export async function setLineStatusBatch(lineIds: string[], status: LineStatus): Promise<void> {
-	const res = await fetch(`${apiBase}/order-lines/status-batch`, {
+	const res = await fetchWithTimeout(`${apiBase}/order-lines/status-batch`, {
 		method: 'PATCH',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ lineIds, status })
@@ -129,7 +142,7 @@ export type PrintScope = 'one' | 'all';
  * ab, der Rest bleibt offen; `'all'` immer die ganze Zeile.
  */
 export async function printLine(lineId: string, scope: PrintScope): Promise<void> {
-	const res = await fetch(`${apiBase}/order-lines/${lineId}/print`, {
+	const res = await fetchWithTimeout(`${apiBase}/order-lines/${lineId}/print`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ scope })
@@ -146,7 +159,7 @@ export async function printLine(lineId: string, scope: PrintScope): Promise<void
  * siehe printLine.ts auf dem Server).
  */
 export async function printLinesBatch(lineIds: string[], scope: PrintScope): Promise<void> {
-	const res = await fetch(`${apiBase}/order-lines/print-batch`, {
+	const res = await fetchWithTimeout(`${apiBase}/order-lines/print-batch`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ lineIds, scope })
@@ -159,7 +172,7 @@ export async function printLinesBatch(lineIds: string[], scope: PrintScope): Pro
  * gibt bei Bedarf serverseitig den Bestand zurück (apps/server/src/orders/cancelLine.ts).
  */
 export async function cancelLine(lineId: string): Promise<void> {
-	const res = await fetch(`${apiBase}/order-lines/${lineId}/cancel`, { method: 'POST' });
+	const res = await fetchWithTimeout(`${apiBase}/order-lines/${lineId}/cancel`, { method: 'POST' });
 	if (!res.ok) throw new Error(`Stornieren fehlgeschlagen (${res.status})`);
 }
 
@@ -180,7 +193,7 @@ export interface LineEdit {
  * genug, um ihn dem Kellner zu zeigen, nicht nur "hat nicht geklappt".
  */
 export async function editLine(lineId: string, edit: LineEdit): Promise<void> {
-	const res = await fetch(`${apiBase}/order-lines/${lineId}/edit`, {
+	const res = await fetchWithTimeout(`${apiBase}/order-lines/${lineId}/edit`, {
 		method: 'PATCH',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(edit)
@@ -209,7 +222,7 @@ export interface TableBill {
 
 /** Grundlage für den Zahldialog (Ebene 1) — Summe der aktuell offenen, unbezahlten Positionen eines Tisches. */
 export async function fetchTableBill(tableId: string): Promise<TableBill> {
-	const res = await fetch(`${apiBase}/tables/${tableId}/bill`);
+	const res = await fetchWithTimeout(`${apiBase}/tables/${tableId}/bill`);
 	if (!res.ok) throw new Error(`Rechnung konnte nicht geladen werden (${res.status})`);
 	return res.json();
 }
@@ -236,7 +249,7 @@ export async function payTable(
 	tipAmount: number,
 	waiterName: string | null
 ): Promise<PaymentResult> {
-	const res = await fetch(`${apiBase}/tables/${tableId}/pay`, {
+	const res = await fetchWithTimeout(`${apiBase}/tables/${tableId}/pay`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ lines, tipAmount, waiterName })
@@ -257,7 +270,7 @@ export interface TableOverview {
 
 /** Auf-einen-Blick-Übersicht für die Tischliste (Ebene 1) — für alle Tische auf einmal. */
 export async function fetchTableOverview(): Promise<Record<string, TableOverview>> {
-	const res = await fetch(`${apiBase}/tables/overview`);
+	const res = await fetchWithTimeout(`${apiBase}/tables/overview`);
 	if (!res.ok) throw new Error(`Tischübersicht konnte nicht geladen werden (${res.status})`);
 	const body = await res.json();
 	return body.overview;

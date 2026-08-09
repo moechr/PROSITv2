@@ -1,5 +1,6 @@
 <script lang="ts">
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
+	import Spinner from '$lib/components/Spinner.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { fetchTableBill, payTable, type TableBill } from '$lib/orderstate/api';
 	import { scrollLock } from '$lib/scrollLock';
@@ -33,6 +34,16 @@
 	let givenText = $state('');
 	let loading = $state(true);
 	let paying = $state(false);
+	/**
+	 * Ab 3s ohne Antwort eskaliert der Statustext (Spinner + Hinweis statt nur
+	 * "Wird gebucht …") -- payTable() bricht spätestens nach 8s selbst mit
+	 * einer klaren Fehlermeldung ab (siehe fetchWithTimeout.ts), aber bis
+	 * dahin soll die Bedienung nicht auf einen unveränderten Text starren und
+	 * rätseln, ob die App noch reagiert (hands-on gemeldet, 2026-08-09: "kann
+	 * der user mit einer progress/status bar etc. bei hängenden
+	 * verbindungen bespaßt werden?").
+	 */
+	let slowConnection = $state(false);
 	let error = $state('');
 
 	// `loading` blendet nur den allerersten Ladevorgang ein — ein SSE-getriebenes
@@ -265,7 +276,9 @@
 			.filter((l) => (selected[l.lineId] ?? 0) > 0)
 			.map((l) => ({ lineId: l.lineId, qty: selected[l.lineId] }));
 		paying = true;
+		slowConnection = false;
 		error = '';
+		const slowTimer = setTimeout(() => (slowConnection = true), 3000);
 		try {
 			await payTable(tableId, lines, keepAsTip ? difference : 0, session.currentUser);
 			onPaid();
@@ -277,7 +290,9 @@
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Bezahlen fehlgeschlagen.';
 		} finally {
+			clearTimeout(slowTimer);
 			paying = false;
+			slowConnection = false;
 		}
 	}
 </script>
@@ -420,7 +435,12 @@
 	{#if bill && bill.lines.length > 0}
 		<div class="actions">
 			<button class="confirm" onclick={confirm} disabled={paying || !hasSelection || givenTooLow}>
-				{paying ? 'Wird gebucht …' : 'Als bezahlt markieren'}
+				{#if paying}
+					<Spinner size={15} />
+					{slowConnection ? 'Wird gebucht … dauert länger als gewöhnlich' : 'Wird gebucht …'}
+				{:else}
+					Als bezahlt markieren
+				{/if}
 			</button>
 		</div>
 	{/if}
