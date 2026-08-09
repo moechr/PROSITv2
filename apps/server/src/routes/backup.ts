@@ -126,9 +126,14 @@ export function registerBackupRoutes(app: FastifyInstance) {
 			if (code !== 0) request.log.error(`pg_dump beendete sich mit Code ${code}: ${stderr.trim()}`);
 		});
 
-		const dateStamp = new Date().toISOString().slice(0, 10);
+		// Mit Uhrzeit (nicht nur Datum) -- bei mehreren Sicherungen am selben
+		// Tag (z. B. manuell vor UND nach dem nächtlichen Redeploy) sonst
+		// gleicher Dateiname, eine würde die andere beim Speichern kommentarlos
+		// überschreiben. Doppelpunkte sind unter Windows in Dateinamen
+		// verboten, deshalb "-" statt ":".
+		const timeStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
 		reply.header('Content-Type', 'application/sql');
-		reply.header('Content-Disposition', `attachment; filename="prosit-db-backup-${dateStamp}.sql"`);
+		reply.header('Content-Disposition', `attachment; filename="prosit-db-backup-${timeStamp}.sql"`);
 		return reply.send(dump.child.stdout);
 	});
 }

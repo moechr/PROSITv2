@@ -123,7 +123,10 @@
 			}
 			const blob = await res.blob();
 			const disposition = res.headers.get('Content-Disposition') ?? '';
-			const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-db-backup-${new Date().toISOString().slice(0, 10)}.sql`;
+			// Fallback nur, falls Content-Disposition mal nicht lesbar ist (CORS) --
+			// mit Uhrzeit, gleiche Formatierung wie der vom Server vorgeschlagene Name.
+			const fallbackStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+			const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-db-backup-${fallbackStamp}.sql`;
 			const url = URL.createObjectURL(blob);
 			const a = document.createElement('a');
 			a.href = url;
