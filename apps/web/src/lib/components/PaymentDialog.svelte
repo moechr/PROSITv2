@@ -461,6 +461,7 @@
 		<NumericKeypad
 			label="Erhalten"
 			maxLength={6}
+			allowDecimal
 			formatDisplay={formatGivenDigits}
 			onConfirm={confirmGivenAmount}
 		/>
