@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { fade, slide } from 'svelte/transition';
 	import { flip } from 'svelte/animate';
 	import type { PrintScope, StationLine } from '$lib/orderstate/api';
@@ -284,8 +285,77 @@
 		{ id: 'name', label: 'Name' }
 	];
 
+	/**
+	 * Schon abgeschickte, aber noch nicht aus `open` verschwundene Einheiten
+	 * (hands-on gemeldet, 2026-08-10, mit gedrosselter Verbindung: "das erste
+	 * absenden geht sofort mit einem haken einher. beim zweiten tippen erhalte
+	 * ich dann die meldung, dass der posten schon mal bearbeitet worden sei").
+	 *
+	 * Ursache: `printOldest()` schickt immer `group.lines[0]` -- die älteste
+	 * Einheit. Bis die aktualisierte Liste eintrifft, zeigt `lines[0]`
+	 * weiterhin auf die GERADE ERST gedruckte Zeile, ein zweiter Tap ging also
+	 * an dieselbe lineId und lief in "Position ist bereits abgeschlossen". Auf
+	 * schneller Verbindung fiel das nie auf, weil die Aktualisierung zwischen
+	 * zwei Taps ankam -- ausgerechnet in dieser Ansicht ist wiederholtes
+	 * Tippen aber der Normalfall (eine Gruppe mit 140 Stück abarbeiten).
+	 *
+	 * Die `pending`-Sperre half hier nicht: sie verhindert GLEICHZEITIGE Taps
+	 * auf dieselbe Gruppe, nicht AUFEINANDERFOLGENDE nach dem Auflösen.
+	 *
+	 * Deshalb werden abgeschickte Einheiten lokal schon abgezogen -- der
+	 * nächste Tap trifft dadurch von selbst die nächste Einheit, und der
+	 * Zähler zählt sichtbar runter, statt bis zur Aktualisierung stehenzubleiben.
+	 */
+	const DISPATCH_TTL_MS = 10_000;
+	let dispatched = $state<Record<string, { units: number; qtyAtDispatch: number; at: number }>>({});
+
+	function markDispatched(lineId: string, units: number) {
+		const serverQty = open.find((e) => e.line.lineId === lineId)?.line.qty ?? units;
+		const existing = dispatched[lineId];
+		dispatched = {
+			...dispatched,
+			[lineId]: {
+				units: Math.min(serverQty, (existing?.units ?? 0) + units),
+				qtyAtDispatch: serverQty,
+				at: Date.now()
+			}
+		};
+	}
+
+	/**
+	 * Räumt Einträge weg, sobald der Server nachgezogen hat (Zeile ganz weg
+	 * oder Menge verändert). Die TTL im Filter unten ist zusätzlich das
+	 * Sicherheitsnetz für den Fall, dass der Druck fehlschlug -- dann taucht
+	 * die Einheit nach kurzer Zeit wieder auf, statt unsichtbar zu bleiben.
+	 */
+	$effect(() => {
+		const serverQtyById = new Map(open.map((e) => [e.line.lineId, e.line.qty]));
+		const current = untrack(() => dispatched);
+		let changed = false;
+		const next = { ...current };
+		for (const [lineId, entry] of Object.entries(current)) {
+			const serverQty = serverQtyById.get(lineId);
+			if (serverQty === undefined || serverQty !== entry.qtyAtDispatch) {
+				delete next[lineId];
+				changed = true;
+			}
+		}
+		if (changed) dispatched = next;
+	});
+
+	/** `open` abzüglich der schon abgeschickten Einheiten. */
+	let effectiveOpen = $derived.by(() =>
+		open.flatMap((entry) => {
+			const marked = dispatched[entry.line.lineId];
+			if (!marked || marked.qtyAtDispatch !== entry.line.qty || now - marked.at > DISPATCH_TTL_MS) return [entry];
+			const remaining = entry.line.qty - marked.units;
+			if (remaining <= 0) return [];
+			return [{ ...entry, line: { ...entry.line, qty: remaining } }];
+		})
+	);
+
 	let summary = $derived.by(() => {
-		const groups = groupByProduct(open);
+		const groups = groupByProduct(effectiveOpen);
 		switch (sortMode) {
 			case 'qty':
 				return groups.sort((a, b) => b.qty - a.qty);
@@ -412,7 +482,13 @@
 
 	/** "Einen drucken": druckt/schließt eine Einheit der ältesten Position der Gruppe ab (spaltet bei qty>1 serverseitig ab) — FIFO über alle Tische hinweg. */
 	function printOldest(group: ProductGroup) {
-		return onPrint?.(group.lines[0].line.lineId, 'one');
+		// `group.lines` stammt aus `effectiveOpen`, enthält also nur noch nicht
+		// abgeschickte Einheiten -- [0] ist damit auch beim schnellen
+		// Hintereinandertippen immer die NÄCHSTE, nie erneut dieselbe.
+		const target = group.lines[0];
+		if (!target) return;
+		markDispatched(target.line.lineId, 1);
+		return onPrint?.(target.line.lineId, 'one');
 	}
 
 	/** Ab dieser Menge fragt "Alle drucken" sicherheitshalber nach — ein Fehltipp soll nicht versehentlich zweistellig viele Bons auf einmal auslösen. */
@@ -433,6 +509,11 @@
 		// Batch-Aktion, damit sie sich beim Zurückholen als zusammengehörig
 		// erkennen lassen. Nur eine Zeile (ggf. mit qty>1): ein normaler
 		// printLine-Aufruf reicht, keine Gruppierung nötig.
+		// Genau wie bei "1×" lokal schon abziehen -- sonst stünde die Gruppe bis
+		// zur Aktualisierung unverändert da und ein weiterer Tap ginge an
+		// dieselben, bereits abgeschlossenen Zeilen.
+		for (const { line } of group.lines) markDispatched(line.lineId, line.qty);
+
 		if (group.lines.length > 1 && onPrintBatch) {
 			await onPrintBatch(
 				group.lines.map(({ line }) => line.lineId),

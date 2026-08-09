@@ -128,15 +128,29 @@
 		setLineError(lineId, friendlyError(err, fallbackMessage));
 	}
 
+	/**
+	 * `reloadSeq` sequenziert überlappende Aufrufe -- dieselbe Absicherung, die
+	 * PaymentDialog.svelte schon hat, hier bei gedrosselter Verbindung real
+	 * nachgemessen (2026-08-10): Poll und SSE-Nachladen überlappen, und ohne
+	 * Sequenzierung gewinnt schlicht, wer zuerst ZURÜCKKOMMT, nicht wer zuletzt
+	 * GESTARTET wurde. Konkret gesehen: ein noch vor dem Druck gestarteter
+	 * Abruf kam erst danach zurück und schrieb die gerade abgeschlossene
+	 * Position wieder als offen in die Liste -- sie blieb dann sekundenlang
+	 * antippbar stehen, obwohl der Server sie längst abgeschlossen hatte.
+	 */
+	let reloadSeq = 0;
 	async function reload() {
 		if (!stationId) return;
+		const seq = ++reloadSeq;
 		try {
 			const result = await fetchStationLines(stationId);
+			if (seq !== reloadSeq) return; // inzwischen von einem neueren Abruf überholt
 			lines = result.lines;
 			finishedHistoryHours = result.finishedHistoryHours;
 			finishedHistoryLimit = result.finishedHistoryLimit;
 			loadError = null;
 		} catch (err) {
+			if (seq !== reloadSeq) return;
 			loadError = friendlyError(err);
 		}
 	}
