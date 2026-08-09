@@ -65,10 +65,23 @@ export interface StationLinesResult {
 	 * (ältere/andere Serverversion), der Client zeigt dann einfach nichts an.
 	 */
 	finishedHistoryHours: number | null;
+	/**
+	 * Zusätzliche Zeilenobergrenze für denselben Verlauf (`FINISHED_HISTORY_LIMIT`
+	 * in orderStatus.ts, ergänzt 2026-08-09 per Stresstest-Fund -- ohne das
+	 * konnte die Antwort bei sehr hohem Durchsatz auf über 1 MB anwachsen).
+	 * `null` unter denselben Bedingungen wie `finishedHistoryHours`.
+	 */
+	finishedHistoryLimit: number | null;
 }
 
 /** Supervisions-Kennung "alle" (Ebene 11) -- kein echter Stations-Datensatz, sondern der Sonderwert, mit dem `fetchStationLines` auf die Alle-Stationen-Route umleitet. */
 export const SUPERVISION_STATION_ID = 'alle';
+
+function parseIntHeader(res: Response, name: string): number | null {
+	const value = res.headers.get(name);
+	const n = value !== null && value !== '' ? Number(value) : NaN;
+	return Number.isFinite(n) ? n : null;
+}
 
 export async function fetchStationLines(stationId: string): Promise<StationLinesResult> {
 	const url =
@@ -77,10 +90,10 @@ export async function fetchStationLines(stationId: string): Promise<StationLines
 			: `${apiBase}/stations/${stationId}/open-lines`;
 	const res = await fetchWithTimeout(url);
 	if (!res.ok) throw new Error(`Stationsdaten konnten nicht geladen werden (${res.status})`);
-	const hoursHeader = res.headers.get('X-Finished-History-Hours');
-	const finishedHistoryHours = hoursHeader !== null && hoursHeader !== '' ? Number(hoursHeader) : null;
+	const finishedHistoryHours = parseIntHeader(res, 'X-Finished-History-Hours');
+	const finishedHistoryLimit = parseIntHeader(res, 'X-Finished-History-Limit');
 	const lines: StationLine[] = await res.json();
-	return { lines, finishedHistoryHours: Number.isFinite(finishedHistoryHours) ? finishedHistoryHours : null };
+	return { lines, finishedHistoryHours, finishedHistoryLimit };
 }
 
 /**

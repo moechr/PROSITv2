@@ -22,6 +22,7 @@
 		now,
 		lineErrors,
 		finishedHistoryHours = null,
+		finishedHistoryLimit = null,
 		interactive = false,
 		supervision = false,
 		onSetStatus,
@@ -41,6 +42,13 @@
 		 * mal konfigurierbar werden"). `null` blendet den Hinweis aus.
 		 */
 		finishedHistoryHours?: number | null;
+		/**
+		 * Ergänzende Zeilenobergrenze desselben Verlaufs (vom Server mitgeteilt,
+		 * ergänzt 2026-08-09 per Stresstest-Fund -- ohne Obergrenze konnte die
+		 * Antwort bei sehr hohem Durchsatz auf über 1 MB anwachsen). `null`
+		 * blendet den Zusatz aus, dieselbe Bedingung wie `finishedHistoryHours`.
+		 */
+		finishedHistoryLimit?: number | null;
 		interactive?: boolean;
 		/** Supervisions-Ansicht (Ebene 11, hands-on gemeldet, 2026-08-08): true, wenn `open`/`finished` über ALLE Stationen kombiniert sind -- zeigt dann pro Produktgruppe zusätzlich ein Stations-Badge (alle Zeilen einer Gruppe teilen sich dieselbe Station, da sie über `productId` gruppiert sind). */
 		supervision?: boolean;
@@ -819,7 +827,11 @@
 			<h2 class="finished-head" class:big={!interactive}>
 				Zuletzt fertig / storniert
 				{#if finishedHistoryHours !== null}
-					<span class="history-hint">— Verlauf der letzten {finishedHistoryHours} Stunden</span>
+					<span class="history-hint">
+						— Verlauf der letzten {finishedHistoryHours} Stunden{finishedHistoryLimit !== null
+							? `, höchstens die neuesten ${finishedHistoryLimit}`
+							: ''}
+					</span>
 				{/if}
 			</h2>
 			<div class="finished-scroll" bind:this={finishedScrollEl}>

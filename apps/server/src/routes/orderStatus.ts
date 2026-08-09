@@ -30,6 +30,25 @@ const LINE_STATUS = ['offen', 'in_arbeit', 'fertig', 'serviert'] as const;
 const FINISHED_HISTORY_HOURS = 3;
 const FINISHED_HISTORY_WINDOW = `interval '${FINISHED_HISTORY_HOURS} hours'`;
 
+/**
+ * Zusätzliche Zeilen-Obergrenze für "Zuletzt fertig/storniert" (Ebene 11,
+ * per Stresstest-Protokoll gefunden, 2026-08-09: an einem einzigen
+ * Ladevorgang der Theke-Station kam `/open-lines` auf 1,6 MB/~750ms, weil
+ * binnen der letzten 3 Stunden ~2900 Positionen fertig geworden waren --
+ * bei einem wirklich gut besuchten Fest real möglich, kein reines
+ * Stresstest-Artefakt). Das Zeitfenster allein (`FINISHED_HISTORY_WINDOW`)
+ * begrenzt nur die Vergangenheit, nicht die Menge -- bei hohem Durchsatz
+ * wächst die Antwort trotzdem unbegrenzt, obwohl `StationSummary.svelte`
+ * (`COLLAPSED_FINISHED_GROUPS`) ohnehin nur eine Handvoll Gruppen
+ * standardmäßig anzeigt (und beim manuellen Ausklappen "alle weiteren" nun
+ * eben bis zu dieser Grenze statt wirklich aller). Nur die Anzahl deckeln,
+ * nicht das Zeitfenster selbst verkürzen -- 3 Stunden bleiben die fachlich
+ * sinnvolle Definition von "kürzlich", das Zeilenlimit ist eine reine
+ * Performance-Notbremse für den (seltenen) Fall, dass in diesem Fenster
+ * ungewöhnlich viel zusammenkommt.
+ */
+const FINISHED_HISTORY_LIMIT = 200;
+
 interface LineRow {
 	line_id: string;
 	product_id: string;
@@ -127,6 +146,91 @@ const lineSelect = `
 		select pj.id, pj.printed_at from print_jobs pj where pj.order_line_id = ol.id order by pj.created_at desc limit 1
 	) print_job on true
 `;
+
+/**
+ * Nur die für Filterung/Sortierung nötigen Joins (Freigabezeit hängt an der
+ * zugeordneten Station) -- bewusst OHNE die reinen Anzeige-Joins aus
+ * `lineSelect` (tables/rooms/staff, vor allem aber die `print_jobs`-Lateral-
+ * Subquery, die pro Zeile einzeln nachschlägt). Für `fetchOpenAndRecentLines()`s
+ * Vorauswahl der "gewinnenden" fertig/storniert-IDs (siehe dort) -- ohne
+ * diese Trennung liefen die teuren Anzeige-Joins auf JEDER Kandidatenzeile
+ * VOR dem LIMIT statt nur auf den tatsächlich zurückgegebenen (per
+ * Stresstest gemessen: das Zeilenlimit allein drückte die Antwortgröße um
+ * 86%, die Serverzeit aber kaum, weil genau diese Joins weiterhin auf allen
+ * ~3000 Kandidaten statt nur den 200 gewinnenden liefen).
+ */
+const lineFilterJoins = `
+	from order_lines ol
+	join orders o on o.id = ol.order_id
+	left join lateral (
+		select ps.station_id from product_stations ps where ps.product_id = ol.product_id limit 1
+	) station on true
+	left join stations st on st.id = station.station_id
+`;
+
+/**
+ * Gemeinsame Abfrage für beide "offene Positionen einer/aller Stationen"-
+ * Routen unten -- zwei getrennte, jeweils für sich schon eng begrenzte
+ * Abfragen statt einer einzigen (offene/in Arbeit sind durch die tatsächliche
+ * Auslastung der Station natürlich klein, deshalb bewusst unbegrenzt;
+ * fertig/storniert bekommen zusätzlich zum Zeitfenster ein Zeilenlimit, s.
+ * `FINISHED_HISTORY_LIMIT`) statt einer Abfrage mit gemischten, teils
+ * limitierten Bedingungen -- so bleibt jede für sich lesbar und der
+ * eigentliche Zweck ("offene Positionen NIE abschneiden, historische
+ * Positionen SCHON") ist direkt an der Struktur ablesbar, nicht nur an
+ * WHERE-Bedingungen versteckt.
+ *
+ * Für fertig/storniert zweistufig: erst NUR die IDs der 200 neuesten
+ * ermitteln (leichte Abfrage, siehe `lineFilterJoins`), dann erst die vollen
+ * Anzeige-Joins aus `lineSelect` gezielt auf genau diese IDs anwenden --
+ * sonst liefen sie auf jeder Kandidatenzeile vor dem LIMIT.
+ *
+ * `stationExistsClause` referenziert `$1` -- entweder eine feste Station
+ * (`ps.station_id = $1`) oder alle Stationen eines Events (`s.event_id = $1`,
+ * Supervisions-Ansicht), je nach Aufrufer.
+ */
+async function fetchOpenAndRecentLines(
+	pool: ReturnType<typeof getPool>,
+	stationExistsClause: string,
+	param: string
+): Promise<LineRow[]> {
+	const commonWhere = `
+		${stationExistsClause}
+		and ol.result = 'gebucht'
+		and now() >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
+	`;
+
+	const [openResult, historyIdsResult] = await Promise.all([
+		pool.query<LineRow>(`${lineSelect} where ${commonWhere} and ol.status in ('offen', 'in_arbeit')`, [param]),
+		pool.query<{ id: string }>(
+			`select ol.id
+			${lineFilterJoins}
+			where ${commonWhere}
+			and (
+				(ol.status = 'fertig' and ol.finished_at >= now() - ${FINISHED_HISTORY_WINDOW})
+				or (
+					ol.status = 'storniert'
+					and ol.cancelled_at >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
+					and ol.cancelled_at >= now() - ${FINISHED_HISTORY_WINDOW}
+				)
+			)
+			order by coalesce(ol.finished_at, ol.cancelled_at) desc
+			limit ${FINISHED_HISTORY_LIMIT}`,
+			[param]
+		)
+	]);
+
+	const historyIds = historyIdsResult.rows.map((r) => r.id);
+	const historyResult =
+		historyIds.length > 0 ? await pool.query<LineRow>(`${lineSelect} where ol.id = any($1::uuid[])`, [historyIds]) : { rows: [] as LineRow[] };
+
+	// Beide Teilmengen wieder in derselben Reihenfolge wie zuvor zusammenführen
+	// (chronologisch nach Bestellzeit) -- die ID-Vorauswahl sortierte
+	// zwischenzeitlich nach Fertigstellung, nur um die neuesten zu treffen.
+	return [...openResult.rows, ...historyResult.rows].sort(
+		(a, b) => toEpochMs(a.order_created_at) - toEpochMs(b.order_created_at)
+	);
+}
 
 export function registerOrderStatusRoutes(app: FastifyInstance) {
 	app.get('/tables/:tableId/orders', async (request, reply) => {
@@ -238,26 +342,14 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		const eventId = eventRows[0]?.id;
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
-		const { rows } = await pool.query<LineRow>(
-			`${lineSelect}
-			where exists (
+		const rows = await fetchOpenAndRecentLines(
+			pool,
+			`exists (
 				select 1 from product_stations ps
 				join stations s on s.id = ps.station_id
 				where ps.product_id = ol.product_id and s.event_id = $1
-			)
-			and ol.result = 'gebucht'
-			and now() >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
-			and (
-				ol.status in ('offen', 'in_arbeit')
-				or (ol.status = 'fertig' and ol.finished_at >= now() - ${FINISHED_HISTORY_WINDOW})
-				or (
-					ol.status = 'storniert'
-					and ol.cancelled_at >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
-					and ol.cancelled_at >= now() - ${FINISHED_HISTORY_WINDOW}
-				)
-			)
-			order by o.created_at asc`,
-			[eventId]
+			)`,
+			eventId
 		);
 
 		const lines = rows.map((row) => ({
@@ -272,6 +364,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		}));
 
 		reply.header('X-Finished-History-Hours', String(FINISHED_HISTORY_HOURS));
+		reply.header('X-Finished-History-Limit', String(FINISHED_HISTORY_LIMIT));
 		return reply.send(lines);
 	});
 
@@ -286,34 +379,25 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		// 'serviert' bleibt draußen, endgültig abgeschlossen. result = 'ausverkauft'
 		// ebenfalls draußen — nie tatsächlich gebucht, siehe Kommentar bei /tables/:id/orders.
 		//
-		// 'fertig'/'storniert' sind zusätzlich auf FINISHED_HISTORY_WINDOW begrenzt
-		// (hands-on gemeldet, 2026-08-05: "gibt es ... ein lazy load?") -- ohne
-		// dieses Fenster würde diese Abfrage über einen ganzen Festivaltag hinweg
-		// JEDE je fertiggestellte/stornierte Position seit Eventbeginn mitschleppen,
-		// bei jedem SSE-Reload neu, obwohl "Zuletzt fertig" ohnehin nur die
-		// letzten paar Einträge anzeigt (COLLAPSED_FINISHED_GROUPS in
-		// StationSummary.svelte). Kein echtes Nachladen älterer Einträge ("load
-		// more") -- das wäre zusätzliche Pagination-UI, die für den eigentlichen
-		// Zweck ("was ist gerade fertig geworden") nicht gebraucht wird; offene/in
-		// Arbeit befindliche Positionen bleiben bewusst unbegrenzt, die sind durch
-		// die tatsächliche Auslastung der Station natürlich klein.
+		// 'fertig'/'storniert' sind zusätzlich auf FINISHED_HISTORY_WINDOW UND
+		// FINISHED_HISTORY_LIMIT begrenzt (hands-on gemeldet, 2026-08-05: "gibt
+		// es ... ein lazy load?"; Zeilenlimit ergänzt 2026-08-09, siehe dortige
+		// Begründung) -- ohne das Zeitfenster würde diese Abfrage über einen
+		// ganzen Festivaltag hinweg JEDE je fertiggestellte/stornierte Position
+		// seit Eventbeginn mitschleppen, bei jedem SSE-Reload neu, obwohl
+		// "Zuletzt fertig" ohnehin nur die letzten paar Einträge anzeigt
+		// (COLLAPSED_FINISHED_GROUPS in StationSummary.svelte). Kein echtes
+		// Nachladen älterer Einträge ("load more") -- das wäre zusätzliche
+		// Pagination-UI, die für den eigentlichen Zweck ("was ist gerade fertig
+		// geworden") nicht gebraucht wird; offene/in Arbeit befindliche
+		// Positionen bleiben bewusst unbegrenzt, die sind durch die
+		// tatsächliche Auslastung der Station natürlich klein (siehe
+		// fetchOpenAndRecentLines()).
 		const pool = getPool();
-		const { rows } = await pool.query<LineRow>(
-			`${lineSelect}
-			where exists (select 1 from product_stations ps where ps.product_id = ol.product_id and ps.station_id = $1)
-			and ol.result = 'gebucht'
-			and now() >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
-			and (
-				ol.status in ('offen', 'in_arbeit')
-				or (ol.status = 'fertig' and ol.finished_at >= now() - ${FINISHED_HISTORY_WINDOW})
-				or (
-					ol.status = 'storniert'
-					and ol.cancelled_at >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
-					and ol.cancelled_at >= now() - ${FINISHED_HISTORY_WINDOW}
-				)
-			)
-			order by o.created_at asc`,
-			[params.data.stationId]
+		const rows = await fetchOpenAndRecentLines(
+			pool,
+			`exists (select 1 from product_stations ps where ps.product_id = ol.product_id and ps.station_id = $1)`,
+			params.data.stationId
 		);
 
 		const lines = rows.map((row) => ({
@@ -332,6 +416,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		// wie weit "Zuletzt fertig/storniert" tatsächlich zurückreicht, statt
 		// diese Zahl separat und potenziell abweichend im Client zu pflegen.
 		reply.header('X-Finished-History-Hours', String(FINISHED_HISTORY_HOURS));
+		reply.header('X-Finished-History-Limit', String(FINISHED_HISTORY_LIMIT));
 		return reply.send(lines);
 	});
 

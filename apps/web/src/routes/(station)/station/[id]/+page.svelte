@@ -97,6 +97,8 @@
 	let loadError = $state<string | null>(null);
 	/** Vom Server mitgeteilt, siehe fetchStationLines -- "Verlauf der letzten X Stunden" bei "Zuletzt fertig". */
 	let finishedHistoryHours = $state<number | null>(null);
+	/** Ergänzende Zeilenobergrenze desselben Verlaufs, siehe fetchStationLines. */
+	let finishedHistoryLimit = $state<number | null>(null);
 
 	/**
 	 * Fehler direkt an der betroffenen Position statt nur im allgemeinen
@@ -132,6 +134,7 @@
 			const result = await fetchStationLines(stationId);
 			lines = result.lines;
 			finishedHistoryHours = result.finishedHistoryHours;
+			finishedHistoryLimit = result.finishedHistoryLimit;
 			loadError = null;
 		} catch (err) {
 			loadError = friendlyError(err);
@@ -341,6 +344,7 @@
 					{now}
 					{lineErrors}
 					{finishedHistoryHours}
+					{finishedHistoryLimit}
 					interactive={mode !== 'gesamt'}
 					{supervision}
 					onSetStatus={handleSetStatus}
