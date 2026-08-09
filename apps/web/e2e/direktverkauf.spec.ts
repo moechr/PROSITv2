@@ -32,7 +32,13 @@ test('Direktverkauf: Bon verkaufen, an der Ausgabestelle mit Prioritäts-Badge s
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
 
-	await page.getByRole('link', { name: 'Kasse' }).click();
+	// Zugang über das Menü statt eines eigenen "Kasse"-Buttons auf der
+	// Tischliste (hands-on gemeldet, 2026-08-10: "die direktkasse sollte
+	// ... wie z.B. die bedienungs und ausgabe ansicht auch [aufgerufen
+	// werden] ... den 'Kasse' button hierfür zu verwenden finde ich
+	// ungünstig") -- gleicher Weg wie Bestellung/Ausgabe/Verwaltung.
+	await page.getByRole('button', { name: 'Menü' }).click();
+	await page.getByRole('link', { name: 'Kasse', exact: true }).click();
 	await page.waitForURL('**/kasse');
 
 	await page.getByRole('button', { name: PRODUCT, exact: true }).click();
@@ -71,5 +77,6 @@ test('Direktverkauf: Kasse-Zugang ist unsichtbar, solange in der Verwaltung nich
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
 
-	await expect(page.getByRole('link', { name: 'Kasse' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Menü' }).click();
+	await expect(page.getByRole('link', { name: 'Kasse', exact: true })).toHaveCount(0);
 });

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
+	import { catalog } from '$lib/catalog.svelte';
 	import { scrollLock } from '$lib/scrollLock';
 	import { session } from '$lib/session.svelte';
 	import { theme, type Theme } from '$lib/theme.svelte';
@@ -45,11 +46,21 @@
 	 * (künftige weitere Rollen/Ansichten sollen sich hier einfach ergänzen
 	 * lassen, ohne das Sheet-Markup jedes Mal umzubauen).
 	 */
-	const views: { href: string; label: string }[] = [
+	/**
+	 * Kasse nur, wenn in der Verwaltung eingeschaltet -- eigenständiger
+	 * Eintrag hier statt eines gesonderten "Kasse"-Buttons auf der
+	 * Tischliste (hands-on gemeldet, 2026-08-09: "die direktkasse sollte
+	 * ... wie z.B. die bedienungs und ausgabe ansicht auch [aufgerufen
+	 * werden] ... den 'Kasse' button hierfür zu verwenden finde ich
+	 * ungünstig"). `$derived` statt der bisherigen festen Liste, weil die
+	 * Sichtbarkeit jetzt vom Event-Setting abhängt.
+	 */
+	let views = $derived<{ href: string; label: string }[]>([
 		{ href: '/tables', label: 'Bestellung' },
 		{ href: '/station', label: 'Ausgabe' },
+		...(catalog.eventSettings.direktverkaufEnabled ? [{ href: '/kasse', label: 'Kasse' }] : []),
 		{ href: '/verwaltung', label: 'Verwaltung' }
-	];
+	]);
 
 	function isActiveView(href: string) {
 		return $page.url.pathname.startsWith(href);

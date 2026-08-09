@@ -110,7 +110,6 @@
 	let bookedLines = $state<{ lineId: string; qty: number }[]>([]);
 
 	let givenText = $state('');
-	let keypadOpen = $state(false);
 	let paying = $state(false);
 	let payError = $state('');
 
@@ -317,9 +316,6 @@
 				{/if}
 				<p class="total">Zu zahlen: {total.toFixed(2).replace('.', ',')}&nbsp;€</p>
 
-				<button class="given-toggle" onclick={() => (keypadOpen = true)}>
-					{givenText ? `Erhalten: ${givenText.replace('.', ',')} €` : 'Erhaltenen Betrag eingeben (optional)'}
-				</button>
 				{#if givenAmount !== null && givenAmount >= total}
 					<p class="change">Rückgeld: {change.toFixed(2).replace('.', ',')}&nbsp;€</p>
 				{/if}
@@ -332,6 +328,20 @@
 					{paying ? 'Wird gebucht…' : 'Als bezahlt markieren'}
 				</button>
 				<button class="secondary" onclick={newSale} disabled={paying}>Abbrechen</button>
+
+				<!-- Direkt eingebettet statt als Overlay (hands-on gemeldet,
+				     2026-08-10: "das zahlenfeld so integrieren, dass man beim
+				     abkassieren direkt einen 'gegeben' betrag eintippen kann.
+				     nicht das zahlenfeld als overlay") -- immer sichtbar, sobald
+				     ein Bon zum Kassieren bereitsteht, kein zusätzlicher Tap zum
+				     Öffnen mehr nötig. -->
+				<NumericKeypad
+					label="Erhalten (optional)"
+					maxLength={6}
+					allowDecimal
+					formatDisplay={formatGivenDigits}
+					onConfirm={(digits) => (givenText = centsToAmountText(digits))}
+				/>
 			{/if}
 		{:else}
 			<div class="done">
@@ -354,20 +364,6 @@
 		}}
 		onClose={() => (editingLineId = null)}
 	/>
-{/if}
-
-{#if keypadOpen}
-	<div class="backdrop" onclick={() => (keypadOpen = false)} role="presentation"></div>
-	<div class="keypad-sheet">
-		<!-- Bleibt nach "OK" offen statt sich zu schließen (hands-on gemeldet,
-		     2026-08-09: "das zahlenfeld darf beim abkassieren gerne eingeblendet
-		     bleiben") -- an einer echten Kasse wird der erhaltene Betrag
-		     öfter korrigiert (Gast gibt nach, anderer Schein), ohne jedes Mal
-		     erneut über "Erhaltenen Betrag eingeben" öffnen zu müssen. Schließt
-		     weiterhin explizit über den Schließen-Button oder das Backdrop. -->
-		<NumericKeypad label="Erhalten" maxLength={6} allowDecimal formatDisplay={formatGivenDigits} onConfirm={(digits) => (givenText = centsToAmountText(digits))} />
-		<button class="keypad-close" onclick={() => (keypadOpen = false)}>Schließen</button>
-	</div>
 {/if}
 
 <style>
@@ -670,16 +666,6 @@
 		font-weight: 600;
 	}
 
-	.given-toggle {
-		min-height: var(--tap-min);
-		padding: 0 var(--space-3);
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-border);
-		background: var(--color-bg);
-		text-align: left;
-		cursor: pointer;
-	}
-
 	.primary {
 		min-height: var(--tap-min);
 		border-radius: var(--radius);
@@ -714,37 +700,4 @@
 		padding-top: 20vh;
 	}
 
-	.backdrop {
-		position: fixed;
-		inset: 0;
-		background: rgb(0 0 0 / 40%);
-		z-index: 40;
-	}
-
-	.keypad-sheet {
-		position: fixed;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		z-index: 41;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-		padding: var(--space-4);
-		max-width: 28rem;
-		margin: 0 auto;
-		background: var(--color-surface);
-		border-radius: var(--radius) var(--radius) 0 0;
-		box-shadow: 0 -4px 20px rgb(0 0 0 / 15%);
-	}
-
-	.keypad-close {
-		min-height: var(--tap-min);
-		border-radius: var(--radius);
-		border: 1px solid var(--color-border);
-		background: var(--color-surface);
-		color: var(--color-text);
-		font-weight: 600;
-		cursor: pointer;
-	}
 </style>
