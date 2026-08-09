@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<title>PROSIT Stresstest-Steuerung</title>
+<style>
+	:root {
+		color-scheme: dark;
+		--bg: #14161b;
+		--surface: #1d2027;
+		--border: #30343d;
+		--text: #e6e8ec;
+		--muted: #8a8f9a;
+		--accent: #4f8cff;
+		--warn: #e0a840;
+		--crit: #e05c5c;
+		--ok: #4caf7d;
+	}
+	* { box-sizing: border-box; }
+	body {
+		margin: 0;
+		padding: 1.5rem;
+		background: var(--bg);
+		color: var(--text);
+		font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+	}
+	h1 { font-size: 1.3rem; margin: 0 0 0.25rem; }
+	.sub { color: var(--muted); margin: 0 0 1.5rem; font-size: 0.85rem; }
+	.grid {
+		display: grid;
+		grid-template-columns: minmax(320px, 420px) 1fr;
+		gap: 1.5rem;
+		align-items: start;
+	}
+	@media (max-width: 900px) {
+		.grid { grid-template-columns: 1fr; }
+	}
+	section {
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		padding: 1rem 1.25rem;
+		margin-bottom: 1rem;
+	}
+	section h2 { font-size: 0.95rem; margin: 0 0 0.75rem; }
+	.field {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		margin-bottom: 0.6rem;
+	}
+	.field label { flex: 1; font-size: 0.85rem; color: var(--muted); }
+	.field input[type="number"] {
+		width: 5.5rem;
+		background: var(--bg);
+		border: 1px solid var(--border);
+		color: var(--text);
+		border-radius: 6px;
+		padding: 0.3rem 0.5rem;
+		font-size: 0.9rem;
+	}
+	.field input[type="range"] { flex: 1.4; }
+	.field select {
+		background: var(--bg);
+		border: 1px solid var(--border);
+		color: var(--text);
+		border-radius: 6px;
+		padding: 0.3rem 0.5rem;
+		font-size: 0.9rem;
+	}
+	.pair { display: flex; gap: 0.5rem; align-items: center; }
+	button.big {
+		width: 100%;
+		padding: 0.65rem;
+		border-radius: 8px;
+		border: none;
+		font-weight: 600;
+		font-size: 0.95rem;
+		cursor: pointer;
+		background: var(--accent);
+		color: #fff;
+	}
+	button.big.paused { background: var(--warn); color: #1a1a1a; }
+	.totals {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+		gap: 0.75rem;
+	}
+	.stat {
+		background: var(--bg);
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		padding: 0.6rem 0.75rem;
+	}
+	.stat .n { font-size: 1.4rem; font-weight: 700; }
+	.stat .l { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+	table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+	th, td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border); }
+	th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; }
+	.role-waiter { color: var(--accent); }
+	.role-station { color: var(--ok); }
+	.state-Fehler { color: var(--crit); font-weight: 600; }
+	.err { color: var(--crit); font-size: 0.75rem; }
+	.hint { color: var(--muted); font-size: 0.8rem; margin-top: 0.5rem; }
+</style>
+</head>
+<body>
+	<h1>PROSIT Stresstest-Steuerung</h1>
+	<p class="sub">Reglerstand wird sofort an die laufenden Browserfenster weitergereicht (Abgleich alle 1s). Fenster schließen sich selbst, sobald ihre Zahl reduziert wird.</p>
+
+	<div class="grid">
+		<div>
+			<section>
+				<h2>Fenster</h2>
+				<div class="field">
+					<label for="waiterCount">Kellner-Fenster (bestellen)</label>
+					<input type="range" id="waiterCountRange" min="0" max="40" />
+					<input type="number" id="waiterCount" min="0" max="40" />
+				</div>
+				<div class="field">
+					<label for="stationWorkerCount">Ausgabestelle-Fenster (räumt ab)</label>
+					<input type="range" id="stationWorkerCountRange" min="0" max="10" />
+					<input type="number" id="stationWorkerCount" min="0" max="10" />
+				</div>
+			</section>
+
+			<section>
+				<h2>Bestelltempo</h2>
+				<div class="field">
+					<label>Denkpause min/max (ms)</label>
+					<div class="pair">
+						<input type="number" id="minActionDelayMs" min="100" max="60000" step="100" />
+						<input type="number" id="maxActionDelayMs" min="100" max="60000" step="100" />
+					</div>
+				</div>
+				<div class="field">
+					<label>Artikel pro Bestellung min/max</label>
+					<div class="pair">
+						<input type="number" id="itemsPerOrderMin" min="1" max="10" />
+						<input type="number" id="itemsPerOrderMax" min="1" max="10" />
+					</div>
+				</div>
+				<div class="field">
+					<label for="payProbability">Kassier-Wahrscheinlichkeit</label>
+					<input type="range" id="payProbabilityRange" min="0" max="100" />
+					<input type="number" id="payProbability" min="0" max="100" style="width: 4rem" />
+				</div>
+			</section>
+
+			<section>
+				<h2>Netzwerk</h2>
+				<div class="field">
+					<label for="networkProfile">Profil</label>
+					<select id="networkProfile">
+						<option value="normal">Normal</option>
+						<option value="langsam">Langsam (400ms Latenz, gedrosselt)</option>
+						<option value="flaky">Instabil (zufällige WLAN-Abbrüche, testet Outbox)</option>
+					</select>
+				</div>
+			</section>
+
+			<section>
+				<button class="big" id="pauseBtn">Pause</button>
+				<p class="hint">Pausiert alle Aktionsschleifen, ohne Fenster zu schließen -- zum kurzen Zuschauen/Screenshotten.</p>
+			</section>
+		</div>
+
+		<div>
+			<section>
+				<h2>Gesamt</h2>
+				<div class="totals" id="totals"></div>
+			</section>
+			<section>
+				<h2>Fenster im Detail</h2>
+				<table>
+					<thead>
+						<tr><th>#</th><th>Rolle</th><th>Name</th><th>Status</th><th>Bestellt</th><th>Fehler</th><th>Kassiert</th><th>Abgeschlossen</th></tr>
+					</thead>
+					<tbody id="actorRows"></tbody>
+				</table>
+			</section>
+		</div>
+	</div>
+
+	<script>
+		const fields = ['waiterCount', 'stationWorkerCount', 'minActionDelayMs', 'maxActionDelayMs', 'itemsPerOrderMin', 'itemsPerOrderMax'];
+		let suppressEcho = false;
+
+		function els(id) { return document.getElementById(id); }
+
+		async function pushConfig(patch) {
+			suppressEcho = true;
+			await fetch('/api/config', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(patch)
+			}).catch(() => {});
+		}
+
+		fields.forEach((id) => {
+			const rangeEl = els(id + 'Range');
+			const numberEl = els(id);
+			if (rangeEl) {
+				rangeEl.addEventListener('input', () => {
+					numberEl.value = rangeEl.value;
+					pushConfig({ [id]: Number(rangeEl.value) });
+				});
+			}
+			if (numberEl) {
+				numberEl.addEventListener('change', () => {
+					if (rangeEl) rangeEl.value = numberEl.value;
+					pushConfig({ [id]: Number(numberEl.value) });
+				});
+			}
+		});
+
+		const payRange = els('payProbabilityRange');
+		const payNumber = els('payProbability');
+		payRange.addEventListener('input', () => {
+			payNumber.value = payRange.value;
+			pushConfig({ payProbability: Number(payRange.value) / 100 });
+		});
+		payNumber.addEventListener('change', () => {
+			payRange.value = payNumber.value;
+			pushConfig({ payProbability: Number(payNumber.value) / 100 });
+		});
+
+		els('networkProfile').addEventListener('change', (e) => {
+			pushConfig({ networkProfile: e.target.value });
+		});
+
+		let paused = false;
+		els('pauseBtn').addEventListener('click', () => {
+			paused = !paused;
+			pushConfig({ paused });
+		});
+
+		function applyConfigToForm(cfg) {
+			if (suppressEcho) { suppressEcho = false; return; }
+			fields.forEach((id) => {
+				const rangeEl = els(id + 'Range');
+				const numberEl = els(id);
+				if (numberEl && document.activeElement !== numberEl) numberEl.value = cfg[id];
+				if (rangeEl && document.activeElement !== rangeEl) rangeEl.value = cfg[id];
+			});
+			if (document.activeElement !== payNumber && document.activeElement !== payRange) {
+				payNumber.value = Math.round(cfg.payProbability * 100);
+				payRange.value = Math.round(cfg.payProbability * 100);
+			}
+			if (document.activeElement !== els('networkProfile')) els('networkProfile').value = cfg.networkProfile;
+			paused = cfg.paused;
+			els('pauseBtn').textContent = paused ? 'Fortsetzen' : 'Pause';
+			els('pauseBtn').classList.toggle('paused', paused);
+		}
+
+		function renderTotals(t) {
+			const items = [
+				['Aktive Fenster', t.activeWindows],
+				['Kellner', t.waiters],
+				['Stationen', t.stations],
+				['Bestellt', t.ordersSent],
+				['Fehler', t.ordersFailed],
+				['Kassiert', t.paysSent],
+				['Abgeschlossen', t.finishes]
+			];
+			els('totals').innerHTML = items
+				.map(([l, n]) => `<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`)
+				.join('');
+		}
+
+		function renderActors(actors) {
+			els('actorRows').innerHTML = actors
+				.map(
+					(a) => `<tr>
+						<td>${a.id}</td>
+						<td class="role-${a.role}">${a.role === 'waiter' ? 'Kellner' : 'Station'}</td>
+						<td>${a.name}</td>
+						<td class="state-${a.state.replace(/[^a-zA-Zäöü]/g, '')}">${a.state}${a.lastError ? `<div class="err">${a.lastError}</div>` : ''}</td>
+						<td>${a.ordersSent}</td>
+						<td>${a.ordersFailed}</td>
+						<td>${a.paysSent}</td>
+						<td>${a.finishes}</td>
+					</tr>`
+				)
+				.join('');
+		}
+
+		async function poll() {
+			try {
+				const res = await fetch('/api/status');
+				const data = await res.json();
+				applyConfigToForm(data.config);
+				renderTotals(data.totals);
+				renderActors(data.actors);
+			} catch {
+				// Server kurz nicht erreichbar (z. B. gerade neu gestartet) -- nächster Poll versucht es erneut.
+			} finally {
+				setTimeout(poll, 1000);
+			}
+		}
+		poll();
+	</script>
+</body>
+</html>
