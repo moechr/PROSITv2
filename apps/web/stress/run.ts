@@ -98,9 +98,9 @@ async function spawnActor(role: Role, station?: { id: string; name: string }) {
 	// analysieren?", siehe logger.ts/analyze.ts). `pageerror` ist das
 	// wertvollste Signal hier -- ein unbehandelter Fehler IM Browser ist ein
 	// echter PROSIT-Bug, kein Nebeneffekt des Chaos-Werkzeugs. `console`/
-	// `requestfailed`/5xx-Antworten liefern zusätzlichen Kontext, auch wenn
-	// ein Teil davon durch absichtlich injizierte Ausfallszenarien erwartbar
-	// ist (in `npm run stress:analyze` entsprechend eingeordnet).
+	// `requestfailed`/4xx-/5xx-Antworten liefern zusätzlichen Kontext, auch
+	// wenn ein Teil davon durch absichtlich injizierte Ausfallszenarien
+	// erwartbar ist (in `npm run stress:analyze` entsprechend eingeordnet).
 	page.on('pageerror', (err) => {
 		logEvent({ actorId: id, role, type: 'pageerror', message: err.message, stack: err.stack });
 	});
@@ -112,9 +112,18 @@ async function spawnActor(role: Role, station?: { id: string; name: string }) {
 	page.on('requestfailed', (req) => {
 		logEvent({ actorId: id, role, type: 'requestfailed', url: req.url(), method: req.method(), failure: req.failure()?.errorText });
 	});
+	// Getrennt von 5xx erfasst (eigener Typ `client_error`) -- 4xx ist beim
+	// ersten echten Lauf (2026-08-09) blind geblieben: Console zeigte "48x
+	// 409 Conflict"/"10x 404" OHNE URL, nicht einordbar. 4xx ist im Alltag
+	// meist erwartetes Verhalten (z. B. 409 = Ausverkauft-Konflikt beim
+	// Bestellen), 5xx dagegen praktisch immer ein echter Serverfehler --
+	// deshalb eigene Kategorie statt in `server_error` mit hineinzumischen.
 	page.on('response', (res) => {
-		if (res.status() >= 500) {
-			logEvent({ actorId: id, role, type: 'server_error', url: res.url(), method: res.request().method(), status: res.status() });
+		const status = res.status();
+		if (status >= 500) {
+			logEvent({ actorId: id, role, type: 'server_error', url: res.url(), method: res.request().method(), status });
+		} else if (status >= 400) {
+			logEvent({ actorId: id, role, type: 'client_error', url: res.url(), method: res.request().method(), status });
 		}
 	});
 

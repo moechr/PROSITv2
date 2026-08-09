@@ -134,6 +134,9 @@ ganzen Lauf. Erfasst wird:
 - **`console`** -- Console-Fehler/-Warnungen der App.
 - **`server_error`** -- jede HTTP-5xx-Antwort (kann absichtlich injizierte
   Chaos-500er enthalten, siehe `chaos`-Einträge zum zeitlichen Abgleich).
+- **`client_error`** -- jede HTTP-4xx-Antwort, mit URL/Methode (nicht nur als
+  Zahl wie zuvor in der Console) -- meist erwartetes Verhalten (z. B. 409 =
+  Ausverkauft-Konflikt beim Bestellen), aber jetzt nachschaubar statt blind.
 - **`requestfailed`** -- fehlgeschlagene Netzwerk-Requests (bei aktivem
   Verbindungsabbruch-Chaos erwartet).
 - **`actor_error`** -- Fehler in der Playwright-Aktionsschleife selbst (z. B.

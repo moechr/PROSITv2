@@ -88,6 +88,12 @@ printGroup(
 );
 
 printGroup(
+	'HTTP 4xx-Antworten (meist erwartet -- z. B. 409 = Ausverkauft-Konflikt beim Bestellen -- aber mit URL nachschaubar statt nur als Zahl)',
+	entries.filter((e) => e.type === 'client_error'),
+	(e) => `${e.status} ${e.method} ${pathOf(String(e.url))}`
+);
+
+printGroup(
 	'Fehlgeschlagene Requests (bei aktivem Verbindungsabbruch-Chaos erwartet)',
 	entries.filter((e) => e.type === 'requestfailed'),
 	(e) => `${e.failure ?? 'unbekannt'} -- ${pathOf(String(e.url))}`
