@@ -43,6 +43,8 @@
 		margin-bottom: 1rem;
 	}
 	section h2 { font-size: 0.95rem; margin: 0 0 0.75rem; }
+	section h3 { font-size: 0.8rem; margin: 0.9rem 0 0.5rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+	section h3:first-of-type { margin-top: 0; }
 	.field {
 		display: flex;
 		align-items: center;
@@ -68,6 +70,7 @@
 		padding: 0.3rem 0.5rem;
 		font-size: 0.9rem;
 	}
+	.field input[type="checkbox"] { width: 1.1rem; height: 1.1rem; flex: 0 0 auto; }
 	.pair { display: flex; gap: 0.5rem; align-items: center; }
 	button.big {
 		width: 100%;
@@ -94,13 +97,15 @@
 	}
 	.stat .n { font-size: 1.4rem; font-weight: 700; }
 	.stat .l { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+	.table-wrap { overflow-x: auto; }
 	table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-	th, td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border); }
+	th, td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
 	th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; }
 	.role-waiter { color: var(--accent); }
 	.role-station { color: var(--ok); }
 	.state-Fehler { color: var(--crit); font-weight: 600; }
-	.err { color: var(--crit); font-size: 0.75rem; }
+	.err { color: var(--crit); font-size: 0.75rem; white-space: normal; }
+	.chaos-note { color: var(--warn); font-size: 0.75rem; white-space: normal; }
 	.hint { color: var(--muted); font-size: 0.8rem; margin-top: 0.5rem; }
 </style>
 </head>
@@ -118,9 +123,13 @@
 					<input type="number" id="waiterCount" min="0" max="40" />
 				</div>
 				<div class="field">
-					<label for="stationWorkerCount">Ausgabestelle-Fenster (räumt ab)</label>
+					<label for="stationWorkerCount">Supervision-Fenster (räumt alles ab)</label>
 					<input type="range" id="stationWorkerCountRange" min="0" max="10" />
 					<input type="number" id="stationWorkerCount" min="0" max="10" />
+				</div>
+				<div class="field">
+					<label for="realStationWindows">Eigenes Fenster je echter Ausgabestelle</label>
+					<input type="checkbox" id="realStationWindows" />
 				</div>
 			</section>
 
@@ -148,14 +157,60 @@
 			</section>
 
 			<section>
-				<h2>Netzwerk</h2>
+				<h2>Netzwerk-Grundprofil</h2>
 				<div class="field">
-					<label for="networkProfile">Profil</label>
+					<label for="networkProfile">Dauerhaft aktiv</label>
 					<select id="networkProfile">
 						<option value="normal">Normal</option>
 						<option value="langsam">Langsam (400ms Latenz, gedrosselt)</option>
-						<option value="flaky">Instabil (zufällige WLAN-Abbrüche, testet Outbox)</option>
 					</select>
+				</div>
+			</section>
+
+			<section>
+				<h2>Ausfallszenarien</h2>
+				<p class="hint" style="margin-top: 0; margin-bottom: 0.75rem;">
+					Jedes Szenario unabhängig regelbar, Wahrscheinlichkeit pro Runde/Request. Server-/DB-Totalausfall bewusst
+					nicht simuliert -- dafür apps/server während des Laufs selbst stoppen/neu starten (siehe README).
+				</p>
+
+				<h3>Verbindungsabbrüche</h3>
+				<div class="field">
+					<label for="chaosDisconnectProb">Komplettausfall (WLAN weg)</label>
+					<input type="range" id="chaosDisconnectProbRange" min="0" max="100" />
+					<input type="number" id="chaosDisconnectProb" min="0" max="100" style="width: 4rem" />
+				</div>
+				<div class="field">
+					<label for="chaosSseDropProb">Nur SSE (HTTP bleibt an -- "iPhone-Fall")</label>
+					<input type="range" id="chaosSseDropProbRange" min="0" max="100" />
+					<input type="number" id="chaosSseDropProb" min="0" max="100" style="width: 4rem" />
+				</div>
+				<div class="field">
+					<label for="chaosMidSubmitDisconnectProb">Abbruch exakt beim Senden/Kassieren</label>
+					<input type="range" id="chaosMidSubmitDisconnectProbRange" min="0" max="100" />
+					<input type="number" id="chaosMidSubmitDisconnectProb" min="0" max="100" style="width: 4rem" />
+				</div>
+
+				<h3>Server &amp; Ablauf</h3>
+				<div class="field">
+					<label for="chaosServerErrorProb">Künstlicher Serverfehler (500) je Request</label>
+					<input type="range" id="chaosServerErrorProbRange" min="0" max="100" />
+					<input type="number" id="chaosServerErrorProb" min="0" max="100" style="width: 4rem" />
+				</div>
+				<div class="field">
+					<label for="chaosReloadProb">Reload mitten im Warenkorb</label>
+					<input type="range" id="chaosReloadProbRange" min="0" max="100" />
+					<input type="number" id="chaosReloadProb" min="0" max="100" style="width: 4rem" />
+				</div>
+
+				<h3>Kollisions-Modi</h3>
+				<div class="field">
+					<label for="chaosHotspotMode">Tisch-Hotspot (alle zielen auf dieselben 2-3 Tische)</label>
+					<input type="checkbox" id="chaosHotspotMode" />
+				</div>
+				<div class="field">
+					<label for="chaosSellOutRaceMode">Ausverkaufs-Wettlauf (knappe Artikel bevorzugen)</label>
+					<input type="checkbox" id="chaosSellOutRaceMode" />
 				</div>
 			</section>
 
@@ -172,21 +227,47 @@
 			</section>
 			<section>
 				<h2>Fenster im Detail</h2>
-				<table>
-					<thead>
-						<tr><th>#</th><th>Rolle</th><th>Name</th><th>Status</th><th>Bestellt</th><th>Fehler</th><th>Kassiert</th><th>Abgeschlossen</th></tr>
-					</thead>
-					<tbody id="actorRows"></tbody>
-				</table>
+				<div class="table-wrap">
+					<table>
+						<thead>
+							<tr>
+								<th>#</th><th>Rolle</th><th>Name</th><th>Status</th><th>Bestellt</th><th>Fehler</th>
+								<th>Kassiert</th><th>Kassieren fehlgeschlagen</th><th>Ø Kassier-Zeit</th>
+								<th>Abgeschlossen</th><th>Ø Abschluss-Zeit</th>
+							</tr>
+						</thead>
+						<tbody id="actorRows"></tbody>
+					</table>
+				</div>
 			</section>
 		</div>
 	</div>
 
 	<script>
-		const fields = ['waiterCount', 'stationWorkerCount', 'minActionDelayMs', 'maxActionDelayMs', 'itemsPerOrderMin', 'itemsPerOrderMax'];
+		const plainFields = ['waiterCount', 'stationWorkerCount', 'minActionDelayMs', 'maxActionDelayMs', 'itemsPerOrderMin', 'itemsPerOrderMax'];
+		const percentFields = [
+			{ id: 'payProbability', configKey: 'payProbability' },
+			{ id: 'chaosDisconnectProb', configKey: 'chaos.disconnectProb' },
+			{ id: 'chaosSseDropProb', configKey: 'chaos.sseDropProb' },
+			{ id: 'chaosMidSubmitDisconnectProb', configKey: 'chaos.midSubmitDisconnectProb' },
+			{ id: 'chaosServerErrorProb', configKey: 'chaos.serverErrorProb' },
+			{ id: 'chaosReloadProb', configKey: 'chaos.reloadProb' }
+		];
+		const checkboxFields = [
+			{ id: 'realStationWindows', configKey: 'realStationWindows' },
+			{ id: 'chaosHotspotMode', configKey: 'chaos.hotspotMode' },
+			{ id: 'chaosSellOutRaceMode', configKey: 'chaos.sellOutRaceMode' }
+		];
 		let suppressEcho = false;
 
 		function els(id) { return document.getElementById(id); }
+		function getPath(obj, path) { return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj); }
+		function setPath(obj, path, value) {
+			const keys = path.split('.');
+			const last = keys.pop();
+			const target = keys.reduce((o, k) => (o[k] = o[k] ?? {}), obj);
+			target[last] = value;
+		}
 
 		async function pushConfig(patch) {
 			suppressEcho = true;
@@ -197,7 +278,7 @@
 			}).catch(() => {});
 		}
 
-		fields.forEach((id) => {
+		plainFields.forEach((id) => {
 			const rangeEl = els(id + 'Range');
 			const numberEl = els(id);
 			if (rangeEl) {
@@ -214,15 +295,24 @@
 			}
 		});
 
-		const payRange = els('payProbabilityRange');
-		const payNumber = els('payProbability');
-		payRange.addEventListener('input', () => {
-			payNumber.value = payRange.value;
-			pushConfig({ payProbability: Number(payRange.value) / 100 });
+		percentFields.forEach(({ id, configKey }) => {
+			const rangeEl = els(id + 'Range');
+			const numberEl = els(id);
+			const apply = (raw) => {
+				const patch = {};
+				setPath(patch, configKey, Number(raw) / 100);
+				pushConfig(patch);
+			};
+			rangeEl.addEventListener('input', () => { numberEl.value = rangeEl.value; apply(rangeEl.value); });
+			numberEl.addEventListener('change', () => { rangeEl.value = numberEl.value; apply(numberEl.value); });
 		});
-		payNumber.addEventListener('change', () => {
-			payRange.value = payNumber.value;
-			pushConfig({ payProbability: Number(payNumber.value) / 100 });
+
+		checkboxFields.forEach(({ id, configKey }) => {
+			els(id).addEventListener('change', (e) => {
+				const patch = {};
+				setPath(patch, configKey, e.target.checked);
+				pushConfig(patch);
+			});
 		});
 
 		els('networkProfile').addEventListener('change', (e) => {
@@ -237,21 +327,31 @@
 
 		function applyConfigToForm(cfg) {
 			if (suppressEcho) { suppressEcho = false; return; }
-			fields.forEach((id) => {
+			plainFields.forEach((id) => {
 				const rangeEl = els(id + 'Range');
 				const numberEl = els(id);
 				if (numberEl && document.activeElement !== numberEl) numberEl.value = cfg[id];
 				if (rangeEl && document.activeElement !== rangeEl) rangeEl.value = cfg[id];
 			});
-			if (document.activeElement !== payNumber && document.activeElement !== payRange) {
-				payNumber.value = Math.round(cfg.payProbability * 100);
-				payRange.value = Math.round(cfg.payProbability * 100);
-			}
+			percentFields.forEach(({ id, configKey }) => {
+				const rangeEl = els(id + 'Range');
+				const numberEl = els(id);
+				if (document.activeElement === numberEl || document.activeElement === rangeEl) return;
+				const pct = Math.round((getPath(cfg, configKey) ?? 0) * 100);
+				numberEl.value = pct;
+				rangeEl.value = pct;
+			});
+			checkboxFields.forEach(({ id, configKey }) => {
+				const el = els(id);
+				if (document.activeElement !== el) el.checked = !!getPath(cfg, configKey);
+			});
 			if (document.activeElement !== els('networkProfile')) els('networkProfile').value = cfg.networkProfile;
 			paused = cfg.paused;
 			els('pauseBtn').textContent = paused ? 'Fortsetzen' : 'Pause';
 			els('pauseBtn').classList.toggle('paused', paused);
 		}
+
+		function fmtMs(n) { return n === null || n === undefined ? '–' : `${Math.round(n)} ms`; }
 
 		function renderTotals(t) {
 			const items = [
@@ -261,7 +361,10 @@
 				['Bestellt', t.ordersSent],
 				['Fehler', t.ordersFailed],
 				['Kassiert', t.paysSent],
-				['Abgeschlossen', t.finishes]
+				['Kassieren fehlgeschlagen', t.paysFailed],
+				['Ø Kassier-Zeit', fmtMs(t.avgPayLatencyMs)],
+				['Abgeschlossen', t.finishes],
+				['Ø Abschluss-Zeit', fmtMs(t.avgFinishLatencyMs)]
 			];
 			els('totals').innerHTML = items
 				.map(([l, n]) => `<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`)
@@ -275,11 +378,14 @@
 						<td>${a.id}</td>
 						<td class="role-${a.role}">${a.role === 'waiter' ? 'Kellner' : 'Station'}</td>
 						<td>${a.name}</td>
-						<td class="state-${a.state.replace(/[^a-zA-Zäöü]/g, '')}">${a.state}${a.lastError ? `<div class="err">${a.lastError}</div>` : ''}</td>
+						<td class="state-${a.state.replace(/[^a-zA-Zäöü]/g, '')}">${a.state}${a.lastError ? `<div class="err">${a.lastError}</div>` : ''}${a.lastChaosEvent ? `<div class="chaos-note">⚡ ${a.lastChaosEvent}</div>` : ''}</td>
 						<td>${a.ordersSent}</td>
 						<td>${a.ordersFailed}</td>
 						<td>${a.paysSent}</td>
+						<td>${a.paysFailed}</td>
+						<td>${fmtMs(a.avgPayLatencyMs)}</td>
 						<td>${a.finishes}</td>
+						<td>${fmtMs(a.avgFinishLatencyMs)}</td>
 					</tr>`
 				)
 				.join('');

@@ -1,28 +1,33 @@
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { getConfig } from './config.js';
 import { setActorState, bumpFinishes } from './stats.js';
 import { randomDelay, sleep } from './lib.js';
+import { maybeDisconnect, maybeSseDrop } from './chaos.js';
+
+/** 'alle' = Supervisions-Ansicht (alle Stationen kombiniert); ein echter Stationsname öffnet die echte Einzelansicht dieser Ausgabestelle (hands-on gemeldet, 2026-08-09: "Die Ausgabeansichten sollen auch getestet werden"). */
+export type StationTarget = { mode: 'supervision' } | { mode: 'station'; stationId: string; stationName: string };
 
 interface ActorArgs {
 	id: number;
 	page: Page;
+	context: BrowserContext;
+	target: StationTarget;
 	isStopped: () => boolean;
 }
 
 /**
- * Simuliert eine Ausgabestelle, die permanent abräumt: öffnet die
- * Supervisions-Ansicht (alle Stationen gleichzeitig, siehe
- * (station)/station/+page.svelte) und klickt "Alle Bons drucken" für
- * irgendeinen offenen Tisch, sobald einer da ist -- verhindert, dass die
- * Stationsseite während eines langen Stresstests unbegrenzt anwächst, ohne
- * eine eigene, künstliche "Einlöse"-Logik zu brauchen.
+ * Simuliert eine Ausgabestelle, die permanent abräumt: öffnet entweder die
+ * Supervisions-Ansicht (alle Stationen gleichzeitig) oder eine echte,
+ * einzelne Ausgabestelle und klickt "Alle Bons drucken" für irgendeinen
+ * offenen Tisch, sobald einer da ist -- verhindert, dass die Stationsseite
+ * während eines langen Stresstests unbegrenzt anwächst, ohne eine eigene,
+ * künstliche "Einlöse"-Logik zu brauchen. Direkter `goto('/station/<id>')`
+ * für echte Stationen statt über den Picker zu klicken -- robuster, weil
+ * unabhängig vom angezeigten Namen.
  */
-export async function runStationLoop({ id, page, isStopped }: ActorArgs) {
+export async function runStationLoop({ id, page, context, target, isStopped }: ActorArgs) {
 	// Kein echtes Rollen-Login im Projekt (siehe docs/architecture.md) -- "Ansicht"
 	// auf der Login-Seite ist nur ein Startpunkt-Vorschlag, kein Zugriffsschutz.
-	// Direkt per goto('/station') navigieren ist deshalb robuster als über die
-	// "Ausgabestelle"-Auswahl + Einloggen zu gehen (gleiches, bewährtes Muster
-	// wie e2e/station-supervision.spec.ts).
 	setActorState(id, 'startet');
 	await page.goto('/');
 	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
@@ -30,9 +35,13 @@ export async function runStationLoop({ id, page, isStopped }: ActorArgs) {
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables', { timeout: 15000 });
 
-	await page.goto('/station');
-	await page.getByRole('button', { name: 'Alle Stationen (Supervision)' }).click();
-	await page.waitForURL(/\/station\/.+/, { timeout: 15000 });
+	if (target.mode === 'supervision') {
+		await page.goto('/station');
+		await page.getByRole('button', { name: 'Alle Stationen (Supervision)' }).click();
+		await page.waitForURL(/\/station\/.+/, { timeout: 15000 });
+	} else {
+		await page.goto(`/station/${target.stationId}`);
+	}
 
 	while (!isStopped()) {
 		try {
@@ -43,12 +52,23 @@ export async function runStationLoop({ id, page, isStopped }: ActorArgs) {
 				continue;
 			}
 
+			await maybeDisconnect(id, context);
+			await maybeSseDrop(id, page);
+
 			const printAllBtn = page.locator('.print-all:not([disabled])');
 			const count = await printAllBtn.count();
 			if (count > 0) {
 				setActorState(id, 'räumt Station ab');
+				const start = Date.now();
+				// Latenz über die tatsächliche Netzwerkantwort messen (nicht über
+				// "Button verschwunden" -- bei mehreren offenen Tischen zeigt
+				// `.first()` nach dem Klick sonst schon den NÄCHSTEN Tisch, dessen
+				// Button natürlich sichtbar bleibt).
+				const responsePromise = page.waitForResponse((r) => r.url().includes('/print-batch'), { timeout: 6000 }).catch(() => null);
 				await printAllBtn.first().click();
-				bumpFinishes(id);
+				const response = await responsePromise;
+				if (response) bumpFinishes(id, Date.now() - start);
+				else bumpFinishes(id);
 				await sleep(randomDelay(cfg));
 			} else {
 				setActorState(id, 'wartet');
