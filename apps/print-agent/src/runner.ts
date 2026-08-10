@@ -1,7 +1,7 @@
 import { mkdir, appendFile, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { PrinterMapping } from './config.js';
-import { printRaw } from './printers.js';
+import { parseTcpTarget, printRaw, sendRawTcp } from './printers.js';
 import { summarizeBon } from './bonSummary.js';
 import type { QueuedJob } from './server.js';
 
@@ -30,8 +30,9 @@ export const RETRY_DELAY_MS = 5_000;
 
 /**
  * Gibt die Bytes an das konfigurierte Ziel aus.
- * - `os:<Name>`   -> über das Drucksystem (Windows/Linux, siehe printers.ts)
- * - `file:<Pfad>` -> hängt sie an eine Datei an; zum Ausprobieren ohne Drucker
+ * - `os:<Name>`        -> über das Drucksystem (Windows/Linux, siehe printers.ts)
+ * - `tcp:<Adresse>:<Port>` -> roher Socket zum Drucker (Port 9100), ohne im System eingerichteten Drucker
+ * - `file:<Pfad>`      -> hängt sie an eine Datei an; zum Ausprobieren ohne Drucker
  */
 export async function writeToTarget(target: string, bytes: Buffer): Promise<void> {
 	if (target.startsWith('file:')) {
@@ -52,7 +53,14 @@ export async function writeToTarget(target: string, bytes: Buffer): Promise<void
 		await printRaw(target.slice('os:'.length), bytes);
 		return;
 	}
-	throw new Error(`Unbekanntes Druckziel "${target}" -- erwartet wird "os:<Druckername>" oder "file:<Pfad>".`);
+	if (target.startsWith('tcp:')) {
+		const { host, port } = parseTcpTarget(target.slice('tcp:'.length));
+		await sendRawTcp(host, port, bytes);
+		return;
+	}
+	throw new Error(
+		`Unbekanntes Druckziel "${target}" -- erwartet wird "os:<Druckername>", "tcp:<Adresse>:<Port>" oder "file:<Pfad>".`
+	);
 }
 
 export interface RunResult {

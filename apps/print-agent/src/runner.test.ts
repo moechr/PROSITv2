@@ -1,4 +1,5 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -106,7 +107,40 @@ describe('writeToTarget', () => {
 	it('meldet ein unbekanntes Ziel klar, statt still nichts zu tun', async () => {
 		await expect(writeToTarget('smtp:drucker@example.org', Buffer.from('x'))).rejects.toThrow(/Unbekanntes Druckziel/);
 	});
+
+	it('schickt bei tcp: die Bytes unveraendert an den Drucker', async () => {
+		// Erfundener Bondrucker: nimmt eine Verbindung an und merkt sich, was
+		// ankam. Deckt den Weg bis unmittelbar vor die Hardware ab.
+		const received: Buffer[] = [];
+		const server = createServer((socket) => {
+			socket.on('data', (chunk) => received.push(chunk));
+		});
+		const port = await listen(server);
+		try {
+			await writeToTarget(`tcp:127.0.0.1:${port}`, Buffer.from([0x1b, 0x40, 0x41]));
+			expect([...Buffer.concat(received)]).toEqual([0x1b, 0x40, 0x41]);
+		} finally {
+			server.close();
+		}
+	});
+
+	it('scheitert bei tcp:, wenn niemand zuhoert -- der Job bleibt dann in der Warteschlange', async () => {
+		// Port 1 nimmt hier niemand an; die Meldung muss sagen, WOHIN es nicht ging.
+		await expect(writeToTarget('tcp:127.0.0.1:1', Buffer.from('x'))).rejects.toThrow(/127\.0\.0\.1:1/);
+	});
+
+	it('weist ein tcp:-Ziel ohne Port zurueck, statt still einen anzunehmen', async () => {
+		// Ein stillschweigend ergaenzter 9100 waere bei einem Vertipper der
+		// Unterschied zwischen "druckt nicht" und "druckt woanders".
+		await expect(writeToTarget('tcp:127.0.0.1', Buffer.from('x'))).rejects.toThrow(/unvollständig/);
+	});
 });
+
+function listen(server: Server): Promise<number> {
+	return new Promise((resolve) => {
+		server.listen(0, '127.0.0.1', () => resolve((server.address() as { port: number }).port));
+	});
+}
 
 describe('runPrinterLoop', () => {
 	it('wartet nach einem Ausgabefehler, statt in einer Endlosschleife zu drehen', async () => {

@@ -33,6 +33,26 @@ Die Einrichtung fragt der Reihe nach:
    kann mehrere Drucker bedienen** — einfach mehrere zuordnen; nicht
    Zutreffendes mit `0` überspringen.
 
+### Wohin gedruckt wird
+
+Je Server-Drucker steht ein **Druckziel** in der Konfiguration:
+
+| Ziel | Bedeutung |
+|---|---|
+| `os:<Druckername>` | über das Drucksystem — der Normalfall, auch für USB |
+| `tcp:<Adresse>:<Port>` | roher Socket zum Drucker (üblich Port 9100) |
+| `file:<Pfad>` | hängt die Bytes an eine Datei an — zum Ausprobieren |
+
+`tcp:` braucht keinen im System eingerichteten Drucker und damit keine
+Administratorrechte. Zwei Fälle, in denen es das richtige ist: der Drucker
+hängt in einem Netz, an das nur dieser Rechner kommt (dann geht der einfachere
+Weg über die Anbindung „Netzwerk" nicht, weil der Server ihn nicht erreicht) —
+oder man probiert gegen den ESC/POS-Emulator, der auf `127.0.0.1:9100`
+lauscht.
+
+Der Port ist Pflicht: ein stillschweigend angenommener 9100 wäre bei einem
+Vertipper der Unterschied zwischen „druckt nicht" und „druckt woanders".
+
 Gespeichert wird das Ergebnis unter `%APPDATA%\prosit-print-agent\config.json`
 bzw. `~/.config/prosit-print-agent/config.json`. Darin steht nur Adresse,
 Token und die Drucker-Zuordnung — Bon-Layout, Name und Anbindung bleiben am

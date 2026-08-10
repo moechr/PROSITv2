@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -123,6 +124,72 @@ export async function printRaw(printerName: string, bytes: Buffer): Promise<void
 	} finally {
 		await rm(dir, { recursive: true, force: true }).catch(() => {});
 	}
+}
+
+/** Verbindungsaufbau + Schreiben zusammen. Ein stummer Drucker darf die Schleife nicht blockieren. */
+const TCP_TIMEOUT_MS = 5_000;
+
+/**
+ * Schickt die Bytes über einen rohen TCP-Socket (ESC/POS über Port 9100,
+ * "RAW"/JetDirect).
+ *
+ * Abgrenzung zum serverseitigen Spooler (`transport = 'network'`), der
+ * dasselbe Protokoll spricht: der ist der einfachere Weg und braucht gar
+ * keinen Agenten -- aber er setzt voraus, dass der **Server** den Drucker
+ * erreicht. Steht der Drucker in einem Netz, an das nur dieser Rechner kommt
+ * (getrenntes WLAN im Zelt, Router ohne Route dorthin), geht nur dieser Weg.
+ *
+ * Zweiter Grund, aus dem es das gibt: zum Ausprobieren gegen den
+ * ESC/POS-Emulator braucht es so keinen im System eingerichteten Drucker --
+ * und damit keine Administratorrechte (hands-on, 2026-08-10: "konnte nur
+ * einen drucker unter windows mit dem emulator installieren").
+ *
+ * Fehlerbegriff bewusst identisch zum Server-Spooler: sind die Bytes einmal
+ * rausgeschrieben, gilt der Druck als erfolgt -- auch wenn die Gegenstelle
+ * die Verbindung offen lässt. Etliche Bondrucker schicken nach dem Empfang
+ * kein zeitnahes FIN; würde erst 'close' zählen, liefen sie in die
+ * Zeitüberschreitung und der Bon käme ein zweites Mal heraus.
+ */
+export function sendRawTcp(host: string, port: number, bytes: Buffer, timeoutMs = TCP_TIMEOUT_MS): Promise<void> {
+	return new Promise((resolve, reject) => {
+		let settled = false;
+		let flushed = false;
+		const socket = createConnection({ host, port });
+		const done = (err?: Error) => {
+			if (settled) return;
+			settled = true;
+			socket.destroy();
+			if (err) reject(new Error(`Druck an ${host}:${port} fehlgeschlagen: ${err.message}`));
+			else resolve();
+		};
+
+		socket.setTimeout(timeoutMs);
+		socket.once('error', done);
+		socket.once('timeout', () => (flushed ? done() : done(new Error(`Zeitüberschreitung nach ${timeoutMs} ms`))));
+		socket.once('close', (hadError) => {
+			if (!hadError) done();
+		});
+		socket.once('connect', () => {
+			socket.end(bytes, () => {
+				flushed = true;
+			});
+		});
+	});
+}
+
+/**
+ * Zerlegt `host:port` aus einem `tcp:`-Druckziel. Der Port ist Pflicht: ein
+ * stillschweigend angenommener 9100 wäre bei einem Vertipper der Unterschied
+ * zwischen "druckt nicht" und "druckt woanders".
+ */
+export function parseTcpTarget(value: string): { host: string; port: number } {
+	const at = value.lastIndexOf(':');
+	const host = at > 0 ? value.slice(0, at) : '';
+	const port = at > 0 ? Number.parseInt(value.slice(at + 1), 10) : Number.NaN;
+	if (!host || !Number.isInteger(port) || port < 1 || port > 65535) {
+		throw new Error(`Druckziel "tcp:${value}" ist unvollständig -- erwartet wird "tcp:<Adresse>:<Port>", z. B. tcp:127.0.0.1:9100.`);
+	}
+	return { host, port };
 }
 
 /**

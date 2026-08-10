@@ -22,6 +22,8 @@ export interface WindowSpec {
 	stationName?: string;
 	/** Für `agent`: die Oberfläche des Druck-Agenten statt einer PROSIT-Ansicht. */
 	url?: string;
+	/** Für `emulator`: welcher Emulator (Name im Fenstertitel, TCP-Port). */
+	emulator?: EmulatorSpec;
 	/**
 	 * Fenstergröße. Ausgabestellen bekommen deutlich mehr Breite: sie hängen
 	 * im Betrieb an Monitoren oder Tablets im Querformat, nicht am Handy --
@@ -31,6 +33,29 @@ export interface WindowSpec {
 	width: number;
 	height: number;
 }
+
+export interface EmulatorSpec {
+	/** Landet im Fenstertitel des Emulators (`--name`). */
+	name: string;
+	/** TCP-Port, auf dem dieser Emulator lauscht (`--port`). */
+	port: number;
+}
+
+/**
+ * Ein Emulatorfenster je Bonsorte -- Essen und Getränke sollen getrennt
+ * sichtbar sein (hands-on gewünscht, 2026-08-10: "es soll für essen getränke
+ * einen eigenen drucker mit einem eigenen fenster geben").
+ *
+ * Zwei Fenster brauchen zwei Ports: der Emulator lauscht auf genau einem, ein
+ * zweiter Start auf demselben Port beendet sich sofort wieder. Die Ports
+ * müssen zu den Druckern am Server passen -- entweder am `host`/`port` der
+ * Drucker-Instanz (Transport „Netzwerk") oder am Druckziel im Agenten
+ * (`tcp:127.0.0.1:9101`).
+ */
+export const EMULATORS: EmulatorSpec[] = [
+	{ name: 'Essen', port: 9100 },
+	{ name: 'Getränke', port: 9101 }
+];
 
 /** Hochkant wie am Handy -- die Bestellansicht ist mobile-first gebaut. */
 export const PHONE_VIEWPORT = { width: 430, height: 860 };

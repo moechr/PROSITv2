@@ -188,6 +188,46 @@ function escapeHtml(s) {
 	return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 }
 
+// Die Auswahlliste eines Druckers. An zwei Stellen gebraucht (Einrichtung und
+// spaeteres Aendern) -- zusammengefasst, damit die beiden nicht auseinander
+// laufen und ein neues Ziel nur einmal ergaenzt werden muss.
+function targetOptions(localPrinters, current) {
+	return ['<option value="">— nicht zuordnen —</option>']
+		.concat(localPrinters.map((lp) => {
+			const v = 'os:' + lp.name;
+			const detail = lp.detail ? ' [' + escapeHtml(lp.detail) + ']' : '';
+			return '<option value="' + escapeHtml(v) + '"' + (v === current ? ' selected' : '') + '>' + escapeHtml(lp.name) + detail + '</option>';
+		}))
+		.concat([
+			'<option value="__tcp__"' + (String(current).startsWith('tcp:') ? ' selected' : '') + '>Netzwerkdrucker direkt (Adresse:Port)' + (String(current).startsWith('tcp:') ? ' — ' + escapeHtml(current) : '') + '</option>',
+			'<option value="__file__"' + (String(current).startsWith('file:') ? ' selected' : '') + '>in eine Datei schreiben (zum Ausprobieren)</option>'
+		])
+		.join('');
+}
+
+// Liest die getroffene Auswahl aus. Die beiden Sonderfaelle fragen nach, weil
+// sie eine freie Eingabe brauchen; abgebrochene Eingaben werden uebersprungen
+// statt als leeres Ziel gespeichert.
+function collectTargets(rows) {
+	const printers = [];
+	for (const sel of rows.querySelectorAll('select')) {
+		let target = sel.value;
+		if (!target) continue;
+		if (target === '__file__') {
+			const path = prompt('Pfad der Datei für „' + sel.dataset.name + '“:');
+			if (!path) continue;
+			target = 'file:' + path;
+		}
+		if (target === '__tcp__') {
+			const addr = prompt('Adresse und Port für „' + sel.dataset.name + '“ (z. B. 127.0.0.1:9100):', sel.dataset.tcp || '127.0.0.1:9100');
+			if (!addr) continue;
+			target = 'tcp:' + addr.trim();
+		}
+		printers.push({ printInstanceId: sel.dataset.id, printInstanceName: sel.dataset.name, target });
+	}
+	return printers;
+}
+
 // Sekundengenau, auch nach Stunden -- beim Beobachten eines Fehlers will man
 // wissen, ob der Agent gerade neu gestartet ist oder seit Stunden laeuft.
 function uptime(startedAt) {
@@ -312,30 +352,17 @@ $('btnRemap').addEventListener('click', async () => {
 	for (const rp of data.remote) {
 		const current = (s.printers.find((p) => p.printInstanceId === rp.id) || {}).target || '';
 		const label = document.createElement('label');
-		const opts = ['<option value="">— nicht zuordnen —</option>']
-			.concat(data.local.map((lp) => {
-				const v = 'os:' + lp.name;
-				return '<option value="' + escapeHtml(v) + '"' + (v === current ? ' selected' : '') + '>' + escapeHtml(lp.name) + '</option>';
-			}))
-			.concat(['<option value="__file__">in eine Datei schreiben</option>']);
-		label.innerHTML = '<span>' + escapeHtml(rp.name) + '</span><select data-id="' + rp.id + '" data-name="' + escapeHtml(rp.name) + '">' + opts.join('') + '</select>';
+		// Die aktuelle Adresse als Vorbelegung mitgeben -- beim Umstellen soll
+		// niemand sie aus dem Kopf neu eintippen muessen.
+		const tcp = String(current).startsWith('tcp:') ? escapeHtml(current.slice(4)) : '';
+		label.innerHTML = '<span>' + escapeHtml(rp.name) + '</span><select data-id="' + rp.id + '" data-name="' + escapeHtml(rp.name) + '" data-tcp="' + tcp + '">' + targetOptions(data.local, current) + '</select>';
 		$('remapRows').appendChild(label);
 	}
 	$('remapBox').classList.remove('hidden');
 });
 
 $('doRemap').addEventListener('click', async () => {
-	const printers = [];
-	for (const sel of $('remapRows').querySelectorAll('select')) {
-		let target = sel.value;
-		if (!target) continue;
-		if (target === '__file__') {
-			const path = prompt('Pfad der Datei für „' + sel.dataset.name + '“:');
-			if (!path) continue;
-			target = 'file:' + path;
-		}
-		printers.push({ printInstanceId: sel.dataset.id, printInstanceName: sel.dataset.name, target });
-	}
+	const printers = collectTargets($('remapRows'));
 	const res = await fetch('/api/remap', {
 		method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ printers })
 	});
@@ -382,18 +409,17 @@ $('loadPrinters').addEventListener('click', async () => {
 			'<div class="msg err">Am Server steht kein Drucker auf „Lokaler Druck-Agent“. Bitte in der Verwaltung unter „Drucker“ umstellen.</div>';
 		return;
 	}
+	// Kein eingerichteter Drucker ist kein Abbruchgrund mehr: ein
+	// Netzwerkdrucker laesst sich direkt ueber Adresse und Port ansprechen.
 	if (localPrinters.length === 0) {
-		$('setupMsg').innerHTML = '<div class="msg err">Auf diesem Rechner ist kein Drucker eingerichtet.</div>';
-		return;
+		$('setupMsg').innerHTML =
+			'<div class="msg">Auf diesem Rechner ist kein Drucker eingerichtet — es bleibt der Weg über Adresse und Port.</div>';
 	}
 
 	$('mapRows').innerHTML = '';
 	for (const rp of remotePrinters) {
 		const label = document.createElement('label');
-		const opts = ['<option value="">— nicht zuordnen —</option>']
-			.concat(localPrinters.map((lp) => '<option value="os:' + escapeHtml(lp.name) + '">' + escapeHtml(lp.name) + (lp.detail ? ' [' + escapeHtml(lp.detail) + ']' : '') + '</option>'))
-			.concat(['<option value="__file__">in eine Datei schreiben (zum Ausprobieren)</option>']);
-		label.innerHTML = '<span>' + escapeHtml(rp.name) + '</span><select data-id="' + rp.id + '" data-name="' + escapeHtml(rp.name) + '">' + opts.join('') + '</select>';
+		label.innerHTML = '<span>' + escapeHtml(rp.name) + '</span><select data-id="' + rp.id + '" data-name="' + escapeHtml(rp.name) + '" data-tcp="">' + targetOptions(localPrinters, '') + '</select>';
 		$('mapRows').appendChild(label);
 	}
 	$('mapping').classList.remove('hidden');
@@ -401,17 +427,7 @@ $('loadPrinters').addEventListener('click', async () => {
 
 $('doPair').addEventListener('click', async () => {
 	$('setupMsg').innerHTML = '';
-	const printers = [];
-	for (const sel of $('mapRows').querySelectorAll('select')) {
-		let target = sel.value;
-		if (!target) continue;
-		if (target === '__file__') {
-			const path = prompt('Pfad der Datei für „' + sel.dataset.name + '“:');
-			if (!path) continue;
-			target = 'file:' + path;
-		}
-		printers.push({ printInstanceId: sel.dataset.id, printInstanceName: sel.dataset.name, target });
-	}
+	const printers = collectTargets($('mapRows'));
 	if (printers.length === 0) {
 		$('setupMsg').innerHTML = '<div class="msg err">Mindestens einen Drucker zuordnen.</div>';
 		return;

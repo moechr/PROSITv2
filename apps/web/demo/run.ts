@@ -19,7 +19,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { chromium, type Browser } from '@playwright/test';
-import { PHONE_VIEWPORT, STATION_VIEWPORT, parseArgs, type WindowSpec } from './config.js';
+import { EMULATORS, PHONE_VIEWPORT, STATION_VIEWPORT, parseArgs, type EmulatorSpec, type WindowSpec } from './config.js';
 
 const options = parseArgs(process.argv.slice(2));
 
@@ -59,23 +59,27 @@ function layout(specs: WindowSpec[]): { x: number; y: number }[] {
 	return positions;
 }
 
-let emulatorProcess: ChildProcess | null = null;
+const emulatorProcesses: ChildProcess[] = [];
 
 /**
- * Startet den ESC/POS-Emulator (eigenes Programm mit eigenem Fenster, siehe
+ * Startet einen ESC/POS-Emulator (eigenes Programm mit eigenem Fenster, siehe
  * docs/architecture.md). Zeigt den Bon so, wie ihn ein Drucker verstehen
  * würde -- beim Vorführen der überzeugendste Teil, weil man das Ergebnis
  * sieht statt nur "gedruckt" im Protokoll.
  *
- * Läuft schon einer, scheitert dieser hier am belegten Port 9100 und beendet
- * sich von selbst -- das ist in Ordnung, das offene Fenster tut es ja.
+ * Name und Port gehen als Argumente mit, damit mehrere nebeneinander laufen
+ * können (einer je Bonsorte). Läuft auf dem Port schon einer, beendet sich
+ * dieser hier sofort wieder -- das ist in Ordnung, das offene Fenster tut es
+ * ja.
  */
-function startEmulator(): boolean {
+function startEmulator(emulator: EmulatorSpec): boolean {
 	if (!options.emulatorPath || !existsSync(options.emulatorPath)) return false;
-	emulatorProcess = spawn(options.emulatorPath, [], { detached: false, stdio: 'ignore' });
-	emulatorProcess.on('error', () => {
-		emulatorProcess = null;
+	const child = spawn(options.emulatorPath, ['--name', emulator.name, '--port', String(emulator.port)], {
+		detached: false,
+		stdio: 'ignore'
 	});
+	child.on('error', () => {});
+	emulatorProcesses.push(child);
 	return true;
 }
 
@@ -136,9 +140,18 @@ async function planWindows(): Promise<WindowSpec[]> {
 				specs.push({ role, label: 'Druck-Agent', url: options.agentUrl, ...STATION_VIEWPORT });
 				break;
 			case 'emulator':
-				// Kein Browserfenster, sondern ein eigenes Programm -- wird unten
-				// gesondert gestartet, taucht hier nur der Vollständigkeit halber auf.
-				specs.push({ role, label: 'Bondrucker-Emulator', width: 0, height: 0 });
+				// Kein Browserfenster, sondern ein eigenes Programm je Bonsorte --
+				// wird unten gesondert gestartet, taucht hier nur der
+				// Vollständigkeit halber auf.
+				for (const emulator of EMULATORS) {
+					specs.push({
+						role,
+						label: `Bondrucker – ${emulator.name} (Port ${emulator.port})`,
+						emulator,
+						width: 0,
+						height: 0
+					});
+				}
 				break;
 		}
 	}
@@ -215,7 +228,7 @@ async function main(): Promise<void> {
 	console.log(`Öffne ${specs.length} Fenster (${options.baseUrl}) …\n`);
 
 	for (const spec of emulatorSpecs) {
-		const started = startEmulator();
+		const started = spec.emulator ? startEmulator(spec.emulator) : false;
 		console.log(started ? `  ✓ ${spec.label}` : `  ✗ ${spec.label}: nicht gefunden (${options.emulatorPath})`);
 	}
 
@@ -236,7 +249,7 @@ async function main(): Promise<void> {
 
 	const shutdown = async () => {
 		console.log('\nSchließe Fenster …');
-		emulatorProcess?.kill();
+		for (const child of emulatorProcesses) child.kill();
 		await Promise.allSettled(open.map((w) => w.browser.close()));
 		process.exit(0);
 	};
