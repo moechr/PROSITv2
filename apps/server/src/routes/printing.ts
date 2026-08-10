@@ -429,7 +429,7 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 					id: job.id,
 					createdAt: job.created_at.getTime(),
 					preview: renderPreviewText(ops),
-					escposBase64: buildEscPosBytes(ops).toString('base64')
+					escposBase64: buildEscPosBytes(ops, settings.asciiOnly).toString('base64')
 				});
 			}
 			return jobs;
@@ -503,7 +503,7 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		const ops = renderTicket(sampleTicket(), settings);
 
 		try {
-			await sendToNetworkPrinter(instance.host, instance.port, buildEscPosBytes(ops));
+			await sendToNetworkPrinter(instance.host, instance.port, buildEscPosBytes(ops, settings.asciiOnly));
 		} catch (err) {
 			const message = (err as Error).message;
 			await pool.query('update print_instances set last_error = $2, last_error_at = now() where id = $1', [
@@ -555,7 +555,8 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		headerText: z.string(),
 		footerText: z.string(),
 		showPrices: z.boolean(),
-		showWaiter: z.boolean()
+		showWaiter: z.boolean(),
+		asciiOnly: z.boolean()
 	});
 
 	app.patch('/bon-settings', async (request, reply) => {
@@ -567,15 +568,16 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
 		await pool.query(
-			`insert into bon_settings (event_id, header_text, footer_text, show_prices, show_waiter, updated_at)
-			values ($1, $2, $3, $4, $5, now())
+			`insert into bon_settings (event_id, header_text, footer_text, show_prices, show_waiter, ascii_only, updated_at)
+			values ($1, $2, $3, $4, $5, $6, now())
 			on conflict (event_id) do update set
 				header_text = excluded.header_text,
 				footer_text = excluded.footer_text,
 				show_prices = excluded.show_prices,
 				show_waiter = excluded.show_waiter,
+				ascii_only = excluded.ascii_only,
 				updated_at = now()`,
-			[eventId, body.data.headerText, body.data.footerText, body.data.showPrices, body.data.showWaiter]
+			[eventId, body.data.headerText, body.data.footerText, body.data.showPrices, body.data.showWaiter, body.data.asciiOnly]
 		);
 		return reply.send(body.data);
 	});

@@ -46,7 +46,10 @@ export const importEventConfigSchema = z.object({
 		headerText: z.string(),
 		footerText: z.string(),
 		showPrices: z.boolean(),
-		showWaiter: z.boolean()
+		showWaiter: z.boolean(),
+		// Optional mit Vorgabewert: Sicherungen, die vor dieser Einstellung
+		// erzeugt wurden, sollen weiterhin einlesbar sein.
+		asciiOnly: z.boolean().default(true)
 	})
 });
 
@@ -179,15 +182,16 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 	}
 
 	await client.query(
-		`insert into bon_settings (event_id, header_text, footer_text, show_prices, show_waiter, updated_at)
-		 values ($1, $2, $3, $4, $5, now())
+		`insert into bon_settings (event_id, header_text, footer_text, show_prices, show_waiter, ascii_only, updated_at)
+		 values ($1, $2, $3, $4, $5, $6, now())
 		 on conflict (event_id) do update set
 			header_text = excluded.header_text,
 			footer_text = excluded.footer_text,
 			show_prices = excluded.show_prices,
 			show_waiter = excluded.show_waiter,
+			ascii_only = excluded.ascii_only,
 			updated_at = now()`,
-		[eventId, data.bonSettings.headerText, data.bonSettings.footerText, data.bonSettings.showPrices, data.bonSettings.showWaiter]
+		[eventId, data.bonSettings.headerText, data.bonSettings.footerText, data.bonSettings.showPrices, data.bonSettings.showWaiter, data.bonSettings.asciiOnly]
 	);
 
 	return {

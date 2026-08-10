@@ -1,0 +1,18 @@
+-- Ebene 8, hands-on gefragt 2026-08-10: "wäre es denkbar, dass du umlaute und
+-- andere kritische zeichen direkt umwandelst? damit es auch am drucker kein
+-- problem ist?"
+--
+-- Migration 0018 setzt bereits die Zeichentabelle explizit (ESC t 16 =
+-- WPC1252), damit Umlaute korrekt herauskommen. Das setzt aber voraus, dass
+-- das Gerät den Befehl auch übernimmt -- ältere Modelle und solche mit fest
+-- verdrahteten DIP-Schaltern tun das nicht.
+--
+-- Dieser Schalter schreibt Umlaute stattdessen um (ä -> ae, ß -> ss). Das
+-- funktioniert auf JEDEM Drucker, ist dafür weniger hübsch. Default true:
+-- ein lesbarer Bon mit "Gruesse" ist besser als einer mit Buchstabensalat,
+-- und wer weiß, dass sein Gerät die Tabelle beherrscht, schaltet es ab.
+--
+-- Unabhängig von diesem Schalter werden Zeichen, die in KEINER Zeichentabelle
+-- existieren (Emoji, typografische Anführungszeichen, Gedankenstriche),
+-- immer ersetzt -- siehe printing/escposText.ts.
+alter table bon_settings add column ascii_only boolean not null default true;

@@ -147,7 +147,7 @@ async function deliver(pool: pg.Pool, job: PendingJob): Promise<void> {
 	}
 
 	try {
-		await sendToNetworkPrinter(job.host, job.port, buildEscPosBytes(ops));
+		await sendToNetworkPrinter(job.host, job.port, buildEscPosBytes(ops, settings.asciiOnly));
 	} catch (err) {
 		await pool.query(
 			`update print_jobs set attempts = attempts + 1, last_attempt_at = now() where id = $1`,

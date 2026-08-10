@@ -96,7 +96,16 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 		]);
 		expect(p.stations).toEqual([{ name: 'Küche', printTiming: 'eingang', releaseDelaySeconds: 30 }]);
 		expect(p.staff).toEqual([{ name: 'Manuel', role: 'kellner', pin: '1234' }]);
-		expect(p.bonSettings).toEqual({ headerText: 'Vereinsfest', footerText: 'Danke!', showPrices: true, showWaiter: false });
+		expect(p.bonSettings).toEqual({
+			headerText: 'Vereinsfest',
+			footerText: 'Danke!',
+			showPrices: true,
+			showWaiter: false,
+			// Umlaute umschreiben statt der Zeichentabelle des Geräts zu
+			// vertrauen -- gehört zur Sicherung, sonst ginge die Einstellung
+			// beim Wiederherstellen verloren.
+			asciiOnly: true
+		});
 
 		const dish = p.products.find((x) => x.name === 'Currywurst mit Pommes');
 		expect(dish).toEqual({

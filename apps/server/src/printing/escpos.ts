@@ -11,6 +11,8 @@
  * https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/).
  */
 
+import { sanitizeForPrinter } from './escposText.js';
+
 const ESC = 0x1b;
 const GS = 0x1d;
 
@@ -46,7 +48,12 @@ export type EscPosOp =
 	| { type: 'rule' }
 	| { type: 'cut' };
 
-export function buildEscPosBytes(ops: EscPosOp[]): Buffer {
+/**
+ * `asciiOnly` schreibt Umlaute um (ä -> ae) statt sich auf die Zeichentabelle
+ * des Geräts zu verlassen -- siehe escposText.ts. Zeichen, die in gar keiner
+ * Tabelle existieren, werden unabhängig davon immer ersetzt.
+ */
+export function buildEscPosBytes(ops: EscPosOp[], asciiOnly = true): Buffer {
 	const chunks: Buffer[] = [];
 	for (const op of ops) {
 		switch (op.type) {
@@ -69,7 +76,7 @@ export function buildEscPosBytes(ops: EscPosOp[]): Buffer {
 				chunks.push(Buffer.from([GS, 0x21, op.on ? 0x11 : 0x00]));
 				break;
 			case 'text':
-				chunks.push(Buffer.from(op.value + '\n', 'latin1'));
+				chunks.push(Buffer.from(sanitizeForPrinter(op.value, { asciiOnly }) + '\n', 'latin1'));
 				break;
 			case 'feed':
 				chunks.push(Buffer.from([ESC, 0x64, op.lines]));

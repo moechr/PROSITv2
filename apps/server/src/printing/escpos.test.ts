@@ -11,10 +11,18 @@ describe('buildEscPosBytes', () => {
 	});
 
 	it('kodiert Umlaute passend zur gewählten Tabelle (WPC1252 = latin1)', () => {
-		const bytes = buildEscPosBytes([{ type: 'text', value: 'Grüße' }]);
+		// Nur ohne asciiOnly -- sonst werden die Umlaute umgeschrieben, statt
+		// als CP1252-Bytes zu gehen (siehe escposText.ts).
+		const bytes = buildEscPosBytes([{ type: 'text', value: 'Grüße' }], false);
 		// ü = 0xFC, ß = 0xDF in Windows-1252/latin1.
 		expect(bytes.includes(0xfc)).toBe(true);
 		expect(bytes.includes(0xdf)).toBe(true);
+	});
+
+	it('schreibt Umlaute standardmäßig um -- der sichere Weg auf jedem Gerät', () => {
+		const bytes = buildEscPosBytes([{ type: 'text', value: 'Grüße' }]);
+		expect(bytes.toString('latin1')).toContain('Gruesse');
+		expect(bytes.includes(0xfc)).toBe(false);
 	});
 
 	it('init sendet ESC @', () => {

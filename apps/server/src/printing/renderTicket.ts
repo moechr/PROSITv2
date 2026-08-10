@@ -27,13 +27,18 @@ export interface BonSettings {
 	footerText: string;
 	showPrices: boolean;
 	showWaiter: boolean;
+	/** Umlaute umschreiben statt auf die Zeichentabelle des Geräts zu vertrauen -- siehe escposText.ts. */
+	asciiOnly: boolean;
 }
 
 export const DEFAULT_BON_SETTINGS: BonSettings = {
 	headerText: '',
 	footerText: 'Danke für den Besuch!',
 	showPrices: true,
-	showWaiter: true
+	showWaiter: true,
+	// Sicher als Standard: lieber "Gruesse" als Buchstabensalat auf einem
+	// Gerät, das die Zeichentabelle ignoriert.
+	asciiOnly: true
 };
 
 /**
@@ -86,14 +91,16 @@ export async function loadBonSettings(client: Queryable, eventId: string): Promi
 		footer_text: string;
 		show_prices: boolean;
 		show_waiter: boolean;
-	}>('select header_text, footer_text, show_prices, show_waiter from bon_settings where event_id = $1', [eventId]);
+		ascii_only: boolean;
+	}>('select header_text, footer_text, show_prices, show_waiter, ascii_only from bon_settings where event_id = $1', [eventId]);
 	const row = rows[0];
 	if (!row) return DEFAULT_BON_SETTINGS;
 	return {
 		headerText: row.header_text,
 		footerText: row.footer_text,
 		showPrices: row.show_prices,
-		showWaiter: row.show_waiter
+		showWaiter: row.show_waiter,
+		asciiOnly: row.ascii_only
 	};
 }
 

@@ -11,7 +11,7 @@
 	 * denselben Renderer wie der echte Druck (`renderTicket()`/`escposPreview.ts`
 	 * auf dem Server) -- "was du hier siehst, wird auch so gedruckt".
 	 */
-	let settings = $state<BonSettings>({ headerText: '', footerText: '', showPrices: true, showWaiter: true });
+	let settings = $state<BonSettings>({ headerText: '', footerText: '', showPrices: true, showWaiter: true, asciiOnly: true });
 	let preview = $state('');
 	let loading = $state(true);
 	let saveState = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -95,6 +95,16 @@
 				<input type="checkbox" bind:checked={settings.showWaiter} onchange={onFieldChange} />
 				Name der Bedienung anzeigen
 			</label>
+
+			<label class="checkbox">
+				<input type="checkbox" bind:checked={settings.asciiOnly} onchange={onFieldChange} />
+				Umlaute umschreiben (ae/oe/ue/ss)
+			</label>
+			<p class="hint ascii-hint">
+				Sicher auf jedem Drucker, weil dann nur einfache Zeichen gesendet werden. Ausschalten, wenn das Gerät Umlaute
+				korrekt darstellt — dann steht „Grüße“ statt „Gruesse“ auf dem Bon. Emoji und typografische Zeichen werden in
+				beiden Fällen ersetzt, die kann kein Bondrucker.
+			</p>
 
 			<button type="submit" disabled={saveState === 'saving'}>
 				{#if saveState === 'saving'}

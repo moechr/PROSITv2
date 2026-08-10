@@ -221,6 +221,12 @@ export interface BonSettings {
 	footerText: string;
 	showPrices: boolean;
 	showWaiter: boolean;
+	/**
+	 * Umlaute umschreiben (ä -> ae) statt sich auf die Zeichentabelle des
+	 * Druckers zu verlassen. Sicher auf jedem Gerät, dafür weniger hübsch --
+	 * siehe printing/escposText.ts im Server.
+	 */
+	asciiOnly: boolean;
 }
 
 async function ok(res: Response, fallback: string): Promise<Response> {
