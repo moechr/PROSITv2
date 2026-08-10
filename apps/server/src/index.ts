@@ -2,7 +2,7 @@ import { buildApp } from './app.js';
 import { getPool } from './db.js';
 import { startSpooler } from './printing/spooler.js';
 
-const app = buildApp();
+const app = await buildApp();
 const port = Number(process.env.PORT ?? 3000);
 
 // Bewusst hier und nicht in `buildApp()`: der Spooler öffnet TCP-Verbindungen

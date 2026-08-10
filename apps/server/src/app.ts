@@ -1,3 +1,4 @@
+import compress from '@fastify/compress';
 import cors from '@fastify/cors';
 import Fastify from 'fastify';
 import { registerAdminRoutes } from './routes/admin.js';
@@ -11,8 +12,18 @@ import { registerOrderStatusRoutes } from './routes/orderStatus.js';
 import { registerPrintingRoutes } from './routes/printing.js';
 import { registerReportRoutes } from './routes/reports.js';
 
-/** Getrennt von index.ts, damit Tests eine Instanz bauen können, ohne einen Port zu binden. */
-export function buildApp() {
+/**
+ * Getrennt von index.ts, damit Tests eine Instanz bauen können, ohne einen
+ * Port zu binden.
+ *
+ * `async`, weil die Plugins **vor** den Routen fertig registriert sein
+ * müssen: `app.register()` stellt nur in eine Warteschlange ein, die erst
+ * bei `ready()` abgearbeitet wird -- die direkt danach synchron angemeldeten
+ * Routen bauen ihre Hook-Kette dann ohne die Plugin-Hooks auf. Bei
+ * @fastify/compress fiel das konkret auf: registriert, aber wirkungslos, die
+ * Antworten kamen unkomprimiert (2026-08-10 real durchgemessen).
+ */
+export async function buildApp() {
 	const app = Fastify({ logger: true });
 
 	// methods explizit, sonst leitet @fastify/cors die Preflight-Antwort aus dem
@@ -28,11 +39,31 @@ export function buildApp() {
 	// (Sicherung/Auswertung) den vom Server vorgeschlagenen Dateinamen nie
 	// wirklich aus (fallen auf ihren eigenen Fallback-Namen zurück, statt
 	// zu scheitern -- aber eben nur mit generischem statt hilfreichem Namen).
-	app.register(cors, {
+	await app.register(cors, {
 		origin: true,
 		methods: ['GET', 'POST', 'PATCH', 'DELETE'],
 		exposedHeaders: ['X-Finished-History-Hours', 'X-Finished-History-Limit', 'Content-Disposition']
 	});
+
+	// Antwortkompression (hands-on gefragt, 2026-08-10: "mit gzip sollte es ja
+	// dann auch schneller laufen?" -- ja, deutlich). Gemessen am realen
+	// Stations-Schnappschuss (`/stations/:id/open-lines`, der mit Abstand
+	// größten Antwort dieser App): 269 KB roh -> 33 KB gzip, also ~88 % weniger
+	// bei 4 ms Rechenzeit. Das wiegt schwerer als jede Kürzung am Inhalt, weil
+	// dieselbe Antwort bei JEDER Fertigmeldung an JEDES verbundene Gerät geht
+	// (grobkörniges SSE-"orders"-Event, siehe events/bus.ts).
+	//
+	// Bewusst NUR gzip/deflate, kein Brotli: Browser senden "br" im
+	// Accept-Encoding und bekämen es sonst bevorzugt -- am selben Schnappschuss
+	// gemessen 26 KB (nur 7 KB besser als gzip), dafür 385 ms statt 4 ms. Auf
+	// der hier vorgesehenen Mini-Hardware (Ebene 9: NUC/Raspberry) wäre das pro
+	// Anfrage und Gerät völlig unverhältnismäßig.
+	//
+	// SSE (`/events`) ist davon unberührt: die Route ruft `reply.hijack()` auf
+	// und umgeht damit Fastifys gesamte Response-Pipeline, also auch diesen
+	// Hook -- wichtig, weil ein gepufferter Ereignisstrom die Live-Updates
+	// genau um das kaputtmachen würde, wofür es ihn gibt.
+	await app.register(compress, { global: true, encodings: ['gzip', 'deflate'] });
 
 	app.get('/health', async () => ({ ok: true }));
 
