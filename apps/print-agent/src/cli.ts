@@ -4,6 +4,8 @@ import { defaultConfigPath, loadConfig, saveConfig, type AgentConfig, type Print
 import { listPrinters } from './printers.js';
 import { ackJob, fetchJobs, listRemotePrinters, pair } from './server.js';
 import { runPrinterLoop, writeToTarget, type Deps } from './runner.js';
+import { addLogEntry, counters } from './log.js';
+import { startUi } from './ui.js';
 
 /**
  * PROSIT Druck-Agent (Ebene 8, Stufe 2).
@@ -103,34 +105,74 @@ async function cmdSetup(): Promise<void> {
 	}
 }
 
-async function cmdRun(): Promise<void> {
-	const config = await loadConfig();
-	if (!config) {
-		console.error(`Keine Konfiguration gefunden (${defaultConfigPath()}). Zuerst "npm run setup" ausführen.`);
-		process.exitCode = 1;
-		return;
-	}
+/**
+ * Baut die Abhängigkeiten der Druckschleifen und protokolliert dabei alles,
+ * was über die Leitung geht -- die Oberfläche zeigt genau diesen Strom an.
+ */
+function buildDeps(config: AgentConfig): Deps {
+	return {
+		fetchJobs: async (id, waitMs) => {
+			counters.polls++;
+			const jobs = await fetchJobs(config.serverUrl, config.token, id, waitMs);
+			if (jobs.length > 0) {
+				const printer = config.printers.find((p) => p.printInstanceId === id);
+				addLogEntry('info', `${jobs.length} Job(s) abgeholt`, printer?.printInstanceName ?? null);
+			}
+			return jobs;
+		},
+		ackJob: (jobId) => ackJob(config.serverUrl, config.token, jobId),
+		output: writeToTarget,
+		log: (message) => {
+			// Die Schleife meldet Erfolg und Fehlschlag über dieselbe Funktion --
+			// hier auseinandersortiert, damit die Oberfläche beides unterscheiden
+			// und mitzählen kann.
+			const failed = /fehlgeschlagen/i.test(message);
+			if (failed) counters.failed++;
+			else if (/gedruckt/i.test(message)) counters.printed++;
+			const match = /^\[([^\]]+)\]\s*(.*)$/.exec(message);
+			addLogEntry(failed ? 'error' : /gedruckt/i.test(message) ? 'print' : 'info', match ? match[2] : message, match ? match[1] : null);
+			console.log(`${new Date().toLocaleTimeString('de-DE')} ${message}`);
+		},
+		sleep
+	};
+}
 
+async function cmdRun(): Promise<void> {
 	const controller = new AbortController();
 	const stop = () => controller.abort();
 	process.on('SIGINT', stop);
 	process.on('SIGTERM', stop);
 
-	console.log(`PROSIT Druck-Agent läuft — Server ${config.serverUrl}`);
-	for (const m of config.printers) console.log(`  ${m.printInstanceName}  ->  ${m.target}`);
-	console.log('Beenden mit Strg+C.\n');
-
-	const deps: Deps = {
-		fetchJobs: (id, waitMs) => fetchJobs(config.serverUrl, config.token, id, waitMs),
-		ackJob: (jobId) => ackJob(config.serverUrl, config.token, jobId),
-		output: writeToTarget,
-		log: (message) => console.log(`${new Date().toLocaleTimeString('de-DE')} ${message}`),
-		sleep
+	// Läuft je Drucker eine eigene Schleife -- ein hängender oder
+	// ausgeschalteter Drucker darf die anderen nicht aufhalten.
+	const running: Promise<void>[] = [];
+	const startLoops = (config: AgentConfig) => {
+		const deps = buildDeps(config);
+		addLogEntry('info', `Agent gestartet — Server ${config.serverUrl}`);
+		for (const m of config.printers) addLogEntry('info', `${m.printInstanceName} → ${m.target}`);
+		for (const m of config.printers) running.push(runPrinterLoop(m, deps, controller.signal));
 	};
 
-	// Eine Schleife je Drucker, parallel: ein hängender oder ausgeschalteter
-	// Drucker darf die anderen nicht aufhalten.
-	await Promise.all(config.printers.map((m) => runPrinterLoop(m, deps, controller.signal)));
+	const ui = await startUi({ onConfigured: (config) => startLoops(config) });
+	console.log(`Oberfläche: ${ui.url}`);
+
+	const config = await loadConfig();
+	if (config) {
+		console.log(`PROSIT Druck-Agent läuft — Server ${config.serverUrl}`);
+		for (const m of config.printers) console.log(`  ${m.printInstanceName}  ->  ${m.target}`);
+		startLoops(config);
+	} else {
+		// Früher brach der Agent hier ab. Mit der Oberfläche ist das unnötig:
+		// die Einrichtung findet dort statt, danach laufen die Schleifen an,
+		// ohne den Agenten neu starten zu müssen.
+		console.log(`Noch nicht eingerichtet — Einrichtung im Browser unter ${ui.url}`);
+		addLogEntry('info', 'Noch nicht eingerichtet — bitte oben einrichten.');
+	}
+	console.log('Beenden mit Strg+C.\n');
+
+	await new Promise<void>((resolve) => controller.signal.addEventListener('abort', () => resolve()));
+	await Promise.allSettled(running);
+	await ui.close();
 	console.log('Beendet.');
 }
 

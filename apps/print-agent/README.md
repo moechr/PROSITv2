@@ -48,6 +48,26 @@ npm start
 Läuft, bis es mit Strg+C beendet wird. Pro Drucker läuft eine eigene
 Schleife, ein ausgeschalteter Drucker hält die anderen also nicht auf.
 
+## Oberfläche
+
+Beim Start bringt der Agent eine kleine Weboberfläche mit — standardmäßig
+unter **http://127.0.0.1:7070/**. Sie zeigt:
+
+- **Status**: Zähler für gedruckte, fehlgeschlagene Bons und Abrufe, Laufzeit
+  sowie die aktive Drucker-Zuordnung.
+- **Datenverkehr**: laufendes Protokoll (neueste Zeile oben) — abgeholte
+  Jobs, Drucke, Fehler. Entspricht dem Log-Fenster des
+  OrderSprinter-Printservers.
+- **Einrichtung**: ist noch nichts konfiguriert, findet die Kopplung hier
+  statt (Serveradresse, Code, Drucker-Zuordnung per Auswahlliste). Danach
+  laufen die Druckschleifen sofort an, **ohne Neustart**.
+
+Damit ist `npm run setup` optional — es macht dasselbe im Terminal.
+
+Die Oberfläche hört bewusst nur auf `127.0.0.1`: sie nimmt den Kopplungscode
+entgegen und darf die Konfiguration ändern, das gehört nicht offen ins Netz.
+Anpassbar über `PROSIT_AGENT_UI_HOST` und `PROSIT_AGENT_UI_PORT`.
+
 ## Nützlich
 
 ```bash

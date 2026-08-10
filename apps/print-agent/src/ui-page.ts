@@ -1,0 +1,282 @@
+/**
+ * Die Seite der Agent-Oberfläche -- als String, damit der Agent ohne
+ * Build-Schritt und ohne mitzuliefernde Dateien auskommt (er soll auf einen
+ * fremden Rechner kopiert und gestartet werden können). Alles inline, keine
+ * externen Abhängigkeiten.
+ */
+export const PAGE_HTML = String.raw`<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PROSIT Druck-Agent</title>
+<style>
+	:root {
+		color-scheme: light dark;
+		--bg: #f4f5f8; --surface: #fff; --text: #16181d; --muted: #626878;
+		--border: #d8dbe3; --accent: #2f4bd8; --accent-soft: #e8ecfd;
+		--ok: #1a7f4b; --warn: #a8600a; --crit: #b3261e;
+	}
+	@media (prefers-color-scheme: dark) {
+		:root {
+			--bg: #14161b; --surface: #1c1f26; --text: #e9ebf0; --muted: #9aa2b4;
+			--border: #2c313c; --accent: #8ea4ff; --accent-soft: #232a44;
+			--ok: #57c98a; --warn: #e0a458; --crit: #ef7a72;
+		}
+	}
+	* { box-sizing: border-box; }
+	body {
+		margin: 0; padding: 1.5rem; background: var(--bg); color: var(--text);
+		font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+	}
+	h1 { margin: 0 0 .2rem; font-size: 1.3rem; }
+	h2 { margin: 0 0 .6rem; font-size: 1rem; }
+	.sub { margin: 0 0 1.2rem; color: var(--muted); font-size: .9rem; }
+	section {
+		background: var(--surface); border: 1px solid var(--border);
+		border-radius: 10px; padding: 1rem; margin-bottom: 1rem;
+	}
+	.stats { display: flex; flex-wrap: wrap; gap: 1.5rem; }
+	.stat .value { font-size: 1.6rem; font-weight: 700; }
+	.stat .label { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+	.stat.ok .value { color: var(--ok); }
+	.stat.crit .value { color: var(--crit); }
+	table { width: 100%; border-collapse: collapse; }
+	td, th { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--border); }
+	th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+	tr:last-child td { border-bottom: 0; }
+	code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+	/* Protokoll: neueste oben, feste Höhe mit eigenem Scroll -- die Seite
+	   selbst soll nicht endlos wachsen. */
+	#log { max-height: 26rem; overflow-y: auto; }
+	#log td { vertical-align: top; }
+	.t { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+	.lvl { font-weight: 700; white-space: nowrap; }
+	.lvl.print { color: var(--ok); }
+	.lvl.error { color: var(--crit); }
+	.lvl.info { color: var(--muted); }
+	.pr { color: var(--accent); white-space: nowrap; }
+	label { display: block; margin-bottom: .7rem; }
+	label > span { display: block; font-size: .85rem; color: var(--muted); margin-bottom: .2rem; }
+	input, select {
+		width: 100%; padding: .5rem; font-size: 1rem; color: var(--text);
+		background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+	}
+	button {
+		padding: .55rem 1.1rem; font-size: 1rem; font-weight: 600; cursor: pointer;
+		background: var(--accent); color: #fff; border: 0; border-radius: 6px;
+	}
+	button.secondary { background: none; color: var(--accent); border: 1px solid var(--accent); }
+	button:disabled { opacity: .5; cursor: default; }
+	.msg { padding: .6rem .8rem; border-radius: 6px; margin-bottom: .8rem; }
+	.msg.err { background: color-mix(in srgb, var(--crit) 15%, transparent); color: var(--crit); }
+	.msg.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+	.hint { color: var(--muted); font-size: .85rem; }
+	.row { display: flex; gap: .8rem; align-items: end; flex-wrap: wrap; }
+	.row > label { flex: 1; min-width: 12rem; margin-bottom: 0; }
+	.hidden { display: none; }
+</style>
+</head>
+<body>
+<h1>PROSIT Druck-Agent</h1>
+<p class="sub" id="sub">verbinde…</p>
+
+<!-- Einrichtung: nur sichtbar, solange es noch keine Konfiguration gibt -->
+<section id="setup" class="hidden">
+	<h2>Einrichtung</h2>
+	<div id="setupMsg"></div>
+	<div class="row">
+		<label><span>Adresse des PROSIT-Servers</span>
+			<input id="serverUrl" value="http://localhost:3000" /></label>
+		<button class="secondary" id="loadPrinters">Drucker laden</button>
+	</div>
+	<div id="mapping" class="hidden">
+		<p class="hint">Für jeden Server-Drucker mit der Anbindung „Lokaler Druck-Agent“ das Gerät auf diesem Rechner wählen. Mehrere sind möglich.</p>
+		<div id="mapRows"></div>
+		<div class="row">
+			<label><span>Kopplungscode (Verwaltung → Drucker → „Agent koppeln“)</span>
+				<input id="code" placeholder="z. B. QZ3QM8" autocomplete="off" /></label>
+			<label><span>Name dieses Agenten</span><input id="agentName" /></label>
+		</div>
+		<button id="doPair">Koppeln und starten</button>
+	</div>
+</section>
+
+<!-- Betrieb -->
+<section id="statusBox" class="hidden">
+	<h2>Status</h2>
+	<div class="stats">
+		<div class="stat ok"><div class="value" id="cPrinted">0</div><div class="label">gedruckt</div></div>
+		<div class="stat crit"><div class="value" id="cFailed">0</div><div class="label">fehlgeschlagen</div></div>
+		<div class="stat"><div class="value" id="cPolls">0</div><div class="label">Abrufe</div></div>
+		<div class="stat"><div class="value" id="cUptime">–</div><div class="label">läuft seit</div></div>
+	</div>
+	<p class="hint" id="serverInfo"></p>
+	<table id="printerTable"><thead><tr><th>Server-Drucker</th><th>Ziel auf diesem Rechner</th></tr></thead><tbody></tbody></table>
+</section>
+
+<section id="logBox" class="hidden">
+	<h2>Datenverkehr</h2>
+	<div id="log"><table><tbody id="logBody"></tbody></table></div>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const fmtTime = (ms) => new Date(ms).toLocaleTimeString('de-DE');
+
+function renderEntry(e) {
+	const tr = document.createElement('tr');
+	tr.innerHTML =
+		'<td class="t">' + fmtTime(e.at) + '</td>' +
+		'<td class="lvl ' + e.level + '">' + (e.level === 'print' ? 'DRUCK' : e.level === 'error' ? 'FEHLER' : 'INFO') + '</td>' +
+		'<td class="pr">' + (e.printer ? escapeHtml(e.printer) : '') + '</td>' +
+		'<td>' + escapeHtml(e.message) + '</td>';
+	// Neueste oben -- beim Zuschauen interessiert das Letzte, nicht das Erste.
+	$('logBody').prepend(tr);
+	while ($('logBody').children.length > 300) $('logBody').lastElementChild.remove();
+}
+
+function escapeHtml(s) {
+	return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+}
+
+function uptime(startedAt) {
+	const s = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+	if (s < 60) return s + ' s';
+	if (s < 3600) return Math.round(s / 60) + ' min';
+	return (s / 3600).toFixed(1) + ' h';
+}
+
+let counters = null;
+function paintCounters() {
+	if (!counters) return;
+	$('cPrinted').textContent = counters.printed;
+	$('cFailed').textContent = counters.failed;
+	$('cPolls').textContent = counters.polls;
+	$('cUptime').textContent = uptime(counters.startedAt);
+}
+setInterval(paintCounters, 1000);
+
+async function refreshStatus() {
+	const s = await fetch('/api/status').then((r) => r.json());
+	counters = s.counters;
+	paintCounters();
+
+	if (!s.configured) {
+		$('sub').textContent = 'Noch nicht eingerichtet — Konfiguration: ' + s.configPath;
+		$('setup').classList.remove('hidden');
+		$('statusBox').classList.add('hidden');
+		$('logBox').classList.add('hidden');
+		return;
+	}
+
+	$('sub').textContent = 'verbunden mit ' + s.serverUrl;
+	$('setup').classList.add('hidden');
+	$('statusBox').classList.remove('hidden');
+	$('logBox').classList.remove('hidden');
+	$('serverInfo').textContent = 'Konfiguration: ' + s.configPath;
+
+	const tbody = $('printerTable').querySelector('tbody');
+	tbody.innerHTML = '';
+	for (const p of s.printers) {
+		const tr = document.createElement('tr');
+		tr.innerHTML = '<td>' + escapeHtml(p.printInstanceName) + '</td><td><code>' + escapeHtml(p.target) + '</code></td>';
+		tbody.appendChild(tr);
+	}
+
+	$('logBody').innerHTML = '';
+	for (const e of s.entries) renderEntry(e);
+}
+
+// Live-Protokoll
+const es = new EventSource('/events');
+es.onmessage = (ev) => {
+	const entry = JSON.parse(ev.data);
+	renderEntry(entry);
+	fetch('/api/status').then((r) => r.json()).then((s) => { counters = s.counters; paintCounters(); });
+};
+
+// ---- Einrichtung ----
+let remotePrinters = [];
+let localPrinters = [];
+
+$('loadPrinters').addEventListener('click', async () => {
+	$('setupMsg').innerHTML = '';
+	const serverUrl = $('serverUrl').value.trim();
+	const data = await fetch('/api/printers?serverUrl=' + encodeURIComponent(serverUrl)).then((r) => r.json());
+	localPrinters = data.local;
+	remotePrinters = data.remote;
+	$('agentName').value = $('agentName').value || data.suggestedName;
+
+	if (data.remoteError) {
+		$('setupMsg').innerHTML = '<div class="msg err">Server nicht erreichbar: ' + escapeHtml(data.remoteError) + '</div>';
+		return;
+	}
+	if (remotePrinters.length === 0) {
+		$('setupMsg').innerHTML =
+			'<div class="msg err">Am Server steht kein Drucker auf „Lokaler Druck-Agent“. Bitte in der Verwaltung unter „Drucker“ umstellen.</div>';
+		return;
+	}
+	if (localPrinters.length === 0) {
+		$('setupMsg').innerHTML = '<div class="msg err">Auf diesem Rechner ist kein Drucker eingerichtet.</div>';
+		return;
+	}
+
+	$('mapRows').innerHTML = '';
+	for (const rp of remotePrinters) {
+		const label = document.createElement('label');
+		const opts = ['<option value="">— nicht zuordnen —</option>']
+			.concat(localPrinters.map((lp) => '<option value="os:' + escapeHtml(lp.name) + '">' + escapeHtml(lp.name) + (lp.detail ? ' [' + escapeHtml(lp.detail) + ']' : '') + '</option>'))
+			.concat(['<option value="__file__">in eine Datei schreiben (zum Ausprobieren)</option>']);
+		label.innerHTML = '<span>' + escapeHtml(rp.name) + '</span><select data-id="' + rp.id + '" data-name="' + escapeHtml(rp.name) + '">' + opts.join('') + '</select>';
+		$('mapRows').appendChild(label);
+	}
+	$('mapping').classList.remove('hidden');
+});
+
+$('doPair').addEventListener('click', async () => {
+	$('setupMsg').innerHTML = '';
+	const printers = [];
+	for (const sel of $('mapRows').querySelectorAll('select')) {
+		let target = sel.value;
+		if (!target) continue;
+		if (target === '__file__') {
+			const path = prompt('Pfad der Datei für „' + sel.dataset.name + '“:');
+			if (!path) continue;
+			target = 'file:' + path;
+		}
+		printers.push({ printInstanceId: sel.dataset.id, printInstanceName: sel.dataset.name, target });
+	}
+	if (printers.length === 0) {
+		$('setupMsg').innerHTML = '<div class="msg err">Mindestens einen Drucker zuordnen.</div>';
+		return;
+	}
+
+	$('doPair').disabled = true;
+	try {
+		const res = await fetch('/api/pair', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				serverUrl: $('serverUrl').value.trim(),
+				code: $('code').value.trim(),
+				name: $('agentName').value.trim(),
+				printers
+			})
+		});
+		const body = await res.json();
+		if (!res.ok) {
+			$('setupMsg').innerHTML = '<div class="msg err">' + escapeHtml(body.error || 'Kopplung fehlgeschlagen') + '</div>';
+			return;
+		}
+		$('setupMsg').innerHTML = '<div class="msg ok">Gekoppelt — der Agent druckt jetzt.</div>';
+		await refreshStatus();
+	} finally {
+		$('doPair').disabled = false;
+	}
+});
+
+refreshStatus();
+</script>
+</body>
+</html>`;
