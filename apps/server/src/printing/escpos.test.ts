@@ -2,9 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { buildEscPosBytes } from './escpos.js';
 
 describe('buildEscPosBytes', () => {
+	it('wählt eine Zeichentabelle, damit Umlaute nicht der Geräte-Voreinstellung überlassen bleiben', () => {
+		// Ohne ESC t bleibt es bei der Voreinstellung (bei Epson-TM meist
+		// PC437), wo 0xFC kein "ü" ist -- deutsche Bons kämen dann je nach
+		// Modell mit Buchstabensalat heraus.
+		const bytes = buildEscPosBytes([{ type: 'init' }]);
+		expect([...bytes]).toEqual([0x1b, 0x40, 0x1b, 0x74, 16]);
+	});
+
+	it('kodiert Umlaute passend zur gewählten Tabelle (WPC1252 = latin1)', () => {
+		const bytes = buildEscPosBytes([{ type: 'text', value: 'Grüße' }]);
+		// ü = 0xFC, ß = 0xDF in Windows-1252/latin1.
+		expect(bytes.includes(0xfc)).toBe(true);
+		expect(bytes.includes(0xdf)).toBe(true);
+	});
+
 	it('init sendet ESC @', () => {
 		const bytes = buildEscPosBytes([{ type: 'init' }]);
-		expect([...bytes]).toEqual([0x1b, 0x40]);
+		// ESC @ steht vorn; die Zeichentabelle folgt danach, weil ESC @ eine
+		// zuvor gewählte wieder verwerfen würde (siehe eigener Test oben).
+		expect([...bytes].slice(0, 2)).toEqual([0x1b, 0x40]);
 	});
 
 	it('bold an/aus sendet ESC E 1 / ESC E 0', () => {
@@ -31,6 +48,6 @@ describe('buildEscPosBytes', () => {
 
 	it('mehrere Anweisungen werden in Reihenfolge zusammengefügt', () => {
 		const bytes = buildEscPosBytes([{ type: 'init' }, { type: 'text', value: 'X' }, { type: 'cut' }]);
-		expect([...bytes]).toEqual([0x1b, 0x40, ...Buffer.from('X\n', 'latin1'), 0x1d, 0x56, 1]);
+		expect([...bytes]).toEqual([0x1b, 0x40, 0x1b, 0x74, 16, ...Buffer.from('X\n', 'latin1'), 0x1d, 0x56, 1]);
 	});
 });

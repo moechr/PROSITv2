@@ -382,6 +382,20 @@ Konfiguriert wird deshalb pro Drucker, **wie er erreicht wird** (`print_instance
 
 Verifiziert auf echtem Windows: Druckererkennung gegen die real installierten Geräte (dabei ein Kodierungsfehler gefunden und behoben — die Konsolen-Codepage machte aus `VirtGetränkebonDrucker` einen unauffindbaren Namen), RAW-Ausgabe gegen einen echten Bondrucker-Treiber, und ein vollständiger Durchstich Server→Agent: echter Bon eingereiht, vom Agenten abgeholt, ausgegeben (214 Bytes, ESC @ … GS V) und bestätigt, Warteschlange danach leer.
 
+**Gegentest mit einem ESC/POS-Emulator (2026-08-10):** Zum Prüfen ohne Hardware lässt sich [escpos-virtual-printer-emulator](https://github.com/Garletz/escpos-virtual-printer-emulator) verwenden — er nimmt auf Port 9100 rohe ESC/POS-Bytes entgegen, zerlegt sie in Befehle und rendert den Bon in einer Oberfläche. Aufsetzen (einmalig, braucht Rust ≥ 1.70):
+
+```
+git clone --depth 1 https://github.com/Garletz/escpos-virtual-printer-emulator.git
+cd escpos-virtual-printer-emulator && cargo build --release
+./target/release/escpos_emulator        # lauscht auf 127.0.0.1:9100
+```
+
+Danach in der Verwaltung einen Drucker auf **Netzwerkdrucker, 127.0.0.1:9100** stellen und den Testdruck auslösen. Für den Agent-Weg kann sich der Emulator zusätzlich als Windows-/CUPS-Drucker eintragen (braucht Adminrechte).
+
+**Was er belegt und was nicht:**
+- **Belegt**: dass der erzeugte Befehlsstrom gültig ist und in der erwarteten Reihenfolge ankommt (Init, Zeichentabelle, Ausrichtung, Fett, Trennlinien, Schnitt). Genau dabei ist der fehlende `ESC t` aufgefallen (s. o.).
+- **Belegt NICHT**: die Zeichenkodierung. Der Emulator dekodiert den Textstrom mit `from_utf8_lossy` und kennt keine Code Pages -- Umlaute erscheinen dort auch dann verstümmelt, wenn die Bytes für ein echtes Gerät korrekt sind. Ebenso wenig implementiert er `GS !` (Doppelgröße); der Befehl taucht als `Unknown([29, 33])` auf und sein Parameterbyte landet als Text in der Ausgabe. Beides ist eine Grenze des Emulators, kein Fehler im Bon.
+
 **Noch nicht gebaut / bewusst nicht Teil dieser Runde:**
 - Echte Authentifizierung (s. o. — das Pairing-Token ist die Vorarbeit dafür, aber noch keine Zugangskontrolle).
 - `print_timing` wird beim Einreihen noch nicht berücksichtigt (Job entsteht immer erst beim Abschluss, nicht schon beim Eintreffen).

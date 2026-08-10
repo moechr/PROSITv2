@@ -14,6 +14,20 @@
 const ESC = 0x1b;
 const GS = 0x1d;
 
+/**
+ * Zeichentabelle, die der Drucker verwenden soll (`ESC t n`). 16 = WPC1252
+ * (Windows-1252), deckungsgleich mit dem `latin1`, in dem der Text unten
+ * kodiert wird -- Umlaute und ß liegen dort auf denselben Bytes.
+ *
+ * Ohne diesen Befehl bleibt es bei der Voreinstellung des Geräts, und die
+ * ist bei Epson-TM-Modellen üblicherweise PC437: dort ist 0xFC KEIN "ü",
+ * sondern ein hochgestelltes n. Deutsche Bons kämen also je nach Modell und
+ * DIP-Schalterstellung mit Buchstabensalat statt Umlauten heraus -- und das
+ * fiele erst am echten Papier auf. Aufgefallen beim Gegentest mit einem
+ * ESC/POS-Emulator (2026-08-10), der den Textstrom mitschreibt.
+ */
+const CODE_PAGE_WPC1252 = 16;
+
 export type Align = 'left' | 'center' | 'right';
 
 /**
@@ -37,7 +51,10 @@ export function buildEscPosBytes(ops: EscPosOp[]): Buffer {
 	for (const op of ops) {
 		switch (op.type) {
 			case 'init':
-				chunks.push(Buffer.from([ESC, 0x40]));
+				// ESC @ setzt zurück -- und verwirft dabei auch eine zuvor
+				// gewählte Zeichentabelle, deshalb muss ESC t danach kommen,
+				// nicht davor.
+				chunks.push(Buffer.from([ESC, 0x40, ESC, 0x74, CODE_PAGE_WPC1252]));
 				break;
 			case 'align': {
 				const n = op.value === 'center' ? 1 : op.value === 'right' ? 2 : 0;
