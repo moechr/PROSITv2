@@ -70,3 +70,23 @@ export async function fetchJobs(
 export async function ackJob(serverUrl: string, token: string, jobId: string): Promise<void> {
 	await request(serverUrl, `/print-jobs/${jobId}`, { method: 'DELETE', token });
 }
+
+/**
+ * Meldet dem Server den Zustand des lokalen Drucksystems (Ebene 8). Der
+ * Server merkt sich daraus den Beginn des Problems -- daran hängt an der
+ * Station die Warnung und die Menge der nachzudruckenden Bons.
+ */
+export async function reportPrinterState(
+	serverUrl: string,
+	token: string,
+	printInstanceId: string,
+	state: 'ok' | 'error',
+	detail: string | null
+): Promise<void> {
+	await request(serverUrl, `/print-instances/${printInstanceId}/status`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		token,
+		body: JSON.stringify({ state, detail })
+	});
+}

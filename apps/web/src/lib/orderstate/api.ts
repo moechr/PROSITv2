@@ -292,3 +292,44 @@ export async function fetchTableOverview(): Promise<Record<string, TableOverview
 // Sofortabrechnung ist seit Ebene 11 eine globale Event-Einstellung (siehe
 // $lib/admin/api.ts saveEvent) statt eines Tisch-Flags -- kein
 // setTableBillingMode mehr.
+
+/**
+ * Zustand des Druckers dieser Ausgabestelle (Ebene 8, hands-on 2026-08-10).
+ * Grundlage für die Warnung an der Station: ein Druck gilt schon als
+ * erfolgreich, sobald das Betriebssystem den Auftrag angenommen hat -- ist
+ * der Drucker aus oder ohne Papier, fehlen die Bons still. Der lokale
+ * Druck-Agent erkennt das und meldet es; hier wird es abgeholt.
+ */
+export interface StationPrinterStatus {
+	id: string;
+	name: string;
+	lastError: string | null;
+	lastErrorAt: number | null;
+	/**
+	 * Ab diesem Zeitpunkt würde nachgedruckt. Kommt vom Server, weil das
+	 * Fenster bewusst VOR der Fehlermeldung beginnt -- betroffen sind die
+	 * Bons, die kurz vor dem Bemerken noch als gedruckt verbucht wurden.
+	 */
+	reprintSince: number | null;
+	/** Bons in diesem Fenster -- genau die käme ein Nachdruck erneut. */
+	affectedJobs: number;
+}
+
+export async function fetchStationPrinterStatus(stationId: string): Promise<StationPrinterStatus | null> {
+	const res = await fetchWithTimeout(`${apiBase}/stations/${stationId}/printer-status`);
+	if (!res.ok) return null;
+	const data = (await res.json()) as { printer: StationPrinterStatus | null };
+	return data.printer;
+}
+
+/** Reiht die Bons aus dem Problemzeitraum erneut ein. */
+export async function reprintSince(printInstanceId: string, since: number): Promise<number> {
+	const res = await fetchWithTimeout(`${apiBase}/print-instances/${printInstanceId}/reprint`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ since })
+	});
+	if (!res.ok) throw new Error(`Nachdruck fehlgeschlagen (${res.status})`);
+	const data = (await res.json()) as { reprinted: number };
+	return data.reprinted;
+}

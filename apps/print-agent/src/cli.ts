@@ -2,7 +2,7 @@ import { createInterface } from 'node:readline/promises';
 import { hostname } from 'node:os';
 import { defaultConfigPath, loadConfig, saveConfig, type AgentConfig, type PrinterMapping } from './config.js';
 import { listPrinters } from './printers.js';
-import { ackJob, fetchJobs, listRemotePrinters, pair } from './server.js';
+import { ackJob, fetchJobs, listRemotePrinters, pair, reportPrinterState } from './server.js';
 import { runPrinterLoop, writeToTarget, type Deps } from './runner.js';
 import { addLogEntry, counters } from './log.js';
 import { recordFailure, recordSuccess, healthSnapshot } from './health.js';
@@ -200,7 +200,9 @@ async function cmdRun(): Promise<void> {
 					log: (message, printer) => {
 						addLogEntry('error', message, printer);
 						console.log(`${new Date().toLocaleTimeString('de-DE')} [${printer}] ${message}`);
-					}
+					},
+					report: (printInstanceId, state, detail) =>
+						reportPrinterState(config.serverUrl, config.token, printInstanceId, state, detail)
 				},
 				gen.signal,
 				QUEUE_WATCH_MS,

@@ -23,6 +23,12 @@ export const BACKLOG_WARN = 5;
 export interface QueueWatchDeps {
 	fetch: () => Promise<PrinterQueueStatus[]>;
 	log: (message: string, printer: string | null) => void;
+	/**
+	 * Meldet den Zustand an den Server -- nur so erfährt die Ausgabestelle
+	 * davon und kann nachdrucken. Fehler hier sind belanglos: die Meldung ist
+	 * eine Zusatzleistung, der Druckbetrieb haengt nicht daran.
+	 */
+	report?: (printInstanceId: string, state: 'ok' | 'error', detail: string | null) => Promise<void>;
 }
 
 export interface QueueIssue {
@@ -99,7 +105,18 @@ export async function watchQueues(
 			const current = await deps.fetch();
 			const { issues, next } = diffQueueState(current, getMappings(), previous);
 			previous = next;
-			for (const issue of issues) deps.log(issue.message, issue.printer);
+			const mappings = getMappings();
+			for (const issue of issues) {
+				deps.log(issue.message, issue.printer);
+				// Zum gemeldeten lokalen Drucker den Server-Drucker finden --
+				// gemeldet wird gegen dessen ID, nicht gegen den lokalen Namen.
+				const mapping = mappings.find((m) => m.target === `os:${issue.printer}`);
+				if (mapping && deps.report) {
+					await deps
+						.report(mapping.printInstanceId, issue.kind === 'ok' ? 'ok' : 'error', issue.kind === 'ok' ? null : issue.message)
+						.catch(() => {});
+				}
+			}
 		} catch {
 			// Der Zustandsabruf ist Beiwerk -- scheitert er (fehlendes lpstat,
 			// PowerShell-Richtlinie), darf das den Druckbetrieb nicht stören.

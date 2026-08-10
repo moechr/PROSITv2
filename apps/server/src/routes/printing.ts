@@ -31,6 +31,14 @@ function sampleTicket(): TicketData {
 	};
 }
 
+/**
+ * Wie weit VOR der Fehlermeldung ein Nachdruck zurückreicht. Ein Drucker
+ * meldet "kein Papier" typischerweise erst, wenn er zu drucken versucht, und
+ * der Agent schaut nur alle 20s nach -- die verlorenen Bons liegen also
+ * zeitlich vor der Meldung, nicht danach.
+ */
+const REPRINT_LOOKBACK = '10 minutes';
+
 /** Obergrenze fürs Offenhalten einer next-jobs-Anfrage (Long-Poll), s.u. */
 const MAX_LONG_POLL_MS = 30_000;
 /**
@@ -158,6 +166,77 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 	});
 
 	/**
+	 * Der Agent meldet den Zustand des Drucksystems (Ebene 8, hands-on
+	 * 2026-08-10). Hintergrund: ein Druck gilt als erfolgreich, sobald das
+	 * Betriebssystem den Auftrag angenommen hat -- ist der Drucker aus, ohne
+	 * Papier oder klemmt er, nimmt der Spooler ihn trotzdem an, PROSIT
+	 * verbucht "gedruckt", und die Bons fehlen still. Der Agent sieht das
+	 * lokal (Get-Printer/lpstat) und meldet es hierher, damit die Ausgabe
+	 * davon erfährt und nachdrucken kann.
+	 */
+	app.post('/print-instances/:id/status', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		const body = z
+			.object({ state: z.enum(['ok', 'error']), detail: z.string().max(300).nullable().optional() })
+			.safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const agent = await identifyAgent(pool, request.headers.authorization);
+		if (!agent) return reply.code(401).send({ error: 'unknown_agent' });
+
+		if (body.data.state === 'error') {
+			// `last_error_at` NUR beim ersten Mal setzen: der Zeitpunkt markiert
+			// den Beginn des Problems und damit das Fenster, aus dem nachgedruckt
+			// werden muss. Würde er bei jeder Meldung erneuert, schrumpfte das
+			// Fenster mit jeder Wiederholung auf null.
+			await pool.query(
+				`update print_instances
+				set last_error = $2,
+					last_error_at = coalesce(last_error_at, now())
+				where id = $1`,
+				[params.data.id, body.data.detail ?? 'Drucksystem meldet einen Fehler']
+			);
+		} else {
+			await pool.query('update print_instances set last_error = null, last_error_at = null where id = $1', [params.data.id]);
+		}
+		eventBus.publish({ type: 'orders' });
+		return reply.send({ ok: true });
+	});
+
+	/**
+	 * Reiht Bons erneut ein, die im Problemzeitraum als gedruckt galten
+	 * (hands-on gewünscht, 2026-08-10: "eine nachricht, wenn der drucker
+	 * einen fehler hat der dann die wiederholung ermöglicht").
+	 *
+	 * Kopiert die betroffenen Jobs, statt sie zurückzusetzen -- die Historie
+	 * bleibt dadurch nachvollziehbar ("wurde zweimal gedruckt" ist eine
+	 * andere Aussage als "wurde einmal gedruckt").
+	 */
+	app.post('/print-instances/:id/reprint', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		const body = z.object({ since: z.number().int().positive() }).safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rows } = await pool.query<{ id: string }>(
+			`insert into print_jobs (print_instance_id, order_line_id, order_id, station_id, kind)
+			select print_instance_id, order_line_id, order_id, station_id, kind
+			from print_jobs
+			where print_instance_id = $1 and printed_at is not null and printed_at >= to_timestamp($2 / 1000.0)
+			returning id`,
+			[params.data.id, body.data.since]
+		);
+
+		// Der Fehler gilt als abgehandelt -- sonst bliebe die Meldung an der
+		// Station stehen, obwohl der Nachdruck schon läuft.
+		await pool.query('update print_instances set last_error = null, last_error_at = null where id = $1', [params.data.id]);
+		notifySpooler();
+		eventBus.publish({ type: 'orders' });
+		return reply.send({ reprinted: rows.length });
+	});
+
+	/**
 	 * Transport-Konfiguration eines Druckers (Ebene 8, 2026-08-10): WIE der
 	 * Drucker erreicht wird, nicht "von welcher Station er seine Daten
 	 * bekommt" -- siehe Migration 0017 und docs/architecture.md für die
@@ -231,6 +310,63 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		const { rowCount } = await pool.query('delete from print_instances where id = $1', [params.data.id]);
 		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
 		return reply.send({ id: params.data.id });
+	});
+
+	/**
+	 * Zustand des Druckers, der zu dieser Ausgabestelle gehört -- Grundlage
+	 * für die Warnung an der Station (hands-on 2026-08-10). Liefert
+	 * zusätzlich, wie viele Bons seit Beginn des Problems als gedruckt
+	 * verbucht wurden: genau die Menge, die beim Nachdrucken erneut käme.
+	 */
+	app.get('/stations/:id/printer-status', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rows } = await pool.query<{
+			id: string | null;
+			name: string | null;
+			last_error: string | null;
+			last_error_at: Date | null;
+			reprint_since: Date | null;
+			affected: string;
+		}>(
+			// Das Fenster beginnt VOR der Meldung, nicht danach: betroffen sind
+			// gerade die Bons, die kurz vor dem Bemerken noch als gedruckt
+			// verbucht wurden. Der Agent prüft nur alle 20s, und das
+			// Drucksystem meldet einen leeren Papierschacht oft erst beim
+			// Druckversuch -- ein Fenster ab dem Meldezeitpunkt wäre deshalb
+			// regelmäßig leer, obwohl Bons fehlen (beim ersten e2e-Lauf genau
+			// so passiert).
+			`select i.id, i.name, i.last_error, i.last_error_at,
+				(i.last_error_at - $2::interval) as reprint_since,
+				(select count(*) from print_jobs j
+				 where j.print_instance_id = i.id
+				   and j.printed_at is not null
+				   and i.last_error_at is not null
+				   and j.printed_at >= i.last_error_at - $2::interval) as affected
+			from stations s
+			join print_instances i on i.id = s.print_instance_id
+			where s.id = $1`,
+			[params.data.id, REPRINT_LOOKBACK]
+		);
+
+		const row = rows[0];
+		// Keine Zeile = Station ohne zugewiesenen Drucker. Kein Fehlerfall --
+		// dann gibt es schlicht nichts zu warnen.
+		if (!row) return reply.send({ printer: null });
+
+		return reply.send({
+			printer: {
+				id: row.id,
+				name: row.name,
+				lastError: row.last_error,
+				lastErrorAt: row.last_error_at?.getTime() ?? null,
+				/** Ab hier würde nachgedruckt -- der Client reicht genau das zurück. */
+				reprintSince: row.reprint_since?.getTime() ?? null,
+				affectedJobs: Number(row.affected)
+			}
+		});
 	});
 
 	/** Ordnet eine Station einem Drucker zu (oder löst die Zuordnung, `printInstanceId: null`). */

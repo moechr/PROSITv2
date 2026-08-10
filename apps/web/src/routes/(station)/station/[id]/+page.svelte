@@ -15,6 +15,9 @@
 		setLineStatusBatch,
 		POLL_INTERVAL_MS,
 		SUPERVISION_STATION_ID,
+		fetchStationPrinterStatus,
+		reprintSince,
+		type StationPrinterStatus,
 		type PrintScope,
 		type StationLine
 	} from '$lib/orderstate/api';
@@ -129,6 +132,44 @@
 	}
 
 	/**
+	 * Druckerzustand dieser Ausgabestelle (hands-on gewünscht, 2026-08-10:
+	 * "eine nachricht, wenn der drucker einen fehler hat der dann die
+	 * wiederholung ermöglicht").
+	 *
+	 * Nötig, weil ein Druck schon als erfolgreich gilt, sobald das
+	 * Betriebssystem den Auftrag angenommen hat -- bei ausgeschaltetem oder
+	 * klemmendem Drucker fehlen die Bons still. Der lokale Druck-Agent
+	 * erkennt das und meldet es; hier wird daraus eine Meldung, aus der sich
+	 * der Nachdruck auslösen lässt.
+	 */
+	let printerStatus = $state<StationPrinterStatus | null>(null);
+	let reprinting = $state(false);
+	let reprintNotice = $state<string | null>(null);
+
+	async function loadPrinterStatus() {
+		if (!stationId || supervision) return;
+		try {
+			printerStatus = await fetchStationPrinterStatus(stationId);
+		} catch {
+			// Reine Zusatzinformation -- ein Fehler hier darf die Arbeitsansicht nicht stören.
+		}
+	}
+
+	async function doReprint() {
+		if (!printerStatus?.reprintSince) return;
+		reprinting = true;
+		try {
+			const count = await reprintSince(printerStatus.id, printerStatus.reprintSince);
+			reprintNotice = count === 0 ? 'Es gab nichts nachzudrucken.' : `${count} Bon(s) erneut in die Warteschlange gestellt.`;
+			printerStatus = null;
+		} catch (err) {
+			reprintNotice = friendlyError(err, 'Nachdruck fehlgeschlagen');
+		} finally {
+			reprinting = false;
+		}
+	}
+
+	/**
 	 * `reloadSeq` sequenziert überlappende Aufrufe -- dieselbe Absicherung, die
 	 * PaymentDialog.svelte schon hat, hier bei gedrosselter Verbindung real
 	 * nachgemessen (2026-08-10): Poll und SSE-Nachladen überlappen, und ohne
@@ -149,6 +190,7 @@
 			finishedHistoryHours = result.finishedHistoryHours;
 			finishedHistoryLimit = result.finishedHistoryLimit;
 			loadError = null;
+			void loadPrinterStatus();
 		} catch (err) {
 			if (seq !== reloadSeq) return;
 			loadError = friendlyError(err);
@@ -356,6 +398,34 @@
 		<p class="stale-banner">{loadError}</p>
 	{/if}
 
+	<!-- Druckerproblem samt Nachdruck (hands-on gewünscht, 2026-08-10). Hier
+	     und nicht in der Verwaltung, weil an der Ausgabe jemand steht, der
+	     merkt, dass ein Bon fehlt -- und weil genau hier gleich weitergearbeitet
+	     wird. Bewusst auffällig: die Bons gelten serverseitig längst als
+	     gedruckt, es gibt sonst nichts, woran das auffiele. -->
+	{#if printerStatus?.lastError}
+		<div class="printer-alarm">
+			<div class="printer-alarm-text">
+				<strong>Drucker „{printerStatus.name}“ meldet ein Problem.</strong>
+				{printerStatus.lastError}
+				{#if printerStatus.affectedJobs > 0}
+					<span class="printer-alarm-count">
+						{printerStatus.affectedJobs} Bon(s) seitdem gelten als gedruckt — sie sind möglicherweise nie herausgekommen.
+					</span>
+				{/if}
+			</div>
+			{#if printerStatus.affectedJobs > 0}
+				<button class="reprint" disabled={reprinting} onclick={doReprint}>
+					{reprinting ? 'Wird eingereiht …' : `${printerStatus.affectedJobs} Bon(s) erneut drucken`}
+				</button>
+			{/if}
+		</div>
+	{/if}
+
+	{#if reprintNotice}
+		<p class="stale-banner">{reprintNotice}</p>
+	{/if}
+
 	<div class="columns" class:kiosk={mode === 'gesamt'}>
 		{#if mode === 'beide'}
 			<section>
@@ -542,6 +612,51 @@
 		font-size: 0.85rem;
 		color: var(--color-text-muted);
 		cursor: pointer;
+	}
+
+	/* Druckerproblem: soll aus einigen Metern auffallen -- an der Ausgabe
+	   schaut niemand aus der Nähe auf den Bildschirm. */
+	.printer-alarm {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: var(--space-3);
+		margin: 0 0 var(--space-3);
+		padding: var(--space-3);
+		border: 2px solid var(--color-crit);
+		border-radius: var(--radius);
+		background: var(--color-crit-bg);
+		color: var(--color-crit);
+	}
+
+	.printer-alarm-text {
+		flex: 1;
+		min-width: 16rem;
+		font-size: 0.95rem;
+	}
+
+	.printer-alarm-count {
+		display: block;
+		margin-top: 0.2em;
+		font-weight: 700;
+	}
+
+	.reprint {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-4);
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: var(--color-crit);
+		color: var(--color-bg);
+		font-size: 0.95rem;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.reprint:disabled {
+		opacity: 0.6;
+		cursor: default;
 	}
 
 	.stale-banner {
