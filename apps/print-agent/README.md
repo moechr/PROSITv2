@@ -80,6 +80,18 @@ Nach einem Aussetzer bleibt die Anzeige bewusst noch zwei Minuten auf „wackeli
 eine Verbindung, die im Minutentakt kurz abreißt, soll nicht dauerhaft gesund
 aussehen.
 
+### Verhalten bei Netzproblemen ausprobieren
+
+**„Abriss simulieren"** in der Oberfläche kappt die Verbindung des Agenten zum
+Server künstlich — Banner, Tab-Titel und Wiederholungen verhalten sich dann wie
+bei einem echten Ausfall. Nach einem Neustart des Agenten ist der Schalter
+wieder aus; ein vergessener Simulationsschalter soll kein Fest lahmlegen.
+
+> Die Drosselung in den Entwicklerwerkzeugen des Browsers bringt hier **nichts**:
+> sie wirkt nur auf die Verbindung Browser → diese Seite. Der Agent spricht in
+> einem eigenen Prozess mit dem Server, komplett am Browser vorbei — „offline"
+> im Browser blendet also nur die Anzeige aus, während weiter gedruckt wird.
+
 ### Zurücksetzen / Drucker ändern
 
 Beides direkt in der Oberfläche:

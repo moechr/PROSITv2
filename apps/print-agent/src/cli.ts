@@ -6,6 +6,7 @@ import { ackJob, fetchJobs, listRemotePrinters, pair } from './server.js';
 import { runPrinterLoop, writeToTarget, type Deps } from './runner.js';
 import { addLogEntry, counters } from './log.js';
 import { recordFailure, recordSuccess, healthSnapshot } from './health.js';
+import { assertNotSimulatedOffline } from './simulate.js';
 import { startUi } from './ui.js';
 
 /**
@@ -116,6 +117,9 @@ function buildDeps(config: AgentConfig): Deps {
 			counters.polls++;
 			const printer = config.printers.find((p) => p.printInstanceId === id);
 			try {
+				// Simulationsschalter aus der Oberfläche -- verhält sich wie ein
+				// echter Netzfehler, damit Alarm und Wiederholung prüfbar sind.
+				assertNotSimulatedOffline();
 				const jobs = await fetchJobs(config.serverUrl, config.token, id, waitMs);
 				// Jeder geglückte Abruf ist zugleich der Nachweis, dass die
 				// Verbindung steht -- ein eigener Gesundheits-Ping wäre

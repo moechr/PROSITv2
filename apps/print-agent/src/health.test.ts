@@ -58,3 +58,20 @@ describe('healthSnapshot', () => {
 		expect(healthSnapshot(Date.now() + UNSTABLE_WINDOW_MS + 1_000).state).toBe('ok');
 	});
 });
+
+describe('simulierter Abriss', () => {
+	it('verhält sich wie ein echter Netzfehler und lässt sich zurücknehmen', async () => {
+		const { assertNotSimulatedOffline, isSimulatedOffline, setSimulatedOffline } = await import('./simulate.js');
+
+		expect(isSimulatedOffline()).toBe(false);
+		expect(() => assertNotSimulatedOffline()).not.toThrow();
+
+		setSimulatedOffline(true);
+		// Muss werfen wie ein Netzfehler -- nur so laufen Alarm und
+		// Wiederholung durch dieselben Pfade wie im Ernstfall.
+		expect(() => assertNotSimulatedOffline()).toThrow(/simuliert/i);
+
+		setSimulatedOffline(false);
+		expect(() => assertNotSimulatedOffline()).not.toThrow();
+	});
+});

@@ -128,6 +128,7 @@ export const PAGE_HTML = String.raw`<!doctype html>
 	<div class="actions">
 		<button class="secondary" id="btnRemap">Drucker ändern</button>
 		<button class="secondary" id="btnReset">Zurücksetzen</button>
+		<button class="secondary" id="btnSim">Abriss simulieren</button>
 	</div>
 	<div id="remapBox" class="hidden">
 		<p class="hint">Neue Zuordnung wählen — die Kopplung bleibt bestehen, ein Code wird nicht gebraucht.</p>
@@ -181,7 +182,7 @@ setInterval(paintCounters, 1000);
 // Auch ohne neue Logzeilen nachfassen: ein Verbindungsabriss aeussert sich
 // gerade dadurch, dass NICHTS mehr passiert.
 setInterval(() => {
-	fetch('/api/status').then((r) => r.json()).then((s) => { counters = s.counters; paintCounters(); if (s.configured && s.health) paintHealth(s.health); }).catch(() => {});
+	fetch('/api/status').then((r) => r.json()).then((s) => { counters = s.counters; paintCounters(); if (s.configured && s.health) { paintHealth(s.health); paintSim(s.simulatedOffline); } }).catch(() => {});
 }, 5000);
 
 async function refreshStatus() {
@@ -204,6 +205,7 @@ async function refreshStatus() {
 	$('conn').classList.remove('hidden');
 	$('serverInfo').textContent = 'Konfiguration: ' + s.configPath;
 	paintHealth(s.health);
+	paintSim(s.simulatedOffline);
 
 	const tbody = $('printerTable').querySelector('tbody');
 	tbody.innerHTML = '';
@@ -247,6 +249,26 @@ function paintHealth(h) {
 		document.title = 'PROSIT Druck-Agent';
 	}
 }
+
+// Simulierter Abriss. Wichtig zu wissen: die Drosselung in den
+// Entwicklerwerkzeugen wirkt NUR auf Browser -> diese Seite. Der Agent
+// spricht in einem eigenen Prozess mit dem Server, davon merkt der Browser
+// nichts -- deshalb dieser Schalter.
+function paintSim(on) {
+	$('btnSim').textContent = on ? 'Simulation beenden' : 'Abriss simulieren';
+	$('btnSim').style.borderColor = on ? 'var(--crit)' : '';
+	$('btnSim').style.color = on ? 'var(--crit)' : '';
+}
+
+$('btnSim').addEventListener('click', async () => {
+	const s = await fetch('/api/status').then((r) => r.json());
+	const res = await fetch('/api/simulate', {
+		method: 'POST', headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ offline: !s.simulatedOffline })
+	});
+	const body = await res.json();
+	paintSim(body.simulatedOffline);
+});
 
 // ---- Drucker aendern / Zuruecksetzen ----
 $('btnRemap').addEventListener('click', async () => {

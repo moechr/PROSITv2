@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { hostname } from 'node:os';
 import { counters, recentEntries, subscribeToLog } from './log.js';
 import { healthSnapshot } from './health.js';
+import { isSimulatedOffline, setSimulatedOffline } from './simulate.js';
 import { defaultConfigPath, deleteConfig, loadConfig, saveConfig, type AgentConfig, type PrinterMapping } from './config.js';
 import { listPrinters } from './printers.js';
 import { listRemotePrinters, pair } from './server.js';
@@ -110,6 +111,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, options: UiOpti
 			printers: config?.printers ?? [],
 			counters,
 			health: healthSnapshot(),
+			simulatedOffline: isSimulatedOffline(),
 			entries: recentEntries()
 		});
 		return;
@@ -175,6 +177,13 @@ async function handle(req: IncomingMessage, res: ServerResponse, options: UiOpti
 		await saveConfig(updated);
 		options.onConfigured?.(updated);
 		json(res, 200, { ok: true });
+		return;
+	}
+
+	if (url.pathname === '/api/simulate' && req.method === 'POST') {
+		const body = await readJsonBody(req);
+		setSimulatedOffline(Boolean(body.offline));
+		json(res, 200, { simulatedOffline: isSimulatedOffline() });
 		return;
 	}
 
