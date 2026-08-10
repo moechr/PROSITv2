@@ -259,7 +259,22 @@
 		{:else}
 			{#each groups as group (group.tableId)}
 				{@const hasPrintable = group.lines.some((g) => !g.pendingPrintOnly && realLines.some((r) => r.key === g.key))}
-				<div class="table-group">
+				{@const isDirektverkauf = group.lines.some((g) => g.line.isDirektverkauf)}
+				<div class="table-group" class:direktverkauf={isDirektverkauf}>
+					{#if isDirektverkauf}
+						<!-- Deutlich mehr als das frühere kleine ⚡ (hands-on gemeldet,
+						     2026-08-10: "beim direktverkauf in der ausgabeansicht klar
+						     markieren, dass es sich um einen direktverkauf handelt. der
+						     blitz ist nicht ausreichend genug") -- durchgehender farbiger
+						     Streifen über die volle Breite der Gruppe plus Klartext. Ein
+						     Direktverkauf heißt: der Gast steht davor und wartet, das muss
+						     auch aus einigen Metern Entfernung sofort erkennbar sein und
+						     nicht erst beim genauen Hinsehen auf ein kleines Symbol. -->
+						<div class="direktverkauf-banner">
+							<span class="direktverkauf-bolt" aria-hidden="true">⚡</span>
+							Direktverkauf — Gast wartet vor Ort
+						</div>
+					{/if}
 					<div class="lines">
 						{#each group.lines as entry (entry.key)}
 							{@const { line, waiterName, key, pendingPrintOnly } = entry}
@@ -360,12 +375,9 @@
 					     fertig" oben würde beim Scrollen aus dem Blick geraten. `sticky` hält
 					     ihn zusätzlich sichtbar. -->
 					<div class="table-side">
-						<span class="table-name">
-							{#if group.lines[0]?.line.isDirektverkauf}
-								<span class="direktverkauf-badge" title="Direktverkauf -- Gast wartet vor Ort">⚡</span>
-							{/if}
-							{group.tableLabel}
-						</span>
+						<!-- Kein eigenes ⚡ mehr neben dem Tischnamen: der Streifen oben
+						     sagt dasselbe deutlicher, zweimal wäre nur Rauschen. -->
+						<span class="table-name">{group.tableLabel}</span>
 						<button
 							class="print-all"
 							class:is-pending={pending.has(`table:${group.tableId}`)}
@@ -489,8 +501,35 @@
 		text-align: right;
 	}
 
-	.direktverkauf-badge {
-		color: var(--color-warn);
+	/* Ein Direktverkauf hebt sich als GANZE Gruppe ab, nicht nur durch ein
+	   Symbol irgendwo darin -- Rahmen und Hintergrund tragen die Information
+	   schon auf Entfernung (Stationsdisplays hängen selten direkt vor der
+	   Nase). */
+	.table-group.direktverkauf {
+		border-color: var(--color-warn);
+		background: var(--color-warn-bg);
+	}
+
+	.direktverkauf-banner {
+		/* Über beide Spalten (Positionen + rechte Tischspalte), sonst säße der
+		   Streifen nur über der linken Hälfte. */
+		grid-column: 1 / -1;
+		display: flex;
+		align-items: center;
+		gap: 0.4em;
+		margin: calc(var(--space-3) * -1) calc(var(--space-3) * -1) 0;
+		padding: 0.35em var(--space-3);
+		border-radius: calc(var(--radius) - 2px) calc(var(--radius) - 2px) 0 0;
+		background: var(--color-warn);
+		color: var(--color-bg);
+		font-size: 0.85rem;
+		font-weight: 700;
+		letter-spacing: 0.02em;
+		text-transform: uppercase;
+	}
+
+	.direktverkauf-bolt {
+		font-size: 1.1em;
 	}
 
 	.print-all {

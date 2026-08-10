@@ -59,6 +59,14 @@ test('Insgesamt herzustellen: mehrfaches "1×" bei langsamer Verbindung trifft j
 	const oneButton = panel.locator('button.print-one').first();
 	await expect(oneButton).toBeVisible({ timeout: 15000 });
 
+	// "als Nächstes" zeigt die Einheit, die der nächste Tap trifft (hands-on
+	// gemeldet, 2026-08-10) -- und muss beim Abarbeiten mitwandern, sonst
+	// zeigte sie dauerhaft auf eine längst gedruckte Zeile.
+	const firstNextUp = panel.locator('.next-up').first();
+	await expect(firstNextUp).toBeVisible();
+	await expect(firstNextUp).toContainText('als Nächstes', { ignoreCase: true });
+	const nextUpBefore = await firstNextUp.innerText();
+
 	// Echte Drosselung -- der Fehler hängt genau daran, dass die Antwort
 	// später kommt als der nächste Tap.
 	const cdp = await context.newCDPSession(page);
@@ -89,4 +97,8 @@ test('Insgesamt herzustellen: mehrfaches "1×" bei langsamer Verbindung trifft j
 	expect(printed.length).toBeGreaterThan(1);
 	expect(new Set(printed).size).toBe(printed.length);
 	expect(conflicts).toEqual([]);
+
+	// Die Anzeige ist mitgewandert -- sie zeigt jetzt eine andere Einheit als
+	// vor dem Abarbeiten (die erste Kennung wurde ja gerade gedruckt).
+	await expect(firstNextUp).not.toHaveText(nextUpBefore);
 });

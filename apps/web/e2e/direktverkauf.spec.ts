@@ -60,7 +60,12 @@ test('Direktverkauf: Bon verkaufen, an der Ausgabestelle mit Prioritäts-Badge s
 
 	const ticketGroup = page.locator('.table-group', { has: page.locator('.table-name', { hasText: ticketLabel }) });
 	await expect(ticketGroup).toBeVisible({ timeout: 10000 });
-	await expect(ticketGroup.locator('.direktverkauf-badge')).toBeVisible();
+	// Deutlicher Streifen statt des früheren kleinen ⚡ am Tischnamen (hands-on
+	// gemeldet, 2026-08-10: "der blitz ist nicht ausreichend genug") -- die
+	// ganze Gruppe ist als Direktverkauf markiert, nicht nur ein Symbol darin.
+	await expect(ticketGroup).toHaveClass(/direktverkauf/);
+	await expect(ticketGroup.locator('.direktverkauf-banner')).toBeVisible();
+	await expect(ticketGroup.locator('.direktverkauf-banner')).toContainText('Direktverkauf');
 
 	const line = ticketGroup.locator('.line', { hasText: PRODUCT });
 	await expect(line).toBeVisible();

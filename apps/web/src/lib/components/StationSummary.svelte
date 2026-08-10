@@ -795,6 +795,7 @@
 						     Platzhalterhöhe, bevor überhaupt der äußere out:slide (der erst
 						     beim tatsächlichen Entfernen aus der Liste greift) zum Zug kam.
 						     Jetzt schrumpft schon dieser erste Schritt sichtbar. -->
+						{@const next = group.lines[0]}
 						<div class="row-content" out:slide={{ duration: 200 }}>
 						<div class="row-main">
 							{#if interactive}
@@ -868,6 +869,30 @@
 								</span>
 							{/if}
 						</div>
+
+						<!-- Welche Einheit beim nächsten "1×" tatsächlich drankommt (hands-on
+						     gemeldet, 2026-08-10: "wäre es nett, wenn dann auch direkt
+						     angezeigt wird, welche bestellung genau beim nächsten abschicken
+						     bearbeitet wird ... also sämtliche infos aus der offenen einzelnen
+						     bestellung"). Bewusst klein und einzeilig: die Gruppe bleibt die
+						     Arbeitseinheit, das hier ist nur die Antwort auf "welchen Bon
+						     drucke ich mir damit gerade".
+						     `group.lines[0]` ist dieselbe Zeile, die `printOldest()` schickt --
+						     inkl. der lokal schon abgezogenen Einheiten (siehe `dispatched`),
+						     die Anzeige wandert beim schnellen Abarbeiten also mit. -->
+						{#if interactive && next}
+							<p class="next-up">
+								<span class="next-label">als Nächstes</span>
+								{#if next.line.isDirektverkauf}
+									<span class="next-direkt" title="Direktverkauf -- Gast wartet vor Ort">⚡ Direktverkauf</span>
+								{/if}
+								<span class="next-table">{next.order.tableLabel}</span>
+								<span class="next-id">#{shortLineId(next.line.lineId)}</span>
+								{#if next.order.waiterName}<span class="next-waiter">· {next.order.waiterName}</span>{/if}
+								<span class="next-wait">· seit {formatWaitTime(minutesSince(next.line.orderedAt))}</span>
+								{#if next.line.note}<span class="next-note">{next.line.note}</span>{/if}
+							</p>
+						{/if}
 						{#if !interactive}
 							<!-- Absolut positioniert statt als Flex-Spalte in `.row-main`
 							     (hands-on gemeldet, 2026-08-06: "auch eine Option der
@@ -1754,6 +1779,46 @@
 		font-style: italic;
 		font-weight: 400;
 		color: var(--color-text-muted);
+	}
+
+	/* "als Nächstes": bewusst zurückhaltend -- die Gruppenzeile darüber bleibt
+	   der Blickfang, das hier beantwortet nur die Rückfrage "welcher Bon ist
+	   das konkret". Umbrechend statt abgeschnitten, damit auch ein längerer
+	   Sonderwunsch vollständig lesbar bleibt. */
+	.next-up {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.35em;
+		margin: 0.15em 0 0;
+		padding-left: 0.2em;
+		font-size: 0.78rem;
+		color: var(--color-text-muted);
+	}
+
+	.next-label {
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		font-size: 0.9em;
+		opacity: 0.75;
+	}
+
+	.next-table {
+		font-weight: 700;
+		color: var(--color-text);
+	}
+
+	.next-id {
+		font-family: var(--font-mono, ui-monospace, monospace);
+	}
+
+	.next-direkt {
+		font-weight: 700;
+		color: var(--color-warn);
+	}
+
+	.next-note {
+		font-style: italic;
 	}
 
 	.row.big .note {
