@@ -7,6 +7,8 @@ import { runPrinterLoop, writeToTarget, type Deps } from './runner.js';
 import { addLogEntry, counters } from './log.js';
 import { recordFailure, recordSuccess, healthSnapshot } from './health.js';
 import { assertNotSimulatedOffline } from './simulate.js';
+import { queueStatus } from './printers.js';
+import { watchQueues } from './queueWatch.js';
 import { startUi } from './ui.js';
 
 /**
@@ -18,6 +20,9 @@ import { startUi } from './ui.js';
  */
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Takt der Warteschlangen-Ueberwachung. Kein Eilfall -- es geht um Zustaende, die Minuten anhalten. */
+const QUEUE_WATCH_MS = 20_000;
 
 async function cmdPrinters(): Promise<void> {
 	const printers = await listPrinters();
@@ -184,6 +189,24 @@ async function cmdRun(): Promise<void> {
 		addLogEntry('info', `Agent gestartet — Server ${config.serverUrl}`);
 		for (const m of config.printers) addLogEntry('info', `${m.printInstanceName} → ${m.target}`);
 		for (const m of config.printers) running.push(runPrinterLoop(m, deps, gen.signal));
+
+		// Zusaetzlich die Warteschlange des Betriebssystems im Blick behalten:
+		// ein angenommener Auftrag heisst noch nicht, dass Papier herauskam.
+		running.push(
+			watchQueues(
+				() => config.printers,
+				{
+					fetch: queueStatus,
+					log: (message, printer) => {
+						addLogEntry('error', message, printer);
+						console.log(`${new Date().toLocaleTimeString('de-DE')} [${printer}] ${message}`);
+					}
+				},
+				gen.signal,
+				QUEUE_WATCH_MS,
+				sleep
+			)
+		);
 	};
 
 	const ui = await startUi({ onConfigured: (config) => startLoops(config) });

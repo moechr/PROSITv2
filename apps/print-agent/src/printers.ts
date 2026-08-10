@@ -192,3 +192,107 @@ public static class PrositRawPrinter {
 [PrositRawPrinter]::Send(${psLiteral(printerName)}, [System.IO.File]::ReadAllBytes(${psLiteral(filePath)}))
 `.trim();
 }
+
+/**
+ * Zustand eines Druckers im Drucksystem des Betriebssystems (hands-on
+ * gefragt, 2026-08-10: "kann die windows/linux warteschlange auch überwacht
+ * werden?").
+ *
+ * Der Grund, warum das wichtig ist: `printRaw()` gilt als erfolgreich,
+ * sobald das Drucksystem den Auftrag ANGENOMMEN hat -- nicht, wenn Papier
+ * herauskam. Ist der Drucker aus, ohne Papier oder klemmt, nimmt der Spooler
+ * den Job trotzdem an, PROSIT verbucht ihn als gedruckt, und der Bon fehlt
+ * still. Real auf diesem Rechner vorgefunden: ein Testdruck von Stunden
+ * zuvor hing unbemerkt mit Fehlerzustand in der Warteschlange.
+ *
+ * Hier wird deshalb die andere Seite abgefragt: wie viele Aufträge stehen
+ * noch an, und meldet das Gerät einen Fehler.
+ */
+export type QueueState = 'ok' | 'error' | 'unbekannt';
+
+export interface PrinterQueueStatus {
+	name: string;
+	state: QueueState;
+	/** Wartende Aufträge im Drucksystem -- staut sich das, kommt nichts heraus. */
+	jobs: number;
+	/** Klartext, soweit das System einen liefert ("Papier leer", "disabled since ..."). */
+	detail: string | null;
+}
+
+/**
+ * Windows: `Get-Printer` liefert Status und Auftragszahl. `PrinterStatus`
+ * ist ein Aufzählungswert -- alles außer "Normal"/"Idle" gilt hier als
+ * Fehler, denn im Festbetrieb ist jede Abweichung einen Blick wert.
+ */
+export function parseWindowsQueue(stdout: string): PrinterQueueStatus[] {
+	return stdout
+		.split(/\r?\n/)
+		.map((line) => line.trim())
+		.filter(Boolean)
+		.map((line) => {
+			const [name, status, jobs] = line.split('\t');
+			const normalized = (status ?? '').trim().toLowerCase();
+			const healthy = normalized === 'normal' || normalized === 'idle' || normalized === '';
+			return {
+				name: (name ?? '').trim(),
+				state: (healthy ? 'ok' : 'error') as QueueState,
+				jobs: Number.parseInt(jobs ?? '0', 10) || 0,
+				detail: healthy ? null : (status ?? '').trim()
+			};
+		})
+		.filter((p) => p.name.length > 0);
+}
+
+/**
+ * Linux/CUPS: `lpstat -p` meldet "is idle"/"is printing" oder "disabled
+ * since <Zeit> -" samt Grund in der Folgezeile. Die Auftragszahl kommt aus
+ * `lpstat -o` (eine Zeile je Auftrag).
+ */
+export function parseLinuxQueue(statusOut: string, jobsOut: string): PrinterQueueStatus[] {
+	const jobsByPrinter = new Map<string, number>();
+	for (const rawLine of jobsOut.split(/\r?\n/)) {
+		// "Drucker-42   benutzer   1024   Mo 10 Aug 2026 08:00:00"
+		const match = /^(\S+?)-\d+\s/.exec(rawLine.trim());
+		if (match) jobsByPrinter.set(match[1], (jobsByPrinter.get(match[1]) ?? 0) + 1);
+	}
+
+	const printers: PrinterQueueStatus[] = [];
+	for (const rawLine of statusOut.split(/\r?\n/)) {
+		const line = rawLine.trim();
+		const match = /^(?:printer|Drucker)\s+(\S+)\s+(.*)$/.exec(line);
+		if (!match) continue;
+		const rest = match[2];
+		const broken = /disabled|deaktiviert/i.test(rest);
+		printers.push({
+			name: match[1],
+			state: broken ? 'error' : 'ok',
+			jobs: jobsByPrinter.get(match[1]) ?? 0,
+			detail: broken ? rest.replace(/\.$/, '').trim() : null
+		});
+	}
+	return printers;
+}
+
+/** Fragt den Zustand aller lokal eingerichteten Drucker ab. */
+export async function queueStatus(): Promise<PrinterQueueStatus[]> {
+	if (process.platform === 'win32') {
+		const { stdout } = await run(
+			'powershell.exe',
+			[
+				'-NoProfile',
+				'-NonInteractive',
+				'-Command',
+				'[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ' +
+					"Get-Printer | ForEach-Object { $_.Name + \"`t\" + $_.PrinterStatus + \"`t\" + $_.JobCount }"
+			],
+			{ windowsHide: true, maxBuffer: 1024 * 1024, encoding: 'utf8' }
+		);
+		return parseWindowsQueue(stdout);
+	}
+
+	const [status, jobs] = await Promise.all([
+		run('lpstat', ['-p'], { maxBuffer: 1024 * 1024 }).then((r) => r.stdout).catch(() => ''),
+		run('lpstat', ['-o'], { maxBuffer: 1024 * 1024 }).then((r) => r.stdout).catch(() => '')
+	]);
+	return parseLinuxQueue(status, jobs);
+}
