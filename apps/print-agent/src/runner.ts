@@ -1,4 +1,4 @@
-import { mkdir, appendFile } from 'node:fs/promises';
+import { mkdir, appendFile, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { PrinterMapping } from './config.js';
 import { printRaw } from './printers.js';
@@ -34,6 +34,14 @@ export const RETRY_DELAY_MS = 5_000;
 export async function writeToTarget(target: string, bytes: Buffer): Promise<void> {
 	if (target.startsWith('file:')) {
 		const path = target.slice('file:'.length);
+		// Ein Verzeichnis statt einer Datei ist der wahrscheinlichste Vertipper
+		// (real passiert: "D:\dev\Projekt\" eingetragen). `appendFile` meldet das
+		// nur mit "EINVAL: invalid argument, write" -- daraus liest niemand, was
+		// zu tun ist.
+		const stats = await stat(path).catch(() => null);
+		if (stats?.isDirectory()) {
+			throw new Error(`Druckziel "${path}" ist ein Verzeichnis -- bitte einen vollständigen Dateipfad angeben, z. B. ${path.replace(/[\\/]$/, '')}\\bons.bin`);
+		}
 		await mkdir(dirname(path), { recursive: true });
 		await appendFile(path, bytes);
 		return;
@@ -45,17 +53,24 @@ export async function writeToTarget(target: string, bytes: Buffer): Promise<void
 	throw new Error(`Unbekanntes Druckziel "${target}" -- erwartet wird "os:<Druckername>" oder "file:<Pfad>".`);
 }
 
+export interface RunResult {
+	printed: number;
+	/**
+	 * true, wenn die Ausgabe scheiterte. Der Aufrufer MUSS daraufhin warten,
+	 * bevor er es erneut versucht -- siehe `runPrinterLoop`.
+	 */
+	failed: boolean;
+}
+
 /**
- * Ein Durchlauf für einen Drucker. Gibt zurück, wie viele Jobs gedruckt
- * wurden -- der Rückgabewert macht die Schleife testbar, ohne auf Logzeilen
- * zu prüfen.
+ * Ein Durchlauf für einen Drucker.
  *
  * Wichtig: **erst drucken, dann bestätigen.** Bricht der Druck ab, bleibt der
  * Job in der Warteschlange und wird erneut versucht. Andersherum wäre ein Bon
  * bei jedem Fehler verloren -- und ein fehlender Bon fällt an der Ausgabe
  * erst auf, wenn der Gast schon davorsteht.
  */
-export async function processOnce(mapping: PrinterMapping, deps: Deps): Promise<number> {
+export async function processOnce(mapping: PrinterMapping, deps: Deps): Promise<RunResult> {
 	const jobs = await deps.fetchJobs(mapping.printInstanceId, LONG_POLL_MS);
 	let printed = 0;
 	for (const job of jobs) {
@@ -67,20 +82,28 @@ export async function processOnce(mapping: PrinterMapping, deps: Deps): Promise<
 			// weiterlaufen: ist der Drucker aus, scheitern die folgenden Jobs
 			// genauso, und die Reihenfolge der Bons soll erhalten bleiben.
 			deps.log(`[${mapping.printInstanceName}] Druck fehlgeschlagen, Job bleibt in der Warteschlange: ${(err as Error).message}`);
-			return printed;
+			return { printed, failed: true };
 		}
 		await deps.ackJob(job.id);
 		printed++;
 		deps.log(`[${mapping.printInstanceName}] gedruckt (Job ${job.id.slice(0, 8)})`);
 	}
-	return printed;
+	return { printed, failed: false };
 }
 
 /** Läuft, bis `signal` abgebrochen wird -- eine Schleife pro Drucker, parallel. */
 export async function runPrinterLoop(mapping: PrinterMapping, deps: Deps, signal: AbortSignal): Promise<void> {
 	while (!signal.aborted) {
 		try {
-			await processOnce(mapping, deps);
+			const { failed } = await processOnce(mapping, deps);
+			// Ohne diese Wartezeit drehte die Schleife bei einem kaputten
+			// Druckziel frei (real beobachtet, 2026-08-10: mehrere hundert
+			// Fehlversuche pro Sekunde, Server und Protokoll geflutet):
+			// `processOnce` fängt Ausgabefehler selbst ab und kehrt NORMAL
+			// zurück, der catch unten greift also nicht -- und weil noch Jobs
+			// warten, antwortet der Long-Poll sofort statt zu blockieren.
+			// Deshalb muss der Fehlschlag über den Rückgabewert kommen.
+			if (failed) await deps.sleep(RETRY_DELAY_MS);
 		} catch (err) {
 			if (signal.aborted) return;
 			deps.log(`[${mapping.printInstanceName}] ${(err as Error).message} -- neuer Versuch in ${RETRY_DELAY_MS / 1000}s`);

@@ -1,9 +1,9 @@
-import { readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrinterMapping } from './config.js';
-import { processOnce, writeToTarget, type Deps } from './runner.js';
+import { processOnce, runPrinterLoop, writeToTarget, RETRY_DELAY_MS, type Deps } from './runner.js';
 import type { QueuedJob } from './server.js';
 
 const mapping: PrinterMapping = {
@@ -31,12 +31,12 @@ describe('processOnce', () => {
 	it('druckt jeden Job und bestätigt ihn danach', async () => {
 		const output = vi.fn(async () => {});
 		const ackJob = vi.fn(async () => {});
-		const printed = await processOnce(
+		const result = await processOnce(
 			mapping,
 			deps({ fetchJobs: async () => [job('a'), job('b')], output, ackJob })
 		);
 
-		expect(printed).toBe(2);
+		expect(result).toEqual({ printed: 2, failed: false });
 		expect(output).toHaveBeenCalledTimes(2);
 		expect(ackJob).toHaveBeenNthCalledWith(1, 'a');
 		expect(ackJob).toHaveBeenNthCalledWith(2, 'b');
@@ -58,7 +58,7 @@ describe('processOnce', () => {
 
 	it('bestätigt NICHT, wenn der Druck fehlschlägt -- der Job bleibt in der Warteschlange', async () => {
 		const ackJob = vi.fn(async () => {});
-		const printed = await processOnce(
+		const result = await processOnce(
 			mapping,
 			deps({
 				fetchJobs: async () => [job('a')],
@@ -69,7 +69,7 @@ describe('processOnce', () => {
 			})
 		);
 
-		expect(printed).toBe(0);
+		expect(result).toEqual({ printed: 0, failed: true });
 		expect(ackJob).not.toHaveBeenCalled();
 	});
 
@@ -85,7 +85,7 @@ describe('processOnce', () => {
 
 	it('tut nichts, wenn nichts wartet', async () => {
 		const output = vi.fn(async () => {});
-		expect(await processOnce(mapping, deps({ output }))).toBe(0);
+		expect(await processOnce(mapping, deps({ output }))).toEqual({ printed: 0, failed: false });
 		expect(output).not.toHaveBeenCalled();
 	});
 });
@@ -105,5 +105,76 @@ describe('writeToTarget', () => {
 
 	it('meldet ein unbekanntes Ziel klar, statt still nichts zu tun', async () => {
 		await expect(writeToTarget('smtp:drucker@example.org', Buffer.from('x'))).rejects.toThrow(/Unbekanntes Druckziel/);
+	});
+});
+
+describe('runPrinterLoop', () => {
+	it('wartet nach einem Ausgabefehler, statt in einer Endlosschleife zu drehen', async () => {
+		// Real beobachtet (2026-08-10): mehrere hundert Fehlversuche pro
+		// Sekunde. processOnce faengt Ausgabefehler selbst ab und kehrt normal
+		// zurueck, der catch der Schleife greift also nicht -- und weil noch
+		// Jobs warten, antwortet der Long-Poll sofort statt zu blockieren.
+		const controller = new AbortController();
+		const slept: number[] = [];
+		let attempts = 0;
+
+		const loop = runPrinterLoop(
+			mapping,
+			deps({
+				// Es warten dauerhaft Jobs -> der Long-Poll blockiert nie.
+				fetchJobs: async () => {
+					attempts++;
+					if (attempts > 3) controller.abort();
+					return [job('a')];
+				},
+				output: async () => {
+					throw new Error('Drucker aus');
+				},
+				sleep: async (ms) => {
+					slept.push(ms);
+				}
+			}),
+			controller.signal
+		);
+		await loop;
+
+		// Nach JEDEM Fehlversuch wurde gewartet -- kein freidrehender Durchlauf.
+		expect(slept.length).toBeGreaterThanOrEqual(3);
+		expect(slept.every((ms) => ms === RETRY_DELAY_MS)).toBe(true);
+	});
+
+	it('wartet NICHT, solange alles durchläuft', async () => {
+		const controller = new AbortController();
+		const slept: number[] = [];
+		let rounds = 0;
+
+		await runPrinterLoop(
+			mapping,
+			deps({
+				fetchJobs: async () => {
+					if (++rounds > 3) controller.abort();
+					return [];
+				},
+				sleep: async (ms) => {
+					slept.push(ms);
+				}
+			}),
+			controller.signal
+		);
+
+		expect(slept).toEqual([]);
+	});
+});
+
+describe('writeToTarget: Verzeichnis als Dateiziel', () => {
+	it('sagt klar, dass ein Dateipfad gebraucht wird', async () => {
+		// Real passiert: bei der Einrichtung wurde ein Ordner eingetragen.
+		// appendFile meldet dazu nur "EINVAL: invalid argument, write".
+		const dir = await mkdtemp(join(tmpdir(), 'prosit-ziel-'));
+		try {
+			await expect(writeToTarget(`file:${dir}`, Buffer.from('x'))).rejects.toThrow(/ist ein Verzeichnis/);
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 });
