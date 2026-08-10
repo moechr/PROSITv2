@@ -46,8 +46,17 @@ const FINISHED_HISTORY_WINDOW = `interval '${FINISHED_HISTORY_HOURS} hours'`;
  * sinnvolle Definition von "kürzlich", das Zeilenlimit ist eine reine
  * Performance-Notbremse für den (seltenen) Fall, dass in diesem Fenster
  * ungewöhnlich viel zusammenkommt.
+ *
+ * 2026-08-10 von 200 auf 100 halbiert (hands-on): der Verlauf ist der feste
+ * Sockel jedes Stations-Schnappschusses, und der wird bei JEDER
+ * Fertigmeldung von JEDEM verbundenen Gerät komplett neu geladen (grobes
+ * SSE-"orders"-Event, siehe events/bus.ts). Gemessen waren es 350 KB für
+ * 712 Positionen, davon 178 aus dem Verlauf -- der Verlauf ist damit der
+ * Teil, der sich am billigsten kürzen lässt, ohne die Arbeitsansicht
+ * anzutasten: sichtbar sind ohnehin nur wenige Gruppen
+ * (`COLLAPSED_FINISHED_GROUPS` in StationSummary.svelte).
  */
-const FINISHED_HISTORY_LIMIT = 200;
+const FINISHED_HISTORY_LIMIT = 100;
 
 interface LineRow {
 	line_id: string;
