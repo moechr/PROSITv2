@@ -4,6 +4,7 @@ import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
 import { buildEscPosBytes } from '../printing/escpos.js';
 import { renderPreviewText } from '../printing/escposPreview.js';
+import { createPairingCode, identifyAgent, PairingError, redeemPairingCode } from '../printing/agents.js';
 import { PRINT_JOB_COLUMNS, renderJob, type PrintJobRow } from '../printing/renderJob.js';
 import { notifySpooler, sendToNetworkPrinter } from '../printing/spooler.js';
 import { DEFAULT_BON_SETTINGS, loadBonSettings, renderTicket, type BonSettings, type TicketData } from '../printing/renderTicket.js';
@@ -90,6 +91,65 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 				pendingJobs: Number(r.pending_jobs)
 			}))
 		});
+	});
+
+	/**
+	 * Kopplung eines lokalen Druck-Agenten (Ebene 8, Stufe 2). Die Verwaltung
+	 * erzeugt einen kurzlebigen Code, der Agent löst ihn beim ersten Start
+	 * gegen ein dauerhaftes Token ein -- statt auf jedem Rechner eine
+	 * Konfigurationsdatei von Hand zu pflegen (OrderSprinters Weg).
+	 */
+	app.post('/print-agents/pairing-code', async (_request, reply) => {
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const { code, expiresAt } = await createPairingCode(pool, eventId);
+		return reply.code(201).send({ code, expiresAt: expiresAt.getTime() });
+	});
+
+	app.post('/print-agents/pair', async (request, reply) => {
+		const body = z.object({ code: z.string().min(1), name: z.string().min(1).max(80) }).safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		try {
+			const paired = await redeemPairingCode(pool, body.data.code, body.data.name);
+			return reply.code(201).send({ agentId: paired.agentId, token: paired.token });
+		} catch (err) {
+			if (err instanceof PairingError) return reply.code(400).send({ error: 'pairing_failed', message: err.message });
+			throw err;
+		}
+	});
+
+	/** Übersicht für die Verwaltung: welche Agenten sind gekoppelt und wann waren sie zuletzt da. */
+	app.get('/print-agents', async (_request, reply) => {
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const { rows } = await pool.query<{ id: string; name: string; last_seen_at: Date | null; created_at: Date }>(
+			'select id, name, last_seen_at, created_at from print_agents where event_id = $1 order by name',
+			[eventId]
+		);
+		return reply.send({
+			agents: rows.map((r) => ({
+				id: r.id,
+				name: r.name,
+				lastSeenAt: r.last_seen_at?.getTime() ?? null,
+				createdAt: r.created_at.getTime()
+			}))
+		});
+	});
+
+	app.delete('/print-agents/:id', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rowCount } = await pool.query('delete from print_agents where id = $1', [params.data.id]);
+		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+		return reply.send({ id: params.data.id });
 	});
 
 	/**
@@ -234,15 +294,17 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 			return jobs;
 		}
 
-		// Jeder Abruf ist ein Lebenszeichen des Agenten -- damit die Verwaltung
-		// einen toten von einem unbenutzten Drucker unterscheiden kann. Nur für
-		// 'agent': bei 'network' setzt der Spooler last_seen_at beim
-		// tatsächlichen Druck, und die Verwaltungs-Warteschlange ruft diese
-		// Route ebenfalls auf (sie würde sonst ein Lebenszeichen vortäuschen,
-		// das von keinem Drucker kommt).
-		await pool.query("update print_instances set last_seen_at = now() where id = $1 and transport = 'agent'", [
-			params.data.id
-		]);
+		// Lebenszeichen NUR, wenn sich ein echter Agent per Token ausweist --
+		// die Warteschlangen-Ansicht der Verwaltung ruft dieselbe Route auf und
+		// würde sonst ein Lebenszeichen vortäuschen, hinter dem gar kein
+		// Drucker steht. (Bei 'network' setzt der Spooler last_seen_at beim
+		// tatsächlichen Druck, siehe spooler.ts.)
+		const agent = await identifyAgent(pool, request.headers.authorization);
+		if (agent) {
+			await pool.query("update print_instances set last_seen_at = now() where id = $1 and transport = 'agent'", [
+				params.data.id
+			]);
+		}
 
 		let jobs = await collectJobs();
 

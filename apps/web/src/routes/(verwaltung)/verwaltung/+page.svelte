@@ -9,11 +9,15 @@
 		deletePrintInstance,
 		fetchEvent,
 		fetchNextPrintJobs,
+		fetchPrintAgents,
 		fetchPrintInstances,
+		createPairingCode,
+		deletePrintAgent,
 		savePrintInstanceConfig,
 		saveEvent,
 		testPrint,
 		type AdminEvent,
+		type PrintAgent,
 		type PrintInstance,
 		type PrintInstanceConfig,
 		type PrintTransport,
@@ -55,6 +59,43 @@
 	const DEFAULT_PRINTER_PORT = 9100;
 	let configSaving = $state(new Set<string>());
 	let testPrintNotice = $state<Record<string, { ok: boolean; text: string }>>({});
+
+	/**
+	 * Lokale Druck-Agenten (Ebene 8, Stufe 2). Gekoppelt wird über einen
+	 * kurzlebigen Code -- der Agent gibt ihn bei seiner Einrichtung einmal ein
+	 * und braucht danach keine handgepflegte Konfigurationsdatei mehr.
+	 */
+	let agents = $state<PrintAgent[]>([]);
+	let pairing = $state<{ code: string; expiresAt: number } | null>(null);
+	let agentError = $state<string | null>(null);
+
+	async function loadAgents() {
+		try {
+			agents = await fetchPrintAgents();
+			agentError = null;
+		} catch (err) {
+			agentError = friendlyError(err, 'Druck-Agenten konnten nicht geladen werden');
+		}
+	}
+
+	async function newPairingCode() {
+		try {
+			pairing = await createPairingCode();
+			agentError = null;
+		} catch (err) {
+			agentError = friendlyError(err, 'Kopplungscode konnte nicht erzeugt werden');
+		}
+	}
+
+	async function removeAgent(id: string) {
+		if (!confirm('Diesen Agenten wirklich entfernen? Er kann danach nichts mehr drucken, bis er neu gekoppelt wird.')) return;
+		try {
+			await deletePrintAgent(id);
+			agents = agents.filter((a) => a.id !== id);
+		} catch (err) {
+			agentError = friendlyError(err, 'Agent konnte nicht entfernt werden');
+		}
+	}
 
 	function formatSince(timestamp: number): string {
 		const seconds = Math.max(0, Math.round((Date.now() - timestamp) / 1000));
@@ -197,6 +238,7 @@
 	}
 
 	load();
+	loadAgents();
 
 	onDestroy(() => {
 		if (queuePollTimer) clearInterval(queuePollTimer);
@@ -438,6 +480,55 @@
 		</form>
 	{/if}
 </section>
+
+<!-- Lokale Druck-Agenten (Ebene 8, Stufe 2) -- nur relevant, wenn mindestens
+     ein Drucker auf "Lokaler Druck-Agent" steht; sonst wäre es ein Abschnitt
+     ohne Aufgabe. -->
+{#if instances.some((i) => i.transport === 'agent') || agents.length > 0}
+	<section>
+		<h2>Druck-Agenten</h2>
+		<p class="hint">
+			Für Drucker mit der Anbindung „Lokaler Druck-Agent“: ein kleines Programm auf dem Rechner, an dem der Drucker hängt
+			(Windows oder Linux). Es holt die Bons ab und gibt sie an das Drucksystem weiter — ein Agent kann dabei mehrere
+			Drucker gleichzeitig bedienen.
+		</p>
+
+		{#if agentError}
+			<p class="error">{agentError}</p>
+		{/if}
+
+		<ul class="agent-list">
+			{#each agents as agent (agent.id)}
+				<li class="agent-item">
+					<span class="agent-name">{agent.name}</span>
+					{#if agent.lastSeenAt}
+						<span class="status-ok">aktiv · zuletzt {formatSince(agent.lastSeenAt)}</span>
+					{:else}
+						<span class="status-label">noch kein Abruf — läuft der Agent schon?</span>
+					{/if}
+					<button class="remove" onclick={() => removeAgent(agent.id)} aria-label="Agent entfernen">✕</button>
+				</li>
+			{/each}
+			{#if agents.length === 0}
+				<li class="muted">Noch kein Agent gekoppelt.</li>
+			{/if}
+		</ul>
+
+		{#if pairing}
+			<div class="pairing">
+				<p class="pairing-label">Diesen Code am Agenten eingeben:</p>
+				<p class="pairing-code">{pairing.code}</p>
+				<p class="hint">
+					Gültig bis {new Date(pairing.expiresAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} und
+					nur einmal verwendbar. Am Zielrechner im Ordner <code>apps/print-agent</code>:
+					<code>npm run setup</code>
+				</p>
+			</div>
+		{:else}
+			<button class="pairing-start" onclick={newPairingCode}>Agent koppeln</button>
+		{/if}
+	</section>
+{/if}
 
 <section>
 	<h2>Zuordnung je Ausgabestelle</h2>
@@ -688,6 +779,66 @@
 
 	.status-pending {
 		color: var(--color-text-muted);
+	}
+
+	.agent-list {
+		list-style: none;
+		margin: 0 0 var(--space-3);
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	.agent-item {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		padding: var(--space-2) var(--space-3);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		font-size: 0.9rem;
+	}
+
+	.agent-name {
+		font-weight: 600;
+		flex: 1;
+	}
+
+	.pairing {
+		padding: var(--space-3);
+		border: 2px dashed var(--color-accent);
+		border-radius: var(--radius-sm);
+		background: var(--color-accent-soft);
+	}
+
+	.pairing-label {
+		margin: 0 0 0.2em;
+		font-size: 0.85rem;
+		color: var(--color-text-muted);
+	}
+
+	/* Der Code wird von einem Bildschirm abgetippt -- gross, einzeln stehend
+	   und weit gesperrt, damit Zeichen nicht verschmelzen. */
+	.pairing-code {
+		margin: 0 0 var(--space-2);
+		font-family: var(--font-mono, ui-monospace, monospace);
+		font-size: 2rem;
+		font-weight: 700;
+		letter-spacing: 0.35em;
+		color: var(--color-accent);
+	}
+
+	.pairing-start {
+		border: 1px solid var(--color-accent);
+		background: none;
+		color: var(--color-accent);
+		border-radius: var(--radius-sm);
+		padding: 0.4em 0.9em;
+		font-size: 0.9rem;
+		font-weight: 600;
+		cursor: pointer;
+		min-height: var(--tap-min);
 	}
 
 	.queue {

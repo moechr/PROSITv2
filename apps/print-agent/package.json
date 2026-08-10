@@ -1,0 +1,23 @@
+{
+	"name": "@prosit/print-agent",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "Lokaler Druck-Agent für PROSIT (Ebene 8, transport='agent'): holt Bons vom Server ab und gibt sie ans Drucksystem des Betriebssystems weiter. Eigenständiges Projekt wie apps/server und apps/web — der Monorepo nutzt bewusst keine npm-Workspaces.",
+	"scripts": {
+		"setup": "tsx src/cli.ts setup",
+		"start": "tsx src/cli.ts run",
+		"printers": "tsx src/cli.ts printers",
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit"
+	},
+	"engines": {
+		"node": ">=18.13"
+	},
+	"devDependencies": {
+		"@types/node": "^22.10.2",
+		"tsx": "^4.19.2",
+		"typescript": "^5.7.2",
+		"vitest": "^4.1.10"
+	}
+}

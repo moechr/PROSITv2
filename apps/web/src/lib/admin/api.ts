@@ -23,6 +23,34 @@ export interface PrintInstance {
 	pendingJobs: number;
 }
 
+/** Gekoppelter lokaler Druck-Agent (Ebene 8, Stufe 2). */
+export interface PrintAgent {
+	id: string;
+	name: string;
+	/** Letzter Abruf des Agenten -- unterscheidet "läuft" von "steht". */
+	lastSeenAt: number | null;
+	createdAt: number;
+}
+
+export async function fetchPrintAgents(): Promise<PrintAgent[]> {
+	const res = await ok(await fetch(`${apiBase}/print-agents`), 'Druck-Agenten konnten nicht geladen werden');
+	const data = (await res.json()) as { agents: PrintAgent[] };
+	return data.agents;
+}
+
+/** Erzeugt einen kurzlebigen Code, den der Agent bei seiner Einrichtung einmal eingibt. */
+export async function createPairingCode(): Promise<{ code: string; expiresAt: number }> {
+	const res = await ok(
+		await fetch(`${apiBase}/print-agents/pairing-code`, { method: 'POST' }),
+		'Kopplungscode konnte nicht erzeugt werden'
+	);
+	return res.json();
+}
+
+export async function deletePrintAgent(id: string): Promise<void> {
+	await ok(await fetch(`${apiBase}/print-agents/${id}`, { method: 'DELETE' }), 'Agent konnte nicht entfernt werden');
+}
+
 export interface PrintInstanceConfig {
 	name?: string;
 	transport: PrintTransport;
