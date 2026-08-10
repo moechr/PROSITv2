@@ -1,41 +1,42 @@
 {
-  "name": "@prosit/web",
-  "private": true,
-  "version": "0.0.1",
-  "type": "module",
-  "scripts": {
-    "dev": "vite dev",
-    "build": "vite build",
-    "preview": "vite preview",
-    "start": "node --env-file-if-exists=.env build/index.js",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "test": "vitest run",
-    "test:e2e": "playwright test",
-    "stress": "tsx stress/run.ts",
-    "stress:analyze": "tsx stress/analyze.ts"
-  },
-  "devDependencies": {
-    "@playwright/test": "^1.62.0",
-    "tsx": "^4.23.1",
-    "@sveltejs/adapter-node": "^5.5.7",
-    "@sveltejs/kit": "^2.5.0",
-    "@sveltejs/vite-plugin-svelte": "^5.0.0",
-    "@testing-library/svelte": "^5.2.0",
-    "@types/node": "^20.14.0",
-    "@vite-pwa/sveltekit": "^1.1.0",
-    "fake-indexeddb": "^6.2.0",
-    "jsdom": "^25.0.0",
-    "svelte": "^5.0.0",
-    "svelte-check": "^4.0.0",
-    "typescript": "^5.5.0",
-    "vite": "^6.0.0",
-    "vite-plugin-pwa": "^1.0.0",
-    "vitest": "^3.2.4"
-  },
-  "dependencies": {
-    "idb": "^8.0.0"
-  },
-  "overrides": {
-    "serialize-javascript": "6.0.2"
-  }
+	"name": "@prosit/web",
+	"private": true,
+	"version": "0.0.1",
+	"type": "module",
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"preview": "vite preview",
+		"start": "node --env-file-if-exists=.env build/index.js",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"test": "vitest run",
+		"test:e2e": "playwright test",
+		"stress": "tsx stress/run.ts",
+		"stress:analyze": "tsx stress/analyze.ts",
+		"demo": "tsx demo/run.ts"
+	},
+	"devDependencies": {
+		"@playwright/test": "^1.62.0",
+		"tsx": "^4.23.1",
+		"@sveltejs/adapter-node": "^5.5.7",
+		"@sveltejs/kit": "^2.5.0",
+		"@sveltejs/vite-plugin-svelte": "^5.0.0",
+		"@testing-library/svelte": "^5.2.0",
+		"@types/node": "^20.14.0",
+		"@vite-pwa/sveltekit": "^1.1.0",
+		"fake-indexeddb": "^6.2.0",
+		"jsdom": "^25.0.0",
+		"svelte": "^5.0.0",
+		"svelte-check": "^4.0.0",
+		"typescript": "^5.5.0",
+		"vite": "^6.0.0",
+		"vite-plugin-pwa": "^1.0.0",
+		"vitest": "^3.2.4"
+	},
+	"dependencies": {
+		"idb": "^8.0.0"
+	},
+	"overrides": {
+		"serialize-javascript": "6.0.2"
+	}
 }

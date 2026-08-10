@@ -1,0 +1,68 @@
+/**
+ * Fenster-Zusammenstellung für den Demo-/Probierbetrieb.
+ *
+ * Abgrenzung zum Stresstest nebenan (`stress/`): dort steuern Automaten die
+ * Fenster und erzeugen Last, hier bedient **ein Mensch** sie selbst. Es gibt
+ * deshalb keine Aktionsschleifen, keine Chaos-Einstreuung und keine
+ * Statistik -- nur fertig angemeldete Fenster, sauber auf dem Bildschirm
+ * angeordnet (hands-on gewünscht, 2026-08-10: "eine testsuite ähnlich zum
+ * stresstest. nur dass ich einzelne fenster zum selber bedienen/probieren/
+ * vorführen habe").
+ */
+
+export type Role = 'bedienung' | 'station' | 'supervision' | 'kasse' | 'verwaltung' | 'agent';
+
+export interface WindowSpec {
+	role: Role;
+	/** Anzeigename im Fenstertitel und in der Übersicht am Ende. */
+	label: string;
+	/** Für `bedienung`/`kasse`: unter welchem Namen angemeldet wird. */
+	staffName?: string;
+	/** Für `station`: Name der Ausgabestelle, wie in der Verwaltung angelegt. */
+	stationName?: string;
+	/** Für `agent`: die Oberfläche des Druck-Agenten statt einer PROSIT-Ansicht. */
+	url?: string;
+}
+
+/**
+ * Was ohne Argumente geöffnet wird: der Ablauf, den man beim Vorführen
+ * zeigen will -- jemand bestellt, die Ausgabe arbeitet ab, und daneben
+ * liegen Kasse und Verwaltung. Die Ausgabestellen kommen nicht aus dieser
+ * Liste, sondern werden beim Start vom Server geholt (jede echte Station
+ * bekommt ihr eigenes Fenster).
+ */
+export const DEFAULT_ROLES: Role[] = ['bedienung', 'station', 'kasse'];
+
+export interface DemoOptions {
+	baseUrl: string;
+	apiBase: string;
+	agentUrl: string;
+	roles: Role[];
+	/** Bildschirmbreite/-höhe für die Kachelung. */
+	screenWidth: number;
+	screenHeight: number;
+	/** Zweite Bedienung, um Gleichzeitigkeit vorführen zu können. */
+	waiters: number;
+}
+
+export function parseArgs(argv: string[]): DemoOptions {
+	const flag = (name: string, fallback: string): string => {
+		const hit = argv.find((a) => a.startsWith(`--${name}=`));
+		return hit ? hit.slice(name.length + 3) : fallback;
+	};
+
+	const rolesRaw = flag('rollen', '');
+	const roles = rolesRaw
+		? (rolesRaw.split(',').map((r) => r.trim()) as Role[])
+		: DEFAULT_ROLES;
+
+	return {
+		baseUrl: process.env.DEMO_BASE_URL ?? 'http://localhost:5183',
+		apiBase: process.env.DEMO_API_BASE ?? 'http://localhost:3000',
+		agentUrl: process.env.DEMO_AGENT_URL ?? 'http://127.0.0.1:7070',
+		roles,
+		screenWidth: Number(flag('breite', process.env.DEMO_SCREEN_W ?? '1920')),
+		screenHeight: Number(flag('hoehe', process.env.DEMO_SCREEN_H ?? '1080')),
+		waiters: Number(flag('bedienungen', '1'))
+	};
+}
