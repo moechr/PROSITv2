@@ -75,6 +75,16 @@ export const PAGE_HTML = String.raw`<!doctype html>
 	.row { display: flex; gap: .8rem; align-items: end; flex-wrap: wrap; }
 	.row > label { flex: 1; min-width: 12rem; margin-bottom: 0; }
 	.hidden { display: none; }
+	/* Verbindungsbanner: soll auffallen, ohne dass man hinsehen muss --
+	   der Agent laeuft in einer Ecke, niemand starrt auf diesen Bildschirm. */
+	#conn { display: flex; align-items: center; gap: .6rem; font-weight: 700; }
+	#conn.ok { color: var(--ok); }
+	#conn.unstable { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); border-color: var(--warn); }
+	#conn.down { background: color-mix(in srgb, var(--crit) 18%, transparent); color: var(--crit); border-color: var(--crit); animation: pulse 1.4s ease-in-out infinite; }
+	@keyframes pulse { 50% { opacity: .55; } }
+	.dot { width: .8rem; height: .8rem; border-radius: 50%; background: currentColor; flex: none; }
+	#conn .detail { font-weight: 400; font-size: .9rem; opacity: .85; }
+	.actions { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: .8rem; }
 </style>
 </head>
 <body>
@@ -103,6 +113,8 @@ export const PAGE_HTML = String.raw`<!doctype html>
 </section>
 
 <!-- Betrieb -->
+<section id="conn" class="hidden ok"><span class="dot"></span><span id="connText"></span><span class="detail" id="connDetail"></span></section>
+
 <section id="statusBox" class="hidden">
 	<h2>Status</h2>
 	<div class="stats">
@@ -113,6 +125,16 @@ export const PAGE_HTML = String.raw`<!doctype html>
 	</div>
 	<p class="hint" id="serverInfo"></p>
 	<table id="printerTable"><thead><tr><th>Server-Drucker</th><th>Ziel auf diesem Rechner</th></tr></thead><tbody></tbody></table>
+	<div class="actions">
+		<button class="secondary" id="btnRemap">Drucker ändern</button>
+		<button class="secondary" id="btnReset">Zurücksetzen</button>
+	</div>
+	<div id="remapBox" class="hidden">
+		<p class="hint">Neue Zuordnung wählen — die Kopplung bleibt bestehen, ein Code wird nicht gebraucht.</p>
+		<div id="remapRows"></div>
+		<button id="doRemap">Übernehmen</button>
+	</div>
+	<div id="adminMsg"></div>
 </section>
 
 <section id="logBox" class="hidden">
@@ -156,6 +178,11 @@ function paintCounters() {
 	$('cUptime').textContent = uptime(counters.startedAt);
 }
 setInterval(paintCounters, 1000);
+// Auch ohne neue Logzeilen nachfassen: ein Verbindungsabriss aeussert sich
+// gerade dadurch, dass NICHTS mehr passiert.
+setInterval(() => {
+	fetch('/api/status').then((r) => r.json()).then((s) => { counters = s.counters; paintCounters(); if (s.configured && s.health) paintHealth(s.health); }).catch(() => {});
+}, 5000);
 
 async function refreshStatus() {
 	const s = await fetch('/api/status').then((r) => r.json());
@@ -174,7 +201,9 @@ async function refreshStatus() {
 	$('setup').classList.add('hidden');
 	$('statusBox').classList.remove('hidden');
 	$('logBox').classList.remove('hidden');
+	$('conn').classList.remove('hidden');
 	$('serverInfo').textContent = 'Konfiguration: ' + s.configPath;
+	paintHealth(s.health);
 
 	const tbody = $('printerTable').querySelector('tbody');
 	tbody.innerHTML = '';
@@ -193,8 +222,93 @@ const es = new EventSource('/events');
 es.onmessage = (ev) => {
 	const entry = JSON.parse(ev.data);
 	renderEntry(entry);
-	fetch('/api/status').then((r) => r.json()).then((s) => { counters = s.counters; paintCounters(); });
+	fetch('/api/status').then((r) => r.json()).then((s) => { counters = s.counters; paintCounters(); if (s.health) paintHealth(s.health); });
 };
+
+// Verbindungszustand. Wird auch in den Tab-Titel geschrieben: der Agent
+// laeuft nebenher, oft hinter anderen Fenstern -- am Titel sieht man den
+// Ausfall auch ohne die Seite im Vordergrund.
+function paintHealth(h) {
+	const box = $('conn');
+	box.classList.remove('ok', 'unstable', 'down');
+	box.classList.add(h.state);
+	const seit = h.lastOkAt ? ' · zuletzt erreichbar ' + fmtTime(h.lastOkAt) : '';
+	if (h.state === 'down') {
+		$('connText').textContent = 'Keine Verbindung zum Server';
+		$('connDetail').textContent = h.consecutiveFailures + ' Fehlversuche in Folge' + seit + (h.lastError ? ' · ' + h.lastError : '');
+		document.title = '⛔ Keine Verbindung — PROSIT Druck-Agent';
+	} else if (h.state === 'unstable') {
+		$('connText').textContent = 'Verbindung wackelig';
+		$('connDetail').textContent = h.recentFailures + ' Aussetzer in den letzten 2 Minuten' + seit;
+		document.title = '⚠ Verbindung wackelig — PROSIT Druck-Agent';
+	} else {
+		$('connText').textContent = 'Verbindung in Ordnung';
+		$('connDetail').textContent = seit;
+		document.title = 'PROSIT Druck-Agent';
+	}
+}
+
+// ---- Drucker aendern / Zuruecksetzen ----
+$('btnRemap').addEventListener('click', async () => {
+	$('adminMsg').innerHTML = '';
+	const s = await fetch('/api/status').then((r) => r.json());
+	const data = await fetch('/api/printers?serverUrl=' + encodeURIComponent(s.serverUrl)).then((r) => r.json());
+	if (data.remoteError) {
+		$('adminMsg').innerHTML = '<div class="msg err">Server nicht erreichbar: ' + escapeHtml(data.remoteError) + '</div>';
+		return;
+	}
+	$('remapRows').innerHTML = '';
+	for (const rp of data.remote) {
+		const current = (s.printers.find((p) => p.printInstanceId === rp.id) || {}).target || '';
+		const label = document.createElement('label');
+		const opts = ['<option value="">— nicht zuordnen —</option>']
+			.concat(data.local.map((lp) => {
+				const v = 'os:' + lp.name;
+				return '<option value="' + escapeHtml(v) + '"' + (v === current ? ' selected' : '') + '>' + escapeHtml(lp.name) + '</option>';
+			}))
+			.concat(['<option value="__file__">in eine Datei schreiben</option>']);
+		label.innerHTML = '<span>' + escapeHtml(rp.name) + '</span><select data-id="' + rp.id + '" data-name="' + escapeHtml(rp.name) + '">' + opts.join('') + '</select>';
+		$('remapRows').appendChild(label);
+	}
+	$('remapBox').classList.remove('hidden');
+});
+
+$('doRemap').addEventListener('click', async () => {
+	const printers = [];
+	for (const sel of $('remapRows').querySelectorAll('select')) {
+		let target = sel.value;
+		if (!target) continue;
+		if (target === '__file__') {
+			const path = prompt('Pfad der Datei für „' + sel.dataset.name + '“:');
+			if (!path) continue;
+			target = 'file:' + path;
+		}
+		printers.push({ printInstanceId: sel.dataset.id, printInstanceName: sel.dataset.name, target });
+	}
+	const res = await fetch('/api/remap', {
+		method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ printers })
+	});
+	const body = await res.json();
+	if (!res.ok) {
+		$('adminMsg').innerHTML = '<div class="msg err">' + escapeHtml(body.error) + '</div>';
+		return;
+	}
+	$('remapBox').classList.add('hidden');
+	$('adminMsg').innerHTML = '<div class="msg ok">Zuordnung übernommen — läuft bereits mit den neuen Druckern.</div>';
+	await refreshStatus();
+});
+
+$('btnReset').addEventListener('click', async () => {
+	// Einzeilig gehalten: die Seite steckt in einem String.raw-Template, ein
+	// "\n" im Quelltext würde dort zu einem echten Zeilenumbruch mitten im
+	// JS-String -- und damit zum Syntaxfehler, der das GANZE Seitenskript
+	// lahmlegt (real passiert, 2026-08-10: Banner und Zähler blieben leer).
+	if (!confirm('Diesen Agenten auf diesem Rechner zurücksetzen? Die Kopplung am Server bleibt bestehen — für eine neue Kopplung dort zusätzlich den Agenten entfernen und einen neuen Code erzeugen.')) return;
+	await fetch('/api/reset', { method: 'POST' });
+	$('remapBox').classList.add('hidden');
+	$('conn').classList.add('hidden');
+	await refreshStatus();
+});
 
 // ---- Einrichtung ----
 let remotePrinters = [];

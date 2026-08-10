@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { buildEscPosBytes } from './escpos.js';
 import { PRINT_JOB_COLUMNS, renderJob, type PrintJobRow } from './renderJob.js';
 import { loadBonSettings } from './renderTicket.js';
+import { startJobSignal, stopJobSignal, waitForJobSignal } from './jobSignal.js';
 
 /**
  * Serverseitiger Druck-Spooler für `print_instances.transport = 'network'`
@@ -201,7 +202,6 @@ export async function runSpoolerOnce(pool: pg.Pool): Promise<void> {
 }
 
 let poolRef: pg.Pool | null = null;
-let listenClient: pg.PoolClient | null = null;
 
 /**
  * Anstoßen. Bewusst "fire and forget": ein Druckproblem darf niemals eine
@@ -215,46 +215,40 @@ export function notifySpooler(): void {
 }
 
 /**
- * Horcht auf `pg_notify('print_jobs')`, das `enqueuePrintJob()`/
- * `enqueueReceiptJobs()` in DERSELBEN Transaktion absetzen, in der sie den
- * Job einfügen.
+ * Wartet in einer eigenen Schleife auf das gemeinsame `print_jobs`-Signal
+ * (siehe jobSignal.ts) und stößt bei jedem Signal einen Lauf an.
  *
- * Warum NOTIFY und nicht einfach ein Funktionsaufruf nach dem Einreihen:
- * Postgres stellt eine Benachrichtigung **erst beim Commit** zu -- und bei
- * einem Rollback gar nicht. Genau das braucht es hier, denn beide
- * Einreih-Funktionen laufen innerhalb einer noch offenen Transaktion; ein
- * direkter Aufruf würde den Spooler zu früh wecken (er sähe die Zeile noch
- * nicht) und müsste stattdessen an jeder Commit-Stelle einzeln nachgezogen
- * werden -- über inzwischen acht Commit-Stellen hinweg, von denen die nächste
- * neue garantiert vergessen würde. Der bestehende `eventBus` taugt aus
- * demselben Grund nicht als Aufhänger: `printLine.ts`/`payTable.ts`
- * publizieren ihr 'orders'-Ereignis ebenfalls noch vor dem Commit.
+ * Das Signal setzen `enqueuePrintJob()`/`enqueueReceiptJobs()` per
+ * `pg_notify` in DERSELBEN Transaktion ab, in der sie den Job einfügen:
+ * Postgres stellt es **erst beim Commit** zu und bei einem Rollback gar
+ * nicht. Genau das braucht es, denn beide Einreih-Funktionen laufen
+ * innerhalb einer noch offenen Transaktion -- ein direkter Aufruf würde den
+ * Spooler zu früh wecken (er sähe die Zeile noch nicht) und müsste sonst an
+ * jeder Commit-Stelle einzeln nachgezogen werden, über inzwischen acht
+ * hinweg, von denen die nächste neue garantiert vergessen würde. Der
+ * bestehende `eventBus` taugt aus demselben Grund nicht als Aufhänger:
+ * `printLine.ts`/`payTable.ts` publizieren ihr 'orders'-Ereignis ebenfalls
+ * noch vor dem Commit.
  */
-async function startListening(pool: pg.Pool): Promise<void> {
-	const client = await pool.connect();
-	listenClient = client;
-	client.on('notification', () => notifySpooler());
-	client.on('error', (err) => {
-		console.error('[spooler] LISTEN-Verbindung verloren, verbinde neu:', err);
-		listenClient = null;
-		client.release();
-		// Der Sicherheits-Tick deckt die Lücke bis zum Neuverbinden ab, es geht
-		// also nichts verloren -- nur kurzzeitig langsamer.
-		setTimeout(() => {
-			if (poolRef) void startListening(poolRef).catch(() => {});
-		}, 1_000).unref?.();
-	});
-	await client.query('listen print_jobs');
+async function signalLoop(): Promise<void> {
+	while (poolRef) {
+		await waitForJobSignal(SAFETY_TICK_MS);
+		if (!poolRef) return;
+		notifySpooler();
+	}
 }
 
-/** Beim Serverstart aufrufen: LISTEN + erster Lauf (wartende Jobs von vor dem Neustart) + Sicherheits-Tick. */
+/** Beim Serverstart aufrufen: Signal-Schleife + erster Lauf (wartende Jobs von vor dem Neustart) + Sicherheits-Tick. */
 export function startSpooler(pool: pg.Pool): void {
 	poolRef = pool;
 	if (safetyTimer) return;
+	// Der Sicherheits-Tick fängt ein verpasstes Signal, einen Neustart mit
+	// wartenden Jobs und die Backoff-Wiederholungen ab.
 	safetyTimer = setInterval(() => notifySpooler(), SAFETY_TICK_MS);
 	// Der Tick darf den Prozess nicht am Beenden hindern (Tests, SIGTERM).
 	safetyTimer.unref?.();
-	void startListening(pool).catch((err) => console.error('[spooler] LISTEN fehlgeschlagen:', err));
+	startJobSignal(pool);
+	void signalLoop();
 	notifySpooler();
 }
 
@@ -263,9 +257,6 @@ export function stopSpooler(): void {
 		clearInterval(safetyTimer);
 		safetyTimer = null;
 	}
-	if (listenClient) {
-		listenClient.release();
-		listenClient = null;
-	}
 	poolRef = null;
+	stopJobSignal();
 }

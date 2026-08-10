@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -73,4 +73,13 @@ export async function saveConfig(config: AgentConfig, path = defaultConfigPath()
 		// Ort (%APPDATA% des Benutzers).
 		mode: 0o600
 	});
+}
+
+/**
+ * Setzt den Agenten auf diesem Rechner zurück -- danach steht wieder die
+ * Einrichtung an. Das Token am Server bleibt davon unberührt; wer den Agenten
+ * auch dort loswerden will, entfernt ihn zusätzlich in der Verwaltung.
+ */
+export async function deleteConfig(path = defaultConfigPath()): Promise<void> {
+	await rm(path, { force: true });
 }

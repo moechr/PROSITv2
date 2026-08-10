@@ -64,6 +64,37 @@ unter **http://127.0.0.1:7070/**. Sie zeigt:
 
 Damit ist `npm run setup` optional — es macht dasselbe im Terminal.
 
+### Verbindungsanzeige
+
+Oben steht durchgehend, wie es um die Verbindung zum Server steht:
+
+| | |
+|---|---|
+| **grün** | alles in Ordnung |
+| **gelb** | wackelig — es geht, aber es gab Aussetzer in den letzten 2 Minuten |
+| **rot, pulsierend** | keine Verbindung (mehrere Fehlversuche in Folge) |
+
+Der Zustand steht zusätzlich im **Tab-Titel** (`⛔ Keine Verbindung — …`) — der
+Agent läuft meist hinter anderen Fenstern, so fällt ein Ausfall auch dann auf.
+Nach einem Aussetzer bleibt die Anzeige bewusst noch zwei Minuten auf „wackelig“:
+eine Verbindung, die im Minutentakt kurz abreißt, soll nicht dauerhaft gesund
+aussehen.
+
+### Zurücksetzen / Drucker ändern
+
+Beides direkt in der Oberfläche:
+
+- **„Drucker ändern"** — neue Zuordnung wählen, die Kopplung bleibt bestehen.
+  Kein neuer Code nötig; ein anderer Drucker am selben Rechner ist kein neuer
+  Agent. Die Druckschleifen laufen sofort mit dem neuen Ziel weiter.
+- **„Zurücksetzen"** — löscht die lokale Konfiguration, danach steht wieder die
+  Einrichtung da. Für einen Serverwechsel oder wenn die Kopplung in der
+  Verwaltung entfernt wurde.
+
+Am Server bleibt der Agent nach einem Zurücksetzen zunächst eingetragen — wer
+ihn dort auch loswerden will, entfernt ihn in der Verwaltung unter
+„Druck-Agenten".
+
 Die Oberfläche hört bewusst nur auf `127.0.0.1`: sie nimmt den Kopplungscode
 entgegen und darf die Konfiguration ändern, das gehört nicht offen ins Netz.
 Anpassbar über `PROSIT_AGENT_UI_HOST` und `PROSIT_AGENT_UI_PORT`.

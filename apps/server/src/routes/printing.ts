@@ -6,6 +6,7 @@ import { buildEscPosBytes } from '../printing/escpos.js';
 import { renderPreviewText } from '../printing/escposPreview.js';
 import { createPairingCode, identifyAgent, PairingError, redeemPairingCode } from '../printing/agents.js';
 import { PRINT_JOB_COLUMNS, renderJob, type PrintJobRow } from '../printing/renderJob.js';
+import { waitForJobSignal } from '../printing/jobSignal.js';
 import { notifySpooler, sendToNetworkPrinter } from '../printing/spooler.js';
 import { DEFAULT_BON_SETTINGS, loadBonSettings, renderTicket, type BonSettings, type TicketData } from '../printing/renderTicket.js';
 
@@ -32,8 +33,12 @@ function sampleTicket(): TicketData {
 
 /** Obergrenze fürs Offenhalten einer next-jobs-Anfrage (Long-Poll), s.u. */
 const MAX_LONG_POLL_MS = 30_000;
-/** Nachschau-Takt innerhalb eines Long-Polls. */
-const LONG_POLL_STEP_MS = 500;
+/**
+ * Obergrenze fürs Warten auf ein einzelnes Signal. Nicht der Normalfall --
+ * geweckt wird per NOTIFY -- sondern die Rückfallebene, falls ein Signal
+ * verloren geht (z.B. wenn die LISTEN-Verbindung gerade neu aufgebaut wird).
+ */
+const LONG_POLL_MAX_WAIT_MS = 5_000;
 
 /** Dieselbe "das aktuelle Event" -Konvention wie in menu.ts/orderStatus.ts -- siehe dortige Begründung. */
 async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string | null> {
@@ -308,16 +313,22 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 
 		let jobs = await collectJobs();
 
-		// Long-Poll: nichts da -> die Anfrage kurz offenhalten, statt den
-		// Client in ein festes Poll-Intervall zu zwingen. Das Poll-Intervall
-		// war bisher mit Abstand der größte Zeitanteil der ganzen Druckkette
-		// (Sekunden gegenüber 1-5 ms für den Netz-Hop zum Drucker). Ein Client,
-		// der weiterhin stumpf in festem Takt pollt, funktioniert unverändert --
-		// er bekommt dann eben sofort eine leere Antwort.
+		// Long-Poll: nichts da -> die Anfrage offenhalten, statt den Client in
+		// ein festes Poll-Intervall zu zwingen. Geweckt wird per
+		// `pg_notify('print_jobs')` aus derselben Transaktion, die den Job
+		// einfügt (siehe jobSignal.ts) -- der Bon steht dadurch in
+		// Millisekunden am Drucker statt im Mittel ein halbes Poll-Intervall
+		// später. Hands-on 2026-08-10: "niedrige latenz vom fertigstellen bis
+		// zum bon druck ist essenziell".
+		//
+		// Der Signalempfang ist nur die Abkürzung, nicht die Absicherung: nach
+		// jedem Wecken UND bei Ablauf der Frist wird ohnehin nachgeschaut, und
+		// ein Client, der weiterhin stumpf in festem Takt pollt (wie die
+		// Warteschlangen-Ansicht der Verwaltung), funktioniert unverändert.
 		if (jobs.length === 0 && waitMs > 0) {
 			const deadline = Date.now() + waitMs;
 			while (Date.now() < deadline) {
-				await new Promise((resolve) => setTimeout(resolve, LONG_POLL_STEP_MS));
+				await waitForJobSignal(Math.min(LONG_POLL_MAX_WAIT_MS, deadline - Date.now()));
 				jobs = await collectJobs();
 				if (jobs.length > 0) break;
 			}

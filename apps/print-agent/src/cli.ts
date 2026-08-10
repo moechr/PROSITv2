@@ -5,6 +5,7 @@ import { listPrinters } from './printers.js';
 import { ackJob, fetchJobs, listRemotePrinters, pair } from './server.js';
 import { runPrinterLoop, writeToTarget, type Deps } from './runner.js';
 import { addLogEntry, counters } from './log.js';
+import { recordFailure, recordSuccess, healthSnapshot } from './health.js';
 import { startUi } from './ui.js';
 
 /**
@@ -113,12 +114,22 @@ function buildDeps(config: AgentConfig): Deps {
 	return {
 		fetchJobs: async (id, waitMs) => {
 			counters.polls++;
-			const jobs = await fetchJobs(config.serverUrl, config.token, id, waitMs);
-			if (jobs.length > 0) {
-				const printer = config.printers.find((p) => p.printInstanceId === id);
-				addLogEntry('info', `${jobs.length} Job(s) abgeholt`, printer?.printInstanceName ?? null);
+			const printer = config.printers.find((p) => p.printInstanceId === id);
+			try {
+				const jobs = await fetchJobs(config.serverUrl, config.token, id, waitMs);
+				// Jeder geglückte Abruf ist zugleich der Nachweis, dass die
+				// Verbindung steht -- ein eigener Gesundheits-Ping wäre
+				// zusätzlicher Verkehr für eine Information, die hier ohnehin
+				// anfällt.
+				const before = healthSnapshot().state;
+				recordSuccess();
+				if (before !== 'ok') addLogEntry('info', 'Verbindung zum Server wieder da', printer?.printInstanceName ?? null);
+				if (jobs.length > 0) addLogEntry('info', `${jobs.length} Job(s) abgeholt`, printer?.printInstanceName ?? null);
+				return jobs;
+			} catch (err) {
+				recordFailure((err as Error).message);
+				throw err;
 			}
-			return jobs;
 		},
 		ackJob: (jobId) => ackJob(config.serverUrl, config.token, jobId),
 		output: writeToTarget,
@@ -126,11 +137,18 @@ function buildDeps(config: AgentConfig): Deps {
 			// Die Schleife meldet Erfolg und Fehlschlag über dieselbe Funktion --
 			// hier auseinandersortiert, damit die Oberfläche beides unterscheiden
 			// und mitzählen kann.
-			const failed = /fehlgeschlagen/i.test(message);
-			if (failed) counters.failed++;
-			else if (/gedruckt/i.test(message)) counters.printed++;
+			const printed = /gedruckt/i.test(message);
+			const printFailed = /fehlgeschlagen/i.test(message);
+			// "neuer Versuch in Ns" kommt aus dem catch der Schleife -- das sind
+			// die Verbindungsabbrueche. Frueher liefen die als graues INFO mit
+			// und gingen im Protokoll unter, obwohl sie genau das sind, was
+			// auffallen soll.
+			const connectionProblem = /neuer Versuch in/i.test(message);
+			if (printFailed) counters.failed++;
+			else if (printed) counters.printed++;
 			const match = /^\[([^\]]+)\]\s*(.*)$/.exec(message);
-			addLogEntry(failed ? 'error' : /gedruckt/i.test(message) ? 'print' : 'info', match ? match[2] : message, match ? match[1] : null);
+			const level = printFailed || connectionProblem ? 'error' : printed ? 'print' : 'info';
+			addLogEntry(level, match ? match[2] : message, match ? match[1] : null);
 			console.log(`${new Date().toLocaleTimeString('de-DE')} ${message}`);
 		},
 		sleep
@@ -145,12 +163,23 @@ async function cmdRun(): Promise<void> {
 
 	// Läuft je Drucker eine eigene Schleife -- ein hängender oder
 	// ausgeschalteter Drucker darf die anderen nicht aufhalten.
+	// Eigener Controller je Konfiguration: wird in der Oberfläche umkonfiguriert
+	// (Drucker geändert), müssen die ALTEN Schleifen enden, bevor die neuen
+	// anlaufen -- sonst druckten beide parallel, die alte auf das alte Ziel.
+	let generation: AbortController | null = null;
 	const running: Promise<void>[] = [];
+
 	const startLoops = (config: AgentConfig) => {
+		generation?.abort();
+		const gen = new AbortController();
+		generation = gen;
+		// Das globale Beenden (Strg+C) muss auch die aktuelle Generation stoppen.
+		controller.signal.addEventListener('abort', () => gen.abort(), { once: true });
+
 		const deps = buildDeps(config);
 		addLogEntry('info', `Agent gestartet — Server ${config.serverUrl}`);
 		for (const m of config.printers) addLogEntry('info', `${m.printInstanceName} → ${m.target}`);
-		for (const m of config.printers) running.push(runPrinterLoop(m, deps, controller.signal));
+		for (const m of config.printers) running.push(runPrinterLoop(m, deps, gen.signal));
 	};
 
 	const ui = await startUi({ onConfigured: (config) => startLoops(config) });

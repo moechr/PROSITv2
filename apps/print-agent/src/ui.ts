@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { hostname } from 'node:os';
 import { counters, recentEntries, subscribeToLog } from './log.js';
-import { defaultConfigPath, loadConfig, saveConfig, type AgentConfig, type PrinterMapping } from './config.js';
+import { healthSnapshot } from './health.js';
+import { defaultConfigPath, deleteConfig, loadConfig, saveConfig, type AgentConfig, type PrinterMapping } from './config.js';
 import { listPrinters } from './printers.js';
 import { listRemotePrinters, pair } from './server.js';
 import { PAGE_HTML } from './ui-page.js';
@@ -108,6 +109,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, options: UiOpti
 			serverUrl: config?.serverUrl ?? null,
 			printers: config?.printers ?? [],
 			counters,
+			health: healthSnapshot(),
 			entries: recentEntries()
 		});
 		return;
@@ -149,6 +151,41 @@ async function handle(req: IncomingMessage, res: ServerResponse, options: UiOpti
 		} catch (err) {
 			json(res, 400, { error: (err as Error).message });
 		}
+		return;
+	}
+
+	/**
+	 * Nur die Drucker-Zuordnung ändern (hands-on gefragt, 2026-08-10: "wie kann
+	 * ich den druck agent lokal zurücksetzen? zB für druckeränderungen?").
+	 *
+	 * Bewusst OHNE neue Kopplung: ein anderer Drucker am selben Rechner ist
+	 * kein neuer Agent. Das Token bleibt gültig, es braucht also keinen Code
+	 * aus der Verwaltung -- genau der Fall, der im Betrieb am häufigsten
+	 * vorkommt (Drucker getauscht, umbenannt, anderer Anschluss).
+	 */
+	if (url.pathname === '/api/remap' && req.method === 'POST') {
+		const config = await loadConfig();
+		if (!config) return json(res, 400, { error: 'Noch nicht eingerichtet — bitte zuerst koppeln.' });
+
+		const body = await readJsonBody(req);
+		const mappings = (body.printers as PrinterMapping[] | undefined) ?? [];
+		if (mappings.length === 0) return json(res, 400, { error: 'Mindestens ein Drucker muss zugeordnet sein.' });
+
+		const updated: AgentConfig = { ...config, printers: mappings };
+		await saveConfig(updated);
+		options.onConfigured?.(updated);
+		json(res, 200, { ok: true });
+		return;
+	}
+
+	/**
+	 * Vollständig zurücksetzen: Konfiguration weg, danach steht wieder die
+	 * Einrichtung da. Für den Fall, dass der Agent an einen anderen Server
+	 * soll oder die Kopplung in der Verwaltung entfernt wurde.
+	 */
+	if (url.pathname === '/api/reset' && req.method === 'POST') {
+		await deleteConfig();
+		json(res, 200, { ok: true });
 		return;
 	}
 
