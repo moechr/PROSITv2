@@ -2,6 +2,7 @@ import { mkdir, appendFile, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { PrinterMapping } from './config.js';
 import { printRaw } from './printers.js';
+import { summarizeBon } from './bonSummary.js';
 import type { QueuedJob } from './server.js';
 
 /**
@@ -16,7 +17,8 @@ export interface Deps {
 	fetchJobs: (printInstanceId: string, waitMs: number) => Promise<QueuedJob[]>;
 	ackJob: (jobId: string) => Promise<void>;
 	output: (target: string, bytes: Buffer) => Promise<void>;
-	log: (message: string) => void;
+	/** `detail` ist der volle Bon-Klartext -- die Oberfläche klappt ihn bei Bedarf auf. */
+	log: (message: string, detail?: string) => void;
 	/** Wartezeit nach einem Fehler, bevor es erneut versucht wird. */
 	sleep: (ms: number) => Promise<void>;
 }
@@ -86,7 +88,9 @@ export async function processOnce(mapping: PrinterMapping, deps: Deps): Promise<
 		}
 		await deps.ackJob(job.id);
 		printed++;
-		deps.log(`[${mapping.printInstanceName}] gedruckt (Job ${job.id.slice(0, 8)})`);
+		// Was auf dem Bon stand, statt nur einer abgeschnittenen Job-ID --
+		// hinterher soll nachvollziehbar sein, WAS gedruckt wurde.
+		deps.log(`[${mapping.printInstanceName}] gedruckt: ${summarizeBon(job.preview, job.id)}`, job.preview);
 	}
 	return { printed, failed: false };
 }

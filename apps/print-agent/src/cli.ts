@@ -137,7 +137,7 @@ function buildDeps(config: AgentConfig): Deps {
 		},
 		ackJob: (jobId) => ackJob(config.serverUrl, config.token, jobId),
 		output: writeToTarget,
-		log: (message) => {
+		log: (message, detail) => {
 			// Die Schleife meldet Erfolg und Fehlschlag über dieselbe Funktion --
 			// hier auseinandersortiert, damit die Oberfläche beides unterscheiden
 			// und mitzählen kann.
@@ -152,7 +152,7 @@ function buildDeps(config: AgentConfig): Deps {
 			else if (printed) counters.printed++;
 			const match = /^\[([^\]]+)\]\s*(.*)$/.exec(message);
 			const level = printFailed || connectionProblem ? 'error' : printed ? 'print' : 'info';
-			addLogEntry(level, match ? match[2] : message, match ? match[1] : null);
+			addLogEntry(level, match ? match[2] : message, match ? match[1] : null, detail);
 			console.log(`${new Date().toLocaleTimeString('de-DE')} ${message}`);
 		},
 		sleep

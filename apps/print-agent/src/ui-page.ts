@@ -85,6 +85,18 @@ export const PAGE_HTML = String.raw`<!doctype html>
 	.dot { width: .8rem; height: .8rem; border-radius: 50%; background: currentColor; flex: none; }
 	#conn .detail { font-weight: 400; font-size: .9rem; opacity: .85; }
 	.actions { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: .8rem; }
+	/* Aufklappbarer Bon im Protokoll */
+	.bon-toggle {
+		background: none; border: 0; padding: 0; margin: 0; cursor: pointer;
+		font: inherit; color: inherit; text-align: left;
+	}
+	.bon-toggle:hover { color: var(--accent); }
+	.bon {
+		margin: .4rem 0 .2rem; padding: .5rem .7rem; white-space: pre;
+		background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+		font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+		font-size: .8rem; overflow-x: auto;
+	}
 </style>
 </head>
 <body>
@@ -149,11 +161,24 @@ const fmtTime = (ms) => new Date(ms).toLocaleTimeString('de-DE');
 
 function renderEntry(e) {
 	const tr = document.createElement('tr');
+	// Eintraege mit vollem Bon-Klartext lassen sich aufklappen -- die Zeile
+	// bleibt knapp, der ganze Bon ist trotzdem einen Klick entfernt.
+	const msg = e.detail
+		? '<button class="bon-toggle" title="Bon anzeigen">▸ ' + escapeHtml(e.message) + '</button><pre class="bon hidden">' + escapeHtml(e.detail) + '</pre>'
+		: escapeHtml(e.message);
 	tr.innerHTML =
 		'<td class="t">' + fmtTime(e.at) + '</td>' +
 		'<td class="lvl ' + e.level + '">' + (e.level === 'print' ? 'DRUCK' : e.level === 'error' ? 'FEHLER' : 'INFO') + '</td>' +
 		'<td class="pr">' + (e.printer ? escapeHtml(e.printer) : '') + '</td>' +
-		'<td>' + escapeHtml(e.message) + '</td>';
+		'<td>' + msg + '</td>';
+	const toggle = tr.querySelector('.bon-toggle');
+	if (toggle) {
+		toggle.addEventListener('click', () => {
+			const pre = tr.querySelector('.bon');
+			const open = pre.classList.toggle('hidden');
+			toggle.textContent = (open ? '▸ ' : '▾ ') + e.message;
+		});
+	}
 	// Neueste oben -- beim Zuschauen interessiert das Letzte, nicht das Erste.
 	$('logBody').prepend(tr);
 	while ($('logBody').children.length > 300) $('logBody').lastElementChild.remove();
@@ -163,11 +188,15 @@ function escapeHtml(s) {
 	return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 }
 
+// Sekundengenau, auch nach Stunden -- beim Beobachten eines Fehlers will man
+// wissen, ob der Agent gerade neu gestartet ist oder seit Stunden laeuft.
 function uptime(startedAt) {
-	const s = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
-	if (s < 60) return s + ' s';
-	if (s < 3600) return Math.round(s / 60) + ' min';
-	return (s / 3600).toFixed(1) + ' h';
+	const total = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+	const h = Math.floor(total / 3600);
+	const m = Math.floor((total % 3600) / 60);
+	const sec = total % 60;
+	const pad = (n) => String(n).padStart(2, '0');
+	return h > 0 ? h + ':' + pad(m) + ':' + pad(sec) : m + ':' + pad(sec);
 }
 
 let counters = null;

@@ -14,6 +14,8 @@ export interface LogEntry {
 	level: LogLevel;
 	printer: string | null;
 	message: string;
+	/** Voller Bon-Klartext bei Druckeintraegen -- in der Oberflaeche aufklappbar. */
+	detail?: string;
 }
 
 const MAX_ENTRIES = 300;
@@ -22,8 +24,8 @@ let nextId = 1;
 const entries: LogEntry[] = [];
 const listeners = new Set<(entry: LogEntry) => void>();
 
-export function addLogEntry(level: LogLevel, message: string, printer: string | null = null): LogEntry {
-	const entry: LogEntry = { id: nextId++, at: Date.now(), level, printer, message };
+export function addLogEntry(level: LogLevel, message: string, printer: string | null = null, detail?: string): LogEntry {
+	const entry: LogEntry = { id: nextId++, at: Date.now(), level, printer, message, detail };
 	entries.push(entry);
 	if (entries.length > MAX_ENTRIES) entries.shift();
 	for (const listener of listeners) listener(entry);
