@@ -38,9 +38,16 @@ npm run demo -- --breite=2560 --hoehe=1440
 | `kasse` | POS-Kasse (nur wenn Direktverkauf in der Verwaltung eingeschaltet ist) |
 | `verwaltung` | Verwaltungsbereich |
 | `agent` | Oberfläche des Druck-Agenten (`http://127.0.0.1:7070`) |
+| `emulator` | Bondrucker-Emulator — eigenes Programm, zeigt den Bon so, wie ihn ein Drucker versteht |
 
-Ohne `--rollen` wird `bedienung,station,kasse` geöffnet — der Ablauf, den man
-beim Vorführen zeigen will: jemand bestellt, die Ausgabe arbeitet ab.
+Ohne `--rollen` wird `bedienung,station,kasse,agent,emulator` geöffnet — der
+ganze Weg, den man beim Vorführen zeigen will: jemand bestellt, die Ausgabe
+arbeitet ab, und der Bon läuft sichtbar bis in den Drucker.
+
+**Fenstergrößen** richten sich nach der Rolle: Bestellansicht und Kasse
+hochkant wie am Handy (sie sind mobile-first gebaut), Ausgabestellen,
+Verwaltung und Agent breit im Querformat — so hängen sie im Betrieb an
+Monitoren, und die Splitscreen-Ansicht der Ausgabe braucht die Breite auch.
 
 ## Adressen
 
@@ -58,5 +65,9 @@ DEMO_BASE_URL=http://192.168.1.10:5183 DEMO_API_BASE=http://192.168.1.10:3000 np
   Verwaltung Stationen angelegt?
 - **„POS-Kasse ist nicht eingeschaltet"** — Verwaltung → Event →
   Direktverkauf. Das Fenster bleibt dann auf der Tischliste stehen.
+- **„Bondrucker-Emulator: nicht gefunden"** — der Emulator ist nicht gebaut.
+  Aufsetzen steht in `docs/architecture.md` (Ebene 8); ein anderer Ort lässt
+  sich über `DEMO_EMULATOR_PATH` angeben. Läuft bereits einer, beendet sich
+  der zweite von selbst (Port 9100 belegt) — das offene Fenster genügt ja.
 - Ein Fenster, das nicht aufgeht, hält die anderen nicht auf; der Grund
   steht in der Ausgabe.

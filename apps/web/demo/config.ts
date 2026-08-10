@@ -10,7 +10,7 @@
  * vorführen habe").
  */
 
-export type Role = 'bedienung' | 'station' | 'supervision' | 'kasse' | 'verwaltung' | 'agent';
+export type Role = 'bedienung' | 'station' | 'supervision' | 'kasse' | 'verwaltung' | 'agent' | 'emulator';
 
 export interface WindowSpec {
 	role: Role;
@@ -22,7 +22,20 @@ export interface WindowSpec {
 	stationName?: string;
 	/** Für `agent`: die Oberfläche des Druck-Agenten statt einer PROSIT-Ansicht. */
 	url?: string;
+	/**
+	 * Fenstergröße. Ausgabestellen bekommen deutlich mehr Breite: sie hängen
+	 * im Betrieb an Monitoren oder Tablets im Querformat, nicht am Handy --
+	 * und die Splitscreen-Ansicht (offene Bestellungen + "Insgesamt
+	 * herzustellen" nebeneinander) braucht sie auch.
+	 */
+	width: number;
+	height: number;
 }
+
+/** Hochkant wie am Handy -- die Bestellansicht ist mobile-first gebaut. */
+export const PHONE_VIEWPORT = { width: 430, height: 860 };
+/** Quer und breit -- so hängen Ausgabestellen tatsächlich im Zelt. */
+export const STATION_VIEWPORT = { width: 1180, height: 820 };
 
 /**
  * Was ohne Argumente geöffnet wird: der Ablauf, den man beim Vorführen
@@ -31,7 +44,7 @@ export interface WindowSpec {
  * Liste, sondern werden beim Start vom Server geholt (jede echte Station
  * bekommt ihr eigenes Fenster).
  */
-export const DEFAULT_ROLES: Role[] = ['bedienung', 'station', 'kasse'];
+export const DEFAULT_ROLES: Role[] = ['bedienung', 'station', 'kasse', 'agent', 'emulator'];
 
 export interface DemoOptions {
 	baseUrl: string;
@@ -43,6 +56,8 @@ export interface DemoOptions {
 	screenHeight: number;
 	/** Zweite Bedienung, um Gleichzeitigkeit vorführen zu können. */
 	waiters: number;
+	/** Programmdatei des ESC/POS-Emulators -- leer = nicht vorhanden/übersprungen. */
+	emulatorPath: string;
 }
 
 export function parseArgs(argv: string[]): DemoOptions {
@@ -63,6 +78,9 @@ export function parseArgs(argv: string[]): DemoOptions {
 		roles,
 		screenWidth: Number(flag('breite', process.env.DEMO_SCREEN_W ?? '1920')),
 		screenHeight: Number(flag('hoehe', process.env.DEMO_SCREEN_H ?? '1080')),
-		waiters: Number(flag('bedienungen', '1'))
+		waiters: Number(flag('bedienungen', '1')),
+		// Schrägstriche statt Backslashes: in einem TS-String wären "\t"/"\r"
+		// Steuerzeichen statt Pfadtrennern. Windows kommt mit beidem zurecht.
+		emulatorPath: process.env.DEMO_EMULATOR_PATH ?? 'D:/dev/escpos-emulator/target/release/escpos_emulator.exe'
 	};
 }

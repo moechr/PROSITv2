@@ -16,13 +16,13 @@
  * Nicht zu verwechseln mit `npm run stress`: dort steuern Automaten die
  * Fenster und erzeugen Last. Hier wird nichts automatisch bedient.
  */
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { chromium, type Browser } from '@playwright/test';
-import { parseArgs, type Role, type WindowSpec } from './config.js';
+import { PHONE_VIEWPORT, STATION_VIEWPORT, parseArgs, type WindowSpec } from './config.js';
 
 const options = parseArgs(process.argv.slice(2));
 
-/** Hochkant wie am Handy -- PROSIT ist mobile-first (feste Bottom-Nav, Bezahldialog als Bottom-Sheet). */
-const VIEWPORT = { width: 430, height: 860 };
 /** Fensterrahmen, damit der Viewport nicht beschnitten wird. */
 const CHROME_H = 120;
 
@@ -34,17 +34,49 @@ interface OpenWindow {
 }
 
 /**
- * Kachelt die Fenster über den Bildschirm. Bewusst mit Überlappung, wenn es
- * eng wird -- lieber alle sichtbar und leicht versetzt, als eines außerhalb
- * des Bildschirms.
+ * Ordnet die verschieden breiten Fenster zeilenweise an: von links füllen,
+ * umbrechen wenn die Bildschirmbreite nicht mehr reicht. Reicht die Höhe
+ * nicht, wird die nächste Zeile bewusst überlappend gesetzt -- lieber alle
+ * sichtbar und versetzt, als eines außerhalb des Bildschirms.
  */
-function tilePosition(index: number, total: number): { x: number; y: number } {
-	const perRow = Math.max(1, Math.floor(options.screenWidth / (VIEWPORT.width + 12)));
-	const rows = Math.ceil(total / perRow);
-	const col = index % perRow;
-	const row = Math.floor(index / perRow);
-	const stepY = rows > 1 ? Math.max(0, Math.floor((options.screenHeight - VIEWPORT.height - CHROME_H) / (rows - 1))) : 0;
-	return { x: col * (VIEWPORT.width + 12), y: row * stepY };
+function layout(specs: WindowSpec[]): { x: number; y: number }[] {
+	const positions: { x: number; y: number }[] = [];
+	let x = 0;
+	let y = 0;
+	let rowHeight = 0;
+	for (const spec of specs) {
+		if (x > 0 && x + spec.width > options.screenWidth) {
+			x = 0;
+			y += rowHeight;
+			rowHeight = 0;
+		}
+		// Nicht unten hinausschieben: ab da überlappend stapeln.
+		const maxY = Math.max(0, options.screenHeight - 200);
+		positions.push({ x, y: Math.min(y, maxY) });
+		x += spec.width + 12;
+		rowHeight = Math.max(rowHeight, spec.height + CHROME_H);
+	}
+	return positions;
+}
+
+let emulatorProcess: ChildProcess | null = null;
+
+/**
+ * Startet den ESC/POS-Emulator (eigenes Programm mit eigenem Fenster, siehe
+ * docs/architecture.md). Zeigt den Bon so, wie ihn ein Drucker verstehen
+ * würde -- beim Vorführen der überzeugendste Teil, weil man das Ergebnis
+ * sieht statt nur "gedruckt" im Protokoll.
+ *
+ * Läuft schon einer, scheitert dieser hier am belegten Port 9100 und beendet
+ * sich von selbst -- das ist in Ordnung, das offene Fenster tut es ja.
+ */
+function startEmulator(): boolean {
+	if (!options.emulatorPath || !existsSync(options.emulatorPath)) return false;
+	emulatorProcess = spawn(options.emulatorPath, [], { detached: false, stdio: 'ignore' });
+	emulatorProcess.on('error', () => {
+		emulatorProcess = null;
+	});
+	return true;
 }
 
 async function fetchStations(): Promise<string[]> {
@@ -79,7 +111,7 @@ async function planWindows(): Promise<WindowSpec[]> {
 			case 'bedienung':
 				for (let i = 0; i < options.waiters; i++) {
 					const name = staff[i % staff.length];
-					specs.push({ role, label: `Bedienung – ${name}`, staffName: name });
+					specs.push({ role, label: `Bedienung – ${name}`, staffName: name, ...PHONE_VIEWPORT });
 				}
 				break;
 			case 'station':
@@ -88,20 +120,25 @@ async function planWindows(): Promise<WindowSpec[]> {
 					break;
 				}
 				for (const stationName of stations) {
-					specs.push({ role, label: `Ausgabe – ${stationName}`, stationName });
+					specs.push({ role, label: `Ausgabe – ${stationName}`, stationName, ...STATION_VIEWPORT });
 				}
 				break;
 			case 'supervision':
-				specs.push({ role, label: 'Ausgabe – alle Stationen' });
+				specs.push({ role, label: 'Ausgabe – alle Stationen', ...STATION_VIEWPORT });
 				break;
 			case 'kasse':
-				specs.push({ role, label: 'POS-Kasse', staffName: staff[0] });
+				specs.push({ role, label: 'POS-Kasse', staffName: staff[0], ...PHONE_VIEWPORT });
 				break;
 			case 'verwaltung':
-				specs.push({ role, label: 'Verwaltung', staffName: staff[0] });
+				specs.push({ role, label: 'Verwaltung', staffName: staff[0], ...STATION_VIEWPORT });
 				break;
 			case 'agent':
-				specs.push({ role, label: 'Druck-Agent', url: options.agentUrl });
+				specs.push({ role, label: 'Druck-Agent', url: options.agentUrl, ...STATION_VIEWPORT });
+				break;
+			case 'emulator':
+				// Kein Browserfenster, sondern ein eigenes Programm -- wird unten
+				// gesondert gestartet, taucht hier nur der Vollständigkeit halber auf.
+				specs.push({ role, label: 'Bondrucker-Emulator', width: 0, height: 0 });
 				break;
 		}
 	}
@@ -109,13 +146,16 @@ async function planWindows(): Promise<WindowSpec[]> {
 }
 
 /** Meldet ein Fenster in seiner Rolle an und navigiert an den Zielort. */
-async function openWindow(spec: WindowSpec, index: number, total: number): Promise<OpenWindow> {
-	const { x, y } = tilePosition(index, total);
+async function openWindow(spec: WindowSpec, position: { x: number; y: number }): Promise<OpenWindow> {
+	const viewport = { width: spec.width, height: spec.height };
 	const browser = await chromium.launch({
 		headless: false,
-		args: [`--window-position=${x},${y}`, `--window-size=${VIEWPORT.width},${VIEWPORT.height + CHROME_H}`]
+		args: [
+			`--window-position=${position.x},${position.y}`,
+			`--window-size=${viewport.width},${viewport.height + CHROME_H}`
+		]
 	});
-	const context = await browser.newContext({ baseURL: options.baseUrl, viewport: VIEWPORT });
+	const context = await browser.newContext({ baseURL: options.baseUrl, viewport });
 	const page = await context.newPage();
 
 	// Der Agent hat eine eigene Oberfläche, keine PROSIT-Anmeldung.
@@ -168,11 +208,22 @@ async function main(): Promise<void> {
 		return;
 	}
 
+	// Der Emulator ist kein Browserfenster -- eigener Prozess, eigene Behandlung.
+	const emulatorSpecs = specs.filter((s) => s.role === 'emulator');
+	const browserSpecs = specs.filter((s) => s.role !== 'emulator');
+
 	console.log(`Öffne ${specs.length} Fenster (${options.baseUrl}) …\n`);
+
+	for (const spec of emulatorSpecs) {
+		const started = startEmulator();
+		console.log(started ? `  ✓ ${spec.label}` : `  ✗ ${spec.label}: nicht gefunden (${options.emulatorPath})`);
+	}
+
+	const positions = layout(browserSpecs);
 	const open: OpenWindow[] = [];
-	for (const [index, spec] of specs.entries()) {
+	for (const [index, spec] of browserSpecs.entries()) {
 		try {
-			open.push(await openWindow(spec, index, specs.length));
+			open.push(await openWindow(spec, positions[index]));
 			console.log(`  ✓ ${spec.label}`);
 		} catch (err) {
 			// Ein Fenster, das nicht aufgeht, darf die anderen nicht verhindern.
@@ -185,6 +236,7 @@ async function main(): Promise<void> {
 
 	const shutdown = async () => {
 		console.log('\nSchließe Fenster …');
+		emulatorProcess?.kill();
 		await Promise.allSettled(open.map((w) => w.browser.close()));
 		process.exit(0);
 	};
