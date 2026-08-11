@@ -9,7 +9,17 @@ Vorführen** da.
 npm run demo
 ```
 
+Startet auch die **Dienste**, die dafür nötig sind — Postgres, API-Server,
+Web-Dev-Server und Druck-Agent —, aber nur die, die nicht ohnehin schon
+laufen. Ein Stack in eigenen Terminals bleibt also unangetastet und wird am
+Ende auch nicht mit abgeräumt: beendet wird nur, was diese Demo selbst
+gestartet hat.
+
 Beenden mit **Strg+C**, das schließt alle Fenster zusammen.
+
+```bash
+npm run demo -- --ohne-dienste    # nichts selbst starten
+```
 
 ## Abgrenzung zum Stresstest
 
@@ -68,14 +78,34 @@ Administratorrechte, die `Add-Printer` verlangt. Wer trotzdem den vollen Weg
 Emulators seinen eigenen Systemdrucker (`ESC_POS_Essen`, `ESC_POS_Getränke`)
 und wählt den im Agenten aus.
 
-**Fenstergrößen** richten sich nach der Rolle: Bestellansicht und Kasse
-hochkant wie am Handy (sie sind mobile-first gebaut), Ausgabestellen,
-Verwaltung und Agent breit im Querformat — so hängen sie im Betrieb an
-Monitoren, und die Splitscreen-Ansicht der Ausgabe braucht die Breite auch.
+## Anordnung
+
+Alle Fenster liegen **nebeneinander auf dem Bildschirm, ohne Überlappung** —
+der Zweck ist ja, alles auf einmal zu sehen. Dafür wird die Bildschirmgröße
+ermittelt (unter Windows der Arbeitsbereich ohne Taskleiste) und die Fenster
+werden gemeinsam so skaliert, dass alles hineinpasst. Mit `--breite`/`--hoehe`
+lässt sich eine andere Größe vorgeben.
+
+Skaliert wird **einheitlich**, damit das Verhältnis erhalten bleibt, das die
+Rollen brauchen: Bestellansicht und Kasse hochkant wie am Handy (sie sind
+mobile-first gebaut), Ausgabestellen, Verwaltung und Agent im Querformat und
+rund dreimal so breit — so hängen sie im Betrieb an Monitoren, und die
+Splitscreen-Ansicht der Ausgabe braucht die Breite auch.
+
+Zwei Grenzen, an denen die Rechnung sich orientiert:
+
+- **Chrome macht kein Fenster schmaler als etwa 500 px.** Alles darunter zieht
+  es stillschweigend auf diesen Wert auf — die Anordnung muss das einplanen,
+  sonst schiebt sich ein Fenster über seinen Nachbarn.
+- Passen die Fenster auch bei kleinstmöglicher Skalierung nicht (acht Stück auf
+  einem 1366×768-Notebook etwa), **sagt die Demo das** und schlägt vor, mit
+  `--rollen` weniger zu öffnen. Sie schiebt nichts stillschweigend aus dem Bild.
 
 ## Adressen
 
-Standard ist der Dev-Betrieb. Anders per Umgebungsvariable:
+Standard ist der Dev-Betrieb (Web auf 5183 — der Port ist in `vite.config.ts`
+festgeschrieben, weil Playwright, dieser Demo-Betrieb und Caddy ihn alle
+erwarten). Anders per Umgebungsvariable:
 
 ```bash
 DEMO_BASE_URL=http://192.168.1.10:5183 DEMO_API_BASE=http://192.168.1.10:3000 npm run demo
@@ -85,6 +115,9 @@ DEMO_BASE_URL=http://192.168.1.10:5183 DEMO_API_BASE=http://192.168.1.10:3000 np
 
 ## Wenn etwas fehlt
 
+- **„… kam nicht hoch"** — der Dienst startete nicht. Der Hinweis dahinter
+  nennt den wahrscheinlichsten Grund (Docker läuft nicht, Migrationen fehlen,
+  Port belegt). Die übrigen Fenster gehen trotzdem auf.
 - **„Keine Ausgabestellen gefunden"** — läuft der Server? Sind in der
   Verwaltung Stationen angelegt?
 - **„POS-Kasse ist nicht eingeschaltet"** — Verwaltung → Event →

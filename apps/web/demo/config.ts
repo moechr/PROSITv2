@@ -57,10 +57,19 @@ export const EMULATORS: EmulatorSpec[] = [
 	{ name: 'Getränke', port: 9101 }
 ];
 
+/**
+ * Wunschgrößen. Sie werden NICHT unverändert übernommen, sondern gemeinsam
+ * so skaliert, dass alle Fenster nebeneinander auf den Bildschirm passen
+ * (siehe `layout()` in run.ts). Maßgeblich ist deshalb ihr Verhältnis
+ * zueinander: eine Ausgabestelle bekommt rund die dreifache Breite einer
+ * Bestellansicht, weil sie Splitscreen zeigt.
+ */
 /** Hochkant wie am Handy -- die Bestellansicht ist mobile-first gebaut. */
 export const PHONE_VIEWPORT = { width: 430, height: 860 };
 /** Quer und breit -- so hängen Ausgabestellen tatsächlich im Zelt. */
 export const STATION_VIEWPORT = { width: 1180, height: 820 };
+/** Ein Bon ist schmal und lang -- das Emulatorfenster auch. */
+export const EMULATOR_VIEWPORT = { width: 520, height: 800 };
 
 /**
  * Was ohne Argumente geöffnet wird: der Ablauf, den man beim Vorführen
@@ -76,13 +85,24 @@ export interface DemoOptions {
 	apiBase: string;
 	agentUrl: string;
 	roles: Role[];
-	/** Bildschirmbreite/-höhe für die Kachelung. */
+	/**
+	 * Bildschirmbreite/-höhe für die Kachelung. **0 = selbst ermitteln** --
+	 * eine geratene Größe war der Grund, warum sich Fenster überlappten (auf
+	 * einem 3440x1392-Bildschirm wurde mit 1920x1080 gerechnet).
+	 */
 	screenWidth: number;
 	screenHeight: number;
 	/** Zweite Bedienung, um Gleichzeitigkeit vorführen zu können. */
 	waiters: number;
 	/** Programmdatei des ESC/POS-Emulators -- leer = nicht vorhanden/übersprungen. */
 	emulatorPath: string;
+	/**
+	 * Fehlende Dienste (Postgres, API, Web, Agent) selbst starten. Standard an
+	 * -- „npm run demo" soll aus dem Stand funktionieren. Mit `--ohne-dienste`
+	 * abschaltbar, wenn der Stack schon in eigenen Terminals läuft und man ihn
+	 * dort behalten will.
+	 */
+	startServices: boolean;
 }
 
 export function parseArgs(argv: string[]): DemoOptions {
@@ -101,11 +121,13 @@ export function parseArgs(argv: string[]): DemoOptions {
 		apiBase: process.env.DEMO_API_BASE ?? 'http://localhost:3000',
 		agentUrl: process.env.DEMO_AGENT_URL ?? 'http://127.0.0.1:7070',
 		roles,
-		screenWidth: Number(flag('breite', process.env.DEMO_SCREEN_W ?? '1920')),
-		screenHeight: Number(flag('hoehe', process.env.DEMO_SCREEN_H ?? '1080')),
+		// 0 = automatisch ermitteln; --breite/--hoehe übersteuern das.
+		screenWidth: Number(flag('breite', process.env.DEMO_SCREEN_W ?? '0')),
+		screenHeight: Number(flag('hoehe', process.env.DEMO_SCREEN_H ?? '0')),
 		waiters: Number(flag('bedienungen', '1')),
 		// Schrägstriche statt Backslashes: in einem TS-String wären "\t"/"\r"
 		// Steuerzeichen statt Pfadtrennern. Windows kommt mit beidem zurecht.
-		emulatorPath: process.env.DEMO_EMULATOR_PATH ?? 'D:/dev/escpos-emulator/target/release/escpos_emulator.exe'
+		emulatorPath: process.env.DEMO_EMULATOR_PATH ?? 'D:/dev/escpos-emulator/target/release/escpos_emulator.exe',
+		startServices: !argv.includes('--ohne-dienste')
 	};
 }

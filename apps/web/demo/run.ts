@@ -16,15 +16,24 @@
  * Nicht zu verwechseln mit `npm run stress`: dort steuern Automaten die
  * Fenster und erzeugen Last. Hier wird nichts automatisch bedient.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { promisify } from 'node:util';
 import { chromium, type Browser } from '@playwright/test';
-import { EMULATORS, PHONE_VIEWPORT, STATION_VIEWPORT, parseArgs, type EmulatorSpec, type WindowSpec } from './config.js';
+import {
+	EMULATORS,
+	EMULATOR_VIEWPORT,
+	PHONE_VIEWPORT,
+	STATION_VIEWPORT,
+	parseArgs,
+	type EmulatorSpec,
+	type WindowSpec
+} from './config.js';
+import { layout, type Box } from './layout.js';
+import { serviceSpecs, startServices, stopServices, type StartedService } from './services.js';
 
 const options = parseArgs(process.argv.slice(2));
-
-/** Fensterrahmen, damit der Viewport nicht beschnitten wird. */
-const CHROME_H = 120;
+const execFileAsync = promisify(execFile);
 
 const STAFF_FALLBACK = ['Manuel', 'Christian', 'Andrea'];
 
@@ -34,32 +43,83 @@ interface OpenWindow {
 }
 
 /**
- * Ordnet die verschieden breiten Fenster zeilenweise an: von links füllen,
- * umbrechen wenn die Bildschirmbreite nicht mehr reicht. Reicht die Höhe
- * nicht, wird die nächste Zeile bewusst überlappend gesetzt -- lieber alle
- * sichtbar und versetzt, als eines außerhalb des Bildschirms.
+ * Ermittelt den nutzbaren Bildschirmbereich. Unter Windows den
+ * *Arbeitsbereich* (ohne Taskleiste) -- mit der vollen Höhe gerechnet
+ * verschwände die unterste Fensterreihe teilweise hinter der Leiste.
+ *
+ * Vorher wurde schlicht 1920x1080 angenommen. Auf einem breiteren Bildschirm
+ * blieb dadurch die halbe Fläche ungenutzt, und weil die alte Anordnung bei
+ * Platzmangel stapelte, lagen Fenster übereinander (2026-08-11 gemeldet, auf
+ * einem 3440x1392-Bildschirm).
  */
-function layout(specs: WindowSpec[]): { x: number; y: number }[] {
-	const positions: { x: number; y: number }[] = [];
-	let x = 0;
-	let y = 0;
-	let rowHeight = 0;
-	for (const spec of specs) {
-		if (x > 0 && x + spec.width > options.screenWidth) {
-			x = 0;
-			y += rowHeight;
-			rowHeight = 0;
-		}
-		// Nicht unten hinausschieben: ab da überlappend stapeln.
-		const maxY = Math.max(0, options.screenHeight - 200);
-		positions.push({ x, y: Math.min(y, maxY) });
-		x += spec.width + 12;
-		rowHeight = Math.max(rowHeight, spec.height + CHROME_H);
+async function detectScreen(): Promise<{ width: number; height: number; detected: boolean }> {
+	if (options.screenWidth > 0 && options.screenHeight > 0) {
+		return { width: options.screenWidth, height: options.screenHeight, detected: true };
 	}
-	return positions;
+	if (process.platform === 'win32') {
+		try {
+			const { stdout } = await execFileAsync(
+				'powershell.exe',
+				[
+					'-NoProfile',
+					'-NonInteractive',
+					'-Command',
+					'Add-Type -AssemblyName System.Windows.Forms; $a = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; "$($a.Width)x$($a.Height)"'
+				],
+				{ windowsHide: true }
+			);
+			const [w, h] = stdout.trim().split('x').map(Number);
+			if (w > 0 && h > 0) return { width: w, height: h, detected: true };
+		} catch {
+			// weiter mit dem Standardwert unten
+		}
+	}
+	return { width: 1920, height: 1080, detected: false };
 }
 
 const emulatorProcesses: ChildProcess[] = [];
+
+/**
+ * Schiebt ein Fenster, das nicht uns gehört, an seinen Platz -- der Emulator
+ * ist ein eigenes Programm, dem wir keine Fensterposition mitgeben können.
+ *
+ * Das Fenster entsteht erst kurz nach dem Prozess, deshalb wird auf sein
+ * Handle gewartet. Klappt es nicht, bleibt das Fenster dort, wo Windows es
+ * hingelegt hat -- ärgerlich, aber kein Grund, die Demo abzubrechen.
+ */
+async function positionNativeWindow(pid: number, box: Box): Promise<boolean> {
+	if (process.platform !== 'win32') return false;
+	const script = `
+$sig = '[DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int t, bool r);'
+$api = Add-Type -MemberDefinition $sig -Name W -Namespace D -PassThru
+$deadline = (Get-Date).AddSeconds(10)
+do {
+  $p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue
+  if ($p -and $p.MainWindowHandle -ne 0) {
+    $api::MoveWindow($p.MainWindowHandle, ${box.x}, ${box.y}, ${box.width}, ${box.height}, $true) | Out-Null
+    # Ein zweites Mal nach kurzer Pause: das Fenster stellt sich beim
+    # Hochfahren teils noch selbst um und überschrieb sonst unsere Maße
+    # (real gesehen: 705 statt 347 px breit).
+    Start-Sleep -Milliseconds 700
+    $p.Refresh()
+    if ($p.MainWindowHandle -ne 0) {
+      $api::MoveWindow($p.MainWindowHandle, ${box.x}, ${box.y}, ${box.width}, ${box.height}, $true) | Out-Null
+    }
+    'ok'; exit 0
+  }
+  Start-Sleep -Milliseconds 250
+  if ($p) { $p.Refresh() }
+} while ((Get-Date) -lt $deadline)
+'kein Fenster'`;
+	try {
+		const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+			windowsHide: true
+		});
+		return stdout.trim() === 'ok';
+	} catch {
+		return false;
+	}
+}
 
 /**
  * Startet einen ESC/POS-Emulator (eigenes Programm mit eigenem Fenster, siehe
@@ -140,16 +200,16 @@ async function planWindows(): Promise<WindowSpec[]> {
 				specs.push({ role, label: 'Druck-Agent', url: options.agentUrl, ...STATION_VIEWPORT });
 				break;
 			case 'emulator':
-				// Kein Browserfenster, sondern ein eigenes Programm je Bonsorte --
-				// wird unten gesondert gestartet, taucht hier nur der
-				// Vollständigkeit halber auf.
+				// Kein Browserfenster, sondern ein eigenes Programm je Bonsorte.
+				// Es bekommt trotzdem eine Wunschgröße und einen Platz in der
+				// Anordnung -- sonst legt Windows es irgendwo hin und es deckt
+				// die anderen zu.
 				for (const emulator of EMULATORS) {
 					specs.push({
 						role,
 						label: `Bondrucker – ${emulator.name} (Port ${emulator.port})`,
 						emulator,
-						width: 0,
-						height: 0
+						...EMULATOR_VIEWPORT
 					});
 				}
 				break;
@@ -159,16 +219,22 @@ async function planWindows(): Promise<WindowSpec[]> {
 }
 
 /** Meldet ein Fenster in seiner Rolle an und navigiert an den Zielort. */
-async function openWindow(spec: WindowSpec, position: { x: number; y: number }): Promise<OpenWindow> {
-	const viewport = { width: spec.width, height: spec.height };
+async function openWindow(spec: WindowSpec, box: Box): Promise<OpenWindow> {
 	const browser = await chromium.launch({
 		headless: false,
-		args: [
-			`--window-position=${position.x},${position.y}`,
-			`--window-size=${viewport.width},${viewport.height + CHROME_H}`
-		]
+		args: [`--window-position=${box.x},${box.y}`, `--window-size=${box.width},${box.height}`]
 	});
-	const context = await browser.newContext({ baseURL: options.baseUrl, viewport });
+	// `viewport: null` = die Seite füllt das Fenster, was immer daraus wird.
+	//
+	// Mit einer festen Viewport-Größe rendert Playwright die Seite in genau
+	// diesen Maßen, unabhängig vom echten Fenster -- passte beides nicht
+	// zusammen, stand der Inhalt in einer Ecke und der Rest blieb leer. Genau
+	// das trat auf, sobald Chrome ein Fenster auf seine Mindestbreite aufzog
+	// (hands-on gemeldet, 2026-08-11: "der viewport passt nicht zur
+	// fensterbreite"). Die Fenstergröße ist ohnehin die ehrlichere Angabe --
+	// so verhält sich das Fenster auch beim Ziehen an der Kante wie ein
+	// normaler Browser.
+	const context = await browser.newContext({ baseURL: options.baseUrl, viewport: null });
 	const page = await context.newPage();
 
 	// Der Agent hat eine eigene Oberfläche, keine PROSIT-Anmeldung.
@@ -214,29 +280,63 @@ async function openWindow(spec: WindowSpec, position: { x: number; y: number }):
 }
 
 async function main(): Promise<void> {
+	// Erst die Dienste, dann die Fenster: die Fensterliste wird aus `GET
+	// /stations` gebaut, dafür muss der Server schon antworten. Gestartet wird
+	// nur, was nicht ohnehin läuft -- ein Stack in eigenen Terminals bleibt
+	// unangetastet und wird am Ende auch nicht mit abgeräumt.
+	let startedServices: StartedService[] = [];
+	if (options.startServices) {
+		console.log('Dienste …');
+		startedServices = await startServices(serviceSpecs(options));
+		console.log('');
+	}
+
 	const specs = await planWindows();
 	if (specs.length === 0) {
 		console.error('Nichts zu öffnen. Läuft der Server? Rollen prüfen (--rollen=...).');
+		// Auch auf diesem Weg zurücklassen, was wir vorgefunden haben.
+		stopServices(startedServices);
 		process.exitCode = 1;
 		return;
 	}
 
-	// Der Emulator ist kein Browserfenster -- eigener Prozess, eigene Behandlung.
-	const emulatorSpecs = specs.filter((s) => s.role === 'emulator');
-	const browserSpecs = specs.filter((s) => s.role !== 'emulator');
+	// Eine gemeinsame Anordnung für ALLE Fenster -- die Emulatoren zählen mit,
+	// sonst deckten sie den Rest zu.
+	const screen = await detectScreen();
+	const { boxes, fits } = layout(specs, screen);
 
-	console.log(`Öffne ${specs.length} Fenster (${options.baseUrl}) …\n`);
-
-	for (const spec of emulatorSpecs) {
-		const started = spec.emulator ? startEmulator(spec.emulator) : false;
-		console.log(started ? `  ✓ ${spec.label}` : `  ✗ ${spec.label}: nicht gefunden (${options.emulatorPath})`);
+	console.log(
+		`Öffne ${specs.length} Fenster auf ${screen.width}×${screen.height}` +
+			`${screen.detected ? '' : ' (angenommen — mit --breite/--hoehe anpassen)'} (${options.baseUrl}) …\n`
+	);
+	if (!fits) {
+		// Lieber sagen als stillschweigend etwas aus dem Bild schieben: unter
+		// Chromes Mindestfensterbreite geht es nicht, da hilft nur weniger.
+		console.warn(
+			`  ! Für ${specs.length} Fenster ist der Bildschirm zu klein — sie überlappen.\n` +
+				'    Weniger öffnen, z. B. --rollen=bedienung,station oder --rollen=bedienung,station,emulator\n'
+		);
 	}
 
-	const positions = layout(browserSpecs);
 	const open: OpenWindow[] = [];
-	for (const [index, spec] of browserSpecs.entries()) {
+	for (const [index, spec] of specs.entries()) {
+		const box = boxes[index];
+
+		// Der Emulator ist kein Browserfenster: eigener Prozess, und geschoben
+		// wird er erst, wenn sein Fenster existiert.
+		if (spec.role === 'emulator') {
+			if (!spec.emulator || !startEmulator(spec.emulator)) {
+				console.log(`  ✗ ${spec.label}: nicht gefunden (${options.emulatorPath})`);
+				continue;
+			}
+			const pid = emulatorProcesses[emulatorProcesses.length - 1]?.pid;
+			const placed = pid ? await positionNativeWindow(pid, box) : false;
+			console.log(`  ✓ ${spec.label}${placed ? '' : ' (Fenster nicht platzierbar)'}`);
+			continue;
+		}
+
 		try {
-			open.push(await openWindow(spec, positions[index]));
+			open.push(await openWindow(spec, box));
 			console.log(`  ✓ ${spec.label}`);
 		} catch (err) {
 			// Ein Fenster, das nicht aufgeht, darf die anderen nicht verhindern.
@@ -251,6 +351,10 @@ async function main(): Promise<void> {
 		console.log('\nSchließe Fenster …');
 		for (const child of emulatorProcesses) child.kill();
 		await Promise.allSettled(open.map((w) => w.browser.close()));
+		if (startedServices.length > 0) {
+			console.log(`Beende ${startedServices.map((s) => s.name).join(', ')} …`);
+			stopServices(startedServices);
+		}
 		process.exit(0);
 	};
 	process.on('SIGINT', shutdown);

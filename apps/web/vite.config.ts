@@ -4,6 +4,16 @@ import { SvelteKitPWA } from '@vite-pwa/sveltekit';
 
 export default defineConfig({
 	server: {
+		// 5183 ist projektweit die Dev-Adresse: Playwright (playwright.config.ts),
+		// der Demo-Betrieb (demo/config.ts) und Caddy (infra/Caddyfile) erwarten
+		// sie alle. Ohne diese Zeile nahm `npm run dev` Vites Standard 5173 --
+		// alles andere lief dann ins Leere, ohne dass irgendwo etwas Falsches
+		// stand (2026-08-11 selbst hineingelaufen).
+		port: 5183,
+		// Kein stilles Ausweichen auf den nächsten freien Port: die anderen
+		// Werkzeuge suchen unter 5183 und fänden sonst entweder nichts oder --
+		// schlimmer -- eine zweite, alte Instanz.
+		strictPort: true,
 		// Caddy (infra/Caddyfile) reicht Requests mit dem ursprünglichen Host-
 		// Header durch (prosit.moehome.de), nicht mit localhost:5183 — Vites
 		// Host-Header-Schutz (gegen DNS-Rebinding) lehnt sonst alles ab, was
