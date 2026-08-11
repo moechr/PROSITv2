@@ -41,13 +41,19 @@
 	let saving = $state(new Set<string>());
 
 	/**
-	 * Ausgabestellen ohne Drucker -- aber nur, solange es überhaupt welche
-	 * gibt. Ohne angelegte Instanz ist "kein Drucker" der einzig mögliche
-	 * Zustand und eine Warnung darüber wertlos (hands-on gemeldet,
-	 * 2026-08-10).
+	 * Ausgabestellen, die drucken SOLLEN, aber keinen Drucker haben.
+	 *
+	 * Zwei Einschränkungen, ohne die die Warnung zum Rauschen würde:
+	 * - Ohne angelegte Drucker-Instanz ist "kein Drucker" der einzig mögliche
+	 *   Zustand (hands-on gemeldet, 2026-08-10).
+	 * - Eine Ausgabestelle mit `printsBon = false` arbeitet bewusst rein
+	 *   digital (hands-on geklärt, 2026-08-11: "die andere option ist, die
+	 *   bearbeitung rein digital ohne bon zu erledigen"). Dort ist "kein
+	 *   Drucker" die richtige Einstellung, keine Lücke -- eine Dauerwarnung
+	 *   dafür lehrt einen nur, sie zu übersehen.
 	 */
 	let unassignedStations = $derived(
-		instances.length === 0 ? [] : catalog.stations.filter((s) => !s.printInstanceId)
+		instances.length === 0 ? [] : catalog.stations.filter((s) => s.printsBon && !s.printInstanceId)
 	);
 
 	/**
@@ -579,8 +585,15 @@
 		{/if}
 		<ul class="station-list">
 			{#each catalog.stations as station (station.id)}
-				<li class:unassigned={instances.length > 0 && !station.printInstanceId}>
-					<span class="station-name">{station.name}</span>
+				<li class:unassigned={instances.length > 0 && station.printsBon && !station.printInstanceId}>
+					<span class="station-name">
+						{station.name}
+						{#if !station.printsBon}
+							<!-- Sichtbar machen, warum hier bewusst kein Drucker steht --
+							     sonst sieht es wie eine vergessene Zuordnung aus. -->
+							<span class="digital-only">rein digital, kein Bon</span>
+						{/if}
+					</span>
 					<select value={station.printInstanceId ?? ''} onchange={(e) => assign(station.id, e)} disabled={saving.has(station.id)}>
 						<option value="">Kein Drucker</option>
 						{#each instances as instance (instance.id)}
@@ -711,6 +724,13 @@
 	   den Namen aus der Warnung in der Liste erst wiederfinden. */
 	.station-list li.unassigned {
 		border-color: var(--color-warn);
+	}
+
+	.digital-only {
+		margin-left: var(--space-2);
+		color: var(--color-text-muted);
+		font-size: 0.85em;
+		font-weight: 400;
 	}
 
 	.assign-warning {

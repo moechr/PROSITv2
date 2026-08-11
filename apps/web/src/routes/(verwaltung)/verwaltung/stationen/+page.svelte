@@ -10,28 +10,33 @@
 
 	/**
 	 * Stationen-Stammdaten (Ebene 11) -- entspricht OrderSprinters/Bassists
-	 * "Departments". Name, Druckzeitpunkt und Änderungsfenster (Ebene 1/5:
+	 * "Departments". Name, Bon-Druck und Änderungsfenster (Ebene 1/5:
 	 * release_delay_seconds, siehe 0005_release_delay_and_storno.sql). Die
 	 * Drucker-*Zuordnung* einer Station bleibt bewusst auf der bestehenden
 	 * Drucker-Seite (/verwaltung), hier nur read-only mitangezeigt.
+	 *
+	 * Hier stand bis 2026-08-11 ein "Druckzeitpunkt" mit den Werten "Bei
+	 * Bestelleingang"/"Bei Fertigstellung". Beides war irreführend: die
+	 * Einstellung wurde beim Einreihen nie ausgewertet (gedruckt wurde immer
+	 * erst beim Abschließen), und der angebotene Gegensatz war gar nicht der
+	 * echte. Der tatsächliche Ablauf: die Bestellung kommt digital herein,
+	 * wird bearbeitet, und am Ende kommt ein Bon heraus, mit dem der Helfer
+	 * sie an den richtigen Tisch trägt. Die einzige sinnvolle Alternative
+	 * dazu ist, ganz ohne Bon zu arbeiten -- genau das steht jetzt hier.
 	 */
-	const printTimingLabels: Record<AdminStation['printTiming'], string> = {
-		eingang: 'Bei Bestelleingang',
-		fertigstellung: 'Bei Fertigstellung'
-	};
 
 	let stations = $state<AdminStation[]>([]);
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 
 	let newName = $state('');
-	let newPrintTiming = $state<AdminStation['printTiming']>('eingang');
+	let newPrintsBon = $state(true);
 	let newReleaseDelay = $state(0);
 	let creating = $state(false);
 
 	let editing = $state<AdminStation | null>(null);
 	let editName = $state('');
-	let editPrintTiming = $state<AdminStation['printTiming']>('eingang');
+	let editPrintsBon = $state(true);
 	let editReleaseDelay = $state(0);
 	let savingEdit = $state(false);
 
@@ -54,13 +59,13 @@
 		if (!name) return;
 		creating = true;
 		try {
-			const input = { name, printTiming: newPrintTiming, releaseDelaySeconds: newReleaseDelay };
+			const input = { name, printsBon: newPrintsBon, releaseDelaySeconds: newReleaseDelay };
 			const created = await createStation(input);
 			stations = [...stations, { id: created.id, ...input, printInstanceId: null }].sort((a, b) =>
 				a.name.localeCompare(b.name, 'de')
 			);
 			newName = '';
-			newPrintTiming = 'eingang';
+			newPrintsBon = true;
 			newReleaseDelay = 0;
 			error = null;
 		} catch (err) {
@@ -73,7 +78,7 @@
 	function startEdit(station: AdminStation) {
 		editing = station;
 		editName = station.name;
-		editPrintTiming = station.printTiming;
+		editPrintsBon = station.printsBon;
 		editReleaseDelay = station.releaseDelaySeconds;
 	}
 
@@ -83,7 +88,7 @@
 		if (!name) return;
 		savingEdit = true;
 		try {
-			const input = { name, printTiming: editPrintTiming, releaseDelaySeconds: editReleaseDelay };
+			const input = { name, printsBon: editPrintsBon, releaseDelaySeconds: editReleaseDelay };
 			await updateStation(editing.id, input);
 			stations = stations
 				.map((s) => (s.id === editing!.id ? { ...s, ...input } : s))
@@ -120,8 +125,13 @@
 <section>
 	<h2>Stationen</h2>
 	<p class="hint">
-		Name, Druckzeitpunkt und Änderungsfenster je Ausgabestelle. Die Drucker-Zuordnung selbst passiert weiterhin auf der
+		Name, Bon-Druck und Änderungsfenster je Ausgabestelle. Die Drucker-Zuordnung selbst passiert weiterhin auf der
 		Drucker-Seite.
+	</p>
+	<p class="hint">
+		<strong>Bon drucken:</strong> beim Fertigmarkieren kommt ein Zettel heraus, mit dem der Helfer die Bestellung an den
+		richtigen Tisch trägt. Ohne den Haken arbeitet die Ausgabestelle rein digital — es entsteht dann gar kein Druckauftrag,
+		und sie braucht auch keinen Drucker.
 	</p>
 
 	{#if error}
@@ -137,11 +147,10 @@
 					{#if editing?.id === station.id}
 						<form class="edit-form" onsubmit={(e) => (e.preventDefault(), saveEdit())}>
 							<input type="text" bind:value={editName} aria-label="Name" />
-							<select bind:value={editPrintTiming} aria-label="Druckzeitpunkt">
-								{#each Object.entries(printTimingLabels) as [value, label] (value)}
-									<option {value}>{label}</option>
-								{/each}
-							</select>
+							<label class="bon-field">
+								<input type="checkbox" bind:checked={editPrintsBon} />
+								Bon drucken
+							</label>
 							<label class="delay-field">
 								Änderungsfenster (s)
 								<input type="number" min="0" step="5" bind:value={editReleaseDelay} aria-label="Änderungsfenster in Sekunden" />
@@ -154,7 +163,7 @@
 					{:else}
 						<div class="station-row">
 							<span class="name">{station.name}</span>
-							<span class="detail muted">{printTimingLabels[station.printTiming]}</span>
+							<span class="detail muted">{station.printsBon ? 'Bon am Ende' : 'rein digital, kein Bon'}</span>
 							<span class="detail muted">{station.releaseDelaySeconds}s Fenster</span>
 							<div class="row-actions">
 								<button class="icon-btn" onclick={() => startEdit(station)} aria-label="{station.name} bearbeiten">✎</button>
@@ -171,11 +180,10 @@
 
 		<form class="add-form" onsubmit={(e) => (e.preventDefault(), addStation())}>
 			<input type="text" placeholder="Name, z. B. „Küche“" bind:value={newName} aria-label="Name" />
-			<select bind:value={newPrintTiming} aria-label="Druckzeitpunkt">
-				{#each Object.entries(printTimingLabels) as [value, label] (value)}
-					<option {value}>{label}</option>
-				{/each}
-			</select>
+			<label class="bon-field">
+				<input type="checkbox" bind:checked={newPrintsBon} />
+				Bon drucken
+			</label>
 			<label class="delay-field">
 				Änderungsfenster (s)
 				<input type="number" min="0" step="5" bind:value={newReleaseDelay} aria-label="Änderungsfenster in Sekunden" />
@@ -274,8 +282,7 @@
 		align-items: center;
 	}
 
-	.edit-form input,
-	.edit-form select {
+	.edit-form input {
 		min-height: var(--tap-min);
 		padding: 0 var(--space-2);
 		border-radius: var(--radius-sm);
@@ -293,6 +300,17 @@
 
 	.delay-field input {
 		width: 4.5rem;
+	}
+
+	/* Gleiche Anmutung wie das Änderungsfenster daneben -- beides sind
+	   Zusatzangaben zum Namen, keine eigenständigen Formularblöcke. */
+	.bon-field {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
+		white-space: nowrap;
 	}
 
 	.edit-actions {
@@ -333,8 +351,7 @@
 		min-width: 8rem;
 	}
 
-	.add-form input,
-	.add-form select {
+	.add-form input {
 		min-height: var(--tap-min);
 		padding: 0 var(--space-3);
 		border-radius: var(--radius-sm);

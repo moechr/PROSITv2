@@ -13,14 +13,23 @@ async function wakeSpooler(client: PoolClient): Promise<void> {
 }
 
 /**
- * Reiht einen Arbeitsbon-Job für jede Station ein, die dieses Produkt bedient
- * UND einen Drucker (`print_instance_id`) zugewiesen hat -- m:n über
- * `product_stations` (Ebene 6: ein Produkt kann mehreren Stationen
- * zugeordnet sein), praktisch fast immer genau eine. Stationen ohne
- * zugewiesenen Drucker werden stillschweigend übersprungen -- der
- * Workflow-Abschluss (Status auf 'fertig') funktioniert unverändert auch
- * ohne konfigurierten Drucker, das Queueing ist ein rein additiver Schritt,
- * kein neues Pflichtfeld.
+ * Reiht beim Fertigmarkieren den Bon-Job für jede Station ein, die dieses
+ * Produkt bedient -- m:n über `product_stations` (Ebene 6: ein Produkt kann
+ * mehreren Stationen zugeordnet sein), praktisch fast immer genau eine.
+ *
+ * Der Bon ist in diesem Ablauf ein **Laufzettel**: die Bestellung kommt
+ * digital herein, wird bearbeitet, und am Ende kommt der Zettel heraus, mit
+ * dem der Helfer sie an den richtigen Tisch trägt (hands-on geklärt,
+ * 2026-08-11).
+ *
+ * Zwei Gründe, aus denen keine Zeile entsteht:
+ * - **`prints_bon = false`**: die Ausgabestelle arbeitet bewusst rein
+ *   digital (Migration 0023). Das ist eine Entscheidung, kein Mangel.
+ * - **kein Drucker zugewiesen**: der Workflow-Abschluss (Status auf
+ *   'fertig') funktioniert unverändert auch ohne konfigurierten Drucker, das
+ *   Einreihen ist ein rein additiver Schritt. Anders als oben ist das aber
+ *   meist ein Versehen -- die Verwaltung warnt deshalb davor, allerdings nur
+ *   für Stationen, die überhaupt drucken sollen.
  */
 export async function enqueuePrintJob(client: PoolClient, orderLineId: string, productId: string): Promise<void> {
 	await client.query(
@@ -28,7 +37,7 @@ export async function enqueuePrintJob(client: PoolClient, orderLineId: string, p
 		select s.print_instance_id, $1, 'ticket'
 		from product_stations ps
 		join stations s on s.id = ps.station_id
-		where ps.product_id = $2 and s.print_instance_id is not null`,
+		where ps.product_id = $2 and s.print_instance_id is not null and s.prints_bon`,
 		[orderLineId, productId]
 	);
 	await wakeSpooler(client);

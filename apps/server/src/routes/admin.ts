@@ -91,7 +91,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 
 	const stationBody = z.object({
 		name: z.string().min(1),
-		printTiming: z.enum(['eingang', 'fertigstellung']),
+		/** false = rein digitale Bearbeitung, es entsteht kein Druckauftrag (Migration 0023). */
+		printsBon: z.boolean(),
 		releaseDelaySeconds: z.number().int().min(0)
 	});
 
@@ -106,8 +107,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 		const {
 			rows: [row]
 		} = await pool.query<{ id: string }>(
-			'insert into stations (event_id, name, print_timing, release_delay_seconds) values ($1, $2, $3, $4) returning id',
-			[eventId, body.data.name, body.data.printTiming, body.data.releaseDelaySeconds]
+			'insert into stations (event_id, name, prints_bon, release_delay_seconds) values ($1, $2, $3, $4) returning id',
+			[eventId, body.data.name, body.data.printsBon, body.data.releaseDelaySeconds]
 		);
 		eventBus.publish({ type: 'menu' });
 		return reply.code(201).send({ id: row.id });
@@ -120,8 +121,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 
 		const pool = getPool();
 		const { rowCount } = await pool.query(
-			'update stations set name = $2, print_timing = $3, release_delay_seconds = $4 where id = $1',
-			[params.data.id, body.data.name, body.data.printTiming, body.data.releaseDelaySeconds]
+			'update stations set name = $2, prints_bon = $3, release_delay_seconds = $4 where id = $1',
+			[params.data.id, body.data.name, body.data.printsBon, body.data.releaseDelaySeconds]
 		);
 		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
 		eventBus.publish({ type: 'menu' });

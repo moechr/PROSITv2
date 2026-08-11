@@ -468,7 +468,8 @@ export async function deleteStaff(id: string): Promise<void> {
 export interface AdminStation {
 	id: string;
 	name: string;
-	printTiming: 'eingang' | 'fertigstellung';
+	/** false = rein digitale Bearbeitung, es entsteht kein Druckauftrag. */
+	printsBon: boolean;
 	releaseDelaySeconds: number;
 	printInstanceId: string | null;
 }
@@ -652,7 +653,7 @@ export interface EventConfigExport {
 		ingredientNames: string[];
 	}[];
 	rooms: { label: string; sortOrder: number; tables: { tableNumber: number; alias: string | null }[] }[];
-	stations: { name: string; printTiming: 'eingang' | 'fertigstellung'; releaseDelaySeconds: number }[];
+	stations: { name: string; printsBon: boolean; releaseDelaySeconds: number }[];
 	staff: { name: string; role: 'kellner' | 'station' | 'admin'; pin: string | null }[];
 	bonSettings: BonSettings;
 }

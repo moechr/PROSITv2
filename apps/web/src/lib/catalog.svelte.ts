@@ -68,7 +68,8 @@ export interface Room {
 export interface Station {
 	id: string;
 	name: string;
-	printTiming: string;
+	/** false = diese Ausgabestelle arbeitet rein digital, es entsteht kein Bon (Server: Migration 0023). */
+	printsBon: boolean;
 	/** Ebene 8: welcher Drucker-Instanz diese Station zugeordnet ist -- null = noch kein Drucker konfiguriert. */
 	printInstanceId: string | null;
 }

@@ -30,7 +30,7 @@ export interface EventConfigPayload {
 		ingredientNames: string[];
 	}[];
 	rooms: { label: string; sortOrder: number; tables: { tableNumber: number; alias: string | null }[] }[];
-	stations: { name: string; printTiming: 'eingang' | 'fertigstellung'; releaseDelaySeconds: number }[];
+	stations: { name: string; printsBon: boolean; releaseDelaySeconds: number }[];
 	staff: { name: string; role: 'kellner' | 'station' | 'admin'; pin: string | null }[];
 	bonSettings: BonSettings;
 }
@@ -96,8 +96,8 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				'select room_id, table_number, alias from tables where event_id = $1 order by table_number',
 				[eventId]
 			),
-			pool.query<{ id: string; name: string; print_timing: 'eingang' | 'fertigstellung'; release_delay_seconds: number }>(
-				'select id, name, print_timing, release_delay_seconds from stations where event_id = $1 order by sort_order, name',
+			pool.query<{ id: string; name: string; prints_bon: boolean; release_delay_seconds: number }>(
+				'select id, name, prints_bon, release_delay_seconds from stations where event_id = $1 order by sort_order, name',
 				[eventId]
 			),
 			pool.query<{ name: string; role: 'kellner' | 'station' | 'admin'; pin: string | null }>(
@@ -162,7 +162,7 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 		rooms: rooms.rows.map((r) => ({ label: r.label, sortOrder: r.sort_order, tables: tablesByRoom.get(r.id) ?? [] })),
 		stations: stations.rows.map((s) => ({
 			name: s.name,
-			printTiming: s.print_timing,
+			printsBon: s.prints_bon,
 			releaseDelaySeconds: s.release_delay_seconds
 		})),
 		staff: staff.rows.map((s) => ({ name: s.name, role: s.role, pin: s.pin })),

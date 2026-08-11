@@ -480,18 +480,18 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		const { rows } = await pool.query<{
 			id: string;
 			name: string;
-			print_timing: string;
+			prints_bon: boolean;
 			print_instance_id: string | null;
 			release_delay_seconds: number;
 		}>(
-			'select id, name, print_timing, print_instance_id, release_delay_seconds from stations where event_id = $1 order by sort_order, name',
+			'select id, name, prints_bon, print_instance_id, release_delay_seconds from stations where event_id = $1 order by sort_order, name',
 			[eventId]
 		);
 		return reply.send({
 			stations: rows.map((s) => ({
 				id: s.id,
 				name: s.name,
-				printTiming: s.print_timing,
+				printsBon: s.prints_bon,
 				printInstanceId: s.print_instance_id,
 				releaseDelaySeconds: s.release_delay_seconds
 			}))

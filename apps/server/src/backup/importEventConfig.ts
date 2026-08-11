@@ -43,7 +43,12 @@ export const importEventConfigSchema = z.object({
 	stations: z.array(
 		z.object({
 			name: z.string().min(1),
-			printTiming: z.enum(['eingang', 'fertigstellung']),
+			/**
+			 * Optional mit Default: Sicherungsdateien von vor Migration 0023
+			 * tragen stattdessen `printTiming` -- beide alten Werte bedeuteten in
+			 * der Praxis "Bon beim Abschliessen", also true.
+			 */
+			printsBon: z.boolean().default(true),
 			releaseDelaySeconds: z.number().int().min(0)
 		})
 	),
@@ -130,8 +135,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 		const {
 			rows: [row]
 		} = await client.query<{ id: string }>(
-			'insert into stations (event_id, name, print_timing, release_delay_seconds) values ($1, $2, $3, $4) returning id',
-			[eventId, s.name, s.printTiming, s.releaseDelaySeconds]
+			'insert into stations (event_id, name, prints_bon, release_delay_seconds) values ($1, $2, $3, $4) returning id',
+			[eventId, s.name, s.printsBon, s.releaseDelaySeconds]
 		);
 		stationIdByName.set(s.name, row.id);
 	}

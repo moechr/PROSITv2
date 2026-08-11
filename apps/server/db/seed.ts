@@ -82,15 +82,15 @@ async function main() {
 		// sofort sichtbar, danach nur noch stornierbar. Beides frei pro Station
 		// einstellbar, hier nur als Demo-Werte.
 		const { rows: [kueche] } = await pool.query<{ id: string }>(
-			"insert into stations (event_id, name, print_timing, release_delay_seconds) values ($1, 'Küche', 'eingang', 30) returning id",
+			"insert into stations (event_id, name, prints_bon, release_delay_seconds) values ($1, 'Küche', true, 30) returning id",
 			[event.id]
 		);
 		const { rows: [pizzaofen] } = await pool.query<{ id: string }>(
-			"insert into stations (event_id, name, print_timing, release_delay_seconds) values ($1, 'Pizza-Ofen', 'eingang', 30) returning id",
+			"insert into stations (event_id, name, prints_bon, release_delay_seconds) values ($1, 'Pizza-Ofen', true, 30) returning id",
 			[event.id]
 		);
 		const { rows: [theke] } = await pool.query<{ id: string }>(
-			"insert into stations (event_id, name, print_timing, release_delay_seconds) values ($1, 'Theke', 'fertigstellung', 0) returning id",
+			"insert into stations (event_id, name, prints_bon, release_delay_seconds) values ($1, 'Theke', true, 0) returning id",
 			[event.id]
 		);
 

@@ -35,8 +35,8 @@ describe.skipIf(!process.env.DATABASE_URL)('buildReportSummary', () => {
 		).rows[0].id;
 		const stationId = (
 			await pool.query<{ id: string }>(
-				'insert into stations (event_id, name, print_timing, release_delay_seconds) values ($1, $2, $3, $4) returning id',
-				[eventId, 'Theke', 'fertigstellung', 0]
+				'insert into stations (event_id, name, prints_bon, release_delay_seconds) values ($1, $2, $3, $4) returning id',
+				[eventId, 'Theke', true, 0]
 			)
 		).rows[0].id;
 		productId = (
