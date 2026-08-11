@@ -19,7 +19,9 @@ export const importEventConfigSchema = z.object({
 		 * kennen das Feld nicht und müssen weiter einlesbar bleiben --
 		 * dieselbe Regel wie bei `asciiOnly` in den Bon-Einstellungen.
 		 */
-		allowOversell: z.boolean().default(false)
+		allowOversell: z.boolean().default(false),
+		/** Optional mit Default, wie allowOversell -- ältere Sicherungen kennen das Feld nicht. */
+		prioritizeDirektverkauf: z.boolean().default(false)
 	}),
 	categories: z.array(z.object({ name: z.string().min(1), sortOrder: z.number().int() })),
 	products: z.array(
@@ -91,7 +93,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 	await client.query(
 		`update events set name = $2, hybrid_mode_enabled = $3, sofortabrechnung_enabled = $4,
 		        tip_as_change_enabled = $5, grace_hold_enabled = $6, keep_unprinted_visible = $7,
-		        confirm_before_payment = $8, direktverkauf_enabled = $9, allow_oversell = $10
+		        confirm_before_payment = $8, direktverkauf_enabled = $9, allow_oversell = $10,
+		        prioritize_direktverkauf = $11
 		 where id = $1`,
 		[
 			eventId,
@@ -103,7 +106,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 			data.event.keepUnprintedVisible,
 			data.event.confirmBeforePayment,
 			data.event.direktverkaufEnabled,
-			data.event.allowOversell
+			data.event.allowOversell,
+			data.event.prioritizeDirektverkauf
 		]
 	);
 

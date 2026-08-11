@@ -33,6 +33,7 @@
 	let confirmBeforePayment = $state(false);
 	let direktverkaufEnabled = $state(false);
 	let allowOversell = $state(false);
+	let prioritizeDirektverkauf = $state(false);
 
 	async function load() {
 		loading = true;
@@ -47,6 +48,7 @@
 			confirmBeforePayment = event.confirmBeforePayment;
 			direktverkaufEnabled = event.direktverkaufEnabled;
 			allowOversell = event.allowOversell;
+			prioritizeDirektverkauf = event.prioritizeDirektverkauf;
 			error = null;
 		} catch (err) {
 			error = friendlyError(err, 'Event konnte nicht geladen werden');
@@ -125,7 +127,8 @@
 			keepUnprintedVisible,
 			confirmBeforePayment,
 			direktverkaufEnabled,
-			allowOversell
+			allowOversell,
+			prioritizeDirektverkauf
 		};
 		try {
 			await saveEvent(patch);
@@ -214,6 +217,16 @@
 			<p class="field-hint">
 				Blendet in der Bedienung eine eigene Kasse ein: Artikel wählen, sofort kassieren, Bon mit Nummer drucken -- der
 				Gast holt sich die Ware damit an der zuständigen Ausgabestelle ab, ohne dass dort Geld fließt.
+			</p>
+
+			<label class="checkbox-field">
+				<input type="checkbox" bind:checked={prioritizeDirektverkauf} />
+				Direktverkäufe zuerst abarbeiten
+			</label>
+			<p class="field-hint">
+				Beim Direktverkauf steht der Gast vor der Ausgabe und wartet, während eine Tischbestellung erst noch ausgetragen
+				wird. Mit dieser Einstellung nimmt „1×" in „Insgesamt herzustellen" innerhalb einer Position zuerst die
+				Direktverkäufe, danach wie gewohnt nach Eingang. Aus bedeutet: streng nach Eingang, egal woher.
 			</p>
 
 			<label class="checkbox-field">

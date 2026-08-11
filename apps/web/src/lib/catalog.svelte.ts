@@ -90,6 +90,8 @@ export interface EventSettings {
 	keepUnprintedVisible: boolean;
 	/** Trotz zu geringem Bestand buchen -- der Bestand laeuft dann ins Negative (Server: Migration 0022). */
 	allowOversell: boolean;
+	/** Wartende Gäste (Direktverkauf) beim Abarbeiten vorziehen -- siehe StationSummary. */
+	prioritizeDirektverkauf: boolean;
 	/** Bestätigungsdialog vor "Als bezahlt markieren" (Ebene 11, Bassist-Vorbild `payment.confirm`, hands-on gemeldet 2026-08-08) -- gegen Fehltipps beim Kassieren. */
 	confirmBeforePayment: boolean;
 	/** Direktverkauf/Bon-Verkauf (Ebene 11, hands-on gemeldet 2026-08-08) -- blendet den Kasse-Zugang in der Bedienung erst ein, wenn hier eingeschaltet. */
@@ -106,6 +108,7 @@ const DEFAULT_EVENT_SETTINGS: EventSettings = {
 	graceHoldEnabled: false,
 	keepUnprintedVisible: false,
 	allowOversell: false,
+	prioritizeDirektverkauf: false,
 	confirmBeforePayment: false,
 	direktverkaufEnabled: false,
 	posKasseReceiptMode: 'aus',
@@ -177,6 +180,7 @@ class Catalog {
 				graceHoldEnabled: event.graceHoldEnabled,
 				keepUnprintedVisible: event.keepUnprintedVisible,
 				allowOversell: event.allowOversell,
+				prioritizeDirektverkauf: event.prioritizeDirektverkauf,
 				confirmBeforePayment: event.confirmBeforePayment,
 				direktverkaufEnabled: event.direktverkaufEnabled,
 				posKasseReceiptMode: event.posKasseReceiptMode,
@@ -232,6 +236,7 @@ class Catalog {
 				graceHoldEnabled: event.graceHoldEnabled,
 				keepUnprintedVisible: event.keepUnprintedVisible,
 				allowOversell: event.allowOversell,
+				prioritizeDirektverkauf: event.prioritizeDirektverkauf,
 				confirmBeforePayment: event.confirmBeforePayment,
 				direktverkaufEnabled: event.direktverkaufEnabled,
 				posKasseReceiptMode: event.posKasseReceiptMode,

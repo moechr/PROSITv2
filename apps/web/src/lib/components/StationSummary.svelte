@@ -258,13 +258,34 @@
 			else byProduct.set(key, { key, name: entry.line.name, note: entry.line.note, lines: [entry] });
 		}
 		return [...byProduct.values()].map((group) => {
-			const sortedLines = [...group.lines].sort((a, b) => a.line.orderedAt - b.line.orderedAt);
+			// Reihenfolge INNERHALB einer Produktgruppe -- sie entscheidet, welche
+			// Einheit "1×" als Nächstes nimmt (und was "als Nächstes" anzeigt).
+			//
+			// Standard ist streng nach Eingang. Ist "Direktverkäufe zuerst
+			// abarbeiten" eingeschaltet (Event-Einstellung, Migration 0024,
+			// hands-on gewünscht 2026-08-11), kommen wartende Gäste zuerst dran:
+			// beim Direktverkauf steht jemand vor der Ausgabe, während eine
+			// Tischbestellung erst noch von einem Helfer ausgetragen wird.
+			// Innerhalb beider Gruppen bleibt es bei der Eingangsreihenfolge --
+			// vorgezogen wird die Sorte, nicht die Willkür.
+			const prioritize = catalog.eventSettings.prioritizeDirektverkauf;
+			const sortedLines = [...group.lines].sort((a, b) => {
+				if (prioritize) {
+					const rank = Number(b.line.isDirektverkauf ?? false) - Number(a.line.isDirektverkauf ?? false);
+					if (rank !== 0) return rank;
+				}
+				return a.line.orderedAt - b.line.orderedAt;
+			});
 			return {
 				...group,
 				lines: sortedLines,
 				qty: sortedLines.reduce((sum, { line }) => sum + line.qty, 0),
 				direktverkaufQty: sortedLines.reduce((sum, { line }) => sum + (line.isDirektverkauf ? line.qty : 0), 0),
-				oldestOrderedAt: sortedLines[0].line.orderedAt
+				// Bewusst das Minimum statt `sortedLines[0]`: die Wartezeit der
+				// Gruppe ist "seit wann wartet hier überhaupt jemand" und darf
+				// sich nicht ändern, nur weil das Vorziehen die Reihenfolge
+				// umstellt. Sonst spränge sie beim Umlegen des Schalters.
+				oldestOrderedAt: Math.min(...sortedLines.map(({ line }) => line.orderedAt))
 			};
 		});
 	}
@@ -767,6 +788,7 @@
 					{@const expanded = expandedKeys.has(group.key)}
 					{@const groupWait = minutesSince(group.oldestOrderedAt)}
 					{@const groupError = lineErrors && group.lines.find(({ line }) => lineErrors?.has(line.lineId))}
+					{@const next = group.lines[0]}
 					<!-- Erst leerer Platzhalter, dann sichtbar kollabieren (`out:slide`)
 					     statt sofortigem Verschwinden+Nachrücken (hands-on gemeldet,
 					     2026-08-06: "soll nicht sofort der nächste nachrücken ... um
@@ -796,21 +818,22 @@
 						out:slide={{ duration: 250 }}
 						animate:flip={{ duration: interactive ? 350 : 0 }}
 					>
-						{#if isHolding}
-							<!-- Absichtlich leer: kein Inhalt, keine Buttons -- genau der
-							     "kurz nichts tippbares hier"-Effekt, der Fehltipps verhindern soll. -->
-						{:else}
-						<!-- Eigener Wrapper mit eigenem out:slide (hands-on gemeldet,
-						     2026-08-07: "bei der Animation beim Antippen scheint was mit der
-						     Höhe beim Zusammenklappen nicht zu passen") -- ohne diesen Wrapper
-						     verschwand der gesamte Inhalt beim Start der Halte-Frist
-						     (isHolding: false -> true) instantan (reines {#if}, keine eigene
-						     Transition), die Kachel sprang sofort auf die leere
-						     Platzhalterhöhe, bevor überhaupt der äußere out:slide (der erst
-						     beim tatsächlichen Entfernen aus der Liste greift) zum Zug kam.
-						     Jetzt schrumpft schon dieser erste Schritt sichtbar. -->
-						{@const next = group.lines[0]}
-						<div class="row-content" out:slide={{ duration: 200 }}>
+						<!-- Der Inhalt bleibt während der Halte-Frist STEHEN und wird nur
+						     unsichtbar und untippbar (`.row-content.held`). Genau das ist der
+						     Zweck der Pause: die Fläche behält ihre Höhe, ein Finger, der
+						     schon zum nächsten Knopf unterwegs ist, trifft ins Leere statt
+						     auf einen gerade nachgerückten Knopf.
+
+						     Vorher wurde der Inhalt entfernt und per eigenem `out:slide`
+						     weggeklappt. Damit schrumpfte die Kachel schon nach 200 ms auf
+						     einen Rest zusammen, blieb dort ~700 ms stehen und klappte am
+						     Ende ein ZWEITES Mal weg (der äußere `out:slide`) -- zwei
+						     Animationen an fast unsichtbarer Fläche, und der Platzhalter hielt
+						     genau die Höhe nicht, für die es ihn gibt (hands-on gemeldet,
+						     2026-08-11: "die animation der nachrückpause ist noch komisch").
+						     Jetzt gibt es nur noch eine Bewegung: das echte Wegklappen am
+						     Ende der Frist. -->
+						<div class="row-content" class:held={isHolding} inert={isHolding}>
 						<div class="row-main">
 							{#if interactive}
 								<button class="row-summary" onclick={() => toggleExpanded(group.key)} aria-expanded={expanded}>
@@ -987,7 +1010,6 @@
 							</div>
 						{/if}
 						</div>
-					{/if}
 					</div>
 				{/each}
 			</div>
@@ -1473,6 +1495,16 @@
 	.row.holding {
 		border-color: transparent;
 		background: color-mix(in srgb, var(--color-surface) 40%, transparent);
+	}
+
+	/* Der Inhalt wird ausgeblendet, behält aber seinen Platz -- die Fläche
+	   darf während der Halte-Frist NICHT schrumpfen, sonst rückt genau das
+	   nach, was die Pause verhindern soll. `visibility` statt `display`/
+	   Entfernen: der Platz bleibt reserviert, und nichts ist mehr anklickbar
+	   (zusätzlich `inert` im Template, damit auch Tastatur und Screenreader
+	   nicht hineinlaufen). */
+	.row-content.held {
+		visibility: hidden;
 	}
 
 	/* Kleiner Abhak-Button in der Kachel-Ansicht (hands-on gemeldet,

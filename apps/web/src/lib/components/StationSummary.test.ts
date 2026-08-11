@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
+import { catalog } from '../catalog.svelte';
 import StationSummary from './StationSummary.svelte';
 import type { StationLine } from '../orderstate/api';
+
+// Jeder Test setzt die Einstellung selbst -- sie ist geteilter Zustand.
+const EINSTELLUNGEN_VORHER = { ...catalog.eventSettings };
 
 /**
  * Deckt einen hands-on gemeldeten Punkt ab (2026-08-11): "die
@@ -58,6 +62,10 @@ function renderSummary(lines: StationLine[]) {
 }
 
 describe('StationSummary: Direktverkauf in einer gemischten Produktgruppe', () => {
+	afterEach(() => {
+		catalog.eventSettings = { ...EINSTELLUNGEN_VORHER };
+	});
+
 	it('nennt die Zahl der Direktverkäufe, auch wenn die nächste Einheit von einem Tisch kommt', async () => {
 		// Die älteste (= nächste) Einheit ist bewusst eine Tischbestellung --
 		// genau der Fall, in dem der alte Hinweis stumm blieb.
@@ -72,6 +80,51 @@ describe('StationSummary: Direktverkauf in einer gemischten Produktgruppe', () =
 		expect(await screen.findByText('4×')).toBeTruthy();
 		// 2 von 4 sind Direktverkauf -- die Zahl muss dastehen, nicht nur ein Symbol.
 		expect(await screen.findByText(/2× Direktverkauf/)).toBeTruthy();
+	});
+
+	it('nimmt standardmäßig die älteste Einheit, egal woher sie kommt', async () => {
+		catalog.eventSettings = { ...catalog.eventSettings, prioritizeDirektverkauf: false };
+		renderSummary([
+			line({ id: 'tisch-alt', direkt: false, ordered: 1000 }),
+			line({ id: 'dv-neu', direkt: true, ordered: 5000 })
+		]);
+		// "als Nächstes" nennt die Herkunft -- bei einer Tischbestellung steht
+		// dort kein Direktverkaufs-Hinweis.
+		// Der Treffer ist die Beschriftung -- gemeint ist die ganze Zeile.
+		const nextUp = (await screen.findByText('als Nächstes')).closest('.next-up');
+		expect(nextUp?.textContent).toContain('Tisch 10');
+		expect(nextUp?.textContent).not.toContain('⚡ Direktverkauf');
+	});
+
+	it('zieht mit der Einstellung den wartenden Gast vor, obwohl die Tischbestellung älter ist', async () => {
+		// Der springende Punkt: der Gast steht vor der Ausgabe, die
+		// Tischbestellung wird erst noch von einem Helfer ausgetragen.
+		catalog.eventSettings = { ...catalog.eventSettings, prioritizeDirektverkauf: true };
+		renderSummary([
+			line({ id: 'tisch-alt', direkt: false, ordered: 1000 }),
+			line({ id: 'dv-neu', direkt: true, ordered: 5000 })
+		]);
+		const nextUp = (await screen.findByText('als Nächstes')).closest('.next-up');
+		expect(nextUp?.textContent).toContain('⚡ Direktverkauf');
+	});
+
+	it('lässt die Wartezeit der Gruppe unverändert, wenn vorgezogen wird', async () => {
+		// Die Wartezeit ist "seit wann wartet hier überhaupt jemand" und darf
+		// beim Umlegen des Schalters nicht springen.
+		const lines = [
+			line({ id: 'tisch-alt', direkt: false, ordered: Date.now() - 20 * 60_000 }),
+			line({ id: 'dv-neu', direkt: true, ordered: Date.now() - 60_000 })
+		];
+		catalog.eventSettings = { ...catalog.eventSettings, prioritizeDirektverkauf: false };
+		const ohne = render(StationSummary, {
+			props: { open: lines, now: Date.now(), interactive: true, onSetStatus: () => {}, onPrint: async () => true }
+		});
+		const waitOhne = (await screen.findByText(/^seit /)).textContent;
+		ohne.unmount();
+
+		catalog.eventSettings = { ...catalog.eventSettings, prioritizeDirektverkauf: true };
+		renderSummary(lines);
+		expect((await screen.findByText(/^seit /)).textContent).toBe(waitOhne);
 	});
 
 	it('zeigt den Hinweis nicht, wenn gar kein Direktverkauf dabei ist', async () => {

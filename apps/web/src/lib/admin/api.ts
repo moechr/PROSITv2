@@ -529,6 +529,8 @@ export interface AdminEvent {
 	keepUnprintedVisible: boolean;
 	/** Trotz zu geringem Bestand buchen -- der Bestand laeuft dann ins Negative. */
 	allowOversell: boolean;
+	/** Wartende Gäste beim Abarbeiten vorziehen. */
+	prioritizeDirektverkauf: boolean;
 	confirmBeforePayment: boolean;
 	direktverkaufEnabled: boolean;
 	/** Abholschein-Druck beim Kassieren an der POS-Kasse (Ebene 11, hands-on gemeldet 2026-08-10), siehe catalog.svelte.ts's EventSettings für die volle Begründung. */
@@ -639,6 +641,7 @@ export interface EventConfigExport {
 		graceHoldEnabled: boolean;
 		keepUnprintedVisible: boolean;
 		allowOversell: boolean;
+		prioritizeDirektverkauf: boolean;
 		confirmBeforePayment: boolean;
 		direktverkaufEnabled: boolean;
 	};

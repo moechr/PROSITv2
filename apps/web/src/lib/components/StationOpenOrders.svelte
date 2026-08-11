@@ -295,17 +295,18 @@
 							     übernommen, hands-on gemeldet, 2026-08-06) -- `isHolding` kommt aus
 							     dem `$effect.pre`+`graceHold.ts`-Zusammenspiel oben. -->
 							<div class="line" class:has-error={lineError} class:holding={isHolding} out:slide={{ duration: 250 }}>
-								{#if !isHolding}
-									<!-- Eigener Wrapper mit eigenem out:slide (hands-on gemeldet,
-									     2026-08-07: "bei der Animation beim Antippen scheint was mit
-									     der Höhe beim Zusammenklappen nicht zu passen") -- ohne diesen
-									     Wrapper verschwand der Inhalt beim Start der Halte-Frist
-									     (isHolding: false -> true) instantan (reines {#if}, keine
-									     eigene Transition), die Zeile sprang sofort auf die leere
-									     Platzhalterhöhe, bevor überhaupt der äußere out:slide (der erst
-									     beim tatsächlichen Entfernen aus der Liste greift) zum Zug kam.
-									     Jetzt schrumpft schon dieser erste Schritt sichtbar. -->
-									<div class="line-content" out:slide={{ duration: 200 }}>
+									<!-- Der Inhalt bleibt während der Halte-Frist STEHEN und wird nur
+									     unsichtbar und untippbar. Genau dafür gibt es die Pause: die
+									     Zeile behält ihre Höhe, ein Finger auf dem Weg zum nächsten
+									     Knopf trifft ins Leere statt auf einen nachgerückten Knopf.
+
+									     Vorher wurde der Inhalt entfernt und per eigenem `out:slide`
+									     weggeklappt -- die Zeile schrumpfte damit schon nach 200 ms,
+									     stand ~700 ms als Rest da und klappte am Ende ein ZWEITES Mal
+									     weg. Zwei Bewegungen, und der Platzhalter hielt genau die Höhe
+									     nicht, für die es ihn gibt (hands-on gemeldet, 2026-08-11).
+									     Siehe StationSummary.svelte, dieselbe Änderung. -->
+									<div class="line-content" class:held={isHolding} inert={isHolding}>
 										<div class="line-info">
 											<span class="wait variant-{waitVariant(lineWait)}">{formatWaitTime(lineWait)}</span>
 											<!-- ID direkt neben dem Besteller statt getrennt oben (hands-on
@@ -408,7 +409,6 @@
 											</button>
 										{/if}
 									</div>
-								{/if}
 							</div>
 						{/each}
 					</div>
@@ -622,6 +622,12 @@
 	.line.holding {
 		border-color: transparent;
 		background: color-mix(in srgb, var(--color-surface) 40%, transparent);
+	}
+
+	/* Platz bleibt reserviert, Inhalt unsichtbar und untippbar -- siehe
+	   Kommentar im Template und dieselbe Regel in StationSummary.svelte. */
+	.line-content.held {
+		visibility: hidden;
 	}
 
 	.line-info {
