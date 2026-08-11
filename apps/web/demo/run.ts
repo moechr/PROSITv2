@@ -19,7 +19,7 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { promisify } from 'node:util';
-import { chromium, type Browser } from '@playwright/test';
+import { chromium, type Browser, type Page } from '@playwright/test';
 import {
 	EMULATORS,
 	EMULATOR_VIEWPORT,
@@ -218,6 +218,33 @@ async function planWindows(): Promise<WindowSpec[]> {
 	return specs;
 }
 
+/**
+ * Beantwortet `confirm()`/`prompt()` in einem Demo-Fenster -- sonst passiert
+ * beim Klick nichts.
+ *
+ * Der Grund ist eine Eigenheit der Fernsteuerung: **ohne Zuhörer lehnt
+ * Playwright jeden Dialog automatisch ab.** `confirm()` liefert dann `false`,
+ * ganz ohne dass etwas auf dem Bildschirm erscheint. Für den Menschen davor
+ * sieht das aus, als täte der Knopf nichts.
+ *
+ * Real aufgeschlagen (hands-on gemeldet, 2026-08-11): an der Theke ließ sich
+ * keine Gruppe mehr mit "alle" abarbeiten. "Alle drucken" fragt ab 10 Stück
+ * sicherheitshalber nach -- und an einer Theke liegt jede Gruppe darüber.
+ * "1×" fragt nicht und funktionierte deshalb weiter. Betrifft genauso das
+ * Zurücksetzen im Agenten und dessen `prompt()`-Eingaben.
+ *
+ * Ein echter Dialog lässt sich hier nicht zeigen: die Seite steht still,
+ * solange er offen ist. Deshalb zusagen -- und die Frage im Terminal
+ * ausgeben, damit nachvollziehbar bleibt, was da bestätigt wurde.
+ */
+function answerDialogs(spec: WindowSpec, page: Page): void {
+	page.on('dialog', async (dialog) => {
+		console.log(`  ↳ ${spec.label}: „${dialog.message()}" — automatisch bestätigt`);
+		// defaultValue mitgeben: bei prompt() sonst ein leerer Text.
+		await dialog.accept(dialog.defaultValue()).catch(() => {});
+	});
+}
+
 /** Meldet ein Fenster in seiner Rolle an und navigiert an den Zielort. */
 async function openWindow(spec: WindowSpec, box: Box): Promise<OpenWindow> {
 	const browser = await chromium.launch({
@@ -235,7 +262,9 @@ async function openWindow(spec: WindowSpec, box: Box): Promise<OpenWindow> {
 	// so verhält sich das Fenster auch beim Ziehen an der Kante wie ein
 	// normaler Browser.
 	const context = await browser.newContext({ baseURL: options.baseUrl, viewport: null });
+	context.on('page', (p) => answerDialogs(spec, p));
 	const page = await context.newPage();
+	answerDialogs(spec, page);
 
 	// Der Agent hat eine eigene Oberfläche, keine PROSIT-Anmeldung.
 	if (spec.role === 'agent') {
