@@ -1,4 +1,5 @@
 import { apiBase } from '../api';
+import { clockSync } from '../clockSync.svelte';
 
 /**
  * `transport` = WIE der Drucker erreicht wird (Ebene 8, 2026-08-10) -- nicht
@@ -230,6 +231,11 @@ export interface BonSettings {
 }
 
 async function ok(res: Response, fallback: string): Promise<Response> {
+	// Uhrabgleich vor der Fehlerprüfung: den `Date`-Header trägt auch eine
+	// Fehlerantwort, und die Verwaltung vergleicht `lastSeenAt` (Serverzeit)
+	// gegen ihre eigene Uhr -- ohne den Versatz sähe ein toter Drucker auf
+	// einem nachgehenden Gerät dauerhaft lebendig aus (siehe formatSince).
+	clockSync.fromResponse(res);
 	if (!res.ok) throw new Error(`${fallback} (${res.status})`);
 	return res;
 }

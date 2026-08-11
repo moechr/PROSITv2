@@ -1,5 +1,4 @@
 import { apiBase } from '../api';
-import { clockSync } from '../clockSync.svelte';
 import { fetchWithTimeout } from '../fetchWithTimeout';
 import type { LineStatus, ServerLine, ServerOrder } from './orderStatus';
 
@@ -40,8 +39,8 @@ export interface StationLine {
 }
 
 export async function fetchTableOrders(tableId: string): Promise<ServerOrder[]> {
+	// Der Uhrabgleich passiert in fetchWithTimeout für alle Aufrufe.
 	const res = await fetchWithTimeout(`${apiBase}/tables/${tableId}/orders`);
-	clockSync.fromResponse(res);
 	if (!res.ok) throw new Error(`Bestellstatus konnte nicht geladen werden (${res.status})`);
 	return res.json();
 }
@@ -49,7 +48,6 @@ export async function fetchTableOrders(tableId: string): Promise<ServerOrder[]> 
 /** Server-gestützte Bestellhistorie einer Bedienung (Freitext-Name) — für "Meine Bestellungen", übersteht Reload/Geräte-/App-Wechsel. */
 export async function fetchWaiterOrders(waiterName: string): Promise<ServerOrder[]> {
 	const res = await fetchWithTimeout(`${apiBase}/waiters/${encodeURIComponent(waiterName)}/orders`);
-	clockSync.fromResponse(res);
 	if (!res.ok) throw new Error(`Bestellhistorie konnte nicht geladen werden (${res.status})`);
 	return res.json();
 }

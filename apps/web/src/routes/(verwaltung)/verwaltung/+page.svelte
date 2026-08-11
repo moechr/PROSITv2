@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { catalog } from '$lib/catalog.svelte';
+	import { clockSync } from '$lib/clockSync.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import {
 		ackPrintJob,
@@ -97,8 +98,17 @@
 		}
 	}
 
+	/**
+	 * `timestamp` ist immer ein SERVER-Zeitstempel (`lastSeenAt`), verglichen
+	 * wird gegen die serverzeit-korrigierte Uhr statt gegen die des Geräts.
+	 *
+	 * Ohne die Korrektur war ausgerechnet die Anzeige unbrauchbar, die einen
+	 * toten Drucker aufdecken soll: geht die Uhr dieses Geräts nach, wird die
+	 * Differenz negativ, `Math.max(0, …)` macht daraus "gerade eben" -- ein
+	 * seit Stunden stummer Drucker sähe dauerhaft quicklebendig aus.
+	 */
 	function formatSince(timestamp: number): string {
-		const seconds = Math.max(0, Math.round((Date.now() - timestamp) / 1000));
+		const seconds = Math.max(0, Math.round((clockSync.now() - timestamp) / 1000));
 		if (seconds < 60) return 'gerade eben';
 		const minutes = Math.round(seconds / 60);
 		if (minutes < 60) return `vor ${minutes} Min.`;

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clockSync } from './clockSync.svelte';
 import { fetchWithTimeout, TimeoutError } from './fetchWithTimeout';
 
 /** Bildet nach, wie ein echter `fetch()` auf ein `AbortSignal` reagiert (lehnt mit einem `AbortError` ab, statt einfach für immer offenzubleiben wie ein naiver Mock). */
@@ -55,5 +56,24 @@ describe('fetchWithTimeout', () => {
 		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(networkError));
 
 		await expect(fetchWithTimeout('http://x/y', {}, 8000)).rejects.toBe(networkError);
+	});
+
+	it('gleicht die Uhr an jeder Antwort ab -- nicht nur bei einzelnen Aufrufen', async () => {
+		// Der Abgleich hing früher an zwei Bedienungs-Aufrufen. Die Ausgabe
+		// (Wartezeit, Änderungsfenster) lädt über andere Funktionen und lief
+		// deshalb ungebremst auf der Geräteuhr. Zentral hier, damit kein
+		// künftiger Aufruf es wieder vergisst.
+		clockSync.offsetMs = 0;
+		// Glatte Sekunde als Gerätezeit: der Date-Header trägt keine
+		// Millisekunden, mit einem krummen Wert wäre der Test wackelig.
+		vi.setSystemTime(new Date('2026-08-11T08:00:00.000Z'));
+		const serverTime = new Date('2026-08-11T08:01:30.000Z');
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockResolvedValue(new Response('ok', { headers: { date: serverTime.toUTCString() } }))
+		);
+
+		await fetchWithTimeout('http://x/beliebiger-endpunkt');
+		expect(clockSync.offsetMs).toBe(90_000);
 	});
 });

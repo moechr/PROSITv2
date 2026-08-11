@@ -19,6 +19,8 @@
  * selbst lösende WLAN-Delle auf einem belebten Fest-WLAN zu überstehen,
  * kurz genug, dass niemand spürbar lange auf ein eingefrorenes UI starrt.
  */
+import { clockSync } from './clockSync.svelte';
+
 export class TimeoutError extends Error {
 	constructor(timeoutMs: number) {
 		super(`Zeitüberschreitung (${Math.round(timeoutMs / 1000)}s) -- bitte Verbindung prüfen und erneut versuchen.`);
@@ -30,7 +32,14 @@ export async function fetchWithTimeout(url: string, init: RequestInit = {}, time
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), timeoutMs);
 	try {
-		return await fetch(url, { ...init, signal: controller.signal });
+		const res = await fetch(url, { ...init, signal: controller.signal });
+		// Uhrabgleich hier zentral, nicht an einzelnen Aufrufen: jede Antwort
+		// trägt den `Date`-Header, und JEDE Ansicht, die Serverzeitstempel mit
+		// ihrer eigenen Uhr vergleicht, braucht den Versatz -- die Ausgabe
+		// genauso wie die Bedienung. Einzeln gesetzt wurde er zwangsläufig
+		// vergessen (siehe clockSync.svelte.ts).
+		clockSync.fromResponse(res);
+		return res;
 	} catch (err) {
 		if (err instanceof DOMException && err.name === 'AbortError') throw new TimeoutError(timeoutMs);
 		throw err;

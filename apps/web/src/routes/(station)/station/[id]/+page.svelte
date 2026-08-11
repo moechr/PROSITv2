@@ -5,6 +5,7 @@
 	import StationOpenOrders from '$lib/components/StationOpenOrders.svelte';
 	import StationSummary from '$lib/components/StationSummary.svelte';
 	import { catalog } from '$lib/catalog.svelte';
+	import { clockSync } from '$lib/clockSync.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import {
 		fetchStationLines,
@@ -87,8 +88,16 @@
 		goto(url);
 	}
 
-	// Uhrzeit für Wartezeiten, sekündlich.
-	let now = $state(Date.now());
+	// Uhrzeit für Wartezeiten, sekündlich. clockSync.now() statt Date.now():
+	// beide Werte, gegen die hier gerechnet wird (`orderedAt` für die
+	// Wartezeit, `releasedAt` für das Änderungsfenster), kommen vom SERVER.
+	// Geht die Uhr dieses Displays vor oder nach, wären alle Wartezeiten um
+	// den Versatz verschoben -- und die Wartezeit steuert, was als Nächstes
+	// gemacht wird. Beim Änderungsfenster wäre es mehr als eine Anzeige:
+	// nachgehende Uhr -> die Ausgabe hält Positionen zurück, die längst frei
+	// sind; vorgehende Uhr -> sie fängt etwas an, das die Bedienung noch
+	// ändern darf.
+	let now = $state(clockSync.now());
 
 	// Sichtbares Signal bei einer neuen Bestellung (Ebene 7). Bewusst andere Farbe
 	// als die Veraltet-Warnung, damit "neue Bestellung" nicht wie "Verbindung weg" wirkt.
@@ -345,7 +354,7 @@
 	let stale = $state(false);
 
 	$effect(() => {
-		const timer = setInterval(() => (now = Date.now()), 1000);
+		const timer = setInterval(() => (now = clockSync.now()), 1000);
 		return () => clearInterval(timer);
 	});
 
