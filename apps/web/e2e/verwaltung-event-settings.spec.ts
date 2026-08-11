@@ -1,4 +1,29 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
+
+const API_BASE = 'http://localhost:3000';
+
+/**
+ * Den VORGEFUNDENEN Stand merken und exakt wiederherstellen.
+ *
+ * Vorher endete dieser Test bewusst "im Standardzustand (alle aus)" -- also
+ * in einem selbst gewaehlten Wert statt dem angetroffenen. Die
+ * Event-Einstellungen sind aber geteilter Zustand: nach jedem e2e-Lauf stand
+ * "Unbedruckte Positionen bleiben sichtbar" wieder auf aus, und damit war im
+ * manuellen Betrieb das Sicherheitsnetz gegen "Bon kam nie" abgeschaltet
+ * (2026-08-12 beim Nachgehen genau dieser Beobachtung gefunden -- derselbe
+ * Fehler wie zuvor bei der Drucker-Zuordnung in pos-kasse-abholscheine).
+ */
+let eventVorher: Record<string, unknown> | null = null;
+
+test.beforeEach(async ({ request }: { request: APIRequestContext }) => {
+	eventVorher = await request.get(`${API_BASE}/event`).then((r) => r.json());
+});
+
+test.afterEach(async ({ request }: { request: APIRequestContext }) => {
+	if (!eventVorher) return;
+	const { id, verwaltungPinSet, ...rest } = eventVorher;
+	await request.patch(`${API_BASE}/event`, { data: rest });
+});
 
 /**
  * Deckt die Verwaltung → Event-Seite ab (Ebene 11, hands-on gemeldet,
@@ -7,8 +32,8 @@ import { expect, test } from '@playwright/test';
  * tischweise"): die vier vormals geräte-lokalen bzw. tischweisen Schalter
  * (Sofortabrechnung, Rückgeld als Trinkgeld, Halte-Pause, Unbedruckte
  * Positionen bleiben sichtbar) lassen sich hier für das ganze Event auf
- * einmal setzen und überleben ein Neuladen der Seite. Endet bewusst wieder
- * im Standardzustand (alle aus) -- geteilte, nie zurückgesetzte Dev-DB.
+ * einmal setzen und überleben ein Neuladen der Seite. Der vorgefundene Stand
+ * wird danach wiederhergestellt (siehe oben) -- geteilte Dev-DB.
  */
 
 test('Verwaltung Event: die vier globalen Einstellungen speichern und überleben ein Neuladen', async ({ page }) => {

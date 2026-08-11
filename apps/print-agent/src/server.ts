@@ -59,9 +59,15 @@ export async function fetchJobs(
 	serverUrl: string,
 	token: string,
 	printInstanceId: string,
-	waitMs: number
+	waitMs: number,
+	/**
+	 * Bricht den laufenden Long-Poll ab. Gebraucht für den simulierten
+	 * Abriss: ohne das liefe die schon offene Anfrage noch bis zu 25 Sekunden
+	 * weiter und lieferte Aufträge aus, obwohl "Abriss" längst gesetzt ist.
+	 */
+	signal?: AbortSignal
 ): Promise<QueuedJob[]> {
-	const res = await request(serverUrl, `/print-instances/${printInstanceId}/next-jobs?wait=${waitMs}`, { token });
+	const res = await request(serverUrl, `/print-instances/${printInstanceId}/next-jobs?wait=${waitMs}`, { token, signal });
 	const data = (await res.json()) as { jobs: QueuedJob[] };
 	return data.jobs;
 }

@@ -6,7 +6,7 @@ import { ackJob, fetchJobs, listRemotePrinters, pair, reportPrinterState } from 
 import { runPrinterLoop, writeToTarget, type Deps } from './runner.js';
 import { addLogEntry, counters } from './log.js';
 import { recordFailure, recordSuccess, healthSnapshot } from './health.js';
-import { assertNotSimulatedOffline } from './simulate.js';
+import { assertNotSimulatedOffline, simulationSignal } from './simulate.js';
 import { queueStatus } from './printers.js';
 import { watchQueues } from './queueWatch.js';
 import { startUi } from './ui.js';
@@ -125,7 +125,10 @@ function buildDeps(config: AgentConfig): Deps {
 				// Simulationsschalter aus der Oberfläche -- verhält sich wie ein
 				// echter Netzfehler, damit Alarm und Wiederholung prüfbar sind.
 				assertNotSimulatedOffline();
-				const jobs = await fetchJobs(config.serverUrl, config.token, id, waitMs);
+				// Signal mitgeben: wird der Abriss WÄHREND des Long-Polls
+				// eingeschaltet, bricht die Anfrage sofort ab, statt noch bis zu
+				// 25 Sekunden weiterzulaufen und Aufträge auszuliefern.
+				const jobs = await fetchJobs(config.serverUrl, config.token, id, waitMs, simulationSignal());
 				// Jeder geglückte Abruf ist zugleich der Nachweis, dass die
 				// Verbindung steht -- ein eigener Gesundheits-Ping wäre
 				// zusätzlicher Verkehr für eine Information, die hier ohnehin
