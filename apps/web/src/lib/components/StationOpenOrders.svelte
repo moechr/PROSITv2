@@ -85,6 +85,37 @@
 		tableLabel: string;
 		/** true für eine unbedruckte, aber schon "fertig" abgeschlossene Position aus `pendingPrint` -- siehe Props-Kommentar. */
 		pendingPrintOnly?: boolean;
+		/**
+		 * Was mit dem Bon dieser Position ist -- getrennt von `line.printStatus`
+		 * gehalten, weil eine gerade eben abgeschlossene Position ihren
+		 * Druckauftrag serverseitig schon hat, die Antwort mit dieser Auskunft
+		 * aber erst eine Rundreise später eintrifft.
+		 */
+		printState?: 'queued' | 'expired' | 'none';
+	}
+
+	/**
+	 * Positionen, deren Abschluss der Server bestätigt hat, deren aktualisierte
+	 * Liste aber noch unterwegs ist.
+	 *
+	 * Ohne das sprang die Zeile nach dem Ende des Spinners für eine Rundreise
+	 * lang zurück in ihren antippbaren Ausgangszustand (per HAR gemessen:
+	 * 0,26 s auf gedrosselter Leitung, vor der Commit-Korrektur mehrere
+	 * Sekunden) -- man konnte dieselbe Position ein zweites Mal antippen, und
+	 * es sah aus, als sei nichts passiert.
+	 *
+	 * Bewusst NICHT die Zeile ausblenden: dann wartete jemand womöglich auf
+	 * einen Bon, der nie kommt, ohne dass die Position noch vor ihm steht
+	 * (hands-on eingewandt, 2026-08-12). Stattdessen wechselt sie sichtbar in
+	 * "Bon unterwegs" und verschwindet erst, wenn der Druck bestätigt ist
+	 * (sofern "Unbedruckte Positionen bleiben sichtbar" eingeschaltet ist).
+	 */
+	let justPrinted = $state(new Set<string>());
+
+	function markJustPrinted(lineId: string) {
+		const next = new Set(justPrinted);
+		next.add(lineId);
+		justPrinted = next;
 	}
 
 	/**
@@ -107,10 +138,29 @@
 	 * gehören die Zeilen zu unterschiedlichen `order`-Objekten mit
 	 * unterschiedlichem `waiterName`.
 	 */
+	function printStateOf(line: ServerLine): 'queued' | 'expired' | 'none' {
+		if (line.printStatus === 'queued') return 'queued';
+		if (line.printStatus === 'expired') return 'expired';
+		return 'none';
+	}
+
 	let realLines = $derived.by(() => {
 		const result: (GroupedLine & { key: string })[] = [];
 		for (const { order, line } of open) {
-			result.push({ line, waiterName: order.waiterName, tableId: order.tableId, tableLabel: order.tableLabel, key: line.lineId });
+			// Gerade bestätigt abgeschlossen: sofort als "Bon unterwegs" zeigen,
+			// statt bis zur nächsten Liste wieder antippbar dazustehen. Der
+			// Druckauftrag existiert serverseitig bereits, nur die Auskunft
+			// darüber ist noch unterwegs -- deshalb 'queued'.
+			const eben = justPrinted.has(line.lineId);
+			result.push({
+				line,
+				waiterName: order.waiterName,
+				tableId: order.tableId,
+				tableLabel: order.tableLabel,
+				key: line.lineId,
+				pendingPrintOnly: eben,
+				printState: eben ? 'queued' : undefined
+			});
 		}
 		for (const { order, line } of pendingPrint) {
 			result.push({
@@ -119,10 +169,22 @@
 				tableId: order.tableId,
 				tableLabel: order.tableLabel,
 				key: line.lineId,
-				pendingPrintOnly: true
+				pendingPrintOnly: true,
+				printState: printStateOf(line)
 			});
 		}
 		return result;
+	});
+
+	/**
+	 * Die Vormerkung wieder aufräumen, sobald die Position nicht mehr unter
+	 * den offenen steht -- ab da erzählt die Server-Antwort selbst, was mit
+	 * dem Bon ist, und die Annahme "queued" darf sie nicht überschreiben.
+	 */
+	$effect(() => {
+		const offeneIds = new Set(open.map(({ line }) => line.lineId));
+		const uebrig = [...justPrinted].filter((id) => offeneIds.has(id));
+		if (uebrig.length !== justPrinted.size) justPrinted = new Set(uebrig);
 	});
 
 	/**
@@ -239,12 +301,21 @@
 	 * -- die sind serverseitig bereits "fertig", ein erneuter Print-Aufruf
 	 * dafür würde am Server nur mit "bereits abgeschlossen" scheitern.
 	 */
-	function printAllInTable(lines: (GroupedLine & { key: string })[]) {
+	/**
+	 * Abschluss einer einzelnen Position. Erst wenn der Server bestätigt hat
+	 * (`onPrint` liefert nicht `false`), wechselt die Zeile in "Bon unterwegs"
+	 * -- vorher wäre es eine Behauptung, und bei einem Fehlschlag stünde da
+	 * ein Zustand, den es nie gab.
+	 */
+	async function printOne(lineId: string) {
+		if ((await onPrint(lineId, 'all')) !== false) markJustPrinted(lineId);
+	}
+
+	async function printAllInTable(lines: (GroupedLine & { key: string })[]) {
 		const realKeys = new Set(realLines.map((g) => g.key));
-		onPrintBatch(
-			lines.filter((g) => realKeys.has(g.key) && !g.pendingPrintOnly).map(({ line }) => line.lineId),
-			'all'
-		);
+		const ids = lines.filter((g) => realKeys.has(g.key) && !g.pendingPrintOnly).map(({ line }) => line.lineId);
+		if ((await onPrintBatch(ids, 'all')) === false) return;
+		for (const id of ids) markJustPrinted(id);
 	}
 </script>
 
@@ -286,7 +357,7 @@
 					{/if}
 					<div class="lines">
 						{#each group.lines as entry (entry.key)}
-							{@const { line, waiterName, key, pendingPrintOnly } = entry}
+							{@const { line, waiterName, key, pendingPrintOnly, printState } = entry}
 							{@const isHolding = !realLines.some((g) => g.key === key)}
 							{@const lineWait = waitMinutes(line, now)}
 							{@const lineError = lineErrors?.get(line.lineId)}
@@ -346,7 +417,7 @@
 											     - sonst (kein Auftrag angelegt oder verfallen, weil zu
 											       alt): kommt NIE von selbst. Genau hier braucht es den
 											       Nachdruck, sonst wartet man vergeblich. -->
-											{#if line.printStatus === 'queued'}
+											{#if printState === 'queued'}
 												<span class="pending-print" title="Der Druckauftrag liegt bereit und wird gedruckt, sobald der Drucker wieder erreichbar ist.">
 													<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 														<circle cx="12" cy="12" r="9" />
@@ -360,7 +431,7 @@
 													class:is-pending={pending.has(line.lineId)}
 													disabled={pending.has(line.lineId)}
 													onclick={() => pending.run(line.lineId, () => onReprint!(line.lineId))}
-													title={line.printStatus === 'expired'
+													title={printState === 'expired'
 														? 'Der Bon war zu alt zum Drucken und kommt nicht mehr von selbst — hier neu einreihen.'
 														: 'Für diese Position wurde nie ein Bon erzeugt — hier nachträglich drucken.'}
 												>
@@ -372,7 +443,7 @@
 															<path d="M3 12a9 9 0 1 0 3-6.7" />
 															<path d="M3 4v5h5" />
 														</svg>
-														{line.printStatus === 'expired' ? 'Bon zu alt — neu drucken' : 'kein Bon — jetzt drucken'}
+														{printState === 'expired' ? 'Bon zu alt — neu drucken' : 'kein Bon — jetzt drucken'}
 													{/if}
 												</button>
 											{:else}
@@ -384,7 +455,7 @@
 												class:is-pending={pending.has(line.lineId)}
 												class:is-slow={pending.isSlow(line.lineId)}
 												disabled={pending.has(line.lineId)}
-												onclick={() => pending.run(line.lineId, () => onPrint(line.lineId, 'all'))}
+												onclick={() => pending.run(line.lineId, () => printOne(line.lineId))}
 												aria-label={pending.has(line.lineId)
 													? pending.isSlow(line.lineId)
 														? 'Wird gesendet – dauert länger als gewöhnlich'

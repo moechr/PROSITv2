@@ -206,8 +206,13 @@
 				Unbedruckte Positionen bleiben sichtbar
 			</label>
 			<p class="field-hint">
-				Eine abgeschlossene Position bleibt in "Offene Bestellungen" stehen, solange der Bon noch nicht wirklich gedruckt
-				wurde -- in der Testphase ohne echten Druck bitte ausgeschaltet lassen, sonst wird die Liste nie leer.
+				Eine abgeschlossene Position bleibt in „Offene Bestellungen" stehen, bis ihr Bon <strong>bestätigt gedruckt</strong>
+				ist. Kommt keiner — Drucker aus, keiner zugeordnet, Auftrag zu alt —, steht sie weiterhin da, mit dem Grund und
+				einem Knopf zum Nachdrucken. Ohne diese Einstellung verschwindet sie sofort, und niemand merkt es, wenn kein Papier
+				kam.
+			</p>
+			<p class="field-hint">
+				Voraussetzung ist, dass wirklich gedruckt wird: ohne angeschlossenen Drucker wird die Liste nie leer.
 			</p>
 
 			<label class="checkbox-field">
