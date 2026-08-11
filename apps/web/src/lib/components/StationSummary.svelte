@@ -232,6 +232,19 @@
 		lines: StationLine[];
 		qty: number;
 		oldestOrderedAt: number;
+		/**
+		 * Wie viele Einheiten dieser Gruppe aus einem Direktverkauf stammen --
+		 * dort steht ein Gast vor der Ausgabe und wartet.
+		 *
+		 * Sichtbar gemacht, weil die Gruppierung nach Produkt sie sonst
+		 * unsichtbar macht (hands-on gemeldet, 2026-08-11: "die
+		 * direktverkaufsposten scheinen rechts nicht aufzutauchen"). Sie waren
+		 * mitgezählt -- 153× Bier waren 131 Tischbestellungen plus 22
+		 * Direktverkäufe -- aber nichts wies darauf hin. Der bisherige Hinweis
+		 * hing an der NÄCHSTEN Einheit und erschien deshalb gar nicht, sobald
+		 * die zufällig von einem Tisch kam.
+		 */
+		direktverkaufQty: number;
 	}
 
 	function groupByProduct(entries: StationLine[]): ProductGroup[] {
@@ -250,6 +263,7 @@
 				...group,
 				lines: sortedLines,
 				qty: sortedLines.reduce((sum, { line }) => sum + line.qty, 0),
+				direktverkaufQty: sortedLines.reduce((sum, { line }) => sum + (line.isDirektverkauf ? line.qty : 0), 0),
 				oldestOrderedAt: sortedLines[0].line.orderedAt
 			};
 		});
@@ -807,6 +821,19 @@
 										{/if}
 										{group.name}
 										{#if group.note}<span class="note">{group.note}</span>{/if}
+										{#if group.direktverkaufQty > 0}
+											<!-- Nach Produkt gruppiert verschwinden Direktverkäufe sonst
+											     zwischen den Tischbestellungen (hands-on gemeldet,
+											     2026-08-11). Sie sind der dringendere Teil: der Gast steht
+											     davor und wartet, während eine Tischbestellung ausgetragen
+											     wird. -->
+											<span
+												class="direkt-share"
+												title="{group.direktverkaufQty} von {group.qty} sind Direktverkauf -- die Gäste warten vor Ort"
+											>
+												⚡ {group.direktverkaufQty}× Direktverkauf
+											</span>
+										{/if}
 									</span>
 									<span class="wait variant-{waitVariant(groupWait)}">seit {formatWaitTime(groupWait)}</span>
 									<span class="chevron-badge" class:open={expanded}>
@@ -866,6 +893,12 @@
 									{/if}
 									{group.name}
 									{#if group.note}<span class="note">{group.note}</span>{/if}
+									<!-- Auch in der Kiosk-Ansicht: dort steht niemand mit dem Finger
+									     drauf, aber wartende Gäste sind gerade da die Information,
+									     die von Weitem sichtbar sein muss. -->
+									{#if group.direktverkaufQty > 0}
+										<span class="direkt-share">⚡ {group.direktverkaufQty}× Direktverkauf</span>
+									{/if}
 								</span>
 							{/if}
 						</div>
@@ -1815,6 +1848,25 @@
 	.next-direkt {
 		font-weight: 700;
 		color: var(--color-warn);
+	}
+
+	/* Am Produktnamen, nicht in einer eigenen Zeile: die Zeilenhöhe der Liste
+	   bleibt gleich, und der Hinweis steht dort, wo beim Überfliegen ohnehin
+	   hingeschaut wird. Warnfarbe wie beim Streifen in "Offene Bestellungen",
+	   damit dieselbe Sache links und rechts gleich aussieht. */
+	.direkt-share {
+		margin-left: var(--space-2);
+		padding: 0.1em 0.5em;
+		border-radius: var(--radius-sm);
+		background: var(--color-warn-bg);
+		color: var(--color-warn);
+		font-size: 0.75em;
+		font-weight: 700;
+		white-space: nowrap;
+	}
+
+	.row.big .direkt-share {
+		font-size: 0.55em;
 	}
 
 	.next-note {
