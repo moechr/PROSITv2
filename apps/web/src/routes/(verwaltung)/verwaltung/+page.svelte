@@ -41,6 +41,16 @@
 	let saving = $state(new Set<string>());
 
 	/**
+	 * Ausgabestellen ohne Drucker -- aber nur, solange es überhaupt welche
+	 * gibt. Ohne angelegte Instanz ist "kein Drucker" der einzig mögliche
+	 * Zustand und eine Warnung darüber wertlos (hands-on gemeldet,
+	 * 2026-08-10).
+	 */
+	let unassignedStations = $derived(
+		instances.length === 0 ? [] : catalog.stations.filter((s) => !s.printInstanceId)
+	);
+
+	/**
 	 * Warteschlangen-Vorschau je Drucker (hands-on gemeldet, 2026-08-05:
 	 * "wie sehe ich die Vorschau der Bons?") -- immer nur EIN Drucker
 	 * gleichzeitig aufgeklappt, dessen Warteschlange dann pollt (dieselbe
@@ -433,6 +443,14 @@
 						{#if instance.pendingJobs > 0}
 							<span class="status-pending">{instance.pendingJobs} wartend</span>
 						{/if}
+						{#if instance.expiredJobs > 0}
+							<!-- Sichtbar machen, was NICHT gedruckt wurde: stillschweigend
+							     verworfene Bons wären schlimmer als gar kein Schutz. Der
+							     Nachdruck an der Station holt sie bei Bedarf zurück. -->
+							<span class="status-expired" title="Zu alt zum Drucken (älter als 30 Minuten) — nicht gedruckt, aber nicht verloren. Über „Nachdruck“ an der Ausgabestelle wieder einreihbar.">
+								{instance.expiredJobs} zu alt, nicht gedruckt
+							</span>
+						{/if}
 						{#if testPrintNotice[instance.id]}
 							<span class:status-error={!testPrintNotice[instance.id].ok} class:status-ok={testPrintNotice[instance.id].ok}>
 								{testPrintNotice[instance.id].text}
@@ -545,9 +563,23 @@
 	{#if !catalog.loaded}
 		<p class="muted">Lädt…</p>
 	{:else}
+		{#if unassignedStations.length > 0}
+			<!-- Nur wenn es überhaupt Drucker gibt: ohne angelegte Instanz ist
+			     "kein Drucker" der einzig mögliche Zustand, die Warnung wäre
+			     dann reines Rauschen. Sind welche da, ist eine leere Zuordnung
+			     dagegen fast immer ein Versehen -- die Bons dieser Ausgabestelle
+			     kommen nirgends heraus, und das fällt erst im Betrieb auf, wenn
+			     jemand vor dem Drucker steht und wartet. -->
+			<p class="assign-warning">
+				⚠ {unassignedStations.length === 1
+					? 'Eine Ausgabestelle hat'
+					: `${unassignedStations.length} Ausgabestellen haben`} keinen Drucker:
+				<strong>{unassignedStations.map((s) => s.name).join(', ')}</strong>. Dort wird nichts gedruckt.
+			</p>
+		{/if}
 		<ul class="station-list">
 			{#each catalog.stations as station (station.id)}
-				<li>
+				<li class:unassigned={instances.length > 0 && !station.printInstanceId}>
 					<span class="station-name">{station.name}</span>
 					<select value={station.printInstanceId ?? ''} onchange={(e) => assign(station.id, e)} disabled={saving.has(station.id)}>
 						<option value="">Kein Drucker</option>
@@ -675,6 +707,24 @@
 		border-radius: var(--radius-sm);
 	}
 
+	/* Betroffene Zeile mitmarkieren, nicht nur oben sammeln -- sonst muss man
+	   den Namen aus der Warnung in der Liste erst wiederfinden. */
+	.station-list li.unassigned {
+		border-color: var(--color-warn);
+	}
+
+	.assign-warning {
+		margin: 0 0 var(--space-3);
+		padding: var(--space-2) var(--space-3);
+		border: 1px solid var(--color-warn);
+		border-radius: var(--radius-sm);
+		/* Eigene Hintergrundvariante statt Transparenz: die Token bringen für
+		   den dunklen Modus einen eigenen Wert mit, ein aufgehellter Warnton
+		   wäre dort zu grell. */
+		background: var(--color-warn-bg);
+		color: var(--color-text);
+	}
+
 	.instance-item {
 		padding: var(--space-2) var(--space-3);
 		background: var(--color-surface);
@@ -789,6 +839,12 @@
 
 	.status-pending {
 		color: var(--color-text-muted);
+	}
+
+	/* Warnfarbe, nicht Fehlerfarbe: nichts ist kaputt, aber es ist etwas
+	   liegengeblieben, das jemand bewerten sollte. */
+	.status-expired {
+		color: var(--color-warn);
 	}
 
 	.agent-list {

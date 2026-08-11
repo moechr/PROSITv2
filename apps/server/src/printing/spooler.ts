@@ -4,6 +4,7 @@ import { buildEscPosBytes } from './escpos.js';
 import { PRINT_JOB_COLUMNS, renderJob, type PrintJobRow } from './renderJob.js';
 import { loadBonSettings } from './renderTicket.js';
 import { startJobSignal, stopJobSignal, waitForJobSignal } from './jobSignal.js';
+import { deliverableCondition, expireStaleJobs } from './jobExpiry.js';
 
 /**
  * Serverseitiger Druck-Spooler für `print_instances.transport = 'network'`
@@ -133,7 +134,9 @@ async function loadPendingNetworkJobs(pool: pg.Pool): Promise<PendingJob[]> {
 			j.print_instance_id, i.event_id, i.host, i.port
 		from print_jobs j
 		join print_instances i on i.id = j.print_instance_id
-		where j.printed_at is null
+		-- Dieselbe Altersgrenze wie beim Agent-Poll (jobExpiry.ts): sonst
+		-- hinge es am Transport, ob ein Rückstau auf Papier landet.
+		where ${deliverableCondition('j.')}
 			and i.transport = 'network'
 			and i.host is not null and i.port is not null
 			-- Backoff, aus BACKOFF_SECONDS erzeugt statt hier fest verdrahtet --
@@ -193,6 +196,10 @@ export async function runSpoolerOnce(pool: pg.Pool): Promise<void> {
 	try {
 		do {
 			rerunRequested = false;
+			// Vor dem Ausliefern aussortieren, damit die Warteschlangen-Anzeige
+			// in der Verwaltung ehrlich bleibt: was dort als wartend steht, wird
+			// auch wirklich gedruckt.
+			await expireStaleJobs(pool);
 			const jobs = await loadPendingNetworkJobs(pool);
 			for (const job of jobs) {
 				// Ein kaputter Drucker darf die Jobs der anderen nicht aufhalten;

@@ -78,7 +78,10 @@ export function registerDirektverkaufRoutes(app: FastifyInstance) {
 			const {
 				rows: [table]
 			} = await client.query<{ id: string; display_name: string }>(
-				'insert into tables (event_id, room_id, table_number) values ($1, $2, $3) returning id, display_name',
+				// `is_direktverkauf` steuert die Bezeichnung ("DV-9001" statt
+				// "Tisch 9001", Migration 0020) -- an der Ausgabe müssen sich die
+				// beiden Sorten auf einen Blick unterscheiden lassen.
+				'insert into tables (event_id, room_id, table_number, is_direktverkauf) values ($1, $2, $3, true) returning id, display_name',
 				[eventId, roomId, ticketNumber]
 			);
 

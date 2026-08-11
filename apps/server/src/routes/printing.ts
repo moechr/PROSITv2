@@ -7,6 +7,7 @@ import { renderPreviewText } from '../printing/escposPreview.js';
 import { createPairingCode, identifyAgent, PairingError, redeemPairingCode } from '../printing/agents.js';
 import { PRINT_JOB_COLUMNS, renderJob, type PrintJobRow } from '../printing/renderJob.js';
 import { waitForJobSignal } from '../printing/jobSignal.js';
+import { deliverableCondition, expireStaleJobs } from '../printing/jobExpiry.js';
 import { notifySpooler, sendToNetworkPrinter } from '../printing/spooler.js';
 import { DEFAULT_BON_SETTINGS, loadBonSettings, renderTicket, type BonSettings, type TicketData } from '../printing/renderTicket.js';
 
@@ -83,9 +84,14 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 			last_error: string | null;
 			last_error_at: Date | null;
 			pending_jobs: string;
+			expired_jobs: string;
 		}>(
 			`select i.id, i.name, i.transport, i.host, i.port, i.last_seen_at, i.last_error, i.last_error_at,
-				(select count(*) from print_jobs j where j.print_instance_id = i.id and j.printed_at is null) as pending_jobs
+				-- Nur wirklich Druckbares zählen: ein verfallener Auftrag (zu alt,
+				-- siehe jobExpiry.ts) wartet nicht mehr, er kommt nie heraus.
+				-- Eine Zahl, die nie kleiner wird, wäre schlimmer als keine.
+				(select count(*) from print_jobs j where j.print_instance_id = i.id and j.printed_at is null and j.expired_at is null) as pending_jobs,
+				(select count(*) from print_jobs j where j.print_instance_id = i.id and j.expired_at is not null) as expired_jobs
 			from print_instances i
 			where i.event_id = $1
 			order by i.name`,
@@ -101,7 +107,9 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 				lastSeenAt: r.last_seen_at?.getTime() ?? null,
 				lastError: r.last_error,
 				lastErrorAt: r.last_error_at?.getTime() ?? null,
-				pendingJobs: Number(r.pending_jobs)
+				pendingJobs: Number(r.pending_jobs),
+				/** Zu alt zum Drucken (jobExpiry.ts) -- nicht gedruckt, aber auch nicht verschwunden. */
+				expiredJobs: Number(r.expired_jobs)
 			}))
 		});
 	});
@@ -220,10 +228,21 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 
 		const pool = getPool();
 		const { rows } = await pool.query<{ id: string }>(
+			// Zwei Sorten von Verlust im Problemzeitraum, beide gehören
+			// nachgedruckt: (1) als gedruckt verbucht, aber nie herausgekommen
+			// (Drucker meldete den Fehler erst danach); (2) verfallen, weil die
+			// Störung länger dauerte als die Altersgrenze (jobExpiry.ts) -- die
+			// wurden nie gedruckt und wären ohne diesen Zweig endgültig weg.
+			// Die Kopien starten frisch (expired_at null, created_at jetzt) und
+			// sind damit wieder auslieferbar.
 			`insert into print_jobs (print_instance_id, order_line_id, order_id, station_id, kind)
 			select print_instance_id, order_line_id, order_id, station_id, kind
 			from print_jobs
-			where print_instance_id = $1 and printed_at is not null and printed_at >= to_timestamp($2 / 1000.0)
+			where print_instance_id = $1
+			  and (
+			    (printed_at is not null and printed_at >= to_timestamp($2 / 1000.0))
+			    or (expired_at is not null and created_at >= to_timestamp($2 / 1000.0))
+			  )
 			returning id`,
 			[params.data.id, body.data.since]
 		);
@@ -413,9 +432,14 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		const settings = await loadBonSettings(pool, instanceRows[0].event_id);
 
 		async function collectJobs() {
+			// Rückstau-Schutz: erst Überfälliges aussortieren, dann ausliefern.
+			// Sonst läuft nach einer längeren Unterbrechung der ganze Altbestand
+			// auf Papier (real: 4313 Bons in 10 Minuten) und begräbt die
+			// aktuellen Bons darunter -- siehe printing/jobExpiry.ts.
+			await expireStaleJobs(pool);
 			const { rows: jobRows } = await pool.query<PrintJobRow & { created_at: Date }>(
 				`select ${PRINT_JOB_COLUMNS}, created_at from print_jobs
-				where print_instance_id = $1 and printed_at is null
+				where print_instance_id = $1 and ${deliverableCondition()}
 				order by created_at
 				limit 20`,
 				[params.data!.id]

@@ -22,6 +22,12 @@ export interface PrintInstance {
 	lastError: string | null;
 	lastErrorAt: number | null;
 	pendingJobs: number;
+	/**
+	 * Aufträge, die zu alt zum Drucken waren (Rückstau-Schutz, Server:
+	 * printing/jobExpiry.ts). Nicht gedruckt, aber auch nicht verloren --
+	 * der Nachdruck an der Ausgabestelle reiht sie wieder ein.
+	 */
+	expiredJobs: number;
 }
 
 /** Gekoppelter lokaler Druck-Agent (Ebene 8, Stufe 2). */

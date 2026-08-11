@@ -47,7 +47,10 @@ test('Direktverkauf: Bon verkaufen, an der Ausgabestelle mit Prioritäts-Badge s
 	await expect(page.getByText(/^Bon\s/)).toBeVisible({ timeout: 10000 });
 	const ticketText = await page.locator('.ticket-hint').innerText();
 	const ticketLabel = ticketText.replace('Bon ', '').trim();
-	expect(ticketLabel).toMatch(/^Tisch \d+$/);
+	// "DV-9001", nicht "Tisch 9001" (Migration 0020, hands-on gemeldet
+	// 2026-08-10): ein Direktverkauf hat keinen Tisch, und an der Ausgabe
+	// stehen beide Sorten nebeneinander -- sie müssen unterscheidbar sein.
+	expect(ticketLabel).toMatch(/^DV-\d+$/);
 
 	await page.getByRole('button', { name: 'Als bezahlt markieren' }).click();
 	await expect(page.getByRole('heading', { name: new RegExp(`^Bon Nr\\. ${ticketLabel}$`) })).toBeVisible({ timeout: 10000 });

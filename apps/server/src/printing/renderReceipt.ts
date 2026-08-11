@@ -28,7 +28,7 @@ export interface ReceiptLine {
 }
 
 export interface ReceiptData {
-	/** Bon-/Ticketnummer (z. B. "Tisch 9013") -- dieselbe Anzeige wie am POS-Kasse-Bildschirm und an den Ausgabestellen. */
+	/** Bon-/Ticketnummer (z. B. "DV-9013") -- dieselbe Anzeige wie am POS-Kasse-Bildschirm und an den Ausgabestellen. */
 	ticketLabel: string;
 	/** Name der Ausgabestelle im Modus "pro Ausgabestelle" -- null im Modus "Einzelbon" (dann stehen alle Positionen der Bestellung drauf, unabhängig von der Station). */
 	stationName: string | null;
