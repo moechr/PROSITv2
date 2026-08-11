@@ -159,6 +159,28 @@ describe.skipIf(!process.env.DATABASE_URL)('spooler (transport=network)', () => 
 		}
 	});
 
+	it('sendToNetworkPrinter wartet nicht auf die Zeitüberschreitung, wenn der Drucker etwas zurückschickt', async () => {
+		// Real gemessen (2026-08-11): 5010 ms je Bon gegen eine Gegenstelle,
+		// die antwortet, gegenüber 1 ms gegen eine stumme. Ursache war die
+		// ungelesene Antwort -- eine angehaltene Leseseite lässt 'end'/'close'
+		// nie eintreten, der Socket lief in die Zeitüberschreitung. Der Bon war
+		// längst gedruckt, nur die Bestätigung kam 5 Sekunden zu spät.
+		const server = net.createServer((socket) => {
+			socket.on('data', () => {});
+			socket.on('end', () => socket.end('OK\n'));
+		});
+		await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+		const port = (server.address() as net.AddressInfo).port;
+
+		try {
+			const started = Date.now();
+			await sendToNetworkPrinter('127.0.0.1', port, Buffer.from([0x41, 0x42]), 3000);
+			expect(Date.now() - started).toBeLessThan(1000);
+		} finally {
+			await new Promise<void>((resolve) => server.close(() => resolve()));
+		}
+	});
+
 	it('sendToNetworkPrinter wertet einen Drucker, der die Verbindung offen lässt, als Erfolg (kein Doppeldruck)', async () => {
 		// Etliche Bondrucker nehmen den Auftrag entgegen, antworten nichts und
 		// schließen die Verbindung nicht von sich aus. Würde erst 'close' als

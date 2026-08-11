@@ -129,6 +129,26 @@ describe('writeToTarget', () => {
 		await expect(writeToTarget('tcp:127.0.0.1:1', Buffer.from('x'))).rejects.toThrow(/127\.0\.0\.1:1/);
 	});
 
+	it('wartet nicht auf die Zeitueberschreitung, wenn der Drucker etwas zurueckschickt', async () => {
+		// Real gemessen (2026-08-11): 5010 ms je Bon statt 1 ms. Ursache war
+		// die ungelesene Antwort -- eine angehaltene Leseseite laesst 'end' und
+		// 'close' nie eintreten, der Socket lief in die Zeitueberschreitung.
+		// Der Bon war da, nur die Bestaetigung kam 5 Sekunden zu spaet und der
+		// naechste Bon startete erst danach.
+		const server = createServer((socket) => {
+			socket.on('data', () => {});
+			socket.on('end', () => socket.end('OK\n'));
+		});
+		const port = await listen(server);
+		try {
+			const started = Date.now();
+			await writeToTarget(`tcp:127.0.0.1:${port}`, Buffer.from('BON'));
+			expect(Date.now() - started).toBeLessThan(1000);
+		} finally {
+			server.close();
+		}
+	});
+
 	it('weist ein tcp:-Ziel ohne Port zurueck, statt still einen anzunehmen', async () => {
 		// Ein stillschweigend ergaenzter 9100 waere bei einem Vertipper der
 		// Unterschied zwischen "druckt nicht" und "druckt woanders".

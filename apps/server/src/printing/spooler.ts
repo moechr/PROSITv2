@@ -87,6 +87,15 @@ export function sendToNetworkPrinter(
 			if (!hadError) done();
 		});
 		socket.connect(port, host, () => {
+			// Antwort des Geräts wegwerfen -- aber LESEN. Ohne das bleibt die
+			// Leseseite angehalten, ungelesene Bytes stauen sich im Puffer, und
+			// 'end'/'close' treten nie ein: der Socket läuft stattdessen in die
+			// Zeitüberschreitung oben. Gemessen (2026-08-11): 5010 ms je Bon
+			// gegen eine Gegenstelle, die etwas zurückschickt, gegenüber 1 ms
+			// gegen eine stumme. Der Bon lag dabei längst im Drucker -- nur die
+			// Bestätigung kam 5 Sekunden zu spät, und der nächste Job startete
+			// erst danach.
+			socket.resume();
 			socket.end(bytes, () => {
 				flushed = true;
 			});
