@@ -87,6 +87,8 @@ export interface EventSettings {
 	tipAsChangeEnabled: boolean;
 	graceHoldEnabled: boolean;
 	keepUnprintedVisible: boolean;
+	/** Trotz zu geringem Bestand buchen -- der Bestand laeuft dann ins Negative (Server: Migration 0022). */
+	allowOversell: boolean;
 	/** Bestätigungsdialog vor "Als bezahlt markieren" (Ebene 11, Bassist-Vorbild `payment.confirm`, hands-on gemeldet 2026-08-08) -- gegen Fehltipps beim Kassieren. */
 	confirmBeforePayment: boolean;
 	/** Direktverkauf/Bon-Verkauf (Ebene 11, hands-on gemeldet 2026-08-08) -- blendet den Kasse-Zugang in der Bedienung erst ein, wenn hier eingeschaltet. */
@@ -102,6 +104,7 @@ const DEFAULT_EVENT_SETTINGS: EventSettings = {
 	tipAsChangeEnabled: false,
 	graceHoldEnabled: false,
 	keepUnprintedVisible: false,
+	allowOversell: false,
 	confirmBeforePayment: false,
 	direktverkaufEnabled: false,
 	posKasseReceiptMode: 'aus',
@@ -172,6 +175,7 @@ class Catalog {
 				tipAsChangeEnabled: event.tipAsChangeEnabled,
 				graceHoldEnabled: event.graceHoldEnabled,
 				keepUnprintedVisible: event.keepUnprintedVisible,
+				allowOversell: event.allowOversell,
 				confirmBeforePayment: event.confirmBeforePayment,
 				direktverkaufEnabled: event.direktverkaufEnabled,
 				posKasseReceiptMode: event.posKasseReceiptMode,
@@ -226,6 +230,7 @@ class Catalog {
 				tipAsChangeEnabled: event.tipAsChangeEnabled,
 				graceHoldEnabled: event.graceHoldEnabled,
 				keepUnprintedVisible: event.keepUnprintedVisible,
+				allowOversell: event.allowOversell,
 				confirmBeforePayment: event.confirmBeforePayment,
 				direktverkaufEnabled: event.direktverkaufEnabled,
 				posKasseReceiptMode: event.posKasseReceiptMode,

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import ServerLineEditor from '$lib/components/ServerLineEditor.svelte';
+	import Spinner from '$lib/components/Spinner.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
+	import { createPendingTracker } from '$lib/pendingActions.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { clockSync } from '$lib/clockSync.svelte';
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
@@ -29,8 +31,13 @@
 		mayChangePrice = true
 	}: {
 		orders: ServerOrder[];
-		onCancel: (lineId: string) => void;
-		onEdit: (lineId: string, edit: { note: string | null; priceOverride: number | null }) => void;
+		/**
+		 * Darf ein Promise zurückgeben -- die Wartezustands-Anzeige läuft
+		 * genau so lange, wie es offen ist (inklusive des Neuladens danach,
+		 * denn erst dann sieht man das Ergebnis).
+		 */
+		onCancel: (lineId: string) => void | Promise<void>;
+		onEdit: (lineId: string, edit: { note: string | null; priceOverride: number | null }) => void | Promise<void>;
 		/** Aus/an je nach Kontext: in "Meine Bestellungen" sind ohnehin schon alle Bestellungen die eigenen — der Filter wäre dort ein wirkungsloses Bedienelement. */
 		showFilter?: boolean;
 		/** Tischname statt Kellnername in der Kopfzeile — in einer tischübergreifenden Ansicht ist der Tisch die relevante Zusatzinfo, nicht "ich selbst". */
@@ -194,8 +201,29 @@
 	 * Station sichtbar (Ebene 1: "ein Storno verschwindet nie kommentarlos"),
 	 * ein Fehltipp soll das nicht ungefragt auslösen können.
 	 */
+	/**
+	 * Rückmeldung für Stornieren und Bearbeiten (hands-on gemeldet,
+	 * 2026-08-10: Wartezustände waren nur an den Ausgabestellen sichtbar).
+	 *
+	 * Vorher passierte nach dem Bestätigen sichtbar NICHTS, bis Server-Antwort
+	 * und Neuladen durch waren -- auf einer wackligen Verbindung bis zu acht
+	 * Sekunden. Der Knopf blieb dabei tippbar, ein ungeduldiger zweiter Tap
+	 * lief also in "Position ist bereits abgeschlossen".
+	 *
+	 * Derselbe Tracker wie an den Ausgabestellen, damit sich die App überall
+	 * gleich anfühlt: Spinner ab dem ersten Moment, deutlichere Kennzeichnung
+	 * ab drei Sekunden.
+	 */
+	const pending = createPendingTracker();
+
 	function confirmCancel(line: ServerLine) {
-		if (confirm(`${line.qty}× "${line.name}" wirklich stornieren?`)) onCancel(line.lineId);
+		if (pending.has(line.lineId)) return;
+		if (!confirm(`${line.qty}× "${line.name}" wirklich stornieren?`)) return;
+		pending.run(line.lineId, () => onCancel(line.lineId));
+	}
+
+	function applyEdit(lineId: string, edit: { note: string | null; priceOverride: number | null }) {
+		pending.run(lineId, () => onEdit(lineId, edit));
 	}
 
 	function editHint(line: ServerLine): string | null {
@@ -295,7 +323,7 @@
 			<div class="line-right">
 				<StatusChip variant={statusVariant[line.status]} label={statusLabel[line.status]} />
 				{#if line.status === 'offen' && isBeforeRelease(line, now)}
-					<button class="edit" onclick={() => (editingLineId = line.lineId)}>
+					<button class="edit" onclick={() => (editingLineId = line.lineId)} disabled={pending.has(line.lineId)}>
 					<svg
 						viewBox="0 0 24 24"
 						width="14"
@@ -314,7 +342,20 @@
 				</button>
 				{/if}
 				{#if line.status !== 'serviert' && line.status !== 'storniert'}
-					<button class="cancel" onclick={() => confirmCancel(line)}>stornieren</button>
+					<button
+						class="cancel"
+						class:is-slow={pending.isSlow(line.lineId)}
+						onclick={() => confirmCancel(line)}
+						disabled={pending.has(line.lineId)}
+						title={pending.isSlow(line.lineId) ? 'Wird gesendet – dauert länger als gewöhnlich' : undefined}
+					>
+						{#if pending.has(line.lineId)}
+							<Spinner size={13} />
+							{pending.isSlow(line.lineId) ? 'dauert länger…' : 'storniert…'}
+						{:else}
+							stornieren
+						{/if}
+					</button>
 				{/if}
 			</div>
 		</div>
@@ -411,7 +452,7 @@
 	<ServerLineEditor
 		line={editingLine}
 		{mayChangePrice}
-		onApply={(edit) => onEdit(editingLine.lineId, edit)}
+		onApply={(edit) => applyEdit(editingLine.lineId, edit)}
 		onClose={() => (editingLineId = null)}
 	/>
 {/if}
@@ -615,6 +656,21 @@
 		font-size: 0.85rem;
 		font-weight: 600;
 		cursor: pointer;
+		/* Spinner und Text nebeneinander, ohne dass die Zeile springt. */
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+
+	.cancel:disabled,
+	.edit:disabled {
+		cursor: default;
+		opacity: 0.7;
+	}
+
+	/* Ab drei Sekunden deutlicher werden -- bis dahin genügt der Spinner. */
+	.cancel.is-slow {
+		color: var(--color-warn);
 	}
 
 	/* Zusammengefasste Zeile für mehrere gleiche Positionen (hands-on

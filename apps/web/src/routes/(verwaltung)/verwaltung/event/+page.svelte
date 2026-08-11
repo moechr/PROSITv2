@@ -32,6 +32,7 @@
 	let keepUnprintedVisible = $state(false);
 	let confirmBeforePayment = $state(false);
 	let direktverkaufEnabled = $state(false);
+	let allowOversell = $state(false);
 
 	async function load() {
 		loading = true;
@@ -45,6 +46,7 @@
 			keepUnprintedVisible = event.keepUnprintedVisible;
 			confirmBeforePayment = event.confirmBeforePayment;
 			direktverkaufEnabled = event.direktverkaufEnabled;
+			allowOversell = event.allowOversell;
 			error = null;
 		} catch (err) {
 			error = friendlyError(err, 'Event konnte nicht geladen werden');
@@ -122,7 +124,8 @@
 			graceHoldEnabled,
 			keepUnprintedVisible,
 			confirmBeforePayment,
-			direktverkaufEnabled
+			direktverkaufEnabled,
+			allowOversell
 		};
 		try {
 			await saveEvent(patch);
@@ -211,6 +214,17 @@
 			<p class="field-hint">
 				Blendet in der Bedienung eine eigene Kasse ein: Artikel wählen, sofort kassieren, Bon mit Nummer drucken -- der
 				Gast holt sich die Ware damit an der zuständigen Ausgabestelle ab, ohne dass dort Geld fließt.
+			</p>
+
+			<label class="checkbox-field">
+				<input type="checkbox" bind:checked={allowOversell} />
+				Ausverkauftes trotzdem bestellbar
+			</label>
+			<p class="field-hint">
+				Der gezählte Bestand stimmt selten genau: jemand holt eine Kiste, ohne sie zu buchen, oder der Anfangsbestand war
+				geschätzt. Mit dieser Einstellung wird trotzdem gebucht, statt die Position als ausverkauft abzulehnen. Der
+				Bestand läuft dabei ins Minus -- „−3“ heißt dann „drei mehr verkauft als gezählt“ und ist genau der Hinweis, den
+				die Nachzählung braucht.
 			</p>
 
 			<button type="submit" disabled={saving}>Speichern</button>

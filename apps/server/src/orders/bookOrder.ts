@@ -70,7 +70,14 @@ async function bookLine(
 	client: PoolClient,
 	orderId: string,
 	line: IncomingOrderLine,
-	savepointIndex: number
+	savepointIndex: number,
+	/**
+	 * Trotz zu geringem Bestand buchen (Event-Einstellung `allow_oversell`,
+	 * Migration 0022). Der gezählte Bestand stimmt auf einem Fest regelmäßig
+	 * nicht -- die Bedienung sieht die Ware stehen, das System sagt
+	 * "ausverkauft", und der Verkauf steht.
+	 */
+	allowOversell: boolean
 ): Promise<'gebucht' | 'ausverkauft'> {
 	const savepoint = `line_${savepointIndex}`;
 	await client.query(`savepoint ${savepoint}`);
@@ -80,7 +87,11 @@ async function bookLine(
 		'select id, stock from products where id = any($1::uuid[]) for update',
 		[leafIds]
 	);
-	const insufficient = locked.rows.some((r) => r.stock !== null && r.stock < line.qty);
+	// Der Bestand läuft dabei bewusst ins Negative statt bei null zu klemmen:
+	// "-3" sagt ehrlich "drei mehr verkauft als gezählt" und ist ein
+	// brauchbarer Hinweis für die Nachzählung. Geklemmt wäre die Information
+	// weg.
+	const insufficient = !allowOversell && locked.rows.some((r) => r.stock !== null && r.stock < line.qty);
 
 	let result: 'gebucht' | 'ausverkauft';
 	if (insufficient) {
@@ -159,6 +170,15 @@ export async function bookOrder(client: PoolClient, order: IncomingOrder): Promi
 	}
 	const eventId = table.rows[0].event_id;
 
+	// Einmal je Bestellung lesen, nicht je Position: der Wert kann sich
+	// innerhalb einer Bestellung nicht ändern, und es sind sonst N Abfragen
+	// für dieselbe Antwort.
+	const eventSettings = await client.query<{ allow_oversell: boolean }>(
+		'select allow_oversell from events where id = $1',
+		[eventId]
+	);
+	const allowOversell = eventSettings.rows[0]?.allow_oversell ?? false;
+
 	await client.query(
 		'insert into orders (id, event_id, table_id, staff_id, waiter_name) values ($1, $2, $3, $4, $5)',
 		[order.id, eventId, order.tableId, order.staffId ?? null, order.waiterName ?? null]
@@ -166,7 +186,7 @@ export async function bookOrder(client: PoolClient, order: IncomingOrder): Promi
 
 	const results: BookedLineResult[] = [];
 	for (const [index, line] of order.lines.entries()) {
-		const result = await bookLine(client, order.id, line, index);
+		const result = await bookLine(client, order.id, line, index, allowOversell);
 		results.push({ lineId: line.id, result });
 	}
 

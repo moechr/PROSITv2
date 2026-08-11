@@ -15,6 +15,7 @@ export interface EventConfigPayload {
 		tipAsChangeEnabled: boolean;
 		graceHoldEnabled: boolean;
 		keepUnprintedVisible: boolean;
+		allowOversell: boolean;
 		confirmBeforePayment: boolean;
 		direktverkaufEnabled: boolean;
 	};
@@ -50,11 +51,12 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				tip_as_change_enabled: boolean;
 				grace_hold_enabled: boolean;
 				keep_unprinted_visible: boolean;
+				allow_oversell: boolean;
 				confirm_before_payment: boolean;
 				direktverkauf_enabled: boolean;
 			}>(
 				`select name, hybrid_mode_enabled, sofortabrechnung_enabled, tip_as_change_enabled,
-				        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, direktverkauf_enabled
+				        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, direktverkauf_enabled, allow_oversell
 				 from events where id = $1`,
 				[eventId]
 			),
@@ -140,6 +142,7 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 			tipAsChangeEnabled: eventRow.rows[0].tip_as_change_enabled,
 			graceHoldEnabled: eventRow.rows[0].grace_hold_enabled,
 			keepUnprintedVisible: eventRow.rows[0].keep_unprinted_visible,
+			allowOversell: eventRow.rows[0].allow_oversell,
 			confirmBeforePayment: eventRow.rows[0].confirm_before_payment,
 			direktverkaufEnabled: eventRow.rows[0].direktverkauf_enabled
 		},

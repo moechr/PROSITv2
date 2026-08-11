@@ -110,6 +110,77 @@ describe.skipIf(!process.env.DATABASE_URL)('bookOrder', () => {
 		}
 	});
 
+	/**
+	 * "Ausverkauftes trotzdem bestellbar" (Event-Einstellung `allow_oversell`,
+	 * Migration 0022, hands-on gewünscht 2026-08-10). Der gezählte Bestand
+	 * stimmt auf einem Fest regelmäßig nicht -- die Bedienung sieht die Ware
+	 * stehen, das System sagt "ausverkauft", und der Verkauf steht.
+	 */
+	describe('allow_oversell', () => {
+		async function setOversell(enabled: boolean) {
+			await pool.query('update events set allow_oversell = $2 where id = $1', [eventId, enabled]);
+		}
+
+		afterAll(() => setOversell(false));
+
+		it('lehnt ohne die Einstellung weiterhin ab -- die Bestandsführung soll bremsen, wo sie stimmt', async () => {
+			await setOversell(false);
+			const productId = await createProductWithStock(1);
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				const result = await bookOrder(client, orderFor(productId, 5));
+				await client.query('commit');
+				expect(result[0].result).toBe('ausverkauft');
+			} finally {
+				client.release();
+			}
+			const { rows } = await pool.query<{ stock: number }>('select stock from products where id = $1', [productId]);
+			expect(rows[0].stock).toBe(1); // unangetastet
+		});
+
+		it('bucht mit der Einstellung trotzdem und lässt den Bestand ins Minus laufen', async () => {
+			await setOversell(true);
+			const productId = await createProductWithStock(1);
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				const result = await bookOrder(client, orderFor(productId, 5));
+				await client.query('commit');
+				expect(result[0].result).toBe('gebucht');
+			} finally {
+				client.release();
+			}
+
+			// -4 statt bei 0 zu klemmen: das ist die ehrliche Aussage "vier mehr
+			// verkauft als gezählt" und genau der Hinweis, den die Nachzählung
+			// braucht. Geklemmt wäre die Information weg.
+			const { rows } = await pool.query<{ stock: number }>('select stock from products where id = $1', [productId]);
+			expect(rows[0].stock).toBe(-4);
+		});
+
+		it('rührt Produkte ohne Bestandsführung auch dann nicht an', async () => {
+			await setOversell(true);
+			const { rows: created } = await pool.query<{ id: string }>(
+				'insert into products (event_id, name, price, stock) values ($1, $2, $3, null) returning id',
+				[eventId, 'Ohne Bestandsführung', 5]
+			);
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				const result = await bookOrder(client, orderFor(created[0].id, 3));
+				await client.query('commit');
+				expect(result[0].result).toBe('gebucht');
+			} finally {
+				client.release();
+			}
+			const { rows } = await pool.query<{ stock: number | null }>('select stock from products where id = $1', [
+				created[0].id
+			]);
+			expect(rows[0].stock).toBeNull();
+		});
+	});
+
 	it('lehnt ein Kombiprodukt ab, wenn nur eine von zwei Zutaten ausreicht, ohne die andere zu dekrementieren', async () => {
 		const client = await pool.connect();
 		try {

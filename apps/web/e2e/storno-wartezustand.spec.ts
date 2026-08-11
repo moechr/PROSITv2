@@ -1,0 +1,57 @@
+import { expect, test } from '@playwright/test';
+
+/**
+ * Deckt einen hands-on gemeldeten Punkt ab (2026-08-10): Wartezustände waren
+ * nur an den Ausgabestellen sichtbar. Beim Stornieren aus der Bedienung
+ * heraus passierte nach dem Bestätigen sichtbar NICHTS, bis Server-Antwort
+ * und Neuladen durch waren -- auf einer wackligen Verbindung bis zu acht
+ * Sekunden. Der Knopf blieb dabei tippbar, ein ungeduldiger zweiter Tap lief
+ * also in "Position ist bereits abgeschlossen".
+ *
+ * Die Antwort wird künstlich verzögert: ohne Verzögerung ist der Zustand im
+ * Dev-Betrieb nach wenigen Millisekunden vorbei und damit nicht beobachtbar.
+ * Genau das ist aber der Fall, um den es geht.
+ */
+
+const TABLE = 'Tisch 3';
+const PRODUCT = 'Spezi 0,5l';
+const CANCEL_DELAY_MS = 1500;
+
+test('Stornieren zeigt einen Wartezustand und sperrt den Knopf, solange der Server antwortet', async ({
+	page
+}) => {
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/tables');
+
+	await page.getByRole('button', { name: TABLE }).click();
+	await page.waitForURL(/\/tables\/.+/);
+	await page.getByRole('tab', { name: 'Getränke', exact: true }).click();
+	await page.getByRole('button', { name: PRODUCT, exact: true }).click();
+	await page.getByRole('button', { name: 'Warenkorb' }).click();
+	await page.getByRole('button', { name: 'Bestellung senden' }).click();
+	await expect(page.getByRole('button', { name: 'Warenkorb' })).not.toHaveText(/[1-9]/, { timeout: 10000 });
+
+	await page.getByRole('button', { name: 'Status öffnen' }).click();
+
+	// Langsame Verbindung nachstellen -- nur für den Storno-Aufruf.
+	await page.route('**/order-lines/*/cancel', async (route) => {
+		await new Promise((r) => setTimeout(r, CANCEL_DELAY_MS));
+		await route.continue();
+	});
+
+	page.once('dialog', (dialog) => dialog.accept());
+	const cancelButton = page.getByRole('button', { name: 'stornieren' }).first();
+	await expect(cancelButton).toBeVisible({ timeout: 10000 });
+	await cancelButton.click();
+
+	// Währenddessen: sichtbare Rückmeldung UND gesperrt gegen den zweiten Tap.
+	const busyButton = page.locator('button.cancel', { hasText: /storniert…|dauert länger…/ }).first();
+	await expect(busyButton).toBeVisible({ timeout: 5000 });
+	await expect(busyButton).toBeDisabled();
+
+	// Danach ist die Position storniert -- der Wartezustand war kein Selbstzweck.
+	await expect(page.getByText('storniert').first()).toBeVisible({ timeout: 15000 });
+});
