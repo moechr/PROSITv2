@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { eventBus } from '../events/bus.js';
+import { publishAfterCommit } from '../events/bus.js';
 import { resolveLeafIngredientIds } from './bookOrder.js';
 
 export class LineNotFoundError extends Error {
@@ -51,6 +51,6 @@ export async function cancelLine(client: PoolClient, lineId: string): Promise<vo
 
 	await client.query("update order_lines set status = 'storniert', cancelled_at = now() where id = $1", [lineId]);
 
-	eventBus.publish({ type: 'orders' });
-	if (line.result === 'gebucht') eventBus.publish({ type: 'menu' });
+	publishAfterCommit(client, { type: 'orders' });
+	if (line.result === 'gebucht') publishAfterCommit(client, { type: 'menu' });
 }

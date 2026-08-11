@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
+import { commitAndPublish, discardPendingEvents } from '../events/bus.js';
 import { bookOrder, UnknownTableError } from '../orders/bookOrder.js';
 
 const orderLineSchema = z.object({
@@ -33,10 +34,11 @@ export function registerOrderRoutes(app: FastifyInstance) {
 		try {
 			await client.query('begin');
 			const results = await bookOrder(client, parsed.data);
-			await client.query('commit');
+			await commitAndPublish(client);
 			return reply.code(201).send({ orderId: parsed.data.id, lines: results });
 		} catch (err) {
 			await client.query('rollback');
+			discardPendingEvents(client);
 			if (err instanceof UnknownTableError) {
 				return reply.code(404).send({ error: 'unknown_table', message: err.message });
 			}

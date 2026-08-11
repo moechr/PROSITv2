@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { eventBus } from '../events/bus.js';
+import { publishAfterCommit } from '../events/bus.js';
 import { enqueueReceiptJobs, type PosKasseReceiptMode } from '../printing/enqueuePrintJob.js';
 
 export class TableNotFoundError extends Error {
@@ -181,7 +181,7 @@ export async function payTableLines(
 		}
 	}
 
-	eventBus.publish({ type: 'orders' });
+	publishAfterCommit(client, { type: 'orders' });
 
 	return { amount, tipAmount: roundedTip };
 }

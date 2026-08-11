@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
-import { eventBus } from '../events/bus.js';
+import { commitAndPublish, discardPendingEvents, eventBus } from '../events/bus.js';
 import { AlreadyServedError, cancelLine, LineNotFoundError } from '../orders/cancelLine.js';
 import { editLine, NotEditableError } from '../orders/editLine.js';
 import { getTableBill, getTableOverview, InvalidSelectionError, payTableLines, TableNotFoundError } from '../orders/payTable.js';
@@ -515,9 +515,10 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			for (const lineId of body.data.lineIds) {
 				await client.query(`update order_lines set ${setClauses.join(', ')} where id = $1`, [lineId, body.data.status]);
 			}
-			await client.query('commit');
+			await commitAndPublish(client);
 		} catch (err) {
 			await client.query('rollback');
+			discardPendingEvents(client);
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
 		} finally {
@@ -567,7 +568,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			const after = await client.query<{ count: string }>('select count(*) from print_jobs where order_line_id = $1', [
 				params.data.lineId
 			]);
-			await client.query('commit');
+			await commitAndPublish(client);
 
 			const enqueued = Number(after.rows[0].count) - Number(before.rows[0].count);
 			if (enqueued === 0) {
@@ -580,6 +581,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			return reply.send({ lineId: params.data.lineId, enqueued });
 		} catch (err) {
 			await client.query('rollback');
+			discardPendingEvents(client);
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
 		} finally {
@@ -603,10 +605,11 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		try {
 			await client.query('begin');
 			await printLine(client, params.data.lineId, body.data.scope);
-			await client.query('commit');
+			await commitAndPublish(client);
 			return reply.send({ lineId: params.data.lineId });
 		} catch (err) {
 			await client.query('rollback');
+			discardPendingEvents(client);
 			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message, lineId: err.lineId });
 			if (err instanceof NotPrintableError) return reply.code(409).send({ error: 'not_printable', message: err.message, lineId: err.lineId });
 			request.log.error(err);
@@ -634,10 +637,11 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		try {
 			await client.query('begin');
 			await printLines(client, body.data.lineIds, body.data.scope);
-			await client.query('commit');
+			await commitAndPublish(client);
 			return reply.send({ lineIds: body.data.lineIds });
 		} catch (err) {
 			await client.query('rollback');
+			discardPendingEvents(client);
 			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message, lineId: err.lineId });
 			if (err instanceof NotPrintableError) return reply.code(409).send({ error: 'not_printable', message: err.message, lineId: err.lineId });
 			request.log.error(err);
@@ -656,10 +660,11 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		try {
 			await client.query('begin');
 			await cancelLine(client, params.data.lineId);
-			await client.query('commit');
+			await commitAndPublish(client);
 			return reply.send({ lineId: params.data.lineId, status: 'storniert' });
 		} catch (err) {
 			await client.query('rollback');
+			discardPendingEvents(client);
 			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message, lineId: err.lineId });
 			if (err instanceof AlreadyServedError) return reply.code(409).send({ error: 'already_served', message: err.message });
 			request.log.error(err);
@@ -696,10 +701,11 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 				note: body.data.note ?? null,
 				priceOverride: body.data.priceOverride ?? null
 			});
-			await client.query('commit');
+			await commitAndPublish(client);
 			return reply.send({ lineId: params.data.lineId });
 		} catch (err) {
 			await client.query('rollback');
+			discardPendingEvents(client);
 			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message, lineId: err.lineId });
 			if (err instanceof NotEditableError) return reply.code(409).send({ error: 'not_editable', message: err.message });
 			request.log.error(err);
@@ -755,10 +761,11 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 				body.data.tipAmount ?? 0,
 				body.data.waiterName ?? null
 			);
-			await client.query('commit');
+			await commitAndPublish(client);
 			return reply.send(result);
 		} catch (err) {
 			await client.query('rollback');
+			discardPendingEvents(client);
 			if (err instanceof InvalidSelectionError) return reply.code(409).send({ error: 'invalid_selection', message: err.message });
 			throw err;
 		} finally {

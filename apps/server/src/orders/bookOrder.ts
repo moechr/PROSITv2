@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { eventBus } from '../events/bus.js';
+import { publishAfterCommit } from '../events/bus.js';
 
 export interface IncomingOrderLine {
 	id: string;
@@ -192,8 +192,9 @@ export async function bookOrder(client: PoolClient, order: IncomingOrder): Promi
 
 	// Nur hier (frischer Insert, nicht der Idempotenz-Replay oben) wirklich
 	// etwas passiert ist, das andere Clients interessiert.
-	eventBus.publish({ type: 'orders' });
-	if (results.some((r) => r.result === 'gebucht')) eventBus.publish({ type: 'menu' });
+	// Erst nach dem Commit verschicken -- siehe events/bus.ts.
+	publishAfterCommit(client, { type: 'orders' });
+	if (results.some((r) => r.result === 'gebucht')) publishAfterCommit(client, { type: 'menu' });
 
 	return results;
 }

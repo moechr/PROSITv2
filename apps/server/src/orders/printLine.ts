@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { eventBus } from '../events/bus.js';
+import { publishAfterCommit } from '../events/bus.js';
 import { updateAvgPrepTime } from '../menu/avgPrepTime.js';
 import { enqueuePrintJob } from '../printing/enqueuePrintJob.js';
 import { LineNotFoundError } from './cancelLine.js';
@@ -89,7 +89,7 @@ async function applyPrint(client: PoolClient, lineId: string, scope: PrintScope)
 
 export async function printLine(client: PoolClient, lineId: string, scope: PrintScope): Promise<void> {
 	await applyPrint(client, lineId, scope);
-	eventBus.publish({ type: 'orders' });
+	publishAfterCommit(client, { type: 'orders' });
 }
 
 /**
@@ -105,5 +105,5 @@ export async function printLine(client: PoolClient, lineId: string, scope: Print
  */
 export async function printLines(client: PoolClient, lineIds: string[], scope: PrintScope): Promise<void> {
 	for (const lineId of lineIds) await applyPrint(client, lineId, scope);
-	eventBus.publish({ type: 'orders' });
+	publishAfterCommit(client, { type: 'orders' });
 }

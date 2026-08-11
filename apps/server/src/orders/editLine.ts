@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { eventBus } from '../events/bus.js';
+import { publishAfterCommit } from '../events/bus.js';
 import { LineNotFoundError } from './cancelLine.js';
 
 export class NotEditableError extends Error {
@@ -67,5 +67,5 @@ export async function editLine(client: PoolClient, lineId: string, edit: LineEdi
 		unitPrice
 	]);
 
-	eventBus.publish({ type: 'orders' });
+	publishAfterCommit(client, { type: 'orders' });
 }

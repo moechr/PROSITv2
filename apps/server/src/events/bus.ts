@@ -37,3 +37,61 @@ class EventBus {
 }
 
 export const eventBus = new EventBus();
+
+/**
+ * Ereignisse, die erst NACH dem Commit rausgehen dürfen.
+ *
+ * Vorher meldeten die Domänenfunktionen (printLine, cancelLine, bookOrder …)
+ * ihre Änderung mitten in der offenen Transaktion:
+ *
+ *     begin
+ *     applyPrint()        -- geschrieben, für andere unsichtbar
+ *     eventBus.publish()  -- ALLE Clients laden jetzt neu
+ *     commit              -- erst hier wird es sichtbar
+ *
+ * Jeder Client lud damit einen Stand, in dem die gerade ausgelöste Änderung
+ * noch gar nicht enthalten sein KANN. Auf einer schnellen Verbindung gewann
+ * meist der Commit das Rennen und es fiel nicht auf; per HAR bei gedrosselter
+ * 3G-Verbindung eindeutig belegt (2026-08-11): die abgeschlossene Position
+ * blieb sekundenlang als offen stehen, und das verspätete Verschwinden ließ
+ * die Nachrückpause an scheinbar willkürlichen Stellen Lücken zeigen.
+ *
+ * Ein `reloadSeq` im Client half dagegen nicht: es entscheidet nach
+ * ANKUNFT, nicht danach, ob die Antwort einen veralteten Stand zeigt.
+ *
+ * Deshalb hier eine Sammelstelle pro Datenbankverbindung: die
+ * Domänenfunktionen melden weiterhin an, was sich geändert hat, aber
+ * verschickt wird es erst von `commitAndPublish()` -- also garantiert nach
+ * dem Commit. `WeakMap`, damit eine zurückgegebene Verbindung nichts
+ * festhält.
+ */
+const pending = new WeakMap<object, ServerEvent[]>();
+
+export function publishAfterCommit(client: object, event: ServerEvent) {
+	const list = pending.get(client);
+	if (list) list.push(event);
+	else pending.set(client, [event]);
+}
+
+/**
+ * Commit + Veröffentlichung in einem Schritt. Bewusst zusammen, damit nicht
+ * an einer der Aufrufstellen das Verschicken vergessen wird -- die
+ * Ereignisse wären dann still verloren, und die Oberflächen aktualisierten
+ * sich erst beim nächsten Poll.
+ */
+export async function commitAndPublish(client: { query(sql: string): Promise<unknown> }): Promise<void> {
+	await client.query('commit');
+	const events = pending.get(client);
+	if (!events) return;
+	pending.delete(client);
+	// Doppelte zusammenfassen: eine Batch-Aktion über N Zeilen meldet N-mal
+	// dasselbe "orders", ein einziges Event genügt allen Clients.
+	for (const type of new Set(events.map((e) => e.type))) {
+		eventBus.publish({ type } as ServerEvent);
+	}
+}
+
+/** Nach einem Rollback: nichts ist passiert, also darf auch nichts gemeldet werden. */
+export function discardPendingEvents(client: object) {
+	pending.delete(client);
+}
