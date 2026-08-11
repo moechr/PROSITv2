@@ -14,7 +14,8 @@
 		lineErrors,
 		supervision = false,
 		onPrint,
-		onPrintBatch
+		onPrintBatch,
+		onReprint
 	}: {
 		open: StationLine[];
 		/**
@@ -24,7 +25,8 @@
 		 * keepUnprintedVisible` einschaltbar) -- separat gereicht statt in
 		 * `open` gemischt, weil sie serverseitig bereits abgeschlossen sind:
 		 * kein "Bon drucken"-Button mehr, ein erneuter `onPrint`-Aufruf würde
-		 * dort nur einen 409 ("bereits abgeschlossen") auslösen.
+		 * dort nur einen 409 ("bereits abgeschlossen") auslösen -- dafür gibt
+		 * es `onReprint`, das nur einen Druckauftrag anlegt.
 		 */
 		pendingPrint?: StationLine[];
 		now: number;
@@ -43,6 +45,13 @@
 		onPrint: (lineId: string, scope: PrintScope) => void | Promise<void | boolean>;
 		/** Für "Alle Bons drucken" (mehrere Zeilen auf einmal) -- eine Transaktion, damit sie sich für das gruppierte Zurückholen als zusammengehörig erkennen lassen. */
 		onPrintBatch: (lineIds: string[], scope: PrintScope) => void | Promise<void | boolean>;
+		/**
+		 * Bon einer schon abgeschlossenen Position neu einreihen, ohne ihren
+		 * Status anzufassen -- der Ausweg für "kein Bon erzeugt" und "Bon zu
+		 * alt" (hands-on gemeldet, 2026-08-11). Fehlt die Angabe, bleibt es
+		 * beim reinen Hinweis ohne Knopf.
+		 */
+		onReprint?: (lineId: string) => void | Promise<void | boolean>;
 	} = $props();
 
 	/** Sperrt den jeweiligen Button, solange seine eigene Anfrage läuft -- siehe pendingActions.svelte.ts. */
@@ -324,17 +333,50 @@
 											{/if}
 										</div>
 										{#if pendingPrintOnly}
-											<!-- Serverseitig bereits "fertig", nur der Bon fehlt noch --
-											     kein Aktions-Button (ein erneuter Print-Aufruf würde am
-											     Server nur mit "bereits abgeschlossen" scheitern), nur ein
-											     reiner Statushinweis. -->
-											<span class="pending-print" title="Position ist fertig, der Bon wurde noch nicht gedruckt">
-												<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-													<circle cx="12" cy="12" r="9" />
-													<path d="M12 7v5l3 2" />
-												</svg>
-												nicht gedruckt
-											</span>
+											<!-- Serverseitig bereits "fertig", der Bon fehlt noch. Zwei
+											     GRUNDVERSCHIEDENE Lagen, die vorher beide nur "nicht
+											     gedruckt" sagten (hands-on gemeldet, 2026-08-11: "Was soll
+											     ich mit dem nicht gedruckt icon anfangen? ein retry wird
+											     mir nicht möglich sein?"):
+
+											     - 'queued': der Auftrag liegt bereit und kommt von selbst,
+											       sobald der Drucker wieder da ist. Nichts zu tun -- ein
+											       Knopf hier würde nur zu einem zweiten Bon führen.
+											     - sonst (kein Auftrag angelegt oder verfallen, weil zu
+											       alt): kommt NIE von selbst. Genau hier braucht es den
+											       Nachdruck, sonst wartet man vergeblich. -->
+											{#if line.printStatus === 'queued'}
+												<span class="pending-print" title="Der Druckauftrag liegt bereit und wird gedruckt, sobald der Drucker wieder erreichbar ist.">
+													<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+														<circle cx="12" cy="12" r="9" />
+														<path d="M12 7v5l3 2" />
+													</svg>
+													wartet auf Drucker
+												</span>
+											{:else if onReprint}
+												<button
+													class="reprint"
+													class:is-pending={pending.has(line.lineId)}
+													disabled={pending.has(line.lineId)}
+													onclick={() => pending.run(line.lineId, () => onReprint!(line.lineId))}
+													title={line.printStatus === 'expired'
+														? 'Der Bon war zu alt zum Drucken und kommt nicht mehr von selbst — hier neu einreihen.'
+														: 'Für diese Position wurde nie ein Bon erzeugt — hier nachträglich drucken.'}
+												>
+													{#if pending.has(line.lineId)}
+														<Spinner size={14} />
+														wird gesendet…
+													{:else}
+														<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+															<path d="M3 12a9 9 0 1 0 3-6.7" />
+															<path d="M3 4v5h5" />
+														</svg>
+														{line.printStatus === 'expired' ? 'Bon zu alt — neu drucken' : 'kein Bon — jetzt drucken'}
+													{/if}
+												</button>
+											{:else}
+												<span class="pending-print">nicht gedruckt</span>
+											{/if}
 										{:else}
 											<button
 												class="print-one"
@@ -634,6 +676,30 @@
 		font-size: 0.8rem;
 		font-weight: 600;
 		white-space: nowrap;
+	}
+
+	/* Durchgezogener Rahmen statt gestrichelt: hier ist etwas ZU TUN, im
+	   Gegensatz zum reinen "wartet auf Drucker" daneben. */
+	.reprint {
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+		padding: 0 var(--space-2);
+		min-height: var(--tap-min);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-warn);
+		background: var(--color-warn-bg);
+		color: var(--color-warn);
+		font-size: 0.8rem;
+		font-weight: 600;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+
+	.reprint:disabled {
+		cursor: default;
+		opacity: 0.7;
 	}
 
 	/* Gesperrt, solange die eigene Anfrage läuft (hands-on gemeldet,

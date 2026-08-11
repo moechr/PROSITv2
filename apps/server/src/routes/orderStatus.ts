@@ -6,6 +6,7 @@ import { AlreadyServedError, cancelLine, LineNotFoundError } from '../orders/can
 import { editLine, NotEditableError } from '../orders/editLine.js';
 import { getTableBill, getTableOverview, InvalidSelectionError, payTableLines, TableNotFoundError } from '../orders/payTable.js';
 import { NotPrintableError, printLine, printLines } from '../orders/printLine.js';
+import { enqueuePrintJob } from '../printing/enqueuePrintJob.js';
 
 /**
  * Response-Form bewusst deckungsgleich mit apps/web's ServerOrder/ServerLine
@@ -80,6 +81,7 @@ interface LineRow {
 	order_created_at: string;
 	print_job_id: string | null;
 	print_job_printed_at: string | null;
+	print_job_expired_at: string | null;
 	is_direktverkauf: boolean;
 }
 
@@ -106,12 +108,28 @@ function mapRowToLine(row: LineRow) {
 		// der zugeordneten Station, 0 falls keine zugeordnet) — der Client zeigt
 		// damit "noch änderbar" vs. "schon an der Station, nur stornierbar" an.
 		releasedAt: toEpochMs(row.released_at),
-		// null = für diese Position wurde nie ein Druck-Job angelegt (z. B. der
-		// Station ist kein Drucker zugeordnet) -- der Client zeigt das Drucker-Icon
-		// dann gar nicht erst (hands-on gemeldet, 2026-08-05: "nur im aktuellen
-		// Arbeitsablauf mit den Bons"). 'queued' = Job wartet noch auf einen
-		// lokalen Druck-Client, 'printed' = per DELETE /print-jobs/:id bestätigt.
-		printStatus: row.print_job_id === null ? null : row.print_job_printed_at !== null ? 'printed' : 'queued',
+		// Vier Zustände, weil sie für die Ausgabestelle vier VERSCHIEDENE
+		// Handlungen bedeuten (hands-on gemeldet, 2026-08-11: "Was soll ich mit
+		// dem nicht gedruckt icon anfangen? ein retry wird mir nicht möglich
+		// sein?"). Vorher waren die letzten drei nicht unterscheidbar:
+		//
+		// - null      es wurde nie ein Job angelegt (kein Drucker zugeordnet
+		//             oder die Station arbeitet papierlos) -- kommt nie von
+		//             selbst, nur ein neuer Auftrag hilft.
+		// - 'printed' bestätigt gedruckt (DELETE /print-jobs/:id).
+		// - 'queued'  wartet noch auf einen Druck-Client -- kommt von selbst,
+		//             sobald der Drucker wieder da ist. Nichts zu tun.
+		// - 'expired' war zu alt zum Drucken (printing/jobExpiry.ts) -- kommt
+		//             NIE mehr von selbst. Genau der Fall, der vorher als
+		//             "wartet" aussah und einen ewig warten ließ.
+		printStatus:
+			row.print_job_id === null
+				? null
+				: row.print_job_printed_at !== null
+					? 'printed'
+					: row.print_job_expired_at !== null
+						? 'expired'
+						: 'queued',
 		// Direktverkauf/Bon-Verkauf (Ebene 11): Gast wartet live vor Ort, im
 		// Gegensatz zur Tischbestellung, wo die Bedienung später serviert --
 		// der Client hebt diese Positionen hervor/priorisiert sie.
@@ -139,6 +157,7 @@ const lineSelect = `
 		coalesce(o.waiter_name, staff.name) as staff_name,
 		station.station_id,
 		print_job.id as print_job_id, print_job.printed_at as print_job_printed_at,
+		print_job.expired_at as print_job_expired_at,
 		r.is_direktverkauf
 	from order_lines ol
 	join orders o on o.id = ol.order_id
@@ -152,7 +171,7 @@ const lineSelect = `
 	-- Neuester Druck-Job dieser Position, falls einer existiert (Ebene 8) --
 	-- treibt das Drucker-Icon bei "Zuletzt fertig" an der Station.
 	left join lateral (
-		select pj.id, pj.printed_at from print_jobs pj where pj.order_line_id = ol.id order by pj.created_at desc limit 1
+		select pj.id, pj.printed_at, pj.expired_at from print_jobs pj where pj.order_line_id = ol.id order by pj.created_at desc limit 1
 	) print_job on true
 `;
 
@@ -508,6 +527,64 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		eventBus.publish({ type: 'orders' });
 
 		return reply.send({ lineIds: body.data.lineIds, status: body.data.status });
+	});
+
+	/**
+	 * Bon einer BEREITS abgeschlossenen Position neu einreihen (Ebene 8,
+	 * hands-on gemeldet 2026-08-11: "Was soll ich mit dem nicht gedruckt icon
+	 * anfangen? ein retry wird mir nicht möglich sein?").
+	 *
+	 * Genau der fehlende Ausweg: eine Position kann fertig sein, ohne dass je
+	 * ein Bon herauskam -- weil zu dem Zeitpunkt kein Drucker zugeordnet war
+	 * oder der Auftrag zu alt wurde (jobExpiry.ts). Beides löst sich NIE von
+	 * selbst, und `/print` hilft dort nicht: das schließt die Position ab und
+	 * scheitert bei einer bereits abgeschlossenen mit `NotPrintableError`.
+	 *
+	 * Deshalb ein eigener Weg, der ausschließlich einen Druckauftrag anlegt
+	 * und den Status NICHT anfasst. `enqueuePrintJob` bringt seine eigenen
+	 * Regeln mit (kein Drucker zugeordnet, Station arbeitet papierlos) -- gibt
+	 * es danach keinen neuen Auftrag, sagt die Antwort das ehrlich, statt
+	 * Erfolg zu melden und den Benutzer auf Papier warten zu lassen.
+	 */
+	app.post('/order-lines/:lineId/reprint', async (request, reply) => {
+		const params = z.object({ lineId: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rows } = await pool.query<{ product_id: string; status: string }>(
+			'select product_id, status from order_lines where id = $1',
+			[params.data.lineId]
+		);
+		if (rows.length === 0) return reply.code(404).send({ error: 'not_found' });
+
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			const before = await client.query<{ count: string }>('select count(*) from print_jobs where order_line_id = $1', [
+				params.data.lineId
+			]);
+			await enqueuePrintJob(client, params.data.lineId, rows[0].product_id);
+			const after = await client.query<{ count: string }>('select count(*) from print_jobs where order_line_id = $1', [
+				params.data.lineId
+			]);
+			await client.query('commit');
+
+			const enqueued = Number(after.rows[0].count) - Number(before.rows[0].count);
+			if (enqueued === 0) {
+				return reply.code(409).send({
+					error: 'no_printer',
+					message: 'Für diese Ausgabestelle ist kein Drucker zuständig — in der Verwaltung zuordnen.'
+				});
+			}
+			eventBus.publish({ type: 'orders' });
+			return reply.send({ lineId: params.data.lineId, enqueued });
+		} catch (err) {
+			await client.query('rollback');
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		} finally {
+			client.release();
+		}
 	});
 
 	/**

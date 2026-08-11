@@ -31,12 +31,13 @@ export interface ServerLine {
 	 */
 	releasedAt: number;
 	/**
-	 * null = für diese Position wurde nie ein Druck-Job angelegt (keine
-	 * zuständige Station mit Drucker) -- 'queued' wartet noch auf einen
-	 * lokalen Druck-Client, 'printed' wurde bestätigt (Ebene 8). Fehlt das
-	 * Feld ganz (ältere gecachte Antwort), wird es wie `null` behandelt.
+	 * null = es wurde nie ein Druckauftrag angelegt, 'queued' = wartet auf
+	 * einen Druck-Client (kommt von selbst), 'printed' = bestätigt gedruckt,
+	 * 'expired' = war zu alt zum Drucken (Server: printing/jobExpiry.ts) und
+	 * kommt NIE mehr von selbst. Fehlt das Feld ganz (ältere gecachte
+	 * Antwort), wird es wie `null` behandelt.
 	 */
-	printStatus?: 'queued' | 'printed' | null;
+	printStatus?: 'queued' | 'printed' | 'expired' | null;
 	/** Direktverkauf/Bon-Verkauf (Ebene 11) -- Gast wartet live vor Ort, anders als eine Tischbestellung. Fehlt das Feld ganz (ältere gecachte Antwort), wird es wie `false` behandelt. */
 	isDirektverkauf?: boolean;
 }

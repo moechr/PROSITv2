@@ -17,12 +17,13 @@
 		POLL_INTERVAL_MS,
 		SUPERVISION_STATION_ID,
 		fetchStationPrinterStatus,
+		reprintLine,
 		reprintSince,
 		type StationPrinterStatus,
 		type PrintScope,
 		type StationLine
 	} from '$lib/orderstate/api';
-	import { isOpen, type LineStatus } from '$lib/orderstate/orderStatus';
+	import { isOpen, type LineStatus, type ServerLine } from '$lib/orderstate/orderStatus';
 	import { startPolling } from '$lib/poll';
 	import { subscribeToEvents } from '$lib/sse';
 
@@ -265,6 +266,24 @@
 		}
 	}
 
+	/**
+	 * Bon einer bereits abgeschlossenen Position neu einreihen -- der Ausweg
+	 * aus "nicht gedruckt" (hands-on gemeldet, 2026-08-11). `handlePrint`
+	 * hilft dort nicht: das schließt ab und scheitert bei einer schon
+	 * abgeschlossenen Position.
+	 */
+	async function handleReprintLine(lineId: string): Promise<boolean> {
+		try {
+			await reprintLine(lineId);
+			await reload();
+			return true;
+		} catch (err) {
+			reportLineError(err, lineId, 'Nachdruck fehlgeschlagen');
+			if (!(err instanceof LineActionError)) loadError = friendlyError(err, 'Nachdruck fehlgeschlagen');
+			return false;
+		}
+	}
+
 	async function handlePrintBatch(lineIds: string[], scope: PrintScope): Promise<boolean> {
 		try {
 			await printLinesBatch(lineIds, scope);
@@ -296,8 +315,15 @@
 	 * "Offene Bestellungen" statt sofort in "Zuletzt fertig" zu wandern, bis
 	 * der zugehörige Druckauftrag wirklich durch ist (`printStatus === 'printed'`).
 	 */
-	function isUnprintedFinished(line: { status: string; printStatus?: 'queued' | 'printed' | null }): boolean {
-		return catalog.eventSettings.keepUnprintedVisible && line.status === 'fertig' && line.printStatus !== 'printed';
+	function isUnprintedFinished(line: ServerLine): boolean {
+		if (!catalog.eventSettings.keepUnprintedVisible) return false;
+		if (line.status !== 'fertig' || line.printStatus === 'printed') return false;
+		// Eine Ausgabestelle, die bewusst papierlos arbeitet (Migration 0023),
+		// erzeugt nie einen Bon -- dort wäre JEDE fertige Position dauerhaft
+		// "noch nicht gedruckt" und die Liste würde nie wieder leer. Das ist
+		// kein Rückstand, sondern die eingestellte Arbeitsweise.
+		const station = catalog.stations.find((s) => s.id === line.stationId);
+		return station?.printsBon !== false;
 	}
 
 	let openLines = $derived(lines.filter(({ line }) => isOpen(line)));
@@ -446,6 +472,7 @@
 				{supervision}
 				onPrint={handlePrint}
 				onPrintBatch={handlePrintBatch}
+				onReprint={handleReprintLine}
 			/>
 			</section>
 		{/if}

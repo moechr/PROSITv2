@@ -162,6 +162,20 @@ export async function printLine(lineId: string, scope: PrintScope): Promise<void
 }
 
 /**
+ * Bon einer BEREITS abgeschlossenen Position neu einreihen -- der Ausweg aus
+ * "nicht gedruckt" (hands-on gemeldet, 2026-08-11: "ein retry wird mir nicht
+ * möglich sein?").
+ *
+ * Bewusst nicht `printLine`: das schließt die Position ab und scheitert bei
+ * einer schon abgeschlossenen. Hier ändert sich der Status nicht, es entsteht
+ * nur ein neuer Druckauftrag.
+ */
+export async function reprintLine(lineId: string): Promise<void> {
+	const res = await fetchWithTimeout(`${apiBase}/order-lines/${lineId}/reprint`, { method: 'POST' });
+	if (!res.ok) await throwLineActionError(res, 'Nachdruck fehlgeschlagen');
+}
+
+/**
  * Mehrere Positionen als eine Aktion drucken/abschließen ("Alle Bons
  * drucken" pro Tisch, "alle" pro Produktgruppe in "Insgesamt herzustellen")
  * — eine Server-Transaktion für alle Zeilen statt einem Request pro Zeile,

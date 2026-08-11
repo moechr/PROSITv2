@@ -45,11 +45,29 @@ async function assignStation(request: APIRequestContext, stationName: string, pr
 	await request.patch(`${API_BASE}/stations/${station.id}/print-instance`, { data: { printInstanceId } });
 }
 
+/**
+ * Zuordnung VOR dem Test merken und danach exakt wiederherstellen.
+ *
+ * Vorher setzte das afterEach die Theke hart auf "kein Drucker" -- ein Wert,
+ * den dieser Test sich ausgedacht hatte, nicht der vorgefundene. Die
+ * Zuordnung ist aber geteilter Zustand der Dev-Datenbank: nach jedem
+ * e2e-Lauf stand die Theke ohne Drucker da, was den manuellen Betrieb
+ * lahmlegte und spätere Specs je nach Reihenfolge kippen ließ (2026-08-11
+ * beim Nachgehen wiederkehrender, wechselnder Fehlschläge gefunden).
+ */
+let thekePrinterBefore: string | null = null;
+
+test.beforeEach(async ({ request }) => {
+	const stations = await request.get(`${API_BASE}/stations`).then((r) => r.json());
+	thekePrinterBefore = stations.stations.find((s: { name: string }) => s.name === 'Theke')?.printInstanceId ?? null;
+});
+
 test.afterEach(async ({ request }) => {
 	await setEventPatch(request, { direktverkaufEnabled: false, posKasseReceiptMode: 'aus', posKassePrintInstanceId: null });
-	await assignStation(request, 'Theke', null);
+	await assignStation(request, 'Theke', thekePrinterBefore);
 	for (const id of createdInstanceIds) await request.delete(`${API_BASE}/print-instances/${id}`).catch(() => {});
-	createdInstanceIds = [];});
+	createdInstanceIds = [];
+});
 
 async function buyAtPosKasse(page: import('@playwright/test').Page, products: string[]) {
 	await page.goto('/');
