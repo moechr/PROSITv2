@@ -373,6 +373,43 @@
 		<span class="table-name">{table.displayName}</span>
 	</h1>
 
+	<!-- Direkt unter dem Tischnamen statt unter der langen Artikelliste
+	     (hands-on gemeldet, 2026-08-13: "das gerade abgeschickt feld
+	     verschwindet und es muss gescrollt werden, bis man es ganz sieht").
+	     Nach dem Senden schließt sich der Warenkorb, und die Bestätigung stand
+	     unterhalb des Bildschirmrands -- ausgerechnet in dem Moment, in dem die
+	     Bedienung wissen will, ob es geklappt hat. Bestätigte Bestellungen
+	     räumt die Outbox nach kurzer Zeit selbst weg; was hier stehen bleibt,
+	     wartet noch oder braucht eine Entscheidung (ausverkauft). -->
+	{#if tableOrders.length > 0}
+		<section class="orders">
+			<h2>Gerade abgeschickt</h2>
+			{#each tableOrders as order (order.id)}
+				<div class="order">
+					<div class="order-head">
+						<StatusChip variant={stateVariant[order.state]} label={stateLabel[order.state]} />
+						{#if order.state === 'abgelehnt'}
+							<button class="dismiss" onclick={() => outbox.dismiss(order.id)}>Entfernen</button>
+						{/if}
+					</div>
+					{#each order.lines as line (line.lineId)}
+						<div class="order-line">
+							<span>
+								{line.qty}× {line.name}
+								{#if line.note}
+									<span class="note">{line.note}</span>
+								{/if}
+							</span>
+							{#if line.result === 'ausverkauft'}
+								<StatusChip variant="crit" label="ausverkauft" />
+							{/if}
+						</div>
+					{/each}
+				</div>
+			{/each}
+		</section>
+	{/if}
+
 	{#if statusExpanded}
 		<section class="status-view">
 			{#if statusError}
@@ -467,34 +504,6 @@
 		<PaymentDialog {tableId} onClose={() => (paymentOpen = false)} onPaid={reloadStatus} />
 	{/if}
 
-	{#if tableOrders.length > 0}
-		<section class="orders">
-			<h2>Gerade abgeschickt</h2>
-			{#each tableOrders as order (order.id)}
-				<div class="order">
-					<div class="order-head">
-						<StatusChip variant={stateVariant[order.state]} label={stateLabel[order.state]} />
-						{#if order.state === 'abgelehnt'}
-							<button class="dismiss" onclick={() => outbox.dismiss(order.id)}>Entfernen</button>
-						{/if}
-					</div>
-					{#each order.lines as line (line.lineId)}
-						<div class="order-line">
-							<span>
-								{line.qty}× {line.name}
-								{#if line.note}
-									<span class="note">{line.note}</span>
-								{/if}
-							</span>
-							{#if line.result === 'ausverkauft'}
-								<StatusChip variant="crit" label="ausverkauft" />
-							{/if}
-						</div>
-					{/each}
-				</div>
-			{/each}
-		</section>
-	{/if}
 
 	{#if cartOpen}
 		<div class="cart-backdrop" onclick={() => (cartOpen = false)} role="presentation"></div>
@@ -805,9 +814,10 @@
 		font-weight: 600;
 	}
 
+	/* Steht jetzt oben statt unten -- Trennlinie deshalb nach unten. */
 	.orders {
-		padding: var(--space-4);
-		border-top: 1px solid var(--color-border);
+		padding: var(--space-3) var(--space-4);
+		border-bottom: 1px solid var(--color-border);
 	}
 
 	.orders h2 {
