@@ -448,7 +448,19 @@ Der UUID-Teil ist im Code umschifft. Der Service Worker lässt sich **nicht** um
 
 Ein Origin für beide Server statt zwei Subdomains: `/api/*` geht an Fastify (inkl. SSE unter `/api/events`, `flush_interval -1` gegen Pufferung), alles andere an SvelteKit — macht Requests same-origin, die bestehende CORS-Konfiguration am Server bleibt für den weiterhin möglichen Direkt-LAN-IP-Modus ohne Caddy bestehen. Domain zeigt per A-Record (über die Hetzner Cloud API gesetzt) auf die lokale LAN-IP — von außen nicht auflösbar erreichbar, das ist gewollt.
 
-Verifiziert: `https://prosit.moehome.de` lädt die App, `/api/health` und `/api/events` (SSE) funktionieren, ein kompletter Bestellvorgang (Login → Tisch → Bestellen → Senden) über die echte Domain wurde per Playwright durchgespielt. **Offener Rest:** Der Service-Worker-Test unter dieser HTTPS-Origin zeigt (erwartungsgemäß) noch 0 Registrierungen — `vite-plugin-pwa` registriert den Service Worker nur im Produktionsbuild, nicht im Dev-Server (`vite dev`). Die secure-context-Blockade selbst ist damit strukturell behoben; den eigentlichen Offline-App-Shell-Nutzen zeigt erst ein `vite build` + Serve dieses Builds hinter Caddy, das ist ein separater, noch nicht gemachter Schritt (Ebene 12).
+Verifiziert: `https://prosit.moehome.de` lädt die App, `/api/health` und `/api/events` (SSE) funktionieren, ein kompletter Bestellvorgang (Login → Tisch → Bestellen → Senden) über die echte Domain wurde per Playwright durchgespielt.
+
+**Der Service Worker — erstmals im echten Build geprüft (2026-08-12):** Bis dahin war der Offline-Nutzen der PWA reine Behauptung. `vite-plugin-pwa` erzeugt den Service Worker ausschließlich beim Bauen, im Dev-Server existiert er nicht — die gesamte bisherige Prüfung lief also an ihm vorbei. Beim ersten Test gegen einen echten `vite build` + `adapter-node`-Serve war er **kaputt, und zwar auf zwei Ebenen**:
+
+| Befund | Ursache | Behoben durch |
+|---|---|---|
+| Neuladen ohne Netz → Browser-Fehlerseite | Die Shell lag in keinem Cache. Die zuständige NetworkFirst-Regel bekam nie etwas zu speichern: die allererste Navigation läuft vor der Übernahme durch den Service Worker, und danach routet die App rein clientseitig — eine zweite Navigationsanfrage kommt nie. | Shell als expliziter Precache-Eintrag (`additionalManifestEntries: [{ url: '/' }]`) + `navigateFallback: '/'`, `vite.config.ts` |
+| Danach: jede Unterseite lud leer | SvelteKit adressiert Assets standardmäßig **relativ** (`./_app/...`). Dieselbe Shell für `/tables/<id>` ausgeliefert, suchte ihren eigenen Code unter `/tables/_app/...`. | `paths: { relative: false }`, `svelte.config.js` |
+| "Zum Homescreen hinzufügen" wurde nie angeboten | Das Manifest verwies auf `icon-192.png`/`icon-512.png` — beide gab es nicht (404). Ohne Icon ab 192 px bietet Chrome die Installation nicht an; iOS braucht zusätzlich `apple-touch-icon`. | Icons erzeugt (`tools/generate-icons.mts`), maskierbare Variante + `apple-touch-icon` ergänzt |
+
+Ebenfalls im echten Build nachgemessen statt angenommen: die Outbox übersteht einen **Neustart der App ohne Netz** (Bestellung bleibt sichtbar, wird nach Rückkehr des Netzes von selbst zugestellt), API-Anfragen fallen ohne Netz **nicht** auf die HTML-Shell zurück (`navigateFallbackDenylist` für `/api/` — sonst hielte die Outbox ein "erfolgreiches" HTML für eine Zustellung), und ein neuer Build erreicht ein laufendes Gerät von selbst: der neue Worker installiert im Hintergrund, die Seite lädt sich danach eigenständig neu (~10 s), der Warenkorb-Entwurf überlebt das (localStorage).
+
+Abgesichert durch eine **zweite, eigene Playwright-Suite gegen den Build** (`playwright.build.config.ts`, `e2e-build/`, eigener Port 4173): `npm run test:e2e:build`. Die Dev-Suite kann das strukturell nicht leisten, und beide Fixes wurden per Zurückdrehen als wirksam nachgewiesen.
 
 **Demo-Instanz — gebaut und lokal per Docker verifiziert (2026-08-06):** Vorführbare, von Produktiv-/Dev-Betrieb getrennte Instanz zum Zeigen (anderen Vereinen/Interessenten), ohne die Vereinsheim-Hardware aufzubauen. Ursprünglich für eine Cloud-VPS geplant (siehe Backlog-Einträge oben, jetzt durch diesen Abschnitt ersetzt) — hands-on umentschieden: **keine VPS vorhanden**, stattdessen Ziel-Plattform eine **Synology NAS mit Docker** (Paket "Container Manager"). Erreichbarkeit **nur per VPN**, kein öffentlicher Internet-Zugriff nötig ("ich geh per VPN drauf") — dadurch entfällt jede Port-Forwarding-/Exposure-Diskussion, das TLS-Zertifikat kommt trotzdem gültig per Hetzner-DNS-01 (derselbe Trick wie beim echten Produktivsystem, Ebene 12 oben: der A-Record zeigt auf eine private IP, die Zertifikatsausstellung selbst braucht nur ausgehende DNS-TXT-Beweisführung, keine eingehende Erreichbarkeit).
 
@@ -596,6 +608,13 @@ Bei ~20-30 Bestellungen/Minute und ~20 gleichzeitig aktiven Kellner-Geräten ist
 1. **Unit-Tests** (Vitest): Idempotenz-Deduplizierung, Zutaten-Minimum-Berechnung, Outbox-Zustandsautomat.
 2. **Integrationstests** gegen echte Postgres-Instanz: Race Condition auf letzte verfügbare Einheit gezielt provozieren, exakt eine erfolgreiche Buchung erwarten.
 3. **Härtetests** auf echtem Zwei-Knoten-Aufbau, seltener ausgeführt (vor jedem Fest): Primärknoten hart abschalten während laufender Bestellung, SSE-Verbindung kappen.
+
+**Zwei e2e-Suiten, zwei Zwecke:** `npx playwright test` klickt gegen die laufenden Dev-Server (48 Prüfungen, schneller Weg für alles Fachliche). `npm run test:e2e:build` baut und prüft den **echten Build** auf eigenem Port (7 Prüfungen, alles rund um Service Worker/Manifest/Offline-Start) — der Dev-Server hat keinen Service Worker, dort ist dieser Teil unsichtbar.
+
+**Zwei Stolperfallen, die beide zu Fehlerbildern führen, die nach kaputtem Programm aussehen:**
+
+- **Die Server-Tests brauchen einen gestoppten Dev-API-Server.** Sie arbeiten auf derselben Datenbank, und der laufende Server hat eigene Hintergrundarbeit darauf (Spooler, Aussortieren alter Druckaufträge). Der greift dann in die Testdaten: `attempts` steht auf 2 statt 1, oder ein gerade angelegter Drucker ist beim Einfügen schon wieder weg. Läuft der Server nicht, sind es reproduzierbar 137/137.
+- **Ein Test stellt her, was er braucht, und gibt zurück, was er vorgefunden hat.** Vorausgesetzte Standardwerte haben diese Suite inzwischen viermal reihenweise scheitern lassen (Drucker-Zuordnung, Event-Einstellungen, Lagerbestand, Änderungsfenster der Theke — Letzteres allein sieben Prüfungen auf einmal). Ein Seed-Wert ist keine Zusicherung: die Dev-Datenbank wird zwischendurch von Hand benutzt. Für den häufigsten Fall gibt es `e2e/thekeFenster.ts`.
 
 ## Bewusst weggelassen
 

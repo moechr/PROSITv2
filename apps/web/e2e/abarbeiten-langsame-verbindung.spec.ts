@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { thekeOhneAenderungsfenster } from './thekeFenster.js';
 
 /**
  * Wächter für das beobachtbare Verhalten bei langsamer Verbindung (hands-on
@@ -22,6 +23,10 @@ import { expect, test } from '@playwright/test';
 const PRODUCT = 'Spezi 0,5l';
 /** Grob 3G: reicht, damit ein Rennen zwischen Commit und Neuladen überhaupt sichtbar wird. */
 const LATENZ_MS = 300;
+
+// Setzt das Änderungsfenster der Theke auf 0 und stellt es danach wieder her
+// -- diese Prüfung braucht die Position sofort an der Ausgabestelle.
+thekeOhneAenderungsfenster();
 
 test('Abgearbeitete Position bleibt verschwunden, auch wenn die Verbindung langsam ist', async ({ page }) => {
 	const note = `langsam-${Date.now()}`;

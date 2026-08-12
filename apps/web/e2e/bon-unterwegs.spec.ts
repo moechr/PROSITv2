@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { thekeOhneAenderungsfenster } from './thekeFenster.js';
 
 /**
  * Deckt einen hands-on eingewandten Punkt ab (2026-08-12): "ich habe sorge,
@@ -29,6 +30,10 @@ async function theke(request: APIRequestContext) {
 	const { stations } = await request.get(`${API_BASE}/stations`).then((r) => r.json());
 	return stations.find((s: { name: string }) => s.name === 'Theke') as { id: string; printInstanceId: string | null };
 }
+
+// Setzt das Änderungsfenster der Theke auf 0 und stellt es danach wieder her
+// -- diese Prüfung braucht die Position sofort an der Ausgabestelle.
+thekeOhneAenderungsfenster();
 
 test('Abgeschlossene Position bleibt als "Bon unterwegs" stehen, statt still zu verschwinden', async ({
 	page,

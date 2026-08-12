@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { thekeOhneAenderungsfenster } from './thekeFenster.js';
 
 /**
  * Deckt Direktverkauf/Bon-Verkauf ab (Ebene 11, hands-on gemeldet,
@@ -26,6 +27,10 @@ const API_BASE_EVENT = 'http://localhost:3000';
  * zweimal gescheitert (Drucker-Zuordnung, Event-Einstellungen).
  */
 let keepUnprintedVorher: boolean | null = null;
+
+// Setzt das Änderungsfenster der Theke auf 0 und stellt es danach wieder her
+// -- diese Prüfung braucht die Position sofort an der Ausgabestelle.
+thekeOhneAenderungsfenster();
 
 test.beforeEach(async ({ request }) => {
 	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE_EVENT}/event`).then((r) => r.json());

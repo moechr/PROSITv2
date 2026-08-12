@@ -11,6 +11,10 @@
 		     an. Dateiname ist stabil (kein Content-Hash), siehe
 		     manifestFilename in vite.config.ts. -->
 		<link rel="manifest" href="/manifest.webmanifest" />
+		<!-- iOS liest die Icons des Manifests nicht; ohne dieses Tag bekommt ein
+		     iPad auf dem Startbildschirm einen Screenshot der Seite statt eines
+		     Icons. -->
+		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

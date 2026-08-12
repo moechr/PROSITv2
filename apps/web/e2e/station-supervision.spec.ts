@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { thekeOhneAenderungsfenster } from './thekeFenster.js';
 
 /**
  * Deckt die Supervisions-Ansicht ab (Ebene 11, hands-on gemeldet,
@@ -47,6 +48,10 @@ const API_BASE = 'http://localhost:3000';
  * Druck bestätigt ist. Ausdrücklich setzen statt den Standard annehmen.
  */
 let keepUnprintedVorher: boolean | null = null;
+
+// Setzt das Änderungsfenster der Theke auf 0 und stellt es danach wieder her
+// -- diese Prüfung braucht die Position sofort an der Ausgabestelle.
+thekeOhneAenderungsfenster();
 
 test.beforeEach(async ({ request }) => {
 	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());

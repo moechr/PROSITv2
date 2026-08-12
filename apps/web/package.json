@@ -11,6 +11,8 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"test": "vitest run",
 		"test:e2e": "playwright test",
+		"build:e2e": "vite build --mode e2e",
+		"test:e2e:build": "npm run build:e2e && playwright test -c playwright.build.config.ts",
 		"stress": "tsx stress/run.ts",
 		"stress:analyze": "tsx stress/analyze.ts",
 		"demo": "tsx demo/run.ts"

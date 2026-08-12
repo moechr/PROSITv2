@@ -15,6 +15,17 @@ const config = {
 		// vorgezogen, weil echtes SSR die Voraussetzung fürs
 		// Service-Worker-Manifest ist.
 		adapter: adapter(),
+		// Absolute Asset-Adressen (/_app/...) statt SvelteKits Standard, den
+		// relativen (./_app/...). Der Service Worker liefert bei fehlendem Netz
+		// für JEDE Route dieselbe eine Shell aus (navigateFallback, siehe
+		// vite.config.ts) -- mit relativen Pfaden rechnet die Shell ihre Basis
+		// aber aus der gerade aufgerufenen Adresse aus: unter
+		// "/tables/<id>" suchte sie ihren eigenen Code dann unter
+		// "/tables/_app/...". Ergebnis war eine komplett leere Seite, sobald man
+		// offline auf einer Unterseite neu lud -- also genau in der Lage, für
+		// die die Offlinefähigkeit da ist (im echten Build nachgestellt,
+		// 2026-08-12).
+		paths: { relative: false },
 		// SvelteKits eigener, dateibasierter Service-Worker-Mechanismus
 		// (src/service-worker.js) ist nicht in Benutzung -- @vite-pwa/sveltekit
 		// registriert stattdessen den generierten Workbox-Service-Worker manuell

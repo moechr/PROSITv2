@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { thekeOhneAenderungsfenster } from './thekeFenster.js';
 
 /**
  * Echter Klicker gegen die laufenden Dev-Server statt nur Typecheck/Unit-
@@ -25,6 +26,10 @@ async function sendOneUnit(page: Page) {
 	await page.getByRole('button', { name: 'Warenkorb' }).click();
 	await page.getByRole('button', { name: 'Bestellung senden' }).click();
 }
+
+// Setzt das Änderungsfenster der Theke auf 0 und stellt es danach wieder her
+// -- diese Prüfung braucht die Position sofort an der Ausgabestelle.
+thekeOhneAenderungsfenster();
 
 test('Bestellung erscheint per SSE fast live an der Station, nicht erst nach dem Poll-Fallback', async ({
 	browser

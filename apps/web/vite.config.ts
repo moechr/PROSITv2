@@ -2,6 +2,14 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 import { SvelteKitPWA } from '@vite-pwa/sveltekit';
 
+/**
+ * Kennung des Shell-Precache-Eintrags. Die Shell ("/") hat als einziger
+ * Eintrag keinen Inhalts-Hash im Namen -- ohne wechselnde Revision hielte ein
+ * Gerät die Shell des ersten Builds für immer fest und lüde nach einem Update
+ * Asset-Adressen, die es nicht mehr gibt.
+ */
+const shellRevision = Date.now().toString(36);
+
 export default defineConfig({
 	server: {
 		// 5183 ist projektweit die Dev-Adresse: Playwright (playwright.config.ts),
@@ -33,43 +41,43 @@ export default defineConfig({
 				display: 'fullscreen',
 				orientation: 'portrait',
 				start_url: '/',
+				lang: 'de',
+				// Erzeugt von tools/generate-icons.mts. Die beiden hier verwiesenen
+				// Dateien gab es schlicht nicht (404) -- und ohne ein Icon ab
+				// 192 px bietet Chrome "Zum Startbildschirm hinzufügen" gar nicht
+				// erst an, also den vorgesehenen Weg auf die Geräte (Ebene 9). Im
+				// Dev-Server unsichtbar, dort wird kein Manifest ausgeliefert.
 				icons: [
-					{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
-					{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }
+					{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+					{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+					// Android beschneidet Icons frei (Kreis/Squircle) -- ohne eigenes
+					// maskierbares Icon legt es das quadratische in einen weißen Kreis.
+					{ src: '/icon-512-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
 				]
 			},
 			workbox: {
+				globPatterns: ['**/*.{js,css,ico,png,svg,webp}'],
 				// Kein statisches HTML im Build (ssr=false, siehe routes/+layout.ts
 				// -- die Shell kommt dynamisch aus dem Node-Server, keine Datei, die
-				// globPatterns fänden könnte). Die naheliegende Lösung
-				// (`navigateFallback: '/'`) griff real getestet NICHT: sie
-				// registriert selbst eine NavigationRoute, gebunden an einen
-				// *precached* Eintrag für "/" -- den es mangels statischem HTML nie
-				// gibt. Diese NavigationRoute fängt aber trotzdem JEDE
-				// Navigationsanfrage zuerst ab (zuerst registrierte Route gewinnt
-				// bei Workbox), bevor die eigentlich gewünschte runtimeCaching-Regel
-				// unten je zum Zug kommt -- Ergebnis war ein sofortiger Fehlschlag
-				// statt eines Netzwerkversuchs. Ohne navigateFallback übernimmt
-				// ausschließlich diese eine Regel jede Navigation: online wird
-				// frisch geladen und die Antwort dabei in den "pages"-Cache gelegt,
-				// offline greift automatisch der zuletzt gecachte Stand. Da die App
-				// ohnehin rein clientseitig routet (identische Shell für jede
-				// Route), reicht ein einziger gecachter Eintrag für alle
-				// Navigationsziele.
-				globPatterns: ['**/*.{js,css,ico,png,svg,webp}'],
-				// @vite-pwa/sveltekit setzt navigateFallback sonst selbst auf "/",
-				// sobald der Schlüssel im workbox-Objekt fehlt (eigener sinnvoller
-				// SPA-Default für den Normalfall mit statischem HTML) -- hier
-				// explizit auf undefined, um genau das zu unterdrücken (s.
-				// Kommentar oben, warum das für diese App nicht funktioniert).
-				navigateFallback: undefined,
-				runtimeCaching: [
-					{
-						urlPattern: ({ request }) => request.mode === 'navigate',
-						handler: 'NetworkFirst',
-						options: { cacheName: 'pages' }
-					}
-				]
+				// globPatterns fänden könnte). Deshalb die Shell hier ausdrücklich
+				// als Precache-Eintrag anmelden: der Service Worker holt "/" beim
+				// Installieren einmal vom Server und legt es dazu. Erst damit ist
+				// überhaupt etwas da, worauf navigateFallback zeigen kann.
+				//
+				// Vorher stand hier eine NetworkFirst-Regel für Navigationen statt
+				// des Fallbacks. Die füllte ihren Cache aber nie: die allererste
+				// Navigation läuft zwangsläufig, BEVOR der Service Worker die Seite
+				// kontrolliert, und danach routet die App rein clientseitig -- eine
+				// zweite Navigationsanfrage kommt im Normalbetrieb nie. Der Cache
+				// blieb leer, und ein Neuladen ohne Netz landete auf der
+				// Browser-Fehlerseite (im echten Build nachgestellt, 2026-08-12).
+				additionalManifestEntries: [{ url: '/', revision: shellRevision }],
+				navigateFallback: '/',
+				// Im Festbetrieb liegt der Server same-origin unter /api (Caddy,
+				// infra/Caddyfile) -- ohne diese Ausnahme bekäme eine API-Anfrage
+				// die HTML-Shell zurück statt einer Antwort oder eines ehrlichen
+				// Netzfehlers. Die Outbox braucht den Fehler.
+				navigateFallbackDenylist: [/^\/api\//]
 			}
 		})
 	]

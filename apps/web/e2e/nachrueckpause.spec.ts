@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { thekeOhneAenderungsfenster } from './thekeFenster.js';
 
 /**
  * Deckt einen hands-on gemeldeten Punkt ab (2026-08-11): "die animation der
@@ -21,6 +22,10 @@ async function setGraceHold(request: APIRequestContext, enabled: boolean) {
 	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());
 	await request.patch(`${API_BASE}/event`, { data: { ...event, graceHoldEnabled: enabled } });
 }
+
+// Setzt das Änderungsfenster der Theke auf 0 und stellt es danach wieder her
+// -- diese Prüfung braucht die Position sofort an der Ausgabestelle.
+thekeOhneAenderungsfenster();
 
 test('Halte-Pause: die Fläche behält ihre Höhe, statt sofort zu schrumpfen', async ({ page, request }) => {
 	const { graceHoldEnabled: vorher } = await request.get(`${API_BASE}/event`).then((r) => r.json());
