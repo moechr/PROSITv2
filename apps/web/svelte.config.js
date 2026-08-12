@@ -14,7 +14,12 @@ const config = {
 		// Caddy -- ohnehin schon als Ebene-12-Entscheidung vorgesehen, jetzt nur
 		// vorgezogen, weil echtes SSR die Voraussetzung fürs
 		// Service-Worker-Manifest ist.
-		adapter: adapter(),
+		// Zielverzeichnis überschreibbar, damit der Testbau (`npm run
+		// build:e2e`, landet in `build-e2e/`) nicht den ausgelieferten Build in
+		// `build/` überschreibt. Genau das ist passiert: ein Testlauf hat
+		// mitten im Handy-Test den laufenden Produktionsserver ausgeknipst und
+		// durch einen Build mit anderer API-Adresse ersetzt (2026-08-12).
+		adapter: adapter({ out: process.env.BUILD_OUT || 'build' }),
 		// Absolute Asset-Adressen (/_app/...) statt SvelteKits Standard, den
 		// relativen (./_app/...). Der Service Worker liefert bei fehlendem Netz
 		// für JEDE Route dieselbe eine Shell aus (navigateFallback, siehe

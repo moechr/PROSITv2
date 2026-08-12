@@ -5,6 +5,7 @@
 	import { fetchStaff, type AdminStaff } from '$lib/admin/api';
 	import { friendlyError } from '$lib/friendlyError';
 	import { session } from '$lib/session.svelte';
+	import { cacheStaff, loadCachedStaff } from '$lib/staffCache';
 
 	/**
 	 * Personalauswahl jetzt an die echte `staff`-Tabelle angebunden statt der
@@ -38,22 +39,40 @@
 		{ id: 'verwaltung', label: 'Verwaltung' }
 	];
 
-	let staff = $state<AdminStaff[]>([]);
-	let loading = $state(true);
+	/**
+	 * Start aus der lokalen Kopie, nicht aus dem Netz (hands-on gemeldet,
+	 * 2026-08-12: "die personalübersicht lädt dauerhaft nach dem app killen
+	 * und öffnen"). Nach einem Neustart ohne Netz stand hier für immer
+	 * "Lädt…" -- und damit kam niemand mehr in die App zurück, obwohl alles
+	 * dahinter längst offlinefähig ist. Gewartet wird jetzt nur noch, wenn
+	 * gar nichts Gespeichertes da ist; sonst steht die Liste sofort und
+	 * frischt sich im Hintergrund auf.
+	 */
+	const gespeichert = loadCachedStaff();
+	let staff = $state<AdminStaff[]>(gespeichert);
+	let loading = $state(gespeichert.length === 0);
+	let ausSpeicher = $state(gespeichert.length > 0);
 	let loadError = $state<string | null>(null);
-	let userId = $state('');
+	let userId = $state(gespeichert[0]?.id ?? '');
 	let manualName = $state('');
-	let view = $state<ViewOption>('bedienung');
+	let view = $state<ViewOption>(gespeichert[0] ? roleToView[gespeichert[0].role] : 'bedienung');
 
 	onMount(async () => {
 		try {
-			staff = await fetchStaff();
-			if (staff.length > 0) {
-				userId = staff[0].id;
-				view = roleToView[staff[0].role];
+			const frisch = await fetchStaff();
+			const vorauswahlBehalten = userId !== '' && frisch.some((p) => p.id === userId);
+			staff = frisch;
+			cacheStaff(frisch);
+			ausSpeicher = false;
+			loadError = null;
+			if (!vorauswahlBehalten && frisch.length > 0) {
+				userId = frisch[0].id;
+				view = roleToView[frisch[0].role];
 			}
 		} catch (err) {
-			loadError = friendlyError(err, 'Personal konnte nicht geladen werden');
+			// Mit gespeicherter Liste ist das kein Fehler, sondern Normalbetrieb
+			// ohne Netz: die Namen stehen da, nur eben von vorhin.
+			if (staff.length === 0) loadError = friendlyError(err, 'Personal konnte nicht geladen werden');
 		} finally {
 			loading = false;
 		}
@@ -95,6 +114,11 @@
 					<option value={person.id}>{person.name}</option>
 				{/each}
 			</select>
+			{#if ausSpeicher}
+				<!-- Ehrlich sagen, woher die Namen kommen: wer gerade erst
+				     angelegt wurde, steht noch nicht dabei. -->
+				<p class="hint">Ohne Verbindung -- zuletzt bekannte Liste.</p>
+			{/if}
 		{:else}
 			<input type="text" placeholder="Name eingeben" bind:value={manualName} />
 			<p class="hint">Noch kein Personal angelegt -- Name frei eingeben, oder in der Verwaltung → Personal fest anlegen.</p>

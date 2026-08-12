@@ -1,5 +1,6 @@
 import { apiBase } from '../api';
 import { clockSync } from '../clockSync.svelte';
+import { fetchWithTimeout } from '../fetchWithTimeout';
 
 /**
  * `transport` = WIE der Drucker erreicht wird (Ebene 8, 2026-08-10) -- nicht
@@ -426,8 +427,17 @@ export interface AdminStaff {
 
 export type StaffInput = Omit<AdminStaff, 'id'>;
 
+/**
+ * Mit hartem Timeout, anders als die übrigen Verwaltungs-Aufrufe hier: an
+ * dieser Liste hängt der Anmeldebildschirm, und der ist das Erste, was ein
+ * Gerät nach einem Neustart zeigt. Ein `fetch` ohne Timeout kann bei
+ * abgerissener Verbindung minutenlang offen bleiben, statt zu scheitern --
+ * dann läuft auch kein `finally` beim Aufrufer, und die Seite hängt für immer
+ * auf "Lädt…" (hands-on am Handy gemeldet, 2026-08-12, nach App-Neustart im
+ * Flugmodus).
+ */
 export async function fetchStaff(): Promise<AdminStaff[]> {
-	const res = await ok(await fetch(`${apiBase}/staff`), 'Personal konnte nicht geladen werden');
+	const res = await ok(await fetchWithTimeout(`${apiBase}/staff`), 'Personal konnte nicht geladen werden');
 	const data = (await res.json()) as { staff: AdminStaff[] };
 	return data.staff;
 }

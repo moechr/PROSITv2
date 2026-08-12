@@ -2,6 +2,7 @@ node_modules/
 dist/
 build/
 build-verify*/
+build-e2e/
 .env
 .env.*
 !.env.example

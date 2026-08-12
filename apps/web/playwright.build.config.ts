@@ -37,7 +37,9 @@ export default defineConfig({
 		trace: 'retain-on-failure'
 	},
 	webServer: {
-		command: 'node build/index.js',
+		// Eigenes Verzeichnis, nicht `build/` -- dort liegt der ausgelieferte
+		// Build (siehe tools/build-e2e.mts).
+		command: 'node build-e2e/index.js',
 		env: { PORT: '4173' },
 		url: 'http://localhost:4173/',
 		// Kein Wiederverwenden: eine bereits laufende Instanz könnte einen
