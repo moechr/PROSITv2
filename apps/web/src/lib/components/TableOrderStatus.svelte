@@ -226,13 +226,39 @@
 		pending.run(lineId, () => onEdit(lineId, edit));
 	}
 
+	/**
+	 * Wie viele Sekunden bleiben noch, um spurlos zu ändern oder zu stornieren
+	 * (hands-on gewünscht, 2026-08-04: "der Bedienung soll sichtbar sein, wie
+	 * viel Zeit zum Ändern/Stornieren-ohne-Spuren noch bleibt").
+	 *
+	 * `now` läuft sekündlich mit und ist serverzeit-korrigiert (siehe oben) --
+	 * ohne das zählte die Anzeige gegen die Geräteuhr herunter, während der
+	 * Server nach seiner eigenen entscheidet.
+	 *
+	 * Aufgerundet: bei 0,4 verbleibenden Sekunden ist das Fenster gefühlt noch
+	 * offen, "0" zu zeigen wäre irreführend. Die Anzeige verschwindet, sobald
+	 * es wirklich zu ist -- dann greift der andere Zweig von `editHint`.
+	 */
+	function secondsLeftToEdit(line: ServerLine): number {
+		return Math.max(0, Math.ceil((line.releasedAt - now) / 1000));
+	}
+
 	function editHint(line: ServerLine): string | null {
 		// 'fertig' zählt hier schon als abgeschlossen: die Auslieferung läuft bei
 		// uns über einen Zuträger ohne Gerät, die Bedienung quittiert sie nicht
 		// im System (kein "serviert"-Schritt) — "noch änderbar"/"nur stornierbar"
 		// wäre für eine bereits fertige Position irreführend.
 		if (line.status === 'fertig' || line.status === 'serviert' || line.status === 'storniert') return null;
-		return isBeforeRelease(line, now) ? 'noch änderbar' : 'schon an der Station · nur stornierbar';
+		if (!isBeforeRelease(line, now)) return 'schon an der Station · nur stornierbar';
+		const left = secondsLeftToEdit(line);
+		// Die Aussage bleibt vorne stehen, die Frist kommt dahinter: "noch
+		// änderbar" ist das, was man wissen will, die Sekunden sind die
+		// Zusatzinformation. (Nebenbei bleibt der Text damit für alles
+		// suchbar, was auf "noch änderbar" prüft -- Menschen wie Tests.)
+		//
+		// Ohne die Zahl war es eine Aussage ohne Frist -- man erfuhr erst am
+		// fehlgeschlagenen Versuch, dass sie abgelaufen war.
+		return left > 0 ? `noch änderbar · ${left} s` : 'noch änderbar';
 	}
 
 	// Bearbeiten-Sheet: über alle (nicht nur gefilterte) Bestellungen suchen,

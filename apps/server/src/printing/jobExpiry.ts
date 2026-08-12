@@ -39,7 +39,16 @@ export const MAX_JOB_AGE = '30 minutes';
  * `alias` ist das Tabellen-Präfix der jeweiligen Abfrage ('' oder 'j.').
  */
 export function deliverableCondition(alias = ''): string {
-	return `${alias}printed_at is null and ${alias}expired_at is null and ${alias}created_at > now() - interval '${MAX_JOB_AGE}'`;
+	return [
+		`${alias}printed_at is null`,
+		`${alias}expired_at is null`,
+		// Arbeitsbon: der Auftrag entsteht beim Bestellen, darf aber erst nach
+		// dem Änderungsfenster heraus (Migration 0025). Vorher könnte die
+		// Bedienung noch spurlos stornieren -- ein schon gedruckter Bon
+		// bräuchte dagegen einen Storno-Bon hinterher.
+		`${alias}not_before <= now()`,
+		`${alias}created_at > now() - interval '${MAX_JOB_AGE}'`
+	].join(' and ');
 }
 
 /**

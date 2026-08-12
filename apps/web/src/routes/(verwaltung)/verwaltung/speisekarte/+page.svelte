@@ -458,6 +458,13 @@
 
 {#snippet productRow(product: AdminProduct, moveInfo?: { index: number; total: number })}
 	{@const variant = stockVariant(product.stock)}
+	<!-- Ein Gericht mit Zutaten hat KEINEN eigenen Bestand: gebucht und
+	     zurückgebucht wird über die Blatt-Zutaten (bookOrder.ts,
+	     `resolveLeafIngredientIds`). Eine Zahl an diesem Produkt bewirkt
+	     schlicht nichts -- und ist damit schlimmer als keine, weil sie
+	     Sicherheit vortäuscht. Real vorgefunden (2026-08-12): "Schnitzel mit
+	     Pommes" stand auf 12, obwohl der Wert nie geprüft wurde. -->
+	{@const stockUnused = product.ingredientIds.length > 0}
 	<li class="product-row">
 		<span class="name">{product.name}</span>
 		{#if !product.isPseudo && product.stationId === null}
@@ -466,16 +473,25 @@
 			</span>
 		{/if}
 		<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
-		<button
-			class="stock-badge variant-{variant}"
-			onclick={() => {
-				stockEditTarget = product;
-				stockError = '';
-			}}
-			aria-label="Bestand ändern"
-		>
-			{variant === 'unlimited' ? '∞' : product.stock}
-		</button>
+		{#if stockUnused}
+			<span
+				class="stock-badge variant-derived"
+				title="Bestand kommt aus den Zutaten ({product.ingredientIds.length}) -- ein eigener Wert an diesem Gericht wirkt nicht."
+			>
+				aus Zutaten
+			</span>
+		{:else}
+			<button
+				class="stock-badge variant-{variant}"
+				onclick={() => {
+					stockEditTarget = product;
+					stockError = '';
+				}}
+				aria-label="Bestand ändern"
+			>
+				{variant === 'unlimited' ? '∞' : product.stock}
+			</button>
+		{/if}
 		{#if moveInfo}
 			<button
 				class="icon-btn"
@@ -774,6 +790,19 @@
 		font-weight: 700;
 		font-size: 0.85rem;
 		cursor: pointer;
+	}
+
+	/* Kein Knopf, sondern eine Auskunft: hier gibt es nichts einzustellen.
+	   Bewusst als Text statt Zahl -- eine Zahl wuerde wieder so aussehen, als
+	   koennte man sie pflegen. */
+	.stock-badge.variant-derived {
+		background: var(--color-bg);
+		color: var(--color-text-muted);
+		border: 1px dashed var(--color-border);
+		font-size: 0.75em;
+		cursor: default;
+		display: inline-flex;
+		align-items: center;
 	}
 
 	.stock-badge.variant-unlimited {

@@ -46,14 +46,14 @@
 	 * Zwei Einschränkungen, ohne die die Warnung zum Rauschen würde:
 	 * - Ohne angelegte Drucker-Instanz ist "kein Drucker" der einzig mögliche
 	 *   Zustand (hands-on gemeldet, 2026-08-10).
-	 * - Eine Ausgabestelle mit `printsBon = false` arbeitet bewusst rein
+	 * - Eine Ausgabestelle mit `bonMode = 'kein'` arbeitet bewusst rein
 	 *   digital (hands-on geklärt, 2026-08-11: "die andere option ist, die
 	 *   bearbeitung rein digital ohne bon zu erledigen"). Dort ist "kein
 	 *   Drucker" die richtige Einstellung, keine Lücke -- eine Dauerwarnung
 	 *   dafür lehrt einen nur, sie zu übersehen.
 	 */
 	let unassignedStations = $derived(
-		instances.length === 0 ? [] : catalog.stations.filter((s) => s.printsBon && !s.printInstanceId)
+		instances.length === 0 ? [] : catalog.stations.filter((s) => s.bonMode !== 'kein' && !s.printInstanceId)
 	);
 
 	/**
@@ -585,10 +585,10 @@
 		{/if}
 		<ul class="station-list">
 			{#each catalog.stations as station (station.id)}
-				<li class:unassigned={instances.length > 0 && station.printsBon && !station.printInstanceId}>
+				<li class:unassigned={instances.length > 0 && station.bonMode !== 'kein' && !station.printInstanceId}>
 					<span class="station-name">
 						{station.name}
-						{#if !station.printsBon}
+						{#if station.bonMode === 'kein'}
 							<!-- Sichtbar machen, warum hier bewusst kein Drucker steht --
 							     sonst sieht es wie eine vergessene Zuordnung aus. -->
 							<span class="digital-only">rein digital, kein Bon</span>

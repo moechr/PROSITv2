@@ -24,11 +24,59 @@ const FAST_PRODUCT = 'Weizen 0,5l';
 const SLOW_PRODUCT = 'Schnitzel mit Pommes';
 const NOTE = `e2e-supervision-${Date.now()}`;
 
+const API_BASE = 'http://localhost:3000';
+
+/**
+ * Sorgt dafür, dass das Küchengericht überhaupt bestellbar ist.
+ *
+ * `Schnitzel mit Pommes` hat keinen eigenen Bestand -- seit der Korrektur am
+ * 2026-08-12 hängt seine Verfügbarkeit korrekt an den Zutaten (`Schnitzel
+ * (roh)`, `Portion Pommes`). Die sind im Demo-Datensatz bewusst knapp
+ * bemessen (6 bzw. 12, damit die "nur noch N×"-Warnung überhaupt vorkommt),
+ * und wiederholte Testläufe zehren sie auf: das Gericht steht dann auf "Aus"
+ * und der Knopf ist deaktiviert.
+ *
+ * Deshalb vor dem Bestellen auffüllen, statt sich auf einen Restbestand aus
+ * vorherigen Läufen zu verlassen -- ein Test darf nicht davon abhängen, wie
+ * oft er schon lief.
+ */
+/**
+ * Diese Prüfung beobachtet, dass die Position nach dem Fertigmarkieren
+ * VERSCHWINDET. Das gilt nur, wenn "Unbedruckte Positionen bleiben sichtbar"
+ * aus ist -- sonst bleibt sie bewusst als "Bon unterwegs" stehen, bis der
+ * Druck bestätigt ist. Ausdrücklich setzen statt den Standard annehmen.
+ */
+let keepUnprintedVorher: boolean | null = null;
+
+test.beforeEach(async ({ request }) => {
+	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	keepUnprintedVorher = event.keepUnprintedVisible;
+	await request.patch(`${API_BASE}/event`, { data: { ...event, keepUnprintedVisible: false } });
+});
+
+test.afterEach(async ({ request }) => {
+	if (keepUnprintedVorher === null) return;
+	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	await request.patch(`${API_BASE}/event`, { data: { ...event, keepUnprintedVisible: keepUnprintedVorher } });
+});
+
+async function ensureStock(request: import('@playwright/test').APIRequestContext) {
+	const { products } = await request.get(`${API_BASE}/products`).then((r) => r.json());
+	for (const zutat of ['Schnitzel (roh)', 'Portion Pommes']) {
+		const p = products.find((x: { name: string }) => x.name === zutat);
+		if (!p || p.stock === null || p.stock >= 20) continue;
+		const { id, ...rest } = p;
+		await request.patch(`${API_BASE}/products/${id}`, { data: { ...rest, stock: 50 } });
+	}
+}
+
 test.setTimeout(60000);
 
 test('Supervision: kombiniert offene Positionen mehrerer Stationen, fertig markieren wirkt auf die echte Station', async ({
-	page
+	page,
+	request
 }) => {
+	await ensureStock(request);
 	await page.goto('/');
 	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });

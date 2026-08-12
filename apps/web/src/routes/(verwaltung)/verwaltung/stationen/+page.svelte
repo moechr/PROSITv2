@@ -15,28 +15,31 @@
 	 * Drucker-*Zuordnung* einer Station bleibt bewusst auf der bestehenden
 	 * Drucker-Seite (/verwaltung), hier nur read-only mitangezeigt.
 	 *
-	 * Hier stand bis 2026-08-11 ein "Druckzeitpunkt" mit den Werten "Bei
-	 * Bestelleingang"/"Bei Fertigstellung". Beides war irreführend: die
-	 * Einstellung wurde beim Einreihen nie ausgewertet (gedruckt wurde immer
-	 * erst beim Abschließen), und der angebotene Gegensatz war gar nicht der
-	 * echte. Der tatsächliche Ablauf: die Bestellung kommt digital herein,
-	 * wird bearbeitet, und am Ende kommt ein Bon heraus, mit dem der Helfer
-	 * sie an den richtigen Tisch trägt. Die einzige sinnvolle Alternative
-	 * dazu ist, ganz ohne Bon zu arbeiten -- genau das steht jetzt hier.
+	 * Drei Betriebsarten (Migration 0025). Die Geschichte dahinter ist lehrreich:
+	 * ursprünglich gab es einen "Druckzeitpunkt", der beim Einreihen nie
+	 * ausgewertet wurde -- eine Einstellung ohne Wirkung. Am 2026-08-11 durch
+	 * ein schlichtes "Bon ja/nein" ersetzt, weil der Ablauf als "Bon erst am
+	 * Ende" beschrieben war. Einen Tag später korrigiert: der Arbeitsbon wird
+	 * doch gebraucht, pro Station wählbar -- und diesmal wirkt er auch.
 	 */
+	const bonModeLabels: Record<AdminStation['bonMode'], string> = {
+		kein: 'Kein Bon (rein digital)',
+		fertigstellung: 'Bon beim Abschließen (Laufzettel)',
+		eingang: 'Arbeitsbon beim Eintreffen'
+	};
 
 	let stations = $state<AdminStation[]>([]);
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 
 	let newName = $state('');
-	let newPrintsBon = $state(true);
+	let newBonMode = $state<AdminStation['bonMode']>('fertigstellung');
 	let newReleaseDelay = $state(0);
 	let creating = $state(false);
 
 	let editing = $state<AdminStation | null>(null);
 	let editName = $state('');
-	let editPrintsBon = $state(true);
+	let editBonMode = $state<AdminStation['bonMode']>('fertigstellung');
 	let editReleaseDelay = $state(0);
 	let savingEdit = $state(false);
 
@@ -59,13 +62,13 @@
 		if (!name) return;
 		creating = true;
 		try {
-			const input = { name, printsBon: newPrintsBon, releaseDelaySeconds: newReleaseDelay };
+			const input = { name, bonMode: newBonMode, releaseDelaySeconds: newReleaseDelay };
 			const created = await createStation(input);
 			stations = [...stations, { id: created.id, ...input, printInstanceId: null }].sort((a, b) =>
 				a.name.localeCompare(b.name, 'de')
 			);
 			newName = '';
-			newPrintsBon = true;
+			newBonMode = 'fertigstellung';
 			newReleaseDelay = 0;
 			error = null;
 		} catch (err) {
@@ -78,7 +81,7 @@
 	function startEdit(station: AdminStation) {
 		editing = station;
 		editName = station.name;
-		editPrintsBon = station.printsBon;
+		editBonMode = station.bonMode;
 		editReleaseDelay = station.releaseDelaySeconds;
 	}
 
@@ -88,7 +91,7 @@
 		if (!name) return;
 		savingEdit = true;
 		try {
-			const input = { name, printsBon: editPrintsBon, releaseDelaySeconds: editReleaseDelay };
+			const input = { name, bonMode: editBonMode, releaseDelaySeconds: editReleaseDelay };
 			await updateStation(editing.id, input);
 			stations = stations
 				.map((s) => (s.id === editing!.id ? { ...s, ...input } : s))
@@ -128,11 +131,19 @@
 		Name, Bon-Druck und Änderungsfenster je Ausgabestelle. Die Drucker-Zuordnung selbst passiert weiterhin auf der
 		Drucker-Seite.
 	</p>
-	<p class="hint">
-		<strong>Bon drucken:</strong> beim Fertigmarkieren kommt ein Zettel heraus, mit dem der Helfer die Bestellung an den
-		richtigen Tisch trägt. Ohne den Haken arbeitet die Ausgabestelle rein digital — es entsteht dann gar kein Druckauftrag,
-		und sie braucht auch keinen Drucker.
-	</p>
+	<dl class="modes">
+		<dt>Kein Bon</dt>
+		<dd>Rein digital. Es entsteht nie ein Druckauftrag, die Ausgabestelle braucht auch keinen Drucker.</dd>
+		<dt>Bon beim Abschließen</dt>
+		<dd>Laufzettel: der Zettel kommt heraus, wenn die Position fertig markiert wird, und der Helfer trägt sie damit an den richtigen Tisch.</dd>
+		<dt>Arbeitsbon beim Eintreffen</dt>
+		<dd>
+			Arbeitsauftrag: der Zettel kommt heraus, sobald die Bestellung hier sichtbar wird, und jemand fängt an. Weil dieser
+			Zettel dann schon hängt, druckt eine <strong>Stornierung</strong> automatisch einen <strong>Storno-Bon</strong> hinterher —
+			anders bekommt man einen gedruckten Bon nicht mehr aus dem Ablauf. Innerhalb des Änderungsfensters unten passiert das
+			nicht: dort wurde noch gar nichts gedruckt, der Auftrag wird einfach zurückgezogen.
+		</dd>
+	</dl>
 
 	{#if error}
 		<p class="error">{error}</p>
@@ -147,10 +158,11 @@
 					{#if editing?.id === station.id}
 						<form class="edit-form" onsubmit={(e) => (e.preventDefault(), saveEdit())}>
 							<input type="text" bind:value={editName} aria-label="Name" />
-							<label class="bon-field">
-								<input type="checkbox" bind:checked={editPrintsBon} />
-								Bon drucken
-							</label>
+							<select bind:value={editBonMode} aria-label="Bon-Druck">
+								{#each Object.entries(bonModeLabels) as [value, label] (value)}
+									<option {value}>{label}</option>
+								{/each}
+							</select>
 							<label class="delay-field">
 								Änderungsfenster (s)
 								<input type="number" min="0" step="5" bind:value={editReleaseDelay} aria-label="Änderungsfenster in Sekunden" />
@@ -163,7 +175,7 @@
 					{:else}
 						<div class="station-row">
 							<span class="name">{station.name}</span>
-							<span class="detail muted">{station.printsBon ? 'Bon am Ende' : 'rein digital, kein Bon'}</span>
+							<span class="detail muted">{bonModeLabels[station.bonMode]}</span>
 							<span class="detail muted">{station.releaseDelaySeconds}s Fenster</span>
 							<div class="row-actions">
 								<button class="icon-btn" onclick={() => startEdit(station)} aria-label="{station.name} bearbeiten">✎</button>
@@ -180,10 +192,11 @@
 
 		<form class="add-form" onsubmit={(e) => (e.preventDefault(), addStation())}>
 			<input type="text" placeholder="Name, z. B. „Küche“" bind:value={newName} aria-label="Name" />
-			<label class="bon-field">
-				<input type="checkbox" bind:checked={newPrintsBon} />
-				Bon drucken
-			</label>
+			<select bind:value={newBonMode} aria-label="Bon-Druck">
+				{#each Object.entries(bonModeLabels) as [value, label] (value)}
+					<option {value}>{label}</option>
+				{/each}
+			</select>
 			<label class="delay-field">
 				Änderungsfenster (s)
 				<input type="number" min="0" step="5" bind:value={newReleaseDelay} aria-label="Änderungsfenster in Sekunden" />
@@ -207,6 +220,24 @@
 		margin: 0 0 var(--space-3);
 		font-size: 0.85rem;
 		color: var(--color-text-muted);
+	}
+
+	/* Die drei Modi als Begriffsliste statt als Fließtext: sie sind eine
+	   Auswahl, und man sucht darin den einen Eintrag, den man gerade meint. */
+	.modes {
+		margin: 0 0 var(--space-4);
+		font-size: 0.85rem;
+		color: var(--color-text-muted);
+	}
+
+	.modes dt {
+		margin-top: var(--space-2);
+		font-weight: 600;
+		color: var(--color-text);
+	}
+
+	.modes dd {
+		margin: 0;
 	}
 
 	.muted {
@@ -282,7 +313,8 @@
 		align-items: center;
 	}
 
-	.edit-form input {
+	.edit-form input,
+	.edit-form select {
 		min-height: var(--tap-min);
 		padding: 0 var(--space-2);
 		border-radius: var(--radius-sm);
@@ -302,16 +334,6 @@
 		width: 4.5rem;
 	}
 
-	/* Gleiche Anmutung wie das Änderungsfenster daneben -- beides sind
-	   Zusatzangaben zum Namen, keine eigenständigen Formularblöcke. */
-	.bon-field {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: 0.8rem;
-		color: var(--color-text-muted);
-		white-space: nowrap;
-	}
 
 	.edit-actions {
 		display: flex;
@@ -351,7 +373,8 @@
 		min-width: 8rem;
 	}
 
-	.add-form input {
+	.add-form input,
+	.add-form select {
 		min-height: var(--tap-min);
 		padding: 0 var(--space-3);
 		border-radius: var(--radius-sm);

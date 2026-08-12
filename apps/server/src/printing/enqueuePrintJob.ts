@@ -22,9 +22,12 @@ async function wakeSpooler(client: PoolClient): Promise<void> {
  * dem der Helfer sie an den richtigen Tisch trägt (hands-on geklärt,
  * 2026-08-11).
  *
- * Zwei Gründe, aus denen keine Zeile entsteht:
- * - **`prints_bon = false`**: die Ausgabestelle arbeitet bewusst rein
- *   digital (Migration 0023). Das ist eine Entscheidung, kein Mangel.
+ * Gilt nur für `bon_mode = 'fertigstellung'`. Die anderen beiden Modi
+ * erzeugen hier nichts: 'kein' arbeitet bewusst rein digital, 'eingang' hat
+ * seinen Zettel längst beim Bestellen bekommen (`enqueueEntryTickets`) -- ein
+ * zweiter beim Abschließen wäre ein doppelter Bon.
+ *
+ * Weiterer Grund, aus dem keine Zeile entsteht:
  * - **kein Drucker zugewiesen**: der Workflow-Abschluss (Status auf
  *   'fertig') funktioniert unverändert auch ohne konfigurierten Drucker, das
  *   Einreihen ist ein rein additiver Schritt. Anders als oben ist das aber
@@ -37,10 +40,89 @@ export async function enqueuePrintJob(client: PoolClient, orderLineId: string, p
 		select s.print_instance_id, $1, 'ticket'
 		from product_stations ps
 		join stations s on s.id = ps.station_id
-		where ps.product_id = $2 and s.print_instance_id is not null and s.prints_bon`,
+		where ps.product_id = $2 and s.print_instance_id is not null and s.bon_mode = 'fertigstellung'`,
 		[orderLineId, productId]
 	);
 	await wakeSpooler(client);
+}
+
+/**
+ * Reiht die **Arbeitsbons** einer frisch gebuchten Bestellung ein (Modus
+ * `bon_mode = 'eingang'`, Migration 0025).
+ *
+ * Anders als der Laufzettel oben ist das hier ein Arbeitsauftrag: der Zettel
+ * kommt heraus, sobald die Position an der Station sichtbar wird, und jemand
+ * fängt an, sie zu machen.
+ *
+ * **`not_before` ist der Kern.** Der Auftrag entsteht sofort, darf aber erst
+ * nach dem Änderungsfenster der Station ausgeliefert werden. Vorher ist die
+ * Position für die Station ohnehin unsichtbar und die Bedienung darf sie noch
+ * spurlos ändern oder stornieren -- ein sofort gedruckter Bon hätte bei jedem
+ * Storno in dieser Frist einen Storno-Bon nach sich gezogen: zwei Zettel für
+ * nichts.
+ *
+ * Nur `result = 'gebucht'`: eine ausverkauft abgelehnte Position soll an der
+ * Station gar nicht erst auftauchen.
+ */
+export async function enqueueEntryTickets(client: PoolClient, orderId: string): Promise<void> {
+	await client.query(
+		`insert into print_jobs (print_instance_id, order_line_id, kind, not_before)
+		select s.print_instance_id, ol.id, 'ticket',
+		       o.created_at + (s.release_delay_seconds || ' seconds')::interval
+		from order_lines ol
+		join orders o on o.id = ol.order_id
+		join product_stations ps on ps.product_id = ol.product_id
+		join stations s on s.id = ps.station_id
+		where ol.order_id = $1
+		  and ol.result = 'gebucht'
+		  and s.print_instance_id is not null
+		  and s.bon_mode = 'eingang'`,
+		[orderId]
+	);
+	await wakeSpooler(client);
+}
+
+/**
+ * Nach einer Stornierung: entweder den noch nicht ausgelieferten Arbeitsbon
+ * zurückziehen -- oder, wenn er schon gedruckt wurde, einen Storno-Bon
+ * hinterherschicken.
+ *
+ * Der zweite Fall ist der Grund, warum es diese Funktion gibt (hands-on,
+ * 2026-08-12): "anders kann ein gedruckter bon nicht aus dem workflow geholt
+ * werden". Ein Zettel, der schon in der Küche hängt, verschwindet nicht
+ * dadurch, dass jemand am Handy storniert.
+ *
+ * Der erste Fall spart das Papier: liegt der Auftrag noch in der
+ * Warteschlange (Änderungsfenster läuft, Drucker war weg), wird er einfach
+ * entfernt -- es kam nie etwas heraus, also braucht es auch keinen Widerruf.
+ *
+ * Gibt zurück, wie viele Storno-Bons entstanden sind -- für Tests und damit
+ * der Aufrufer weiß, ob überhaupt etwas zu drucken ist.
+ */
+export async function enqueueStornoTickets(client: PoolClient, orderLineId: string): Promise<number> {
+	// 1. Nie ausgelieferte Arbeitsbons dieser Position zurückziehen.
+	await client.query(
+		`delete from print_jobs
+		where order_line_id = $1 and kind = 'ticket' and printed_at is null and expired_at is null`,
+		[orderLineId]
+	);
+
+	// 2. Für tatsächlich gedruckte Arbeitsbons je Drucker EINEN Storno-Bon.
+	//    `distinct`, damit ein mehrfach nachgedruckter Bon nicht mehrere
+	//    Widerrufe erzeugt -- einer je Drucker sagt alles Nötige.
+	const { rowCount } = await client.query(
+		// `$1::uuid` explizit: dieselbe Zahl steht einmal im WHERE und einmal als
+		// eingefügter Wert -- ohne Cast kann Postgres den Typ nicht ableiten
+		// ("inconsistent types deduced for parameter $1").
+		`insert into print_jobs (print_instance_id, order_line_id, kind)
+		select distinct pj.print_instance_id, $1::uuid, 'storno'
+		from print_jobs pj
+		where pj.order_line_id = $1::uuid and pj.kind = 'ticket' and pj.printed_at is not null`,
+		[orderLineId]
+	);
+
+	if (rowCount) await wakeSpooler(client);
+	return rowCount ?? 0;
 }
 
 export type PosKasseReceiptMode = 'aus' | 'pro_station' | 'einzelbon';

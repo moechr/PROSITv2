@@ -64,6 +64,13 @@
 	// svelte-ignore state_referenced_locally
 	let ingredientIds = $state(new Set(product?.ingredientIds ?? []));
 
+	/**
+	 * Sobald mindestens eine Zutat gesetzt ist, ist der eigene Bestand
+	 * wirkungslos -- siehe Hinweis beim Bestandsfeld. Reagiert live auf das
+	 * An-/Abwählen von Zutaten weiter unten im selben Formular.
+	 */
+	let hasIngredients = $derived(ingredientIds.size > 0);
+
 	let error = $state('');
 	let saving = $state(false);
 
@@ -193,12 +200,26 @@
 
 		<div class="field">
 			<span>Bestand</span>
-			<label class="toggle-row">
-				<input type="checkbox" bind:checked={unlimitedStock} />
-				<span>Unbegrenzt (z. B. Fassbier)</span>
-			</label>
-			{#if !unlimitedStock}
-				<input type="text" inputmode="numeric" bind:value={stockText} placeholder="Anzahl" class="stock-input" />
+			{#if hasIngredients}
+				<!-- Ein Gericht mit Zutaten hat keinen eigenen Bestand: gebucht und
+				     zurückgebucht wird über die Zutaten (bookOrder.ts,
+				     `resolveLeafIngredientIds`). Das Feld hier gar nicht erst
+				     anzubieten ist ehrlicher als es anzubieten und zu ignorieren --
+				     ein eingetragener Wert täuschte sonst eine Absicherung vor, die
+				     es nicht gibt (real vorgefunden 2026-08-12: "Schnitzel mit
+				     Pommes" stand auf 12, ohne dass der Wert je geprüft wurde). -->
+				<p class="derived-hint">
+					Wird aus den Zutaten unten berechnet. Ein eigener Bestand an diesem Gericht hätte keine Wirkung — ausverkauft ist
+					es, sobald eine seiner Zutaten ausverkauft ist.
+				</p>
+			{:else}
+				<label class="toggle-row">
+					<input type="checkbox" bind:checked={unlimitedStock} />
+					<span>Unbegrenzt (z. B. Fassbier)</span>
+				</label>
+				{#if !unlimitedStock}
+					<input type="text" inputmode="numeric" bind:value={stockText} placeholder="Anzahl" class="stock-input" />
+				{/if}
 			{/if}
 		</div>
 
@@ -341,6 +362,15 @@
 		border-radius: var(--radius);
 		border: 1px solid var(--color-border);
 		background: var(--color-bg);
+	}
+
+	/* Als Erklärung gesetzt, nicht als Warnung: hier ist nichts falsch, es
+	   gibt hier nur nichts einzustellen. */
+	.derived-hint {
+		margin: 0;
+		font-size: 0.8rem;
+		line-height: 1.35;
+		color: var(--color-text-muted);
 	}
 
 	.stock-input {

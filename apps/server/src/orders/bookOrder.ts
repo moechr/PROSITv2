@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { publishAfterCommit } from '../events/bus.js';
+import { enqueueEntryTickets } from '../printing/enqueuePrintJob.js';
 
 export interface IncomingOrderLine {
 	id: string;
@@ -189,6 +190,12 @@ export async function bookOrder(client: PoolClient, order: IncomingOrder): Promi
 		const result = await bookLine(client, order.id, line, index, allowOversell);
 		results.push({ lineId: line.id, result });
 	}
+
+	// Arbeitsbons der Stationen, die beim EINTREFFEN drucken (Migration 0025).
+	// Nach dem Einfügen aller Zeilen, weil es sie alle auf einmal einreiht --
+	// und ausdrücklich nicht beim Idempotenz-Replay oben, sonst käme bei
+	// jedem Wiederholungsversuch ein zweiter Zettel heraus.
+	await enqueueEntryTickets(client, order.id);
 
 	// Nur hier (frischer Insert, nicht der Idempotenz-Replay oben) wirklich
 	// etwas passiert ist, das andere Clients interessiert.

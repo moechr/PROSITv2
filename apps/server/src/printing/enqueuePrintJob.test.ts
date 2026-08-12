@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { enqueuePrintJob } from './enqueuePrintJob.js';
+import { enqueueEntryTickets, enqueuePrintJob, enqueueStornoTickets } from './enqueuePrintJob.js';
+import { deliverableCondition } from './jobExpiry.js';
 
 /**
  * Deckt ab, wann beim Fertigmarkieren ein Bon entsteht -- und wann bewusst
@@ -10,8 +11,10 @@ import { enqueuePrintJob } from './enqueuePrintJob.js';
  * Der Bon ist hier ein Laufzettel: die Bestellung kommt digital herein, wird
  * bearbeitet, und am Ende kommt der Zettel heraus, mit dem der Helfer sie an
  * den richtigen Tisch trägt. Eine Ausgabestelle kann stattdessen rein
- * digital arbeiten (`prints_bon = false`, Migration 0023) -- dann darf gar
- * kein Druckauftrag entstehen, auch wenn ein Drucker zugewiesen ist.
+ * digital arbeiten (`bon_mode = 'kein'`) -- dann darf gar kein Druckauftrag
+ * entstehen, auch wenn ein Drucker zugewiesen ist.
+ *
+ * Dazu der Arbeitsbon-Modus (`'eingang'`, Migration 0025) samt Storno-Bon.
  */
 describe.skipIf(!process.env.DATABASE_URL)('enqueuePrintJob', () => {
 	const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -43,16 +46,30 @@ describe.skipIf(!process.env.DATABASE_URL)('enqueuePrintJob', () => {
 	});
 
 	afterAll(async () => {
+		// Reihenfolge zwingend: `order_lines.product_id` steht auf `on delete
+		// restrict` (siehe menu.ts). Ein blosses "delete from events" scheitert
+		// deshalb still am Produkt-Cascade -- und das Test-Event bleibt liegen.
+		// Es waere dann sogar das JUENGSTE und damit fuer den ganzen Server
+		// "das aktuelle Event" (currentEventId in admin.ts/menu.ts): die Demo
+		// zeigte plötzlich Test-Stationen. Real passiert (2026-08-12).
+		await pool.query('delete from print_jobs where order_line_id in (select id from order_lines where order_id = $1)', [orderId]);
+		await pool.query('delete from order_lines where order_id = $1', [orderId]);
+		await pool.query('delete from orders where id = $1', [orderId]);
 		await pool.query('delete from events where id = $1', [eventId]);
 		await pool.end();
 	});
 
 	/** Produkt samt eigener Ausgabestelle -- jeder Test bekommt seine eigene, kein geteilter Zustand. */
-	async function setup(printsBon: boolean, withPrinter = true): Promise<string> {
+	async function setup(
+		bonMode: 'kein' | 'fertigstellung' | 'eingang',
+		withPrinter = true,
+		releaseDelaySeconds = 0
+	): Promise<string> {
 		const stationId = (
 			await pool.query<{ id: string }>(
-				'insert into stations (event_id, name, prints_bon, print_instance_id) values ($1, $2, $3, $4) returning id',
-				[eventId, `Station-${randomUUID().slice(0, 8)}`, printsBon, withPrinter ? printInstanceId : null]
+				`insert into stations (event_id, name, bon_mode, print_instance_id, release_delay_seconds)
+				 values ($1, $2, $3, $4, $5) returning id`,
+				[eventId, `Station-${randomUUID().slice(0, 8)}`, bonMode, withPrinter ? printInstanceId : null, releaseDelaySeconds]
 			)
 		).rows[0].id;
 		const productId = (
@@ -87,16 +104,132 @@ describe.skipIf(!process.env.DATABASE_URL)('enqueuePrintJob', () => {
 	}
 
 	it('reiht den Laufzettel ein, wenn die Ausgabestelle drucken soll', async () => {
-		expect(await enqueueAndCount(await setup(true))).toBe(1);
+		expect(await enqueueAndCount(await setup('fertigstellung'))).toBe(1);
 	});
 
 	it('reiht NICHTS ein, wenn die Ausgabestelle rein digital arbeitet -- auch mit zugewiesenem Drucker', async () => {
 		// Der springende Punkt: der Drucker ist da, es soll trotzdem kein
 		// Papier kommen. "Rein digital" ist eine Entscheidung, kein Mangel.
-		expect(await enqueueAndCount(await setup(false))).toBe(0);
+		expect(await enqueueAndCount(await setup('kein'))).toBe(0);
 	});
 
 	it('reiht nichts ein, wenn kein Drucker zugewiesen ist -- ohne den Abschluss zu verhindern', async () => {
-		expect(await enqueueAndCount(await setup(true, false))).toBe(0);
+		expect(await enqueueAndCount(await setup('fertigstellung', false))).toBe(0);
+	});
+
+	it('reiht beim Abschließen NICHTS ein, wenn die Station den Arbeitsbon-Modus hat', async () => {
+		// Sonst käme der Zettel zweimal: einmal beim Eintreffen, einmal beim
+		// Fertigmarkieren.
+		expect(await enqueueAndCount(await setup('eingang'))).toBe(0);
+	});
+
+	/** Legt eine Bestellzeile an und reiht die Arbeitsbons der Bestellung ein. */
+	async function bookAndEnqueueEntry(productId: string): Promise<string> {
+		const lineId = randomUUID();
+		await pool.query(
+			`insert into order_lines (id, order_id, product_id, product_name, unit_price, qty, result)
+			 values ($1, $2, $3, 'x', 1, 1, 'gebucht')`,
+			[lineId, orderId, productId]
+		);
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await enqueueEntryTickets(client, orderId);
+			await client.query('commit');
+		} finally {
+			client.release();
+		}
+		return lineId;
+	}
+
+	async function deliverableCount(lineId: string): Promise<number> {
+		const { rows } = await pool.query<{ count: string }>(
+			`select count(*) from print_jobs where order_line_id = $1 and ${deliverableCondition()}`,
+			[lineId]
+		);
+		return Number(rows[0].count);
+	}
+
+	describe('Arbeitsbon (bon_mode = eingang)', () => {
+		it('reiht beim Bestellen ein und liefert sofort aus, wenn es kein Änderungsfenster gibt', async () => {
+			const lineId = await bookAndEnqueueEntry(await setup('eingang'));
+			expect(await deliverableCount(lineId)).toBe(1);
+		});
+
+		it('hält den Bon während des Änderungsfensters zurück', async () => {
+			// Der Kern: der Auftrag existiert, darf aber noch nicht heraus --
+			// solange darf die Bedienung spurlos stornieren. Ohne diese Sperre
+			// folgte auf jeden Storno im Fenster ein Storno-Bon: zwei Zettel
+			// für nichts.
+			const lineId = await bookAndEnqueueEntry(await setup('eingang', true, 300));
+			const { rows } = await pool.query<{ count: string }>(
+				'select count(*) from print_jobs where order_line_id = $1',
+				[lineId]
+			);
+			expect(Number(rows[0].count), 'Auftrag wurde gar nicht erst angelegt').toBe(1);
+			expect(await deliverableCount(lineId), 'Auftrag ging trotz Änderungsfenster raus').toBe(0);
+		});
+
+		it('zieht einen noch nicht gedruckten Bon beim Stornieren einfach zurück', async () => {
+			const lineId = await bookAndEnqueueEntry(await setup('eingang', true, 300));
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				const stornos = await enqueueStornoTickets(client, lineId);
+				await client.query('commit');
+				// Es kam nie Papier heraus -- also braucht es auch keinen Widerruf.
+				expect(stornos).toBe(0);
+			} finally {
+				client.release();
+			}
+			const { rows } = await pool.query<{ count: string }>(
+				'select count(*) from print_jobs where order_line_id = $1',
+				[lineId]
+			);
+			expect(Number(rows[0].count), 'zurückgezogener Auftrag liegt noch da').toBe(0);
+		});
+
+		it('schickt einen Storno-Bon hinterher, wenn der Arbeitsbon schon gedruckt war', async () => {
+			const lineId = await bookAndEnqueueEntry(await setup('eingang'));
+			// Druck bestätigen -- ab jetzt hängt der Zettel in der Küche.
+			await pool.query('update print_jobs set printed_at = now() where order_line_id = $1', [lineId]);
+
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				const stornos = await enqueueStornoTickets(client, lineId);
+				await client.query('commit');
+				expect(stornos).toBe(1);
+			} finally {
+				client.release();
+			}
+
+			const { rows } = await pool.query<{ kind: string }>(
+				"select kind from print_jobs where order_line_id = $1 and kind = 'storno'",
+				[lineId]
+			);
+			expect(rows).toHaveLength(1);
+		});
+
+		it('erzeugt auch bei mehrfach gedrucktem Bon nur EINEN Storno je Drucker', async () => {
+			// Ein nachgedruckter Bon soll nicht zu mehreren Widerrufen führen --
+			// einer sagt alles Nötige.
+			const lineId = await bookAndEnqueueEntry(await setup('eingang'));
+			await pool.query('update print_jobs set printed_at = now() where order_line_id = $1', [lineId]);
+			await pool.query(
+				`insert into print_jobs (print_instance_id, order_line_id, kind, printed_at)
+				 values ($1, $2, 'ticket', now())`,
+				[printInstanceId, lineId]
+			);
+
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				expect(await enqueueStornoTickets(client, lineId)).toBe(1);
+				await client.query('commit');
+			} finally {
+				client.release();
+			}
+		});
 	});
 });

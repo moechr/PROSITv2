@@ -32,6 +32,21 @@ function isUniqueViolation(err: unknown): boolean {
 	return typeof err === 'object' && err !== null && (err as { code?: string }).code === '23505';
 }
 
+/**
+ * Ein Produkt mit Zutaten hat keinen eigenen Bestand -- gebucht und
+ * zurueckgebucht wird ueber die Blatt-Zutaten (`resolveLeafIngredientIds` in
+ * orders/bookOrder.ts). Ein Zahlenwert an so einem Gericht wird nie geprueft
+ * und taeuscht deshalb eine Absicherung vor, die es nicht gibt.
+ *
+ * Real vorgefunden (2026-08-12): "Schnitzel mit Pommes" stand auf 12, ohne
+ * dass der Wert je gelesen wurde. Deshalb hier direkt an der Quelle auf null
+ * setzen statt sich darauf zu verlassen, dass die Oberflaeche das Feld
+ * ausblendet -- die API ist auch ohne sie erreichbar.
+ */
+export function effectiveStock(stock: number | null, ingredientIds: string[]): number | null {
+	return ingredientIds.length > 0 ? null : stock;
+}
+
 export function registerMenuRoutes(app: FastifyInstance) {
 	app.get('/menu', async (_request, reply) => {
 		const pool = getPool();
@@ -480,18 +495,18 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		const { rows } = await pool.query<{
 			id: string;
 			name: string;
-			prints_bon: boolean;
+			bon_mode: string;
 			print_instance_id: string | null;
 			release_delay_seconds: number;
 		}>(
-			'select id, name, prints_bon, print_instance_id, release_delay_seconds from stations where event_id = $1 order by sort_order, name',
+			'select id, name, bon_mode, print_instance_id, release_delay_seconds from stations where event_id = $1 order by sort_order, name',
 			[eventId]
 		);
 		return reply.send({
 			stations: rows.map((s) => ({
 				id: s.id,
 				name: s.name,
-				printsBon: s.prints_bon,
+				bonMode: s.bon_mode,
 				printInstanceId: s.print_instance_id,
 				releaseDelaySeconds: s.release_delay_seconds
 			}))
@@ -610,7 +625,15 @@ export function registerMenuRoutes(app: FastifyInstance) {
 				rows: [product]
 			} = await client.query<{ id: string }>(
 				'insert into products (event_id, name, category_id, price, stock, is_pseudo, sort_order) values ($1, $2, $3, $4, $5, $6, $7) returning id',
-				[eventId, body.data.name, body.data.categoryId, body.data.price, body.data.stock, body.data.isPseudo, next_order]
+				[
+					eventId,
+					body.data.name,
+					body.data.categoryId,
+					body.data.price,
+					effectiveStock(body.data.stock, body.data.ingredientIds),
+					body.data.isPseudo,
+					next_order
+				]
 			);
 			if (body.data.stationId) {
 				await client.query('insert into product_stations (product_id, station_id) values ($1, $2)', [
@@ -678,8 +701,23 @@ export function registerMenuRoutes(app: FastifyInstance) {
 					? 'update products set name = $2, category_id = $3, price = $4, stock = $5, is_pseudo = $6, sort_order = $7 where id = $1'
 					: 'update products set name = $2, category_id = $3, price = $4, stock = $5, is_pseudo = $6 where id = $1',
 				categoryChanged
-					? [params.data.id, body.data.name, body.data.categoryId, body.data.price, body.data.stock, body.data.isPseudo, sortOrder]
-					: [params.data.id, body.data.name, body.data.categoryId, body.data.price, body.data.stock, body.data.isPseudo]
+					? [
+							params.data.id,
+							body.data.name,
+							body.data.categoryId,
+							body.data.price,
+							effectiveStock(body.data.stock, body.data.ingredientIds),
+							body.data.isPseudo,
+							sortOrder
+						]
+					: [
+							params.data.id,
+							body.data.name,
+							body.data.categoryId,
+							body.data.price,
+							effectiveStock(body.data.stock, body.data.ingredientIds),
+							body.data.isPseudo
+						]
 			);
 			if (rowCount === 0) {
 				await client.query('rollback');

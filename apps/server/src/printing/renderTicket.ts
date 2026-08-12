@@ -120,8 +120,25 @@ export function formatDateTime(ts: Date | null): string {
  * Position = ein Bon, kein Sammel-Kassenbon). Reine, testbare Funktion --
  * kein DB-/Netzwerkzugriff hier, das erledigen die Aufrufer oben.
  */
-export function renderTicket(data: TicketData, settings: BonSettings): EscPosOp[] {
+export function renderTicket(data: TicketData, settings: BonSettings, storno = false): EscPosOp[] {
 	const ops: EscPosOp[] = [{ type: 'init' }, { type: 'align', value: 'center' }];
+
+	// Der Widerruf eines schon gedruckten Arbeitsbons (Migration 0025).
+	// Ganz oben, doppelt groß und fett: er landet auf demselben Stapel wie die
+	// echten Arbeitsbons und muss sich beim Durchblättern auf einen Blick
+	// unterscheiden -- ein Hinweis irgendwo im Kleingedruckten wäre genau
+	// dort wertlos, wo es darauf ankommt.
+	if (storno) {
+		ops.push(
+			{ type: 'doubleSize', on: true },
+			{ type: 'bold', on: true },
+			{ type: 'text', value: '*** STORNO ***' },
+			{ type: 'bold', on: false },
+			{ type: 'doubleSize', on: false },
+			{ type: 'text', value: 'Diese Position NICHT zubereiten' },
+			{ type: 'rule' }
+		);
+	}
 
 	if (settings.headerText) {
 		ops.push({ type: 'bold', on: true }, { type: 'text', value: settings.headerText }, { type: 'bold', on: false });
@@ -152,6 +169,12 @@ export function renderTicket(data: TicketData, settings: BonSettings): EscPosOp[
 	// deutlich auseinanderliegen, das war bisher am Bon nicht ablesbar.
 	ops.push({ type: 'text', value: `bestellt ${formatDateTime(data.orderedAt)}` });
 	ops.push({ type: 'text', value: `gedruckt ${formatDateTime(data.printedAt)}` });
+
+	if (storno) {
+		// Noch einmal am Ende: wer den Zettel von unten aus dem Drucker zieht,
+		// sieht zuerst diese Zeile.
+		ops.push({ type: 'rule' }, { type: 'bold', on: true }, { type: 'text', value: '*** STORNIERT ***' }, { type: 'bold', on: false });
+	}
 
 	if (settings.footerText) {
 		ops.push({ type: 'rule' }, { type: 'align', value: 'center' }, { type: 'text', value: settings.footerText });

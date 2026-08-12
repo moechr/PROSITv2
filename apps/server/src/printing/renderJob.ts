@@ -15,8 +15,12 @@ export interface PrintJobRow {
  * Rendert einen Job aus der Warteschlange zu ESC/POS-Operationen -- die eine
  * Stelle, an der die Verzweigung nach `kind` passiert:
  *
- * - 'ticket'  = Arbeitsbon einer einzelnen Position (Fertigstellung an der
- *               Station), Datenquelle `loadTicketData`.
+ * - 'ticket'  = Bon einer einzelnen Position -- je nach Stationsmodus beim
+ *               Eintreffen (Arbeitsbon) oder beim Abschließen (Laufzettel),
+ *               Datenquelle `loadTicketData`.
+ * - 'storno'  = Widerruf eines schon gedruckten Arbeitsbons (Migration
+ *               0025). Gleiche Daten wie 'ticket', nur deutlich als Storno
+ *               ausgezeichnet -- er landet auf demselben Stapel.
  * - 'receipt' = Abholschein einer ganzen Bestellung (Kassieren an der
  *               POS-Kasse), Datenquelle `loadReceiptData`; `station_id`
  *               entscheidet, ob auf eine Ausgabestelle gefiltert wird.
@@ -44,7 +48,7 @@ export async function renderJob(
 
 	if (!job.order_line_id) return null;
 	const data = await loadTicketData(client, job.order_line_id);
-	return data ? renderTicket(data, settings) : null;
+	return data ? renderTicket(data, settings, job.kind === 'storno') : null;
 }
 
 /** Spaltenliste für `print_jobs`-Abfragen, die anschließend `renderJob()` füttern. */

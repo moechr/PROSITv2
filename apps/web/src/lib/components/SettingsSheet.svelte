@@ -6,12 +6,14 @@
 	import { session } from '$lib/session.svelte';
 	import { theme, type Theme } from '$lib/theme.svelte';
 	import { broadcast } from '$lib/broadcast.svelte';
+	import StockSheet from '$lib/components/StockSheet.svelte';
 	import BroadcastSheet from './BroadcastSheet.svelte';
 
 	let { onClose }: { onClose: () => void } = $props();
 
 	/** Backlog: Broadcast-Chat/Inbox (Ebene 11) -- eigene, über diesem Sheet liegende Ebene, gleiches Prinzip wie der Zahldialog/Zahlenblock in PaymentDialog.svelte. */
 	let broadcastOpen = $state(false);
+	let stockOpen = $state(false);
 
 	/**
 	 * Ersetzt die vorherige dauerhaft sichtbare SessionBar (nahm auf jeder
@@ -96,6 +98,13 @@
 		{/if}
 	</button>
 
+	<!-- "Wie viel ist noch da?" -- die Frage kommt punktuell, kurz bevor man
+	     einem Gast etwas Knappes anbietet. Deshalb hier im Menü statt als Zahl
+	     an jeder Kachel (siehe StockSheet.svelte). -->
+	<button class="stock-entry" onclick={() => (stockOpen = true)}>
+		<span>Restmengen</span>
+	</button>
+
 	<div class="field">
 		<span>Darstellung</span>
 		<div class="theme-switch">
@@ -123,6 +132,10 @@
 
 {#if broadcastOpen}
 	<BroadcastSheet onClose={() => (broadcastOpen = false)} />
+{/if}
+
+{#if stockOpen}
+	<StockSheet onClose={() => (stockOpen = false)} />
 {/if}
 
 <style>
@@ -161,6 +174,9 @@
 		margin-bottom: var(--space-4);
 	}
 
+	/* Gleiche Anmutung wie der Nachrichten-Eintrag, aber eigene Klasse:
+	   `.messages-entry` ist in e2e-Specs als eindeutiger Treffer verwendet. */
+	.stock-entry,
 	.messages-entry {
 		width: 100%;
 		display: flex;

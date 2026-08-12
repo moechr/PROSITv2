@@ -11,6 +11,34 @@ import { expect, test } from '@playwright/test';
  * normal. "Radler 0,5l" (Theke, sofort freigegeben).
  */
 
+
+const API_BASE_EVENT = 'http://localhost:3000';
+
+/**
+ * Diese Prüfung beobachtet, was NACH dem Abschließen in "Zuletzt fertig"
+ * landet. Das ist nur sichtbar, wenn "Unbedruckte Positionen bleiben
+ * sichtbar" AUS ist -- sonst bleibt die Position bewusst in "Offene
+ * Bestellungen" stehen, bis ihr Bon bestätigt gedruckt ist (Migration 0025 /
+ * StationOpenOrders).
+ *
+ * Deshalb hier ausdrücklich setzen statt den Standard anzunehmen -- und den
+ * vorgefundenen Wert danach wiederherstellen. Genau daran ist die Suite schon
+ * zweimal gescheitert (Drucker-Zuordnung, Event-Einstellungen).
+ */
+let keepUnprintedVorher: boolean | null = null;
+
+test.beforeEach(async ({ request }) => {
+	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE_EVENT}/event`).then((r) => r.json());
+	keepUnprintedVorher = event.keepUnprintedVisible;
+	await request.patch(`${API_BASE_EVENT}/event`, { data: { ...event, keepUnprintedVisible: false } });
+});
+
+test.afterEach(async ({ request }) => {
+	if (keepUnprintedVorher === null) return;
+	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE_EVENT}/event`).then((r) => r.json());
+	await request.patch(`${API_BASE_EVENT}/event`, { data: { ...event, keepUnprintedVisible: keepUnprintedVorher } });
+});
+
 const API_BASE = 'http://localhost:3000';
 const PRODUCT = 'Radler 0,5l';
 

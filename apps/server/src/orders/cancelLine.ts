@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import { publishAfterCommit } from '../events/bus.js';
 import { resolveLeafIngredientIds } from './bookOrder.js';
+import { enqueueStornoTickets } from '../printing/enqueuePrintJob.js';
 
 export class LineNotFoundError extends Error {
 	readonly lineId: string;
@@ -50,6 +51,13 @@ export async function cancelLine(client: PoolClient, lineId: string): Promise<vo
 	}
 
 	await client.query("update order_lines set status = 'storniert', cancelled_at = now() where id = $1", [lineId]);
+
+	// Arbeitsbon zurückziehen oder widerrufen (Migration 0025): liegt er noch
+	// in der Warteschlange, wird er entfernt -- es kam nie Papier heraus. War
+	// er schon gedruckt, hängt der Zettel in der Küche und verschwindet nicht
+	// dadurch, dass jemand am Handy storniert; dann geht ein Storno-Bon
+	// hinterher (hands-on, 2026-08-12).
+	await enqueueStornoTickets(client, lineId);
 
 	publishAfterCommit(client, { type: 'orders' });
 	if (line.result === 'gebucht') publishAfterCommit(client, { type: 'menu' });

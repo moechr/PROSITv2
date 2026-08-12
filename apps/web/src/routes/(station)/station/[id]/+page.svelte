@@ -318,12 +318,12 @@
 	function isUnprintedFinished(line: ServerLine): boolean {
 		if (!catalog.eventSettings.keepUnprintedVisible) return false;
 		if (line.status !== 'fertig' || line.printStatus === 'printed') return false;
-		// Eine Ausgabestelle, die bewusst papierlos arbeitet (Migration 0023),
+		// Eine Ausgabestelle, die bewusst papierlos arbeitet (bonMode 'kein'),
 		// erzeugt nie einen Bon -- dort wäre JEDE fertige Position dauerhaft
 		// "noch nicht gedruckt" und die Liste würde nie wieder leer. Das ist
 		// kein Rückstand, sondern die eingestellte Arbeitsweise.
 		const station = catalog.stations.find((s) => s.id === line.stationId);
-		return station?.printsBon !== false;
+		return station?.bonMode !== 'kein';
 	}
 
 	let openLines = $derived(lines.filter(({ line }) => isOpen(line)));

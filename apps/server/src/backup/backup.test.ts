@@ -30,8 +30,8 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 
 		const stationId = (
 			await pool.query<{ id: string }>(
-				'insert into stations (event_id, name, prints_bon, release_delay_seconds) values ($1, $2, $3, $4) returning id',
-				[eventId, 'Küche', true, 30]
+				'insert into stations (event_id, name, bon_mode, release_delay_seconds) values ($1, $2, $3, $4) returning id',
+				[eventId, 'Küche', 'fertigstellung', 30]
 			)
 		).rows[0].id;
 
@@ -94,7 +94,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 				]
 			}
 		]);
-		expect(p.stations).toEqual([{ name: 'Küche', printsBon: true, releaseDelaySeconds: 30 }]);
+		expect(p.stations).toEqual([{ name: 'Küche', bonMode: 'fertigstellung', releaseDelaySeconds: 30 }]);
 		expect(p.staff).toEqual([{ name: 'Manuel', role: 'kellner', pin: '1234' }]);
 		expect(p.bonSettings).toEqual({
 			headerText: 'Vereinsfest',
