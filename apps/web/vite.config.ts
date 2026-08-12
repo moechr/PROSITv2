@@ -22,6 +22,14 @@ export default defineConfig({
 		// Werkzeuge suchen unter 5183 und fänden sonst entweder nichts oder --
 		// schlimmer -- eine zweite, alte Instanz.
 		strictPort: true,
+		// Die Build-Ausgaben liegen im selben Ordner, gehören aber nicht zum
+		// Quellcode. Ohne diese Ausnahme hält der Dateibeobachter des
+		// Dev-Servers Verzeichnishandles darauf offen -- unter Windows lässt
+		// sich das Verzeichnis dann nicht mehr löschen ("Zugriff verweigert",
+		// auch für icacls), und der nächste Build scheitert, obwohl kein
+		// Prozess mehr darin läuft. Real hineingelaufen (2026-08-13), erst
+		// nach längerem Suchen als Watcher-Handle erkannt.
+		watch: { ignored: ['**/build/**', '**/build-e2e/**'] },
 		// Caddy (infra/Caddyfile) reicht Requests mit dem ursprünglichen Host-
 		// Header durch (prosit.moehome.de), nicht mit localhost:5183 — Vites
 		// Host-Header-Schutz (gegen DNS-Rebinding) lehnt sonst alles ab, was

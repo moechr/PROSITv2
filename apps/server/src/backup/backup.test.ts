@@ -170,4 +170,30 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 		const after = await exportEventConfig(pool, eventId);
 		expect({ ...after, exportedAt: null }).toEqual({ ...before, exportedAt: null });
 	});
+
+	it('nimmt die Tischauswahl-Einstellung mit -- auch wenn sie vom Standard abweicht', async () => {
+		// Der Roundtrip-Test oben allein wuerde das nicht merken: steht ein Feld
+		// auf beiden Seiten auf dem Default, sieht "ganz vergessen" genauso aus
+		// wie "korrekt uebertragen" (Migration 0026).
+		await pool.query("update events set table_entry_mode = 'nummer' where id = $1", [eventId]);
+		const gesichert = await exportEventConfig(pool, eventId);
+		expect(gesichert!.event.tableEntryMode).toBe('nummer');
+
+		await pool.query("update events set table_entry_mode = 'liste' where id = $1", [eventId]);
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await importEventConfig(client, eventId, gesichert!);
+			await client.query('commit');
+		} finally {
+			client.release();
+		}
+
+		const { rows } = await pool.query<{ table_entry_mode: string }>(
+			'select table_entry_mode from events where id = $1',
+			[eventId]
+		);
+		expect(rows[0].table_entry_mode).toBe('nummer');
+		await pool.query("update events set table_entry_mode = 'liste' where id = $1", [eventId]);
+	});
 });

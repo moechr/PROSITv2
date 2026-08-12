@@ -34,6 +34,7 @@
 	let direktverkaufEnabled = $state(false);
 	let allowOversell = $state(false);
 	let prioritizeDirektverkauf = $state(false);
+	let tableEntryMode = $state<'liste' | 'nummer'>('liste');
 
 	async function load() {
 		loading = true;
@@ -49,6 +50,7 @@
 			direktverkaufEnabled = event.direktverkaufEnabled;
 			allowOversell = event.allowOversell;
 			prioritizeDirektverkauf = event.prioritizeDirektverkauf;
+			tableEntryMode = event.tableEntryMode;
 			error = null;
 		} catch (err) {
 			error = friendlyError(err, 'Event konnte nicht geladen werden');
@@ -128,7 +130,8 @@
 			confirmBeforePayment,
 			direktverkaufEnabled,
 			allowOversell,
-			prioritizeDirektverkauf
+			prioritizeDirektverkauf,
+			tableEntryMode
 		};
 		try {
 			await saveEvent(patch);
@@ -232,6 +235,27 @@
 				Beim Direktverkauf steht der Gast vor der Ausgabe und wartet, während eine Tischbestellung erst noch ausgetragen
 				wird. Mit dieser Einstellung nimmt „1×" in „Insgesamt herzustellen" innerhalb einer Position zuerst die
 				Direktverkäufe, danach wie gewohnt nach Eingang. Aus bedeutet: streng nach Eingang, egal woher.
+			</p>
+
+			<!-- Bewusst kein Ja/Nein-Haken, sondern zwei benannte Wege (hands-on
+			     gewünscht, 2026-08-13): beide sind gleichwertig, welcher der
+			     schnellere ist, hängt am Aufbau. Ein Haken "Zahlenfeld an"
+			     würde einen davon zur Ausnahme erklären. -->
+			<span class="checkbox-field">Tischauswahl öffnet mit</span>
+			<div class="radio-row">
+				<label class="radio-field">
+					<input type="radio" value="liste" bind:group={tableEntryMode} />
+					Tischliste
+				</label>
+				<label class="radio-field">
+					<input type="radio" value="nummer" bind:group={tableEntryMode} />
+					Zahlenfeld
+				</label>
+			</div>
+			<p class="field-hint">
+				In einem Zelt mit vielen durchnummerierten Tischen ist die Nummer schneller getippt als in einer Liste gesucht;
+				bei wenigen, benannten Tischen ist die Liste schneller und verzeihender. Der jeweils andere Weg bleibt immer
+				erreichbar -- die Einstellung entscheidet nur, was beim Öffnen schon offen ist.
 			</p>
 
 			<label class="checkbox-field">
@@ -345,6 +369,28 @@
 	}
 
 	.checkbox-field input {
+		width: 1.2rem;
+		height: 1.2rem;
+	}
+
+	/* Zwei gleichwertige Wege nebeneinander, mit derselben Trefferfläche wie
+	   die Haken darüber -- auf einem Touchpanel wird das hier getippt. */
+	.radio-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2) var(--space-4);
+		margin-top: calc(var(--space-2) * -1);
+	}
+
+	.radio-field {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: var(--tap-min);
+		font-size: 0.9rem;
+	}
+
+	.radio-field input {
 		width: 1.2rem;
 		height: 1.2rem;
 	}

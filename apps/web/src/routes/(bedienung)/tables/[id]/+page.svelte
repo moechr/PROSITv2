@@ -294,10 +294,6 @@
 	<header class="topbar">
 		<MessagesButton />
 		<button class="back" onclick={() => goto('/tables')} aria-label="Zurück">&#8617;</button>
-		<div class="title">
-			<p class="room">{table.roomLabel}</p>
-			<h1>{table.displayName}</h1>
-		</div>
 		<button
 			class="icon-toggle status-toggle"
 			class:active={statusExpanded}
@@ -364,6 +360,18 @@
 			{/if}
 		</button>
 	</header>
+
+	<!-- Eigene Zeile unter den Knöpfen (hands-on gemeldet, 2026-08-13, per
+	     Screenshot: "Der Tischname geht nun ganz unter. ggfs diesen in eine
+	     zweite Zeile packen"). In derselben Zeile wie die Knöpfe blieb auf
+	     einem Handy zuletzt "F… T." übrig -- also genau die Information, die
+	     sagt, wo man gerade bestellt. Raum und Tisch nebeneinander statt
+	     untereinander: eine Zeile kostet kaum Höhe, und die volle Breite
+	     reicht für beides. -->
+	<h1 class="table-line">
+		<span class="room">{table.roomLabel}</span>
+		<span class="table-name">{table.displayName}</span>
+	</h1>
 
 	{#if statusExpanded}
 		<section class="status-view">
@@ -568,34 +576,38 @@
 		padding: var(--space-4);
 	}
 
-	/* Raumname als kleine Nebeninfo, Tischname als eigentlicher Titel --
-	   getrennte Zeilen statt "Raum – Tisch" auf einer Zeile brauchen pro
-	   Zeile weniger Breite und lesen sich klarer. overflow:hidden ist hier
-	   Pflicht, nicht nur Kosmetik: der Status-Umschalter daneben drängt diese
-	   Box auf schmalen Handy-Breiten auf wenig Platz zusammen -- ohne
-	   Overflow-Begrenzung lief Text zuvor sichtbar über die eigene Box hinaus
-	   und wurde vom Status-Button optisch "überlappt" (auf einem echten
-	   iPhone beobachtet). */
-	.title {
-		flex: 1;
-		min-width: 0;
+	/* Raum als kleine Nebeninfo vor dem Tischnamen. Beide bekommen die volle
+	   Breite, gekürzt wird notfalls der Raum (`min-width: 0` nur dort) --
+	   welcher Tisch das ist, muss immer lesbar bleiben. */
+	.table-line {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2);
+		margin: 0;
+		padding: 0 var(--space-4) var(--space-2);
 	}
 
-	.title .room {
-		margin: 0;
+	.table-line .room {
 		font-size: 0.75rem;
 		color: var(--color-text-muted);
+		min-width: 0;
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
 
-	.topbar h1 {
-		margin: 0;
+	.table-line .table-name {
 		font-size: 1.15rem;
-		overflow: hidden;
+		font-weight: 600;
 		white-space: nowrap;
+		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	/* Schiebt alles Folgende an den rechten Rand -- diese Aufgabe hatte vorher
+	   der Titelblock mit `flex: 1`, der jetzt eine eigene Zeile hat. */
+	.back {
+		margin-right: auto;
 	}
 
 	.back,

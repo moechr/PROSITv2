@@ -543,6 +543,8 @@ export interface AdminEvent {
 	prioritizeDirektverkauf: boolean;
 	confirmBeforePayment: boolean;
 	direktverkaufEnabled: boolean;
+	/** Womit die Tischauswahl aufgeht -- Raum-/Tischliste oder Zahlenfeld (Migration 0026). */
+	tableEntryMode: 'liste' | 'nummer';
 	/** Abholschein-Druck beim Kassieren an der POS-Kasse (Ebene 11, hands-on gemeldet 2026-08-10), siehe catalog.svelte.ts's EventSettings für die volle Begründung. */
 	posKasseReceiptMode: 'aus' | 'pro_station' | 'einzelbon';
 	posKassePrintInstanceId: string | null;
@@ -654,6 +656,7 @@ export interface EventConfigExport {
 		prioritizeDirektverkauf: boolean;
 		confirmBeforePayment: boolean;
 		direktverkaufEnabled: boolean;
+		tableEntryMode: 'liste' | 'nummer';
 	};
 	categories: { name: string; sortOrder: number }[];
 	products: {

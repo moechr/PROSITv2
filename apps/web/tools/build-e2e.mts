@@ -23,14 +23,25 @@ import { spawnSync } from 'node:child_process';
 
 const ZIEL = 'build-e2e';
 
+/**
+ * Windows gibt Verzeichnisse verzoegert frei -- nach einem gerade beendeten
+ * Server oder waehrend der Virenscanner noch darin liest, kommt EPERM/ENOTEMPTY
+ * zurueck, obwohl kein Prozess mehr laeuft. Ein paar Sekunden Geduld loesen
+ * das; nur wenn es dabei bleibt, haelt wirklich noch jemand die Dateien.
+ */
 for (let versuch = 1; ; versuch++) {
 	try {
-		rmSync(ZIEL, { recursive: true, force: true });
+		rmSync(ZIEL, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 		break;
 	} catch (err) {
-		if (versuch >= 3) throw err;
+		if (versuch >= 5) {
+			console.error(
+				`${ZIEL} laesst sich nicht loeschen. Laeuft noch ein "node ${ZIEL}/index.js" aus einem abgebrochenen Testlauf?`
+			);
+			throw err;
+		}
 		console.warn(`${ZIEL} liess sich nicht loeschen (${(err as Error).message}) -- neuer Versuch`);
-		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
 	}
 }
 

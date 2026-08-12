@@ -100,6 +100,8 @@ export interface EventSettings {
 	confirmBeforePayment: boolean;
 	/** Direktverkauf/Bon-Verkauf (Ebene 11, hands-on gemeldet 2026-08-08) -- blendet den Kasse-Zugang in der Bedienung erst ein, wenn hier eingeschaltet. */
 	direktverkaufEnabled: boolean;
+	/** Womit die Tischauswahl aufgeht (Migration 0026, hands-on gewünscht 2026-08-13): Raum-/Tischliste oder Zahlenfeld. Der andere Weg bleibt jeweils erreichbar. */
+	tableEntryMode: 'liste' | 'nummer';
 	/** Abholschein-Druck beim Kassieren an der POS-Kasse (Ebene 11, hands-on gemeldet 2026-08-10) -- 'aus', oder ein Bon pro betroffener Ausgabestelle ('pro_station'), oder ein Sammelbon ('einzelbon'). */
 	posKasseReceiptMode: 'aus' | 'pro_station' | 'einzelbon';
 	/** Nur für den Modus 'einzelbon' relevant -- welcher Drucker den Sammelbon bekommt. Der Modus 'pro_station' nutzt stattdessen die ohnehin vorhandene Zuordnung je Ausgabestelle. */
@@ -115,6 +117,7 @@ const DEFAULT_EVENT_SETTINGS: EventSettings = {
 	prioritizeDirektverkauf: false,
 	confirmBeforePayment: false,
 	direktverkaufEnabled: false,
+	tableEntryMode: 'liste',
 	posKasseReceiptMode: 'aus',
 	posKassePrintInstanceId: null
 };
@@ -187,6 +190,7 @@ class Catalog {
 				prioritizeDirektverkauf: event.prioritizeDirektverkauf,
 				confirmBeforePayment: event.confirmBeforePayment,
 				direktverkaufEnabled: event.direktverkaufEnabled,
+				tableEntryMode: event.tableEntryMode,
 				posKasseReceiptMode: event.posKasseReceiptMode,
 				posKassePrintInstanceId: event.posKassePrintInstanceId
 			};
@@ -243,6 +247,7 @@ class Catalog {
 				prioritizeDirektverkauf: event.prioritizeDirektverkauf,
 				confirmBeforePayment: event.confirmBeforePayment,
 				direktverkaufEnabled: event.direktverkaufEnabled,
+				tableEntryMode: event.tableEntryMode,
 				posKasseReceiptMode: event.posKasseReceiptMode,
 				posKassePrintInstanceId: event.posKassePrintInstanceId
 			};

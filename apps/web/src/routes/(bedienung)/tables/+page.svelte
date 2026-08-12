@@ -10,8 +10,25 @@
 	import { swipeTabs } from '$lib/swipeTabs';
 
 	let activeRoomId = $state('');
-	let quickJumpOpen = $state(false);
 	let quickJumpError = $state('');
+
+	/**
+	 * Womit die Tischauswahl aufgeht -- Liste oder Zahlenfeld (Migration 0026,
+	 * hands-on gewünscht 2026-08-13). Beides gab es schon, nur war die Liste
+	 * immer der Normalfall: bei vielen durchnummerierten Zelttischen tippt man
+	 * die Nummer aber schneller, als man sie in einer Liste findet.
+	 *
+	 * `catalog.eventSettings` steht beim ersten Rendern evtl. noch nicht (der
+	 * Abruf läuft im Root-Layout), deshalb nachgezogen -- aber nur, solange
+	 * niemand selbst umgeschaltet hat: eine nachlaufende Antwort darf einem
+	 * nicht das gerade geöffnete Zahlenfeld wieder zuklappen.
+	 */
+	let quickJumpOpen = $state(catalog.eventSettings.tableEntryMode === 'nummer');
+	let selbstUmgeschaltet = $state(false);
+	$effect(() => {
+		const modus = catalog.eventSettings.tableEntryMode;
+		if (!selbstUmgeschaltet) quickJumpOpen = modus === 'nummer';
+	});
 
 	// Auf-einen-Blick-Übersicht pro Tisch (Ebene 1): offener Betrag als Chip
 	// (Bassist-Vorbild S.20, ein Tap springt direkt in den Zahldialog statt
@@ -63,7 +80,15 @@
 <header class="topbar">
 	<MessagesButton />
 	<h1>Tische</h1>
-	<button class="quick-jump-toggle" onclick={() => (quickJumpOpen = !quickJumpOpen)}>
+	<button
+		class="quick-jump-toggle"
+		class:active={quickJumpOpen}
+		aria-expanded={quickJumpOpen}
+		onclick={() => {
+			selbstUmgeschaltet = true;
+			quickJumpOpen = !quickJumpOpen;
+		}}
+	>
 		# Tischnummer
 	</button>
 </header>
@@ -161,6 +186,15 @@
 		background: var(--color-surface);
 		font-weight: 600;
 		cursor: pointer;
+	}
+
+	/* Sichtbar, ob das Zahlenfeld gerade offen ist -- es kann jetzt auch beim
+	   Öffnen der Seite schon offen sein (Event-Einstellung), nicht mehr nur
+	   nach einem Tippen. */
+	.quick-jump-toggle.active {
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		border-color: transparent;
 	}
 
 	.quick-jump {

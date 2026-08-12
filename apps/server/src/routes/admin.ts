@@ -177,13 +177,15 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			direktverkauf_enabled: boolean;
 			allow_oversell: boolean;
 			prioritize_direktverkauf: boolean;
+			table_entry_mode: string;
 			pos_kasse_receipt_mode: string;
 			pos_kasse_print_instance_id: string | null;
 			verwaltung_pin: string | null;
 		}>(
 			`select id, name, hybrid_mode_enabled, sofortabrechnung_enabled, tip_as_change_enabled,
 			        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, direktverkauf_enabled,
-			        allow_oversell, prioritize_direktverkauf, pos_kasse_receipt_mode, pos_kasse_print_instance_id, verwaltung_pin
+			        allow_oversell, prioritize_direktverkauf, table_entry_mode,
+			        pos_kasse_receipt_mode, pos_kasse_print_instance_id, verwaltung_pin
 			 from events order by created_at desc limit 1`
 		);
 		const event = rows[0];
@@ -200,6 +202,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			direktverkaufEnabled: event.direktverkauf_enabled,
 			allowOversell: event.allow_oversell,
 			prioritizeDirektverkauf: event.prioritize_direktverkauf,
+			tableEntryMode: event.table_entry_mode,
 			posKasseReceiptMode: event.pos_kasse_receipt_mode,
 			posKassePrintInstanceId: event.pos_kasse_print_instance_id,
 			// Der PIN selbst geht NIE ans Netz -- jedes Gerät ruft /event ab
@@ -270,6 +273,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 				allowOversell: z.boolean(),
 				/** Wartende Gäste beim Abarbeiten vorziehen (Migration 0024). */
 				prioritizeDirektverkauf: z.boolean(),
+				/** Womit die Tischauswahl aufgeht (Migration 0026). */
+				tableEntryMode: z.enum(['liste', 'nummer']),
 				posKasseReceiptMode: z.enum(['aus', 'pro_station', 'einzelbon']),
 				posKassePrintInstanceId: z.string().uuid().nullable()
 			})
@@ -284,8 +289,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			`update events set name = $2, hybrid_mode_enabled = $3, sofortabrechnung_enabled = $4,
 			        tip_as_change_enabled = $5, grace_hold_enabled = $6, keep_unprinted_visible = $7,
 			        confirm_before_payment = $8, direktverkauf_enabled = $9, allow_oversell = $10,
-			        prioritize_direktverkauf = $11,
-			        pos_kasse_receipt_mode = $12, pos_kasse_print_instance_id = $13
+			        prioritize_direktverkauf = $11, table_entry_mode = $12,
+			        pos_kasse_receipt_mode = $13, pos_kasse_print_instance_id = $14
 			 where id = $1`,
 			[
 				eventId,
@@ -299,6 +304,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 				body.data.direktverkaufEnabled,
 				body.data.allowOversell,
 				body.data.prioritizeDirektverkauf,
+				body.data.tableEntryMode,
 				body.data.posKasseReceiptMode,
 				body.data.posKassePrintInstanceId
 			]
