@@ -33,6 +33,30 @@ const CODE_PAGE_WPC1252 = 16;
 export type Align = 'left' | 'center' | 'right';
 
 /**
+ * Zeichengröße als Vielfaches der Grundgröße. ESC/POS kann laut Standard bis
+ * 8, aber schon ab 4 passen auf 58 mm keine acht Zeichen mehr in eine Zeile
+ * -- die Auswahl endet deshalb bei 3, damit niemand einen Bon einstellen
+ * kann, der im Betrieb unbrauchbar ist.
+ */
+export type Groesse = 1 | 2 | 3;
+
+/**
+ * Schriftart des Druckers: 'a' ist die Standardschrift (bei Epson 12x24
+ * Punkte), 'b' die schmale (9x17) -- damit passen rund ein Drittel mehr
+ * Zeichen in die Zeile, dafür wird es kleiner. Mehr als diese zwei kennt
+ * kaum ein Gerät.
+ */
+export type Schriftart = 'a' | 'b';
+
+/** Zeichen pro Zeile, je nach Papier und Schriftart -- Grundlage für Trennlinien. */
+export function zeichenProZeile(papierbreiteMm: 58 | 80, schrift: Schriftart): number {
+	// Praxiswerte der Epson-TM-Reihe: 58mm/Schrift A = 32, Schrift B = 42;
+	// 80mm/A = 48, B = 64.
+	if (papierbreiteMm === 80) return schrift === 'b' ? 64 : 48;
+	return schrift === 'b' ? 42 : 32;
+}
+
+/**
  * Baut eine ESC/POS-Byte-Sequenz aus einzelnen Anweisungen zusammen --
  * bewusst als kleine Befehlsliste statt direkter String-Konkatenation, damit
  * `renderPreviewText()` (escposPreview.ts) dieselbe Liste ohne echte Bytes
@@ -42,10 +66,17 @@ export type EscPosOp =
 	| { type: 'init' }
 	| { type: 'align'; value: Align }
 	| { type: 'bold'; on: boolean }
+	/**
+	 * Zeichengröße. `doubleSize` von früher entspricht `{ size: 2 }` und
+	 * bleibt als Kurzform bestehen, damit vorhandene Aufrufe unverändert
+	 * weiterlaufen.
+	 */
 	| { type: 'doubleSize'; on: boolean }
+	| { type: 'size'; value: Groesse }
+	| { type: 'font'; value: Schriftart }
 	| { type: 'text'; value: string }
 	| { type: 'feed'; lines: number }
-	| { type: 'rule' }
+	| { type: 'rule'; breite?: number }
 	| { type: 'cut' };
 
 /**
@@ -74,6 +105,17 @@ export function buildEscPosBytes(ops: EscPosOp[], asciiOnly = true): Buffer {
 			case 'doubleSize':
 				// GS ! n -- Bit 0-3 Breite, Bit 4-7 Höhe; 0x11 = doppelte Breite+Höhe.
 				chunks.push(Buffer.from([GS, 0x21, op.on ? 0x11 : 0x00]));
+				break;
+			case 'size': {
+				// Dieselbe GS !-Anweisung, nur mit frei gewähltem Faktor: der Wert
+				// ist (Faktor-1) in beiden Nibbles, 1 heißt also 0x00 (Grundgröße).
+				const n = ((op.value - 1) << 4) | (op.value - 1);
+				chunks.push(Buffer.from([GS, 0x21, n]));
+				break;
+			}
+			case 'font':
+				// ESC M n -- 0 = Schrift A, 1 = Schrift B.
+				chunks.push(Buffer.from([ESC, 0x4d, op.value === 'b' ? 1 : 0]));
 				break;
 			case 'text':
 				chunks.push(Buffer.from(sanitizeForPrinter(op.value, { asciiOnly }) + '\n', 'latin1'));

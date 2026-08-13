@@ -235,6 +235,18 @@ export interface BonSettings {
 	 * siehe printing/escposText.ts im Server.
 	 */
 	asciiOnly: boolean;
+	/**
+	 * Layout (Migration 0028). Was ESC/POS hergibt: Zeichengröße als
+	 * Vielfaches (GS !), zwei Schriftarten (ESC M), und die Papierbreite
+	 * bestimmt die Zeilenlänge. Größer als Faktor 3 lässt die Oberfläche
+	 * bewusst nicht zu -- damit passt auf 58 mm nichts Sinnvolles mehr.
+	 */
+	paperWidthMm: 58 | 80;
+	font: 'a' | 'b';
+	titleSize: 1 | 2 | 3;
+	productSize: 1 | 2 | 3;
+	showOrderedAt: boolean;
+	showPrintedAt: boolean;
 }
 
 async function ok(res: Response, fallback: string): Promise<Response> {

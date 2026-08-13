@@ -64,7 +64,16 @@ export const importEventConfigSchema = z.object({
 		showWaiter: z.boolean(),
 		// Optional mit Vorgabewert: Sicherungen, die vor dieser Einstellung
 		// erzeugt wurden, sollen weiterhin einlesbar sein.
-		asciiOnly: z.boolean().default(true)
+		asciiOnly: z.boolean().default(true),
+		// Layout aus Migration 0028, ebenfalls optional mit den bisherigen
+		// Werten als Vorgabe -- eine aeltere Sicherung stellt damit genau das
+		// wieder her, was sie beschreibt.
+		paperWidthMm: z.union([z.literal(58), z.literal(80)]).default(58),
+		font: z.enum(['a', 'b']).default('a'),
+		titleSize: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
+		productSize: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
+		showOrderedAt: z.boolean().default(true),
+		showPrintedAt: z.boolean().default(true)
 	})
 });
 
@@ -201,16 +210,37 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 	}
 
 	await client.query(
-		`insert into bon_settings (event_id, header_text, footer_text, show_prices, show_waiter, ascii_only, updated_at)
-		 values ($1, $2, $3, $4, $5, $6, now())
+		`insert into bon_settings (
+			event_id, header_text, footer_text, show_prices, show_waiter, ascii_only,
+			paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, updated_at)
+		 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now())
 		 on conflict (event_id) do update set
 			header_text = excluded.header_text,
 			footer_text = excluded.footer_text,
 			show_prices = excluded.show_prices,
 			show_waiter = excluded.show_waiter,
 			ascii_only = excluded.ascii_only,
+			paper_width_mm = excluded.paper_width_mm,
+			font = excluded.font,
+			title_size = excluded.title_size,
+			product_size = excluded.product_size,
+			show_ordered_at = excluded.show_ordered_at,
+			show_printed_at = excluded.show_printed_at,
 			updated_at = now()`,
-		[eventId, data.bonSettings.headerText, data.bonSettings.footerText, data.bonSettings.showPrices, data.bonSettings.showWaiter, data.bonSettings.asciiOnly]
+		[
+			eventId,
+			data.bonSettings.headerText,
+			data.bonSettings.footerText,
+			data.bonSettings.showPrices,
+			data.bonSettings.showWaiter,
+			data.bonSettings.asciiOnly,
+			data.bonSettings.paperWidthMm,
+			data.bonSettings.font,
+			data.bonSettings.titleSize,
+			data.bonSettings.productSize,
+			data.bonSettings.showOrderedAt,
+			data.bonSettings.showPrintedAt
+		]
 	);
 
 	return {

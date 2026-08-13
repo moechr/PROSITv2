@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import type { EscPosOp } from './escpos.js';
+import { zeichenProZeile, type EscPosOp, type Groesse, type Schriftart } from './escpos.js';
 
 /**
  * Reine Lesezugriffe hier brauchen keine Transaktion -- `Pool` selbst (jede
@@ -29,6 +29,16 @@ export interface BonSettings {
 	showWaiter: boolean;
 	/** Umlaute umschreiben statt auf die Zeichentabelle des Geräts zu vertrauen -- siehe escposText.ts. */
 	asciiOnly: boolean;
+	/** Papierbreite des Geräts -- bestimmt, wie lang eine Trennlinie sein darf (Migration 0028). */
+	paperWidthMm: 58 | 80;
+	/** Schrift A (Standard) oder B (schmal, ~ein Drittel mehr Zeichen je Zeile). */
+	font: Schriftart;
+	/** Zeichengröße der Kopfzeile (Tisch/Bon-Nummer), Vielfaches 1-3. */
+	titleSize: Groesse;
+	/** Zeichengröße des Artikelnamens, Vielfaches 1-3. */
+	productSize: Groesse;
+	showOrderedAt: boolean;
+	showPrintedAt: boolean;
 }
 
 export const DEFAULT_BON_SETTINGS: BonSettings = {
@@ -38,7 +48,15 @@ export const DEFAULT_BON_SETTINGS: BonSettings = {
 	showWaiter: true,
 	// Sicher als Standard: lieber "Gruesse" als Buchstabensalat auf einem
 	// Gerät, das die Zeichentabelle ignoriert.
-	asciiOnly: true
+	asciiOnly: true,
+	paperWidthMm: 58,
+	font: 'a',
+	// Der Tisch groß, der Artikel in Grundgröße -- das entspricht dem Bon, wie
+	// er vor dem Editor fest verdrahtet war.
+	titleSize: 2,
+	productSize: 1,
+	showOrderedAt: true,
+	showPrintedAt: true
 };
 
 /**
@@ -85,6 +103,11 @@ export async function loadTicketData(client: Queryable, orderLineId: string): Pr
 	};
 }
 
+/** Nur 1-3 sind erlaubt (siehe Migration 0028) -- alles andere waere ein unbrauchbarer Bon. */
+function klemmeGroesse(wert: number): Groesse {
+	return wert === 3 ? 3 : wert === 2 ? 2 : 1;
+}
+
 export async function loadBonSettings(client: Queryable, eventId: string): Promise<BonSettings> {
 	const { rows } = await client.query<{
 		header_text: string;
@@ -92,7 +115,18 @@ export async function loadBonSettings(client: Queryable, eventId: string): Promi
 		show_prices: boolean;
 		show_waiter: boolean;
 		ascii_only: boolean;
-	}>('select header_text, footer_text, show_prices, show_waiter, ascii_only from bon_settings where event_id = $1', [eventId]);
+		paper_width_mm: number;
+		font: string;
+		title_size: number;
+		product_size: number;
+		show_ordered_at: boolean;
+		show_printed_at: boolean;
+	}>(
+		`select header_text, footer_text, show_prices, show_waiter, ascii_only,
+		        paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at
+		 from bon_settings where event_id = $1`,
+		[eventId]
+	);
 	const row = rows[0];
 	if (!row) return DEFAULT_BON_SETTINGS;
 	return {
@@ -100,7 +134,14 @@ export async function loadBonSettings(client: Queryable, eventId: string): Promi
 		footerText: row.footer_text,
 		showPrices: row.show_prices,
 		showWaiter: row.show_waiter,
-		asciiOnly: row.ascii_only
+		asciiOnly: row.ascii_only,
+		paperWidthMm: row.paper_width_mm === 80 ? 80 : 58,
+		font: row.font === 'b' ? 'b' : 'a',
+		titleSize: klemmeGroesse(row.title_size),
+		productSize: klemmeGroesse(row.product_size)
+		,
+		showOrderedAt: row.show_ordered_at,
+		showPrintedAt: row.show_printed_at
 	};
 }
 
@@ -121,7 +162,15 @@ export function formatDateTime(ts: Date | null): string {
  * kein DB-/Netzwerkzugriff hier, das erledigen die Aufrufer oben.
  */
 export function renderTicket(data: TicketData, settings: BonSettings, storno = false): EscPosOp[] {
-	const ops: EscPosOp[] = [{ type: 'init' }, { type: 'align', value: 'center' }];
+	// Zeilenbreite aus Papier und Schrift -- daran hängen alle Trennlinien.
+	const breite = zeichenProZeile(settings.paperWidthMm, settings.font);
+	const linie: EscPosOp = { type: 'rule', breite };
+
+	const ops: EscPosOp[] = [
+		{ type: 'init' },
+		{ type: 'font', value: settings.font },
+		{ type: 'align', value: 'center' }
+	];
 
 	// Der Widerruf eines schon gedruckten Arbeitsbons (Migration 0025).
 	// Ganz oben, doppelt groß und fett: er landet auf demselben Stapel wie die
@@ -136,7 +185,7 @@ export function renderTicket(data: TicketData, settings: BonSettings, storno = f
 			{ type: 'bold', on: false },
 			{ type: 'doubleSize', on: false },
 			{ type: 'text', value: 'Diese Position NICHT zubereiten' },
-			{ type: 'rule' }
+			linie
 		);
 	}
 
@@ -145,16 +194,18 @@ export function renderTicket(data: TicketData, settings: BonSettings, storno = f
 	}
 
 	ops.push(
-		{ type: 'doubleSize', on: true },
+		{ type: 'size', value: settings.titleSize },
 		{ type: 'bold', on: true },
 		{ type: 'text', value: data.tableLabel },
 		{ type: 'bold', on: false },
-		{ type: 'doubleSize', on: false },
+		{ type: 'size', value: 1 },
 		{ type: 'align', value: 'left' },
-		{ type: 'rule' },
+		linie,
+		{ type: 'size', value: settings.productSize },
 		{ type: 'bold', on: true },
 		{ type: 'text', value: data.productName },
-		{ type: 'bold', on: false }
+		{ type: 'bold', on: false },
+		{ type: 'size', value: 1 }
 	);
 
 	if (data.note) ops.push({ type: 'text', value: `Anmerkung: ${data.note}` });
@@ -167,17 +218,17 @@ export function renderTicket(data: TicketData, settings: BonSettings, storno = f
 	// Bestellt/Gedruckt getrennt (hands-on gemeldet, 2026-08-05) -- bei einer
 	// Position, die lange in der Küche/Warteschlange lag, können beide Zeiten
 	// deutlich auseinanderliegen, das war bisher am Bon nicht ablesbar.
-	ops.push({ type: 'text', value: `bestellt ${formatDateTime(data.orderedAt)}` });
-	ops.push({ type: 'text', value: `gedruckt ${formatDateTime(data.printedAt)}` });
+	if (settings.showOrderedAt) ops.push({ type: 'text', value: `bestellt ${formatDateTime(data.orderedAt)}` });
+	if (settings.showPrintedAt) ops.push({ type: 'text', value: `gedruckt ${formatDateTime(data.printedAt)}` });
 
 	if (storno) {
 		// Noch einmal am Ende: wer den Zettel von unten aus dem Drucker zieht,
 		// sieht zuerst diese Zeile.
-		ops.push({ type: 'rule' }, { type: 'bold', on: true }, { type: 'text', value: '*** STORNIERT ***' }, { type: 'bold', on: false });
+		ops.push(linie, { type: 'bold', on: true }, { type: 'text', value: '*** STORNIERT ***' }, { type: 'bold', on: false });
 	}
 
 	if (settings.footerText) {
-		ops.push({ type: 'rule' }, { type: 'align', value: 'center' }, { type: 'text', value: settings.footerText });
+		ops.push(linie, { type: 'align', value: 'center' }, { type: 'text', value: settings.footerText });
 	}
 
 	ops.push({ type: 'feed', lines: 3 }, { type: 'cut' });

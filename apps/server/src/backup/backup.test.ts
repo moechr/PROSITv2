@@ -104,7 +104,16 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			// Umlaute umschreiben statt der Zeichentabelle des Geräts zu
 			// vertrauen -- gehört zur Sicherung, sonst ginge die Einstellung
 			// beim Wiederherstellen verloren.
-			asciiOnly: true
+			asciiOnly: true,
+			// Layout aus Migration 0028 -- gehört aus demselben Grund dazu:
+			// Papierbreite und Schriftgrößen sind eingerichtete Werte, keine
+			// Laufzeitdaten.
+			paperWidthMm: 58,
+			font: 'a',
+			titleSize: 2,
+			productSize: 1,
+			showOrderedAt: true,
+			showPrintedAt: true
 		});
 
 		const dish = p.products.find((x) => x.name === 'Currywurst mit Pommes');

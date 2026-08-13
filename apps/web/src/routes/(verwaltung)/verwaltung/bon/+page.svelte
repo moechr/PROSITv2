@@ -11,7 +11,35 @@
 	 * denselben Renderer wie der echte Druck (`renderTicket()`/`escposPreview.ts`
 	 * auf dem Server) -- "was du hier siehst, wird auch so gedruckt".
 	 */
-	let settings = $state<BonSettings>({ headerText: '', footerText: '', showPrices: true, showWaiter: true, asciiOnly: true });
+	let settings = $state<BonSettings>({
+		headerText: '',
+		footerText: '',
+		showPrices: true,
+		showWaiter: true,
+		asciiOnly: true,
+		paperWidthMm: 58,
+		font: 'a',
+		titleSize: 2,
+		productSize: 1,
+		showOrderedAt: true,
+		showPrintedAt: true
+	});
+
+	/**
+	 * Was die Geräte hergeben, in der Sprache der Bedienung (hands-on
+	 * gewünscht, 2026-08-13: "es soll auch möglich sein können, die font size
+	 * zu variieren. was auch immer die bondrucker zulassen").
+	 *
+	 * ESC/POS kann Zeichengrößen bis Faktor 8 -- hier endet die Auswahl bei 3.
+	 * Ab 4 passen auf 58 mm keine acht Zeichen mehr in eine Zeile; eine
+	 * Einstellung, mit der man sich den Bon unbrauchbar macht, gehört nicht ins
+	 * Menü.
+	 */
+	const groessen: { wert: 1 | 2 | 3; label: string }[] = [
+		{ wert: 1, label: 'Normal' },
+		{ wert: 2, label: 'Groß' },
+		{ wert: 3, label: 'Sehr groß' }
+	];
 	let preview = $state('');
 	let loading = $state(true);
 	let saveState = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -86,6 +114,52 @@
 				<input type="text" bind:value={settings.footerText} oninput={onFieldChange} placeholder="z. B. Danke für den Besuch!" />
 			</label>
 
+			<div class="field">
+				<span>Papierbreite</span>
+				<div class="radio-row">
+					<label><input type="radio" value={58} bind:group={settings.paperWidthMm} onchange={onFieldChange} /> 58 mm</label>
+					<label><input type="radio" value={80} bind:group={settings.paperWidthMm} onchange={onFieldChange} /> 80 mm</label>
+				</div>
+				<p class="hint">
+					Bestimmt, wie viele Zeichen in eine Zeile passen und wie lang die Trennlinien werden — 58 mm sind der
+					übliche Bondrucker, 80 mm die breite Bauform.
+				</p>
+			</div>
+
+			<div class="field">
+				<span>Grundschrift</span>
+				<div class="radio-row">
+					<label><input type="radio" value="a" bind:group={settings.font} onchange={onFieldChange} /> Standard</label>
+					<label><input type="radio" value="b" bind:group={settings.font} onchange={onFieldChange} /> Schmal</label>
+				</div>
+				<p class="hint">
+					Schmal ist die zweite Schrift des Druckers: rund ein Drittel mehr Zeichen je Zeile, dafür kleiner. Mehr als
+					diese zwei kennen die Geräte nicht.
+				</p>
+			</div>
+
+			<label class="field">
+				<span>Schriftgröße Tisch/Bon-Nummer</span>
+				<select bind:value={settings.titleSize} onchange={onFieldChange}>
+					{#each groessen as g (g.wert)}
+						<option value={g.wert}>{g.label}</option>
+					{/each}
+				</select>
+			</label>
+
+			<label class="field">
+				<span>Schriftgröße Artikel</span>
+				<select bind:value={settings.productSize} onchange={onFieldChange}>
+					{#each groessen as g (g.wert)}
+						<option value={g.wert}>{g.label}</option>
+					{/each}
+				</select>
+			</label>
+			<p class="hint">
+				Größer heißt weniger Zeichen pro Zeile — bei langen Artikelnamen bricht der Drucker dann um. Die Vorschau
+				rechts zeigt es mit.
+			</p>
+
 			<label class="checkbox">
 				<input type="checkbox" bind:checked={settings.showPrices} onchange={onFieldChange} />
 				Preis anzeigen
@@ -95,6 +169,20 @@
 				<input type="checkbox" bind:checked={settings.showWaiter} onchange={onFieldChange} />
 				Name der Bedienung anzeigen
 			</label>
+
+			<label class="checkbox">
+				<input type="checkbox" bind:checked={settings.showOrderedAt} onchange={onFieldChange} />
+				Bestellzeit anzeigen
+			</label>
+
+			<label class="checkbox">
+				<input type="checkbox" bind:checked={settings.showPrintedAt} onchange={onFieldChange} />
+				Druckzeit anzeigen
+			</label>
+			<p class="hint">
+				Auf einem Arbeitsbon, der sofort in die Küche geht, sind beide Zeiten Ballast. Auf einem Laufzettel, der eine
+				Weile liegt, sind sie oft das Wichtigste.
+			</p>
 
 			<label class="checkbox">
 				<input type="checkbox" bind:checked={settings.asciiOnly} onchange={onFieldChange} />
@@ -126,6 +214,33 @@
 {/if}
 
 <style>
+	/* Radiogruppen und Auswahlfelder in derselben Anmutung wie die
+	   Textfelder darüber -- der Editor soll wie ein Formular wirken, nicht wie
+	   drei verschiedene. */
+	.radio-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2) var(--space-4);
+	}
+
+	.radio-row label {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: var(--tap-min);
+		font-weight: 400;
+	}
+
+	.field select {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+	}
+
 	.muted {
 		color: var(--color-text-muted);
 	}

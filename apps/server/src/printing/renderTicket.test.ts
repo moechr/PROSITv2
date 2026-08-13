@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_BON_SETTINGS, renderTicket, type TicketData } from './renderTicket.js';
 import { renderPreviewText } from './escposPreview.js';
+import { buildEscPosBytes } from './escpos.js';
 
 const baseData: TicketData = {
 	productName: 'Currywurst mit Pommes',
@@ -68,5 +69,74 @@ describe('renderTicket', () => {
 		const preview = renderPreviewText(renderTicket({ ...baseData, printedAt: null }, DEFAULT_BON_SETTINGS));
 		expect(preview).toContain('gedruckt');
 		expect(preview).not.toContain('gedruckt 05.08.');
+	});
+	describe('Bon-Layout (Migration 0028)', () => {
+		it('setzt die Zeichengröße der Kopfzeile auf den eingestellten Faktor', () => {
+			// GS ! n -- der Faktor steckt als (Faktor-1) in beiden Nibbles.
+			const bytes = buildEscPosBytes(
+				renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, titleSize: 3 }),
+				true
+			);
+			expect([...bytes]).toContain(0x22); // 3-fach: ((3-1)<<4)|(3-1)
+		});
+
+		it('lässt den Artikelnamen groß setzen -- das ist die eigentliche Bitte', () => {
+			const gross = renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, productSize: 3 });
+			// Die Vorschau macht Größe sichtbar (Großbuchstaben/Sperrung), damit
+			// man beim Einstellen sieht, wie breit die Zeile wird.
+			// Das Beispielprodukt heisst "Currywurst mit Pommes" -- bei Faktor 3
+			// stellt die Vorschau gesperrt dar, damit die Breitenwirkung sichtbar
+			// wird.
+			expect(renderPreviewText(gross)).toContain('C U R R Y W U R S T');
+		});
+
+		it('wählt die Schriftart am Gerät (ESC M)', () => {
+			const schmal = buildEscPosBytes(renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, font: 'b' }), true);
+			const folge = [...schmal];
+			const i = folge.findIndex((b, k) => b === 0x1b && folge[k + 1] === 0x4d);
+			expect(i, 'ESC M fehlt').toBeGreaterThanOrEqual(0);
+			expect(folge[i + 2]).toBe(1); // Schrift B
+		});
+
+		it('zieht die Trennlinie über die eingestellte Papierbreite', () => {
+			// Fest verdrahtete 32 Zeichen waren auf einem 80-mm-Drucker eine
+			// halbe Linie.
+			const schmal = renderPreviewText(
+				renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, paperWidthMm: 58 }),
+				32
+			);
+			const breit = renderPreviewText(
+				renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, paperWidthMm: 80 }),
+				48
+			);
+			expect(schmal).toContain('-'.repeat(32));
+			expect(schmal).not.toContain('-'.repeat(33));
+			expect(breit).toContain('-'.repeat(48));
+		});
+
+		it('lässt die Zeitangaben einzeln abschalten', () => {
+			// Auf einem Arbeitsbon, der sofort in die Küche geht, sind zwei
+			// Zeitstempel Ballast.
+			const ohne = renderPreviewText(
+				renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, showOrderedAt: false, showPrintedAt: false })
+			);
+			expect(ohne).not.toContain('bestellt');
+			expect(ohne).not.toContain('gedruckt');
+
+			const nurBestellt = renderPreviewText(
+				renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, showOrderedAt: true, showPrintedAt: false })
+			);
+			expect(nurBestellt).toContain('bestellt');
+			expect(nurBestellt).not.toContain('gedruckt');
+		});
+
+		it('bleibt beim bisherigen Aussehen, solange niemand etwas umstellt', () => {
+			// Die Vorgabewerte bilden exakt den Bon nach, wie er vor dem Editor
+			// fest verdrahtet war -- ein Update darf keinen Betrieb überraschen.
+			expect(DEFAULT_BON_SETTINGS.titleSize).toBe(2);
+			expect(DEFAULT_BON_SETTINGS.productSize).toBe(1);
+			expect(DEFAULT_BON_SETTINGS.paperWidthMm).toBe(58);
+			expect(DEFAULT_BON_SETTINGS.font).toBe('a');
+		});
 	});
 });

@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
-import { buildEscPosBytes } from '../printing/escpos.js';
+import { buildEscPosBytes, zeichenProZeile } from '../printing/escpos.js';
 import { renderPreviewText } from '../printing/escposPreview.js';
 import { createPairingCode, identifyAgent, PairingError, redeemPairingCode } from '../printing/agents.js';
 import { PRINT_JOB_COLUMNS, renderJob, type PrintJobRow } from '../printing/renderJob.js';
@@ -580,7 +580,14 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		footerText: z.string(),
 		showPrices: z.boolean(),
 		showWaiter: z.boolean(),
-		asciiOnly: z.boolean()
+		asciiOnly: z.boolean(),
+		/** Layout-Felder aus Migration 0028 -- optional, damit aeltere Clients weiter speichern koennen. */
+		paperWidthMm: z.union([z.literal(58), z.literal(80)]).default(58),
+		font: z.enum(['a', 'b']).default('a'),
+		titleSize: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
+		productSize: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
+		showOrderedAt: z.boolean().default(true),
+		showPrintedAt: z.boolean().default(true)
 	});
 
 	app.patch('/bon-settings', async (request, reply) => {
@@ -592,16 +599,37 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
 		await pool.query(
-			`insert into bon_settings (event_id, header_text, footer_text, show_prices, show_waiter, ascii_only, updated_at)
-			values ($1, $2, $3, $4, $5, $6, now())
+			`insert into bon_settings (
+				event_id, header_text, footer_text, show_prices, show_waiter, ascii_only,
+				paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, updated_at)
+			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now())
 			on conflict (event_id) do update set
 				header_text = excluded.header_text,
 				footer_text = excluded.footer_text,
 				show_prices = excluded.show_prices,
 				show_waiter = excluded.show_waiter,
 				ascii_only = excluded.ascii_only,
+				paper_width_mm = excluded.paper_width_mm,
+				font = excluded.font,
+				title_size = excluded.title_size,
+				product_size = excluded.product_size,
+				show_ordered_at = excluded.show_ordered_at,
+				show_printed_at = excluded.show_printed_at,
 				updated_at = now()`,
-			[eventId, body.data.headerText, body.data.footerText, body.data.showPrices, body.data.showWaiter, body.data.asciiOnly]
+			[
+				eventId,
+				body.data.headerText,
+				body.data.footerText,
+				body.data.showPrices,
+				body.data.showWaiter,
+				body.data.asciiOnly,
+				body.data.paperWidthMm,
+				body.data.font,
+				body.data.titleSize,
+				body.data.productSize,
+				body.data.showOrderedAt,
+				body.data.showPrintedAt
+			]
 		);
 		return reply.send(body.data);
 	});
@@ -617,6 +645,12 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 
 		const settings: BonSettings = { ...DEFAULT_BON_SETTINGS, ...body.data };
 		const ops = renderTicket(sampleTicket(), settings);
-		return reply.send({ preview: renderPreviewText(ops) });
+		// Die Vorschau muss dieselbe Zeilenbreite annehmen wie der echte Druck --
+		// sonst zeigt sie bei 80mm-Papier eine zu schmale Spalte und der Umbruch
+		// stimmt nicht.
+		return reply.send({
+			preview: renderPreviewText(ops, zeichenProZeile(settings.paperWidthMm, settings.font)),
+			zeilenbreite: zeichenProZeile(settings.paperWidthMm, settings.font)
+		});
 	});
 }

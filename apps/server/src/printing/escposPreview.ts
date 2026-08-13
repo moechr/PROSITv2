@@ -1,6 +1,6 @@
-import type { Align, EscPosOp } from './escpos.js';
+import type { Align, EscPosOp, Groesse } from './escpos.js';
 
-const LINE_WIDTH = 32; // typische Zeichenbreite eines 58mm-Bondruckers, Praxiswert für die Vorschau.
+const STANDARD_BREITE = 32; // 58mm, Schrift A -- Vorgabe, wenn der Aufrufer nichts sagt.
 
 /**
  * Software-Simulator (Ebene 8 "virtuelle Testumgebung"): rendert dieselbe
@@ -12,16 +12,25 @@ const LINE_WIDTH = 32; // typische Zeichenbreite eines 58mm-Bondruckers, Praxisw
  * für "stimmt der Inhalt/die Reihenfolge", ist kein Pixel-genauer Vorschau-
  * Renderer.
  */
-export function renderPreviewText(ops: EscPosOp[]): string {
+export function renderPreviewText(ops: EscPosOp[], zeilenbreite = STANDARD_BREITE): string {
 	const lines: string[] = [];
 	let align: Align = 'left';
 	let bold = false;
-	let big = false;
+	let groesse: Groesse = 1;
+	const LINE_WIDTH = zeilenbreite;
 
 	function pushLine(raw: string) {
+		// Erst die Größe, dann die Fett-Markierung: andersherum wanderten die
+		// Sternchen mit in die Sperrung ("* * T I S C H") und die Zeile war
+		// nicht mehr lesbar.
 		let text = raw;
+		// Größere Schrift heißt: weniger Zeichen passen in dieselbe Zeile.
+		// Die Vorschau zeigt das, indem sie den Text in Großbuchstaben und mit
+		// Sperrung darstellt -- kein pixelgenaues Abbild, aber die Zeile wird
+		// sichtbar breiter, und genau darum geht es beim Einstellen.
+		if (groesse === 2) text = text.toUpperCase();
+		if (groesse >= 3) text = text.toUpperCase().split('').join(' ');
 		if (bold) text = `**${text}**`;
-		if (big) text = text.toUpperCase();
 		if (align === 'center') {
 			const pad = Math.max(0, Math.floor((LINE_WIDTH - text.length) / 2));
 			text = ' '.repeat(pad) + text;
@@ -41,13 +50,20 @@ export function renderPreviewText(ops: EscPosOp[]): string {
 				bold = op.on;
 				break;
 			case 'doubleSize':
-				big = op.on;
+				groesse = op.on ? 2 : 1;
+				break;
+			case 'size':
+				groesse = op.value;
+				break;
+			case 'font':
+				// Für die Klartext-Vorschau ohne Belang -- die Breite steckt in
+				// `zeilenbreite`, die der Aufrufer aus Papier und Schrift bildet.
 				break;
 			case 'text':
 				pushLine(op.value);
 				break;
 			case 'rule':
-				lines.push('-'.repeat(LINE_WIDTH));
+				lines.push('-'.repeat(op.breite ?? LINE_WIDTH));
 				break;
 			case 'feed':
 				for (let i = 0; i < op.lines; i++) lines.push('');
