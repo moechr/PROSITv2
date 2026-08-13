@@ -130,7 +130,17 @@
 	class="list"
 	use:swipeTabs={{ tabs: roomTabs, activeId: activeRoomId, onSelect: (id) => (activeRoomId = id) }}
 >
-	{#if !catalog.loaded}
+	{#if !catalog.loaded && catalog.error}
+		<!-- Kein endloses "Lädt…" mehr (am Handy gemeldet, 2026-08-13: "wenn die
+		     app offline gestartet wird, dann sehe ich immer noch das lädt bei den
+		     tischen"). Ein Ladezustand ohne Ende sagt nicht, was los ist, und
+		     bietet nichts an. Die App versucht es im Hintergrund weiter; der
+		     Knopf ist für den Fall, dass jemand nicht warten will. -->
+		<p class="empty">Der Sitzplan konnte nicht geladen werden — {catalog.error}</p>
+		<div class="ausweg">
+			<button onclick={() => catalog.retryNow()}>Erneut versuchen</button>
+		</div>
+	{:else if !catalog.loaded}
 		<p class="empty">Lädt…</p>
 	{:else if activeRoom}
 		{#each activeRoom.tables as table (table.id)}
@@ -140,41 +150,29 @@
 				<button class="table-main" onclick={() => goto(`/tables/${table.id}`)}>
 					<span class="label">{table.displayName}</span>
 				</button>
-				<!-- Beide Chips jetzt in einem gemeinsamen, immer gleich breiten
-				     Bereich statt der eine im Label-Button und der andere als eigene,
-				     nur bei Bedarf existierende Spalte (hands-on gemeldet, 2026-08-07,
-				     per Screenshot: uneinheitliche Ausrichtung je nachdem, welche
-				     Chips eine Zeile gerade hat) -- `visibility: hidden` statt eines
-				     fehlenden Elements reserviert den Platz immer, der rechte
-				     Zeilenrand bleibt dadurch über alle Zeilen hinweg an derselben
-				     Stelle, egal welche Kombination an Chips eine Zeile gerade zeigt. -->
+				<!-- Aufgeräumt (am Handy gemeldet, 2026-08-13: "die Übersicht bzgl.
+				     bezahlen und was noch offen in Arbeit ist, soll etwas aufgeräumter
+				     und klarer werden. klickbar muss das euro symbol nicht sein"):
+				     * Der offene Betrag steht jetzt als ZAHL da. Vorher war er nur im
+				       Tooltip versteckt, sichtbar war ein €-Symbol -- man musste den
+				       Tisch öffnen, um zu erfahren, worum es überhaupt geht.
+				     * Kein eigener Knopf mehr: die ganze Zeile öffnet ohnehin den
+				       Tisch, und der Zahldialog liegt dort einen Tipp entfernt. Zwei
+				       Tippziele nebeneinander, von denen eines fast die ganze Zeile
+				       ist, sind auf einem Handy eine Fehlerquelle.
+				     * `visibility: hidden` statt Weglassen haelt die Spalten ueber alle
+				       Zeilen hinweg an derselben Stelle. -->
 				<div class="indicators">
 					<span
 						class="active-badge"
 						class:invisible={activeCount === 0}
-						title="{activeCount} Position(en) noch in Bearbeitung"
+						title="{activeCount} Position(en) noch in Arbeit"
 					>
-						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-							<circle cx="12" cy="12" r="9" />
-							<path d="M12 7v5l3 3" />
-						</svg>
-						{activeCount}
+						{activeCount} in Arbeit
 					</span>
-					<button
-						class="pay-chip"
-						class:invisible={openTotal <= 0}
-						tabindex={openTotal > 0 ? 0 : -1}
-						aria-hidden={openTotal <= 0}
-						onclick={() => goto(`/tables/${table.id}?pay=1`)}
-						aria-label="Bezahlen ({openTotal.toFixed(2)} €)"
-						title="Noch offen: {openTotal.toFixed(2)} €"
-					>
-						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-							<circle cx="12" cy="12" r="9" />
-							<path d="M15 8.5a3.5 3.5 0 0 0-3-1.5c-2 0-3.5 1.5-3.5 4s1.5 4 3.5 4a3.5 3.5 0 0 0 3-1.5" />
-							<path d="M7.5 10.5h5M7.5 13.5h5" />
-						</svg>
-					</button>
+					<span class="open-total" class:invisible={openTotal <= 0} title="Noch offen">
+						{openTotal.toFixed(2)}&nbsp;€
+					</span>
 				</div>
 			</div>
 		{/each}
@@ -321,21 +319,19 @@
 		font-weight: 700;
 	}
 
-	/* Bewusst nur ein Symbol statt eines Betrags-Blocks (Nutzerfeedback: der
-	   volle Eurobetrag pro Zeile wirkte unruhig neben der Bearbeitungs-Badge).
-	   Der genaue Betrag steht weiterhin im title-/aria-label, nicht mehr
-	   sichtbar in der Liste -- die volle Summe zeigt der Zahldialog selbst. */
-	.pay-chip {
-		flex-shrink: 0;
-		width: 1.8rem;
-		height: 1.8rem;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		border: none;
-		border-radius: 999px;
-		background: var(--color-ok-bg);
-		color: var(--color-ok);
+	.ausweg {
+		padding: 0 var(--space-4) var(--space-4);
+	}
+
+	.ausweg button {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-4);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+		font-weight: 600;
 		cursor: pointer;
 	}
 

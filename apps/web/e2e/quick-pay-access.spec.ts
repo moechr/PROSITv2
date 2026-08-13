@@ -1,13 +1,20 @@
 import { expect, test } from '@playwright/test';
 
 /**
- * Deckt den Direktzugriff aus dem Sitzplan ab (Ebene 1, Bassist-Vorbild
- * S.20): ein Tisch mit offenem Betrag zeigt ihn als Chip direkt in der
- * Tischliste, ein Tap springt direkt in den Zahldialog -- kein Umweg über
- * Tisch öffnen -> Status öffnen -> Bezahlen. "Tisch 13"/Biergarten, um nicht
- * mit den anderen Zahl-Specs zu kollidieren.
+ * Deckt die Übersicht in der Tischliste ab (Ebene 1, Bassist-Vorbild S.20):
+ * ein Tisch mit offenem Betrag zeigt ihn **als Zahl** direkt in der Liste --
+ * ohne ihn öffnen zu müssen.
  *
- * Räumt den Tisch vorher über die echte API leer, damit der Chip vor der
+ * Umgebaut am 2026-08-13 (am Handy gemeldet: "die Übersicht bzgl. bezahlen
+ * und was noch offen in Arbeit ist, soll etwas aufgeräumter und klarer
+ * werden. klickbar muss das euro symbol nicht sein"). Vorher stand dort ein
+ * antippbarer €-Chip, dessen Betrag nur im Tooltip stand: sichtbar war ein
+ * Symbol, und geöffnet wurde beim Danebentippen der Tisch. Jetzt trägt die
+ * Zeile die Zahl, und der Zahldialog bleibt über die Tischseite erreichbar
+ * (`?pay=1` als Deep-Link bleibt unverändert bestehen, siehe unten).
+ *
+ * "Tisch 13"/Biergarten, um nicht mit den anderen Zahl-Specs zu kollidieren.
+ * Räumt den Tisch vorher über die echte API leer, damit der Betrag vor der
  * Bestellung nachweisbar fehlt (nicht nur "irgendein Betrag", der schon von
  * fremder Alt-Historie da sein könnte).
  */
@@ -28,7 +35,9 @@ test.beforeEach(async ({ request }) => {
 	}
 });
 
-test('Sitzplan: offener Betrag als Chip, Tap springt direkt in den Zahldialog', async ({ page }) => {
+test('Tischliste: offener Betrag steht als Zahl in der Zeile, Zahldialog bleibt einen Schritt entfernt', async ({
+	page
+}) => {
 	await page.goto('/');
 	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
@@ -37,10 +46,10 @@ test('Sitzplan: offener Betrag als Chip, Tap springt direkt in den Zahldialog', 
 
 	await page.getByRole('tab', { name: 'Biergarten', exact: true }).click();
 
-	// Vor der Bestellung: kein Betrags-Chip an diesem Tisch (die Zeile selbst
-	// existiert immer, s. TableOverview mit activeCount/openTotal-Badges).
-	const tableRowBefore = page.locator('.table-row', { hasText: TABLE });
-	await expect(tableRowBefore.getByRole('button', { name: /€/ })).toHaveCount(0);
+	// Vor der Bestellung kein Betrag an diesem Tisch -- die Zeile selbst
+	// existiert immer, der Platz bleibt reserviert (visibility statt Weglassen).
+	const zeile = page.locator('.table-row', { hasText: TABLE });
+	await expect(zeile.locator('.open-total')).toHaveClass(/invisible/);
 	await expect(page.getByRole('button', { name: TABLE })).toBeVisible();
 
 	await page.getByRole('button', { name: TABLE }).click();
@@ -53,17 +62,20 @@ test('Sitzplan: offener Betrag als Chip, Tap springt direkt in den Zahldialog', 
 	await page.waitForURL('**/tables');
 	await page.getByRole('tab', { name: 'Biergarten', exact: true }).click();
 
-	// Der Chip zeigt nur noch ein Symbol, keinen Betragstext mehr (Nutzerfeedback:
-	// der volle Eurobetrag pro Zeile wirkte unruhig) -- der genaue Betrag steht
-	// im aria-label/title statt im sichtbaren Text.
-	const payChip = page.locator('.table-row', { hasText: TABLE }).getByRole('button', { name: /€/ });
-	await expect(payChip).toBeVisible({ timeout: 15000 });
-	await expect(payChip).toHaveAttribute('aria-label', /2\.50/); // 1× Wasser 0,5l à 2,50 €
+	// Jetzt steht der Betrag SICHTBAR in der Zeile -- das ist der Punkt: ohne
+	// den Tisch zu öffnen weiß man, worum es geht.
+	const betrag = page.locator('.table-row', { hasText: TABLE }).locator('.open-total');
+	await expect(betrag).toBeVisible({ timeout: 15000 });
+	await expect(betrag).toHaveText(/2[,.]50/); // 1× Wasser 0,5l à 2,50 €
+	// Und er ist kein eigenes Tippziel mehr neben der fast zeilenbreiten
+	// Tischschaltfläche.
+	await expect(page.locator('.table-row', { hasText: TABLE }).getByRole('button', { name: /€/ })).toHaveCount(0);
 
-	await payChip.click();
-	await page.waitForURL(/\/tables\/.+\?pay=1/);
-
-	// Kein "Status öffnen"/"Bezahlen"-Tap nötig -- der Dialog ist schon offen.
+	// Der Weg zum Zahlen bleibt kurz: Tisch antippen, dort der
+	// Bezahlen-Schnellzugriff in der Kopfzeile.
+	await page.getByRole('button', { name: TABLE }).click();
+	await page.waitForURL(/\/tables\/.+/);
+	await page.getByRole('button', { name: /^Bezahlen/ }).click();
 	await expect(page.getByRole('heading', { name: 'Bezahlen' })).toBeVisible({ timeout: 10000 });
 	await expect(page.locator('.line-tap', { hasText: PRODUCT })).toBeVisible();
 });

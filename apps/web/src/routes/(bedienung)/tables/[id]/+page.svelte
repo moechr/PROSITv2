@@ -700,12 +700,22 @@
 		}
 	}
 
+	/*
+	 * Weiß auf Gelb war kaum zu lesen (am Handy gemeldet, 2026-08-13: "die
+	 * zahlen zb im Bezahlen und Status öffnen button haben mit weisser schrift
+	 * auf gelben grund einen schlechten kontrast"). Jetzt umgekehrt: heller
+	 * Grund, dunkle Schrift -- rund 15:1 statt gut 2:1, und in beiden
+	 * Themes gleich. Bewusst feste Farben statt Theme-Token: dieses Feld ist
+	 * eine kleine Zahl auf einer farbigen Fläche und muss auch bei Sonne im
+	 * Zelt lesbar bleiben.
+	 */
 	.badge {
 		position: absolute;
 		top: -0.35em;
 		right: -0.35em;
-		background: var(--color-warn);
-		color: white;
+		background: #fff;
+		color: #1b1b1b;
+		box-shadow: 0 0 0 1px rgb(0 0 0 / 25%);
 		border-radius: 999px;
 		min-width: 1.5em;
 		height: 1.5em;

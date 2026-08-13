@@ -1,5 +1,6 @@
 import { browser } from '$app/environment';
 import { apiBase } from './api';
+import { fetchWithTimeout } from './fetchWithTimeout';
 import { friendlyError } from './friendlyError';
 import { subscribeToEvents } from './sse';
 
@@ -159,9 +160,26 @@ class Catalog {
 			// auch Stationen/Sitzplan sich zur Laufzeit ändern (Stationen-CRUD,
 			// demnächst Räume & Tische) -- dasselbe grobkörnige 'menu'-Event deckt
 			// jetzt alles ab, siehe refreshMenu().
-			subscribeToEvents((event) => {
-				if (event.type === 'menu') this.refreshMenu();
-			});
+			subscribeToEvents(
+				(event) => {
+					if (event.type === 'menu') this.refreshMenu();
+				},
+				/**
+				 * Steht die SSE-Verbindung wieder, ist der Server nachweislich
+				 * erreichbar -- der zuverlässigste Auslöser, den dieses Projekt
+				 * hat (siehe connectionStatus.svelte.ts: `navigator.onLine` meldet
+				 * auf iOS praktisch nie ehrlich, dass das Netz zurück ist).
+				 *
+				 * Ohne diesen Anstoß blieb ein Gerät, das ohne Netz gestartet war
+				 * und danach im Vordergrund blieb, auf "Lädt…" stehen: kein
+				 * `online`-Ereignis, kein Wechsel der Sichtbarkeit, also nichts,
+				 * was einen neuen Versuch ausgelöst hätte (am Handy gemeldet,
+				 * 2026-08-13).
+				 */
+				(status) => {
+					if (status === 'connected') this.retryNow();
+				}
+			);
 		}
 
 		if ((this.loaded && !this.stale) || this.retryTimer) return;
@@ -171,11 +189,11 @@ class Catalog {
 	private async load() {
 		try {
 			const [menu, categories, sitzplan, stations, event] = await Promise.all([
-				fetch(`${apiBase}/menu`).then((r) => r.json() as Promise<{ products: Product[] }>),
-				fetch(`${apiBase}/categories`).then((r) => r.json() as Promise<{ categories: Category[] }>),
-				fetch(`${apiBase}/sitzplan`).then((r) => r.json() as Promise<{ rooms: Room[] }>),
-				fetch(`${apiBase}/stations`).then((r) => r.json() as Promise<{ stations: Station[] }>),
-				fetch(`${apiBase}/event`).then((r) => r.json() as Promise<EventSettings>)
+				fetchWithTimeout(`${apiBase}/menu`).then((r) => r.json() as Promise<{ products: Product[] }>),
+				fetchWithTimeout(`${apiBase}/categories`).then((r) => r.json() as Promise<{ categories: Category[] }>),
+				fetchWithTimeout(`${apiBase}/sitzplan`).then((r) => r.json() as Promise<{ rooms: Room[] }>),
+				fetchWithTimeout(`${apiBase}/stations`).then((r) => r.json() as Promise<{ stations: Station[] }>),
+				fetchWithTimeout(`${apiBase}/event`).then((r) => r.json() as Promise<EventSettings>)
 			]);
 			this.products = menu.products;
 			this.categories = categories.categories;
@@ -228,11 +246,11 @@ class Catalog {
 	private async refreshMenu() {
 		try {
 			const [menu, categories, sitzplan, stations, event] = await Promise.all([
-				fetch(`${apiBase}/menu`).then((r) => r.json() as Promise<{ products: Product[] }>),
-				fetch(`${apiBase}/categories`).then((r) => r.json() as Promise<{ categories: Category[] }>),
-				fetch(`${apiBase}/sitzplan`).then((r) => r.json() as Promise<{ rooms: Room[] }>),
-				fetch(`${apiBase}/stations`).then((r) => r.json() as Promise<{ stations: Station[] }>),
-				fetch(`${apiBase}/event`).then((r) => r.json() as Promise<EventSettings>)
+				fetchWithTimeout(`${apiBase}/menu`).then((r) => r.json() as Promise<{ products: Product[] }>),
+				fetchWithTimeout(`${apiBase}/categories`).then((r) => r.json() as Promise<{ categories: Category[] }>),
+				fetchWithTimeout(`${apiBase}/sitzplan`).then((r) => r.json() as Promise<{ rooms: Room[] }>),
+				fetchWithTimeout(`${apiBase}/stations`).then((r) => r.json() as Promise<{ stations: Station[] }>),
+				fetchWithTimeout(`${apiBase}/event`).then((r) => r.json() as Promise<EventSettings>)
 			]);
 			this.products = menu.products;
 			this.categories = categories.categories;
@@ -310,7 +328,8 @@ class Catalog {
 		}, delay);
 	}
 
-	private retryNow() {
+	/** Sofort neu versuchen -- Ereignis-Auslöser oben und der Knopf in der Ansicht. */
+	retryNow() {
 		if (this.loaded && !this.stale) return;
 		if (this.retryTimer) {
 			clearTimeout(this.retryTimer);
