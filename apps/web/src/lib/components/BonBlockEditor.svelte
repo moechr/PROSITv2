@@ -1,0 +1,310 @@
+<script lang="ts">
+	import type { BonBlock, BonBlockTyp } from '$lib/admin/api';
+
+	/**
+	 * Der Bon zum Zusammenklicken (hands-on gewünscht, 2026-08-13: "beim bon
+	 * editor denke ich eher an ein fenster bei dem ich die einzelnen bausteine
+	 * zusammenklicken kann und dann eine vorschau gezeigt wird, wie der fertige
+	 * bon aussieht").
+	 *
+	 * Bewusst eine Liste mit Auf/Ab statt Ziehen und Ablegen: das wird an einem
+	 * Touchpanel bedient, oft im Stehen. Ziehen braucht eine ruhige Hand und
+	 * einen Zeiger, ein Knopf nicht -- dieselbe Überlegung wie bei der
+	 * Reihenfolge der Speisekarte (siehe verwaltung/speisekarte).
+	 *
+	 * Der Editor kennt keine Regeln darüber, was "erlaubt" ist: doppelte
+	 * Bausteine, ein Bon ganz ohne Artikel, drei Trennlinien hintereinander --
+	 * alles zulässig, alles sofort in der Vorschau sichtbar. Wer etwas
+	 * Unsinniges baut, sieht es, bevor Papier verbraucht wird.
+	 */
+	let {
+		blocks,
+		onChange
+	}: {
+		blocks: BonBlock[];
+		onChange: (neu: BonBlock[]) => void;
+	} = $props();
+
+	const labels: Record<BonBlockTyp, string> = {
+		text: 'Freier Text',
+		tisch: 'Tisch / Bon-Nummer',
+		artikel: 'Artikel',
+		anmerkung: 'Anmerkung',
+		preis: 'Preis',
+		kennung: 'Kennung (#A3F2 · Bedienung)',
+		bedienung: 'Bedienung allein',
+		bestellzeit: 'Bestellzeit',
+		druckzeit: 'Druckzeit',
+		linie: 'Trennlinie',
+		leerzeile: 'Leerzeile'
+	};
+
+	/** Reihenfolge im Hinzufügen-Menü: die häufigen zuerst. */
+	const verfuegbar: BonBlockTyp[] = [
+		'text',
+		'tisch',
+		'artikel',
+		'anmerkung',
+		'preis',
+		'kennung',
+		'bedienung',
+		'bestellzeit',
+		'druckzeit',
+		'linie',
+		'leerzeile'
+	];
+
+	/** Bausteine ohne eigenen Text -- für sie sind Größe/Fett/Ausrichtung ohne Wirkung. */
+	const ohneDarstellung = new Set<BonBlockTyp>(['linie', 'leerzeile']);
+
+	let neuerTyp = $state<BonBlockTyp>('text');
+
+	function anlegen(typ: BonBlockTyp): BonBlock {
+		if (typ === 'tisch') return { typ, groesse: 2, fett: true, ausrichtung: 'center' };
+		if (typ === 'artikel') return { typ, groesse: 1, fett: true, ausrichtung: 'left' };
+		if (typ === 'text') return { typ, text: '', groesse: 1, fett: false, ausrichtung: 'center' };
+		return { typ, groesse: 1, fett: false, ausrichtung: 'left' };
+	}
+
+	function hinzufuegen() {
+		onChange([...blocks, anlegen(neuerTyp)]);
+	}
+
+	function entfernen(index: number) {
+		onChange(blocks.filter((_, i) => i !== index));
+	}
+
+	function verschieben(index: number, richtung: -1 | 1) {
+		const ziel = index + richtung;
+		if (ziel < 0 || ziel >= blocks.length) return;
+		const kopie = [...blocks];
+		[kopie[index], kopie[ziel]] = [kopie[ziel], kopie[index]];
+		onChange(kopie);
+	}
+
+	function aendern(index: number, teil: Partial<BonBlock>) {
+		onChange(blocks.map((b, i) => (i === index ? { ...b, ...teil } : b)));
+	}
+</script>
+
+<div class="editor">
+	<ol class="blocks">
+		{#each blocks as block, index (index)}
+			<li class="block">
+				<div class="kopf">
+					<span class="typ">{labels[block.typ]}</span>
+					<span class="werkzeuge">
+						<button
+							type="button"
+							aria-label="Nach oben"
+							disabled={index === 0}
+							onclick={() => verschieben(index, -1)}>↑</button
+						>
+						<button
+							type="button"
+							aria-label="Nach unten"
+							disabled={index === blocks.length - 1}
+							onclick={() => verschieben(index, 1)}>↓</button
+						>
+						<button type="button" class="weg" aria-label="Entfernen" onclick={() => entfernen(index)}>✕</button>
+					</span>
+				</div>
+
+				{#if block.typ === 'text'}
+					<input
+						type="text"
+						class="text-feld"
+						placeholder="Text, z. B. Vereinsname"
+						aria-label="Text des Bausteins"
+						value={block.text ?? ''}
+						oninput={(e) => aendern(index, { text: e.currentTarget.value })}
+					/>
+				{/if}
+
+				{#if !ohneDarstellung.has(block.typ)}
+					<div class="darstellung">
+						<label>
+							<span class="sr-only">Größe</span>
+							<select
+								aria-label="Größe"
+								value={block.groesse}
+								onchange={(e) => aendern(index, { groesse: Number(e.currentTarget.value) as 1 | 2 | 3 })}
+							>
+								<option value={1}>Normal</option>
+								<option value={2}>Groß</option>
+								<option value={3}>Sehr groß</option>
+							</select>
+						</label>
+						<label>
+							<span class="sr-only">Ausrichtung</span>
+							<select
+								aria-label="Ausrichtung"
+								value={block.ausrichtung}
+								onchange={(e) =>
+									aendern(index, { ausrichtung: e.currentTarget.value as BonBlock['ausrichtung'] })}
+							>
+								<option value="left">Links</option>
+								<option value="center">Mittig</option>
+								<option value="right">Rechts</option>
+							</select>
+						</label>
+						<label class="fett">
+							<input
+								type="checkbox"
+								checked={block.fett}
+								onchange={(e) => aendern(index, { fett: e.currentTarget.checked })}
+							/>
+							Fett
+						</label>
+					</div>
+				{/if}
+			</li>
+		{/each}
+	</ol>
+
+	{#if blocks.length === 0}
+		<p class="leer">Kein Baustein — der Bon wäre leer. Unten einen hinzufügen.</p>
+	{/if}
+
+	<div class="hinzufuegen">
+		<label class="sr-only" for="neuer-baustein">Baustein</label>
+		<select id="neuer-baustein" bind:value={neuerTyp}>
+			{#each verfuegbar as typ (typ)}
+				<option value={typ}>{labels[typ]}</option>
+			{/each}
+		</select>
+		<button type="button" onclick={hinzufuegen}>Baustein hinzufügen</button>
+	</div>
+</div>
+
+<style>
+	.blocks {
+		list-style: none;
+		margin: 0 0 var(--space-3);
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	.block {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--space-2) var(--space-3);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+	}
+
+	.kopf {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+	}
+
+	.typ {
+		font-weight: 700;
+		font-size: 0.9rem;
+	}
+
+	.werkzeuge {
+		display: flex;
+		gap: var(--space-1);
+	}
+
+	.werkzeuge button {
+		min-width: 2.2rem;
+		min-height: 2.2rem;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		background: var(--color-bg);
+		color: var(--color-text);
+		font: inherit;
+		cursor: pointer;
+	}
+
+	.werkzeuge button:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
+	}
+
+	.werkzeuge .weg {
+		border-color: var(--color-crit);
+		color: var(--color-crit);
+	}
+
+	.text-feld,
+	.darstellung select {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-2);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		background: var(--color-bg);
+		color: var(--color-text);
+		font: inherit;
+	}
+
+	.darstellung {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		font-size: 0.85rem;
+	}
+
+	.darstellung .fett {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+
+	.leer {
+		margin: 0 0 var(--space-3);
+		color: var(--color-crit);
+		font-size: 0.85rem;
+		font-weight: 600;
+	}
+
+	.hinzufuegen {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+
+	.hinzufuegen select {
+		flex: 1 1 12rem;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+	}
+
+	.hinzufuegen button {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-4);
+		border-radius: var(--radius);
+		border: 1px solid transparent;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+</style>

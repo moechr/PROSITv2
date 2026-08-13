@@ -9,7 +9,7 @@ import { PRINT_JOB_COLUMNS, renderJob, type PrintJobRow } from '../printing/rend
 import { waitForJobSignal } from '../printing/jobSignal.js';
 import { deliverableCondition, expireStaleJobs } from '../printing/jobExpiry.js';
 import { notifySpooler, sendToNetworkPrinter } from '../printing/spooler.js';
-import { DEFAULT_BON_SETTINGS, loadBonSettings, renderTicket, type BonSettings, type TicketData } from '../printing/renderTicket.js';
+import { DEFAULT_BON_SETTINGS, loadBonSettings, renderTicket, type BonSettings, type TicketData, bonBloecke } from '../printing/renderTicket.js';
 
 /**
  * Beispielbon ohne echte Position -- geteilt von der Layout-Vorschau in der
@@ -572,7 +572,10 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
 		const settings = await loadBonSettings(pool, eventId);
-		return reply.send(settings);
+		// Immer die WIRKSAME Liste ausliefern, nie eine leere: der Editor soll
+		// mit dem anfangen, was gerade gedruckt wird, statt mit einem leeren
+		// Blatt (und dem Eindruck, es gäbe kein Layout).
+		return reply.send({ ...settings, blocks: bonBloecke(settings) });
 	});
 
 	const bonSettingsBody = z.object({
@@ -587,7 +590,35 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		titleSize: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
 		productSize: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
 		showOrderedAt: z.boolean().default(true),
-		showPrintedAt: z.boolean().default(true)
+		showPrintedAt: z.boolean().default(true),
+		/**
+		 * Die zusammengeklickte Bausteinliste (Migration 0029). Leer heisst
+		 * "Standard verwenden" -- so bleibt ein Client, der davon nichts weiss,
+		 * weiterhin gueltig.
+		 */
+		blocks: z
+			.array(
+				z.object({
+					typ: z.enum([
+						'text',
+						'tisch',
+						'artikel',
+						'anmerkung',
+						'preis',
+						'kennung',
+						'bedienung',
+						'bestellzeit',
+						'druckzeit',
+						'linie',
+						'leerzeile'
+					]),
+					text: z.string().optional(),
+					groesse: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+					fett: z.boolean(),
+					ausrichtung: z.enum(['left', 'center', 'right'])
+				})
+			)
+			.default([])
 	});
 
 	app.patch('/bon-settings', async (request, reply) => {
@@ -601,8 +632,8 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		await pool.query(
 			`insert into bon_settings (
 				event_id, header_text, footer_text, show_prices, show_waiter, ascii_only,
-				paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, updated_at)
-			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now())
+				paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, blocks, updated_at)
+			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, now())
 			on conflict (event_id) do update set
 				header_text = excluded.header_text,
 				footer_text = excluded.footer_text,
@@ -615,6 +646,7 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 				product_size = excluded.product_size,
 				show_ordered_at = excluded.show_ordered_at,
 				show_printed_at = excluded.show_printed_at,
+				blocks = excluded.blocks,
 				updated_at = now()`,
 			[
 				eventId,
@@ -628,7 +660,8 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 				body.data.titleSize,
 				body.data.productSize,
 				body.data.showOrderedAt,
-				body.data.showPrintedAt
+				body.data.showPrintedAt,
+				JSON.stringify(body.data.blocks)
 			]
 		);
 		return reply.send(body.data);

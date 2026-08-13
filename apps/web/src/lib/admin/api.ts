@@ -247,6 +247,35 @@ export interface BonSettings {
 	productSize: 1 | 2 | 3;
 	showOrderedAt: boolean;
 	showPrintedAt: boolean;
+	/**
+	 * Die Bausteinliste des Bons (Migration 0029) -- Reihenfolge zählt, jeder
+	 * Baustein trägt seine eigene Darstellung. Der Server liefert immer die
+	 * WIRKSAME Liste, nie eine leere: der Editor soll mit dem anfangen, was
+	 * gerade gedruckt wird.
+	 */
+	blocks: BonBlock[];
+}
+
+export type BonBlockTyp =
+	| 'text'
+	| 'tisch'
+	| 'artikel'
+	| 'anmerkung'
+	| 'preis'
+	| 'kennung'
+	| 'bedienung'
+	| 'bestellzeit'
+	| 'druckzeit'
+	| 'linie'
+	| 'leerzeile';
+
+export interface BonBlock {
+	typ: BonBlockTyp;
+	/** Nur für 'text' -- bei allen anderen kommt der Inhalt aus der Bestellung. */
+	text?: string;
+	groesse: 1 | 2 | 3;
+	fett: boolean;
+	ausrichtung: 'left' | 'center' | 'right';
 }
 
 async function ok(res: Response, fallback: string): Promise<Response> {

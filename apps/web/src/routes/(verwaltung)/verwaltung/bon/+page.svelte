@@ -1,15 +1,22 @@
 <script lang="ts">
+	import BonBlockEditor from '$lib/components/BonBlockEditor.svelte';
 	import { friendlyError } from '$lib/friendlyError';
-	import { fetchBonSettings, previewBonSettings, saveBonSettings, type BonSettings } from '$lib/admin/api';
+	import { fetchBonSettings, previewBonSettings, saveBonSettings, type BonBlock, type BonSettings } from '$lib/admin/api';
 
 	/**
-	 * Erstwurf des Bon-Layout-Editors (Ebene 8, "grafisch zusammenklicken"
-	 * ist der Zielzustand, siehe docs/architecture.md) -- hier bewusst ein
-	 * einfaches Formular mit Live-Vorschau statt eines echten
-	 * Drag-and-Drop-Editors, um den Kernnutzen (Kopf-/Fußtext, welche Felder
-	 * gezeigt werden) schnell nutzbar zu machen. Die Vorschau nutzt exakt
-	 * denselben Renderer wie der echte Druck (`renderTicket()`/`escposPreview.ts`
-	 * auf dem Server) -- "was du hier siehst, wird auch so gedruckt".
+	 * Bon-Layout zum Zusammenklicken (Ebene 8, hands-on gewünscht 2026-08-13:
+	 * "ein fenster bei dem ich die einzelnen bausteine zusammenklicken kann
+	 * und dann eine vorschau gezeigt wird, wie der fertige bon aussieht").
+	 *
+	 * Links die Bausteinliste, rechts die Vorschau -- und die kommt vom
+	 * Server, aus exakt demselben Renderer wie der echte Druck
+	 * (`renderTicket()`/`escposPreview.ts`). "Was du hier siehst, wird auch so
+	 * gedruckt" ist damit keine Absichtserklärung, sondern derselbe Code.
+	 *
+	 * Die früheren Einzelschalter (Preis anzeigen, Schriftgröße Artikel …)
+	 * sind in den Bausteinen aufgegangen. Geblieben sind die Angaben zum
+	 * GERÄT: Papierbreite, Grundschrift, Umlaut-Umschreibung -- die
+	 * beschreiben den Drucker, nicht den Zettel.
 	 */
 	let settings = $state<BonSettings>({
 		headerText: '',
@@ -22,7 +29,8 @@
 		titleSize: 2,
 		productSize: 1,
 		showOrderedAt: true,
-		showPrintedAt: true
+		showPrintedAt: true,
+		blocks: []
 	});
 
 	/**
@@ -104,15 +112,20 @@
 {:else}
 	<div class="layout">
 		<form class="fields" onsubmit={(e) => (e.preventDefault(), save())}>
-			<label class="field">
-				<span>Kopftext</span>
-				<input type="text" bind:value={settings.headerText} oninput={onFieldChange} placeholder="z. B. Vereinsname/Festtitel" />
-			</label>
-
-			<label class="field">
-				<span>Fußtext</span>
-				<input type="text" bind:value={settings.footerText} oninput={onFieldChange} placeholder="z. B. Danke für den Besuch!" />
-			</label>
+			<div class="field">
+				<span>Bausteine</span>
+				<p class="hint">
+					Reihenfolge von oben nach unten — genau so kommt der Bon aus dem Drucker. Jeder Baustein trägt seine eigene
+					Größe, Ausrichtung und Fettschrift.
+				</p>
+				<BonBlockEditor
+					blocks={settings.blocks}
+					onChange={(neu: BonBlock[]) => {
+						settings.blocks = neu;
+						onFieldChange();
+					}}
+				/>
+			</div>
 
 			<div class="field">
 				<span>Papierbreite</span>
@@ -121,8 +134,7 @@
 					<label><input type="radio" value={80} bind:group={settings.paperWidthMm} onchange={onFieldChange} /> 80 mm</label>
 				</div>
 				<p class="hint">
-					Bestimmt, wie viele Zeichen in eine Zeile passen und wie lang die Trennlinien werden — 58 mm sind der
-					übliche Bondrucker, 80 mm die breite Bauform.
+					Gerät, nicht Layout: bestimmt, wie viele Zeichen in eine Zeile passen und wie lang die Trennlinien werden.
 				</p>
 			</div>
 
@@ -133,56 +145,9 @@
 					<label><input type="radio" value="b" bind:group={settings.font} onchange={onFieldChange} /> Schmal</label>
 				</div>
 				<p class="hint">
-					Schmal ist die zweite Schrift des Druckers: rund ein Drittel mehr Zeichen je Zeile, dafür kleiner. Mehr als
-					diese zwei kennen die Geräte nicht.
+					Schmal ist die zweite Schrift des Druckers: rund ein Drittel mehr Zeichen je Zeile, dafür kleiner.
 				</p>
 			</div>
-
-			<label class="field">
-				<span>Schriftgröße Tisch/Bon-Nummer</span>
-				<select bind:value={settings.titleSize} onchange={onFieldChange}>
-					{#each groessen as g (g.wert)}
-						<option value={g.wert}>{g.label}</option>
-					{/each}
-				</select>
-			</label>
-
-			<label class="field">
-				<span>Schriftgröße Artikel</span>
-				<select bind:value={settings.productSize} onchange={onFieldChange}>
-					{#each groessen as g (g.wert)}
-						<option value={g.wert}>{g.label}</option>
-					{/each}
-				</select>
-			</label>
-			<p class="hint">
-				Größer heißt weniger Zeichen pro Zeile — bei langen Artikelnamen bricht der Drucker dann um. Die Vorschau
-				rechts zeigt es mit.
-			</p>
-
-			<label class="checkbox">
-				<input type="checkbox" bind:checked={settings.showPrices} onchange={onFieldChange} />
-				Preis anzeigen
-			</label>
-
-			<label class="checkbox">
-				<input type="checkbox" bind:checked={settings.showWaiter} onchange={onFieldChange} />
-				Name der Bedienung anzeigen
-			</label>
-
-			<label class="checkbox">
-				<input type="checkbox" bind:checked={settings.showOrderedAt} onchange={onFieldChange} />
-				Bestellzeit anzeigen
-			</label>
-
-			<label class="checkbox">
-				<input type="checkbox" bind:checked={settings.showPrintedAt} onchange={onFieldChange} />
-				Druckzeit anzeigen
-			</label>
-			<p class="hint">
-				Auf einem Arbeitsbon, der sofort in die Küche geht, sind beide Zeiten Ballast. Auf einem Laufzettel, der eine
-				Weile liegt, sind sie oft das Wichtigste.
-			</p>
 
 			<label class="checkbox">
 				<input type="checkbox" bind:checked={settings.asciiOnly} onchange={onFieldChange} />
@@ -231,15 +196,6 @@
 		font-weight: 400;
 	}
 
-	.field select {
-		min-height: var(--tap-min);
-		padding: 0 var(--space-3);
-		border-radius: var(--radius);
-		border: 1px solid var(--color-border);
-		background: var(--color-surface);
-		color: var(--color-text);
-		font: inherit;
-	}
 
 	.muted {
 		color: var(--color-text-muted);
@@ -259,6 +215,15 @@
 	@media (min-width: 700px) {
 		.layout {
 			grid-template-columns: 1fr 1fr;
+			align-items: start;
+		}
+
+		/* Die Vorschau bleibt stehen, während man durch die Bausteine scrollt --
+		   sonst klickt man unten etwas zusammen und sieht oben nicht, was
+		   daraus wird. Genau darum geht es bei diesem Editor. */
+		.preview-panel {
+			position: sticky;
+			top: var(--space-3);
 		}
 	}
 
@@ -277,14 +242,6 @@
 		color: var(--color-text-muted);
 	}
 
-	.field input[type='text'] {
-		min-height: var(--tap-min);
-		padding: 0 var(--space-3);
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-border);
-		font: inherit;
-		color: var(--color-text);
-	}
 
 	.checkbox {
 		display: flex;

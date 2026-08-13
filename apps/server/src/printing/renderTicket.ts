@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import { zeichenProZeile, type EscPosOp, type Groesse, type Schriftart } from './escpos.js';
+import { bloeckeLesen, bloeckeZuOps, standardBloecke, type BlockDaten, type BonBlock } from './bonBlocks.js';
 
 /**
  * Reine Lesezugriffe hier brauchen keine Transaktion -- `Pool` selbst (jede
@@ -39,6 +40,13 @@ export interface BonSettings {
 	productSize: Groesse;
 	showOrderedAt: boolean;
 	showPrintedAt: boolean;
+	/**
+	 * Die Bausteinliste des Bons (Migration 0029) -- Reihenfolge und
+	 * Darstellung jedes Elements. Leer heißt "noch nie bearbeitet"; dann
+	 * baut `bonBloecke()` die Liste aus den alten Feldern, und der Zettel
+	 * sieht aus wie vor dem Editor.
+	 */
+	blocks: BonBlock[];
 }
 
 export const DEFAULT_BON_SETTINGS: BonSettings = {
@@ -56,8 +64,34 @@ export const DEFAULT_BON_SETTINGS: BonSettings = {
 	titleSize: 2,
 	productSize: 1,
 	showOrderedAt: true,
-	showPrintedAt: true
+	showPrintedAt: true,
+	blocks: []
 };
+
+/**
+ * Die tatsächlich zu druckende Bausteinliste: entweder die im Editor
+ * zusammengeklickte, oder -- solange niemand etwas umgestellt hat -- die aus
+ * den früheren Einstellungen abgeleitete.
+ */
+export function bonBloecke(settings: BonSettings): BonBlock[] {
+	if (settings.blocks.length > 0) return settings.blocks;
+
+	const bloecke = standardBloecke(settings.headerText, settings.footerText);
+	// Die alten Schalter wirken weiter, solange die Liste nicht bearbeitet
+	// wurde -- sonst würde ein Update Zeilen zurückholen, die jemand bewusst
+	// abgeschaltet hatte.
+	return bloecke
+		.filter((b) => (b.typ === 'preis' ? settings.showPrices : true))
+		.filter((b) => (b.typ === 'bestellzeit' ? settings.showOrderedAt : true))
+		.filter((b) => (b.typ === 'druckzeit' ? settings.showPrintedAt : true))
+		.map((b) =>
+			b.typ === 'tisch'
+				? { ...b, groesse: settings.titleSize }
+				: b.typ === 'artikel'
+					? { ...b, groesse: settings.productSize }
+					: b
+		);
+}
 
 /**
  * Letzte 4 Zeichen der UUID, groß geschrieben -- identisch zur Client-Logik
@@ -121,9 +155,10 @@ export async function loadBonSettings(client: Queryable, eventId: string): Promi
 		product_size: number;
 		show_ordered_at: boolean;
 		show_printed_at: boolean;
+		blocks: unknown;
 	}>(
 		`select header_text, footer_text, show_prices, show_waiter, ascii_only,
-		        paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at
+		        paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, blocks
 		 from bon_settings where event_id = $1`,
 		[eventId]
 	);
@@ -141,7 +176,10 @@ export async function loadBonSettings(client: Queryable, eventId: string): Promi
 		productSize: klemmeGroesse(row.product_size)
 		,
 		showOrderedAt: row.show_ordered_at,
-		showPrintedAt: row.show_printed_at
+		showPrintedAt: row.show_printed_at,
+		// NULL = noch nie im Editor bearbeitet; dann leitet bonBloecke() die
+		// Liste aus den Feldern darüber ab.
+		blocks: bloeckeLesen(row.blocks)
 	};
 }
 
@@ -169,66 +207,53 @@ export function renderTicket(data: TicketData, settings: BonSettings, storno = f
 	const ops: EscPosOp[] = [
 		{ type: 'init' },
 		{ type: 'font', value: settings.font },
-		{ type: 'align', value: 'center' }
+		{ type: 'align', value: 'left' }
 	];
 
 	// Der Widerruf eines schon gedruckten Arbeitsbons (Migration 0025).
-	// Ganz oben, doppelt groß und fett: er landet auf demselben Stapel wie die
-	// echten Arbeitsbons und muss sich beim Durchblättern auf einen Blick
-	// unterscheiden -- ein Hinweis irgendwo im Kleingedruckten wäre genau
-	// dort wertlos, wo es darauf ankommt.
+	// Ganz oben, doppelt groß und fett -- und ausdrücklich KEIN Baustein: er
+	// landet auf demselben Stapel wie die echten Arbeitsbons und muss sich
+	// beim Durchblättern auf einen Blick unterscheiden. Ein versehentlich
+	// aus der Liste entfernter Storno-Hinweis wäre ein Zettel, der wie ein
+	// Arbeitsauftrag aussieht.
 	if (storno) {
 		ops.push(
+			{ type: 'align', value: 'center' },
 			{ type: 'doubleSize', on: true },
 			{ type: 'bold', on: true },
 			{ type: 'text', value: '*** STORNO ***' },
 			{ type: 'bold', on: false },
 			{ type: 'doubleSize', on: false },
 			{ type: 'text', value: 'Diese Position NICHT zubereiten' },
+			{ type: 'align', value: 'left' },
 			linie
 		);
 	}
 
-	if (settings.headerText) {
-		ops.push({ type: 'bold', on: true }, { type: 'text', value: settings.headerText }, { type: 'bold', on: false });
-	}
+	const daten: BlockDaten = {
+		tisch: data.tableLabel,
+		artikel: data.productName,
+		anmerkung: data.note ? `Anmerkung: ${data.note}` : null,
+		preis: `${data.unitPrice.toFixed(2)} EUR`,
+		// Kennung und Bedienung stehen zusammen auf einer Zeile -- so sah der
+		// Bon vor dem Baukasten aus, und die Vorgabeliste soll ihn exakt
+		// nachbilden. Wer den Namen allein und woanders haben will, nimmt
+		// zusätzlich den Baustein "Bedienung allein" (dann steht er zweimal --
+		// sichtbar in der Vorschau, also eine bewusste Entscheidung).
+		kennung: [`#${data.shortLineId}`, settings.showWaiter && data.waiterName ? data.waiterName : null]
+			.filter(Boolean)
+			.join(' · '),
+		bedienung: data.waiterName,
+		bestellzeit: `bestellt ${formatDateTime(data.orderedAt)}`,
+		druckzeit: `gedruckt ${formatDateTime(data.printedAt)}`
+	};
 
-	ops.push(
-		{ type: 'size', value: settings.titleSize },
-		{ type: 'bold', on: true },
-		{ type: 'text', value: data.tableLabel },
-		{ type: 'bold', on: false },
-		{ type: 'size', value: 1 },
-		{ type: 'align', value: 'left' },
-		linie,
-		{ type: 'size', value: settings.productSize },
-		{ type: 'bold', on: true },
-		{ type: 'text', value: data.productName },
-		{ type: 'bold', on: false },
-		{ type: 'size', value: 1 }
-	);
-
-	if (data.note) ops.push({ type: 'text', value: `Anmerkung: ${data.note}` });
-	if (settings.showPrices) ops.push({ type: 'text', value: `${data.unitPrice.toFixed(2)} EUR` });
-
-	const metaLine = [`#${data.shortLineId}`, settings.showWaiter && data.waiterName ? data.waiterName : null]
-		.filter(Boolean)
-		.join(' · ');
-	ops.push({ type: 'text', value: metaLine });
-	// Bestellt/Gedruckt getrennt (hands-on gemeldet, 2026-08-05) -- bei einer
-	// Position, die lange in der Küche/Warteschlange lag, können beide Zeiten
-	// deutlich auseinanderliegen, das war bisher am Bon nicht ablesbar.
-	if (settings.showOrderedAt) ops.push({ type: 'text', value: `bestellt ${formatDateTime(data.orderedAt)}` });
-	if (settings.showPrintedAt) ops.push({ type: 'text', value: `gedruckt ${formatDateTime(data.printedAt)}` });
+	ops.push(...bloeckeZuOps(bonBloecke(settings), daten, breite));
 
 	if (storno) {
 		// Noch einmal am Ende: wer den Zettel von unten aus dem Drucker zieht,
 		// sieht zuerst diese Zeile.
 		ops.push(linie, { type: 'bold', on: true }, { type: 'text', value: '*** STORNIERT ***' }, { type: 'bold', on: false });
-	}
-
-	if (settings.footerText) {
-		ops.push(linie, { type: 'align', value: 'center' }, { type: 'text', value: settings.footerText });
 	}
 
 	ops.push({ type: 'feed', lines: 3 }, { type: 'cut' });

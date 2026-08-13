@@ -73,7 +73,19 @@ export const importEventConfigSchema = z.object({
 		titleSize: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
 		productSize: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
 		showOrderedAt: z.boolean().default(true),
-		showPrintedAt: z.boolean().default(true)
+		showPrintedAt: z.boolean().default(true),
+		/** Bausteinliste (Migration 0029) -- leer heisst "Standard ableiten". */
+		blocks: z
+			.array(
+				z.object({
+					typ: z.string(),
+					text: z.string().optional(),
+					groesse: z.number(),
+					fett: z.boolean(),
+					ausrichtung: z.string()
+				})
+			)
+			.default([])
 	})
 });
 
@@ -212,8 +224,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 	await client.query(
 		`insert into bon_settings (
 			event_id, header_text, footer_text, show_prices, show_waiter, ascii_only,
-			paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, updated_at)
-		 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now())
+			paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, blocks, updated_at)
+		 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, now())
 		 on conflict (event_id) do update set
 			header_text = excluded.header_text,
 			footer_text = excluded.footer_text,
@@ -226,6 +238,7 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 			product_size = excluded.product_size,
 			show_ordered_at = excluded.show_ordered_at,
 			show_printed_at = excluded.show_printed_at,
+			blocks = excluded.blocks,
 			updated_at = now()`,
 		[
 			eventId,
@@ -239,7 +252,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 			data.bonSettings.titleSize,
 			data.bonSettings.productSize,
 			data.bonSettings.showOrderedAt,
-			data.bonSettings.showPrintedAt
+			data.bonSettings.showPrintedAt,
+			JSON.stringify(data.bonSettings.blocks)
 		]
 	);
 

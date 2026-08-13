@@ -155,7 +155,23 @@
 			     Anzeigen ohne eigene Farbfläche und in fester Breite, damit sie über
 			     alle Zeilen hinweg untereinander stehen ("in einer Flucht"):
 			     `visibility: hidden` hält den Platz, auch wo nichts steht. -->
-			<button class="table-row" onclick={() => goto(`/tables/${table.id}`)}>
+			<!-- Eigene Beschriftung statt des zusammengesetzten Zeilentexts: seit
+			     die Anzeigen IM Knopf liegen, hieß er "Tisch 1 · Stammtisch 240 in
+			     Arbeit" -- und darin steckt "tisch 2" als Textstück. Eine Suche
+			     nach "Tisch 2" traf damit zwei Zeilen (in der Testsuite prompt
+			     aufgeschlagen, 2026-08-13). Die Kommas trennen die Angaben auch
+			     beim Vorlesen sauber. -->
+			<button
+				class="table-row"
+				aria-label={[
+					table.displayName,
+					activeCount > 0 ? `${activeCount} in Arbeit` : null,
+					openTotal > 0 ? 'Betrag offen' : null
+				]
+					.filter(Boolean)
+					.join(', ')}
+				onclick={() => goto(`/tables/${table.id}`)}
+			>
 				<span class="label">{table.displayName}</span>
 				<span class="in-arbeit" class:invisible={activeCount === 0}>
 					{activeCount} in Arbeit

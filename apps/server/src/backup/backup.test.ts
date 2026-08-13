@@ -113,7 +113,12 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			titleSize: 2,
 			productSize: 1,
 			showOrderedAt: true,
-			showPrintedAt: true
+			showPrintedAt: true,
+			// Bausteinliste (Migration 0029): leer heisst "noch nie im Editor
+			// bearbeitet" -- der Server leitet die Liste dann aus den Feldern
+			// darueber ab. Genau so gehoert sie in die Sicherung, sonst
+			// fixierte ein Export einen Stand, den niemand eingestellt hat.
+			blocks: []
 		});
 
 		const dish = p.products.find((x) => x.name === 'Currywurst mit Pommes');

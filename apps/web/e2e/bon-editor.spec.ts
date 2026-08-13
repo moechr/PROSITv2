@@ -1,15 +1,14 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 
 /**
- * Deckt den erweiterten Bon-Editor ab (Migration 0028, hands-on gewünscht
- * 2026-08-13: "gehe als nächstes ... den reichhaltigen bon editor an. es soll
- * auch möglich sein können, die font size zu variieren. was auch immer die
- * bondrucker zulassen").
+ * Deckt den Bon-Editor als Baukasten ab (Migration 0029, hands-on gewünscht
+ * 2026-08-13: "ein fenster bei dem ich die einzelnen bausteine
+ * zusammenklicken kann und dann eine vorschau gezeigt wird, wie der fertige
+ * bon aussieht").
  *
- * Der Editor ist nur so viel wert wie seine Vorschau: sie läuft über
- * denselben Renderer wie der echte Druck. Geprüft wird deshalb, dass eine
- * Änderung sich in der Vorschau NIEDERSCHLÄGT -- und dass sie gespeichert
- * ein Neuladen übersteht.
+ * Der Editor ist nur so viel wert wie seine Vorschau -- die läuft über
+ * denselben Renderer wie der echte Druck. Geprüft wird deshalb durchgehend
+ * die WIRKUNG in der Vorschau, nicht das Vorhandensein von Bedienelementen.
  */
 
 const API_BASE = 'http://localhost:3000';
@@ -36,50 +35,86 @@ async function zumBonEditor(page: import('@playwright/test').Page) {
 	await expect(page.locator('.preview')).not.toBeEmpty({ timeout: 15000 });
 }
 
-test('Schriftgröße wirkt sich sichtbar auf die Vorschau aus', async ({ page }) => {
+test('Der Editor beginnt mit dem Bon, der gerade gedruckt wird -- nicht mit einem leeren Blatt', async ({ page }) => {
 	await zumBonEditor(page);
-	const vorschau = page.locator('.preview');
-	const vorher = await vorschau.innerText();
-
-	await page.getByLabel('Schriftgröße Artikel').selectOption({ label: 'Sehr groß' });
-
-	// Dieselbe Bestellung, sichtbar breiter gesetzt -- genau das war die Bitte.
-	await expect(vorschau).not.toHaveText(vorher, { timeout: 15000 });
-	await expect(vorschau).toContainText('C U R R Y W U R S T');
+	// Tisch, Artikel, Preis, Kennung, Zeiten: die tatsächlich wirksame Liste.
+	await expect(page.locator('.block')).not.toHaveCount(0);
+	await expect(page.locator('.blocks')).toContainText('Tisch / Bon-Nummer');
+	await expect(page.locator('.blocks')).toContainText('Artikel');
 });
 
-test('Papierbreite bestimmt die Länge der Trennlinien', async ({ page }) => {
-	// Vorher waren 32 Zeichen fest verdrahtet -- auf einem 80-mm-Drucker eine
-	// halbe Linie.
+test('Ein Baustein nach oben schieben ändert die Reihenfolge auf dem Bon', async ({ page }) => {
+	await zumBonEditor(page);
+	const vorschau = page.locator('.preview');
+	const artikelZeile = /Currywurst/;
+	const tischZeile = /TISCH/;
+
+	const vorherText = await vorschau.innerText();
+	expect(vorherText.search(tischZeile)).toBeLessThan(vorherText.search(artikelZeile));
+
+	// Den Artikel-Baustein an den Anfang holen.
+	const artikelBlock = page.locator('.block', { hasText: 'Artikel' }).first();
+	await artikelBlock.getByRole('button', { name: 'Nach oben' }).click();
+	await artikelBlock.getByRole('button', { name: 'Nach oben' }).click();
+	await page.waitForTimeout(600);
+
+	const nachher = await vorschau.innerText();
+	expect(nachher.search(artikelZeile), 'Reihenfolge hat sich nicht geändert').toBeLessThan(nachher.search(tischZeile));
+});
+
+test('Ein Baustein lässt sich entfernen und ein neuer hinzufügen', async ({ page }) => {
+	await zumBonEditor(page);
+	const vorschau = page.locator('.preview');
+	await expect(vorschau).toContainText('gedruckt');
+
+	// Druckzeit weg.
+	await page.locator('.block', { hasText: 'Druckzeit' }).first().getByRole('button', { name: 'Entfernen' }).click();
+	await expect(vorschau).not.toContainText('gedruckt', { timeout: 15000 });
+
+	// Freien Text hinzufügen und beschriften.
+	// Genau das Auswahlfeld unten, nicht die Bausteine selbst -- deren
+	// Kopfzeilen tragen ebenfalls das Wort.
+	await page.locator('#neuer-baustein').selectOption('text');
+	await page.getByRole('button', { name: 'Baustein hinzufügen' }).click();
+	const neuerBlock = page.locator('.block', { hasText: 'Freier Text' }).last();
+	await neuerBlock.getByLabel('Text des Bausteins').fill('Guten Appetit!');
+	await expect(vorschau).toContainText('Guten Appetit!', { timeout: 15000 });
+});
+
+test('Größe und Ausrichtung wirken je Baustein', async ({ page }) => {
+	await zumBonEditor(page);
+	const vorschau = page.locator('.preview');
+
+	const artikelBlock = page.locator('.block', { hasText: 'Artikel' }).first();
+	await artikelBlock.getByLabel('Größe').selectOption('3');
+
+	// Die Vorschau stellt große Schrift gesperrt dar -- so wird sichtbar, wie
+	// breit die Zeile auf dem Papier wird.
+	await expect(vorschau).toContainText('C U R R Y W U R S T', { timeout: 15000 });
+});
+
+test('Der zusammengeklickte Bon überlebt Speichern und Neuladen', async ({ page }) => {
+	await zumBonEditor(page);
+
+	await page.locator('.block', { hasText: 'Bestellzeit' }).first().getByRole('button', { name: 'Entfernen' }).click();
+	const vorherAnzahl = await page.locator('.block').count();
+
+	await page.getByRole('button', { name: /Speichern|Gespeichert/ }).click();
+	await expect(page.getByRole('button', { name: 'Gespeichert ✓' })).toBeVisible({ timeout: 15000 });
+
+	await page.reload();
+	await expect(page.locator('.preview')).not.toBeEmpty({ timeout: 15000 });
+	await expect(page.locator('.block')).toHaveCount(vorherAnzahl);
+	await expect(page.locator('.blocks')).not.toContainText('Bestellzeit');
+});
+
+test('Papierbreite bestimmt weiterhin die Länge der Trennlinien', async ({ page }) => {
+	// Papier und Schrift beschreiben das GERÄT und bleiben eigene Felder --
+	// sie gehören nicht in die Bausteinliste.
 	await zumBonEditor(page);
 	const vorschau = page.locator('.preview');
 	await expect(vorschau).toContainText('-'.repeat(32));
 
 	await page.getByRole('radio', { name: '80 mm' }).check();
 	await expect(vorschau).toContainText('-'.repeat(48), { timeout: 15000 });
-});
-
-test('Zeitangaben lassen sich abschalten', async ({ page }) => {
-	await zumBonEditor(page);
-	const vorschau = page.locator('.preview');
-	await expect(vorschau).toContainText('gedruckt');
-
-	await page.getByLabel('Druckzeit anzeigen').uncheck();
-	await expect(vorschau).not.toContainText('gedruckt', { timeout: 15000 });
-	// Die Bestellzeit hängt an einem eigenen Schalter und bleibt stehen.
-	await expect(vorschau).toContainText('bestellt');
-});
-
-test('Gespeicherte Layout-Einstellungen überleben ein Neuladen', async ({ page }) => {
-	await zumBonEditor(page);
-
-	await page.getByLabel('Schriftgröße Tisch/Bon-Nummer').selectOption({ label: 'Normal' });
-	await page.getByRole('radio', { name: 'Schmal' }).check();
-	await page.getByRole('button', { name: /Speichern|Gespeichert/ }).click();
-	await expect(page.getByRole('button', { name: 'Gespeichert ✓' })).toBeVisible({ timeout: 15000 });
-
-	await page.reload();
-	await expect(page.locator('.preview')).not.toBeEmpty({ timeout: 15000 });
-	await expect(page.getByLabel('Schriftgröße Tisch/Bon-Nummer')).toHaveValue('1');
-	await expect(page.getByRole('radio', { name: 'Schmal' })).toBeChecked();
 });
