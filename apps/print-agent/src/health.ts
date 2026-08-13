@@ -14,7 +14,13 @@
  * Aussetzern. Genau das ist im Festzelt der Normalfall (WLAN am Rand der
  * Reichweite) und genau das soll sichtbar werden, bevor etwas ausfällt.
  */
-export type ConnectionState = 'ok' | 'unstable' | 'down';
+/**
+ * 'unknown' ist der Zustand VOR dem ersten geglückten Abruf. Vorher war das
+ * 'ok' -- ein Agent, der noch nie mit dem Server gesprochen hatte, meldete
+ * also "Verbindung in Ordnung". Genau diese Aussage stand am 2026-08-13
+ * zwei Stunden lang grün auf dem Schirm, während nichts mehr lief.
+ */
+export type ConnectionState = 'unknown' | 'ok' | 'unstable' | 'down';
 
 /** Ab so vielen Fehlversuchen in Folge gilt die Verbindung als abgerissen. */
 export const DOWN_AFTER_FAILURES = 3;
@@ -58,7 +64,13 @@ export function recordFailure(message: string): void {
 export function healthSnapshot(now = Date.now()): HealthSnapshot {
 	failureTimes = failureTimes.filter((t) => now - t <= UNSTABLE_WINDOW_MS);
 	const state: ConnectionState =
-		consecutiveFailures >= DOWN_AFTER_FAILURES ? 'down' : failureTimes.length > 0 ? 'unstable' : 'ok';
+		consecutiveFailures >= DOWN_AFTER_FAILURES
+			? 'down'
+			: failureTimes.length > 0
+				? 'unstable'
+				: lastOkAt === null
+					? 'unknown'
+					: 'ok';
 	return {
 		state,
 		consecutiveFailures,

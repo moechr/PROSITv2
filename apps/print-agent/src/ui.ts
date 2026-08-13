@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { hostname } from 'node:os';
 import { counters, recentEntries, subscribeToLog } from './log.js';
 import { healthSnapshot } from './health.js';
+import { printerHealthSnapshot } from './printerHealth.js';
 import { isSimulatedOffline, setSimulatedOffline } from './simulate.js';
 import { defaultConfigPath, deleteConfig, loadConfig, saveConfig, type AgentConfig, type PrinterMapping } from './config.js';
 import { listPrinters } from './printers.js';
@@ -111,6 +112,10 @@ async function handle(req: IncomingMessage, res: ServerResponse, options: UiOpti
 			printers: config?.printers ?? [],
 			counters,
 			health: healthSnapshot(),
+			// Zweites Glied der Kette: Verbindung zum Drucker. Ohne das zeigte die
+			// Oberfläche nur die Verbindung zum SERVER an -- und die stand am
+			// 2026-08-13 durchgehend, während zwei Stunden lang kein Bon herauskam.
+			printerHealth: printerHealthSnapshot(),
 			simulatedOffline: isSimulatedOffline(),
 			entries: recentEntries()
 		});

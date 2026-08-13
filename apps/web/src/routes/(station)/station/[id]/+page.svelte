@@ -326,6 +326,34 @@
 		return station?.bonMode !== 'kein';
 	}
 
+	/**
+	 * Bons, die trotz abgeschlossener Position nicht auf Papier stehen (hands-on
+	 * gemeldet, 2026-08-14: "gedruckt wurde auch nichts mehr aber in der
+	 * stationsansicht wurden die bons abgearbeitet und sofort als gedruckt
+	 * markiert").
+	 *
+	 * Das Abhaken setzt `printed_at` auf der Position -- das ist der
+	 * Arbeitsschritt, nicht die Bestätigung des Druckers. Ob je Papier kam,
+	 * steht allein in `printStatus`. Diese Zahl steht deshalb OBEN und nicht
+	 * an der einzelnen Zeile: in der Kiosk-Ansicht und in der Spalte
+	 * "Insgesamt" gibt es die einzelne Zeile gar nicht mehr, ein Rückstand war
+	 * dort bisher unsichtbar.
+	 *
+	 * Bewusst unabhängig von `keepUnprintedVisible`: ob eine Position sichtbar
+	 * BLEIBT, ist eine Anzeigeeinstellung -- dass ihr Bon fehlt, ist eine
+	 * Tatsache.
+	 */
+	let ungedruckt = $derived.by(() => {
+		let wartet = 0;
+		let verfallen = 0;
+		for (const { line } of lines) {
+			if (line.status !== 'fertig') continue;
+			if (line.printStatus === 'queued') wartet++;
+			else if (line.printStatus === 'expired') verfallen++;
+		}
+		return { wartet, verfallen };
+	});
+
 	let openLines = $derived(lines.filter(({ line }) => isOpen(line)));
 	/** Dieselben unbedruckten "fertig"-Positionen, separat gereicht (siehe StationOpenOrders) -- nicht in `openLines` selbst gemischt, weil sie serverseitig bereits abgeschlossen sind und daher andere Aktionen (kein "Bon drucken" mehr) brauchen als eine echte offene Position. */
 	let pendingPrintLines = $derived(lines.filter(({ line }) => isUnprintedFinished(line)));
@@ -471,6 +499,22 @@
 				</button>
 			{/if}
 		</div>
+	{/if}
+
+	<!-- Rückstand auf dem Papier, unabhängig vom Drucker-Alarm oben: der meldet
+	     sich nur, wenn ÜBERHAUPT jemand etwas meldet. Läuft gar kein Druck-Agent,
+	     bleibt er stumm -- diese Zahl nicht. -->
+	{#if ungedruckt.verfallen > 0 || ungedruckt.wartet > 0}
+		<p class="unprinted-banner" class:kritisch={ungedruckt.verfallen > 0}>
+			{#if ungedruckt.verfallen > 0}
+				<strong>{ungedruckt.verfallen} Bon(s) wurden nie gedruckt.</strong>
+				Sie waren zu lange unterwegs und kommen nicht mehr von allein — die Positionen gelten hier trotzdem als
+				abgearbeitet.
+			{/if}
+			{#if ungedruckt.wartet > 0}
+				{ungedruckt.wartet} Bon(s) warten noch auf den Drucker.
+			{/if}
+		</p>
 	{/if}
 
 	{#if reprintNotice}
@@ -744,6 +788,22 @@
 	.stale-banner {
 		margin: 0 var(--space-4) var(--space-4);
 		font-weight: 700;
+		color: var(--color-crit);
+	}
+
+	/* Rückstand auf dem Papier. Gedämpft, solange die Bons nur warten (das
+	   löst sich von allein), deutlich, sobald welche verfallen sind (das nicht). */
+	.unprinted-banner {
+		margin: 0 var(--space-4) var(--space-4);
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		font-size: 0.95rem;
+	}
+
+	.unprinted-banner.kritisch {
+		border-color: var(--color-crit);
 		color: var(--color-crit);
 	}
 

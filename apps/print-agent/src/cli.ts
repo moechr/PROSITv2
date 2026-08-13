@@ -145,6 +145,11 @@ function buildDeps(config: AgentConfig): Deps {
 		},
 		ackJob: (jobId) => ackJob(config.serverUrl, config.token, jobId),
 		output: writeToTarget,
+		// Der Weg, auf dem ein toter Drucker überhaupt aus diesem Rechner
+		// herauskommt -- daran hängen am Server der Alarm an der Ausgabestelle
+		// und der Nachdruck (siehe runner.ts/printerHealth.ts).
+		reportPrinter: (printInstanceId, state, detail) =>
+			reportPrinterState(config.serverUrl, config.token, printInstanceId, state, detail),
 		log: (message, detail) => {
 			// Die Schleife meldet Erfolg und Fehlschlag über dieselbe Funktion --
 			// hier auseinandersortiert, damit die Oberfläche beides unterscheiden

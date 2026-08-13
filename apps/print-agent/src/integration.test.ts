@@ -3,9 +3,10 @@ import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { processOnce } from './runner.js';
+import { processOnce, runPrinterLoop } from './runner.js';
 import { writeToTarget } from './runner.js';
-import { ackJob, fetchJobs, pair } from './server.js';
+import { ackJob, fetchJobs, pair, reportPrinterState } from './server.js';
+import { resetPrinterHealth } from './printerHealth.js';
 
 /**
  * Durchstich gegen einen laufenden PROSIT-Server: Kopplung -> Job in der
@@ -98,12 +99,57 @@ describe.skipIf(!SERVER)('Durchstich gegen einen laufenden Server', () => {
 		);
 
 		try {
-			expect(printed).toBe(1);
+			expect(printed.printed).toBe(1);
 			expect(acked).toEqual(['job-1']);
 			expect((await readFile(path)).toString()).toBe('BON-INHALT');
 		} finally {
 			await rm(path, { force: true });
 		}
+	});
+	it('meldet ein totes Druckziel an den Server, statt es für sich zu behalten', async () => {
+		// Der Durchstich für den Vorfall vom 2026-08-13: das Druckziel war
+		// stundenlang tot, der Agent versuchte es alle fünf Sekunden erneut --
+		// und der Server sah durchgehend einen gesunden Drucker. Erst diese
+		// Meldung löst an der Ausgabestelle Alarm und Nachdruck aus.
+		const instance = (await api('/print-instances', {
+			method: 'POST',
+			body: JSON.stringify({ name: `Totes-Ziel ${randomUUID().slice(0, 8)}` })
+		})) as { id: string };
+		cleanup.push(() => fetch(`${serverUrl}/print-instances/${instance.id}`, { method: 'DELETE' }));
+		await api(`/print-instances/${instance.id}`, {
+			method: 'PATCH',
+			body: JSON.stringify({ transport: 'agent', host: null, port: null })
+		});
+
+		const { code } = (await api('/print-agents/pairing-code', { method: 'POST' })) as { code: string };
+		const paired = await pair(serverUrl, code, 'Totes-Ziel-Agent');
+		cleanup.push(() => fetch(`${serverUrl}/print-agents/${paired.agentId}`, { method: 'DELETE' }));
+
+		resetPrinterHealth();
+		const controller = new AbortController();
+		let runden = 0;
+		await runPrinterLoop(
+			// Port 1 nimmt niemand an -- dasselbe wie ein ausgeschalteter Drucker.
+			{ printInstanceId: instance.id, printInstanceName: 'Totes-Ziel', target: 'tcp:127.0.0.1:1' },
+			{
+				fetchJobs: async () => {
+					if (++runden > 1) controller.abort();
+					return [{ id: 'job-1', createdAt: Date.now(), preview: 'BON', escposBase64: 'Qk9O' }];
+				},
+				ackJob: async () => {},
+				output: writeToTarget,
+				log: () => {},
+				sleep: async () => {},
+				reportPrinter: (id, state, detail) => reportPrinterState(serverUrl, paired.token, id, state, detail)
+			},
+			controller.signal
+		);
+
+		const instances = (await api('/print-instances')) as {
+			printInstances: Array<{ id: string; lastError: string | null }>;
+		};
+		const fresh = instances.printInstances.find((i) => i.id === instance.id);
+		expect(fresh?.lastError, 'der Server muss vom toten Druckziel wissen').toContain('127.0.0.1:1');
 	});
 });
 

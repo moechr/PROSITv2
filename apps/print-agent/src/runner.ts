@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import type { PrinterMapping } from './config.js';
 import { parseTcpTarget, printRaw, sendRawTcp } from './printers.js';
 import { summarizeBon } from './bonSummary.js';
+import { setPrinterError, setPrinterOk } from './printerHealth.js';
 import type { QueuedJob } from './server.js';
 
 /**
@@ -21,6 +22,17 @@ export interface Deps {
 	log: (message: string, detail?: string) => void;
 	/** Wartezeit nach einem Fehler, bevor es erneut versucht wird. */
 	sleep: (ms: number) => Promise<void>;
+	/**
+	 * Meldet dem Server, ob dieser Drucker gerade ausgibt. Ohne das bleibt ein
+	 * toter Drucker eine rein LOKALE Beobachtung: die Verwaltung zeigt weiter
+	 * einen gesunden Drucker, und die Ausgabestelle erfährt nie, dass ihre Bons
+	 * nicht kommen (real 2026-08-13: zwei Stunden lang, über 90 verfallene
+	 * Bons). Am Server hängen daran der Alarm an der Station und der Nachdruck.
+	 *
+	 * Optional, weil die Meldung Zusatzleistung ist -- der Druckbetrieb darf
+	 * niemals daran hängen.
+	 */
+	reportPrinter?: (printInstanceId: string, state: 'ok' | 'error', detail: string | null) => Promise<void>;
 }
 
 /** So lange hält der Server eine leere Anfrage offen, bevor er leer antwortet. */
@@ -70,6 +82,8 @@ export interface RunResult {
 	 * bevor er es erneut versucht -- siehe `runPrinterLoop`.
 	 */
 	failed: boolean;
+	/** Fehlertext des gescheiterten Versuchs -- wird an den Server gemeldet. */
+	error?: string;
 }
 
 /**
@@ -91,8 +105,9 @@ export async function processOnce(mapping: PrinterMapping, deps: Deps): Promise<
 			// Nicht bestätigen -- der Job soll erhalten bleiben. Abbrechen statt
 			// weiterlaufen: ist der Drucker aus, scheitern die folgenden Jobs
 			// genauso, und die Reihenfolge der Bons soll erhalten bleiben.
-			deps.log(`[${mapping.printInstanceName}] Druck fehlgeschlagen, Job bleibt in der Warteschlange: ${(err as Error).message}`);
-			return { printed, failed: true };
+			const message = (err as Error).message;
+			deps.log(`[${mapping.printInstanceName}] Druck fehlgeschlagen, Job bleibt in der Warteschlange: ${message}`);
+			return { printed, failed: true, error: message };
 		}
 		await deps.ackJob(job.id);
 		printed++;
@@ -103,11 +118,48 @@ export async function processOnce(mapping: PrinterMapping, deps: Deps): Promise<
 	return { printed, failed: false };
 }
 
+/**
+ * Trägt den Ausgabezustand nach und meldet ihn dem Server, aber nur bei
+ * ÄNDERUNG (siehe printerHealth.ts). Fehler der Meldung selbst werden
+ * verschluckt: sie ist Zusatzleistung, der Druckbetrieb hängt nicht daran.
+ */
+async function meldeZustand(
+	mapping: PrinterMapping,
+	deps: Deps,
+	result: RunResult
+): Promise<void> {
+	if (result.failed) {
+		const changed = setPrinterError(mapping.printInstanceId, mapping.printInstanceName, result.error ?? 'Druck fehlgeschlagen');
+		if (changed) {
+			await deps
+				.reportPrinter?.(
+					mapping.printInstanceId,
+					'error',
+					`Drucker nicht erreichbar (${mapping.target}): ${result.error ?? 'Druck fehlgeschlagen'}`
+				)
+				.catch(() => {});
+		}
+		return;
+	}
+	// Nur echtes Papier hebt den Fehler auf. Ein geglückter Abruf ohne Jobs
+	// sagt über den Drucker nichts aus -- genau daran krankte die Anzeige
+	// bisher.
+	if (result.printed > 0) {
+		const changed = setPrinterOk(mapping.printInstanceId, mapping.printInstanceName);
+		if (changed) {
+			deps.log(`[${mapping.printInstanceName}] Drucker wieder erreichbar`);
+			await deps.reportPrinter?.(mapping.printInstanceId, 'ok', null).catch(() => {});
+		}
+	}
+}
+
 /** Läuft, bis `signal` abgebrochen wird -- eine Schleife pro Drucker, parallel. */
 export async function runPrinterLoop(mapping: PrinterMapping, deps: Deps, signal: AbortSignal): Promise<void> {
 	while (!signal.aborted) {
 		try {
-			const { failed } = await processOnce(mapping, deps);
+			const result = await processOnce(mapping, deps);
+			const { failed } = result;
+			await meldeZustand(mapping, deps, result);
 			// Ohne diese Wartezeit drehte die Schleife bei einem kaputten
 			// Druckziel frei (real beobachtet, 2026-08-10: mehrere hundert
 			// Fehlversuche pro Sekunde, Server und Protokoll geflutet):

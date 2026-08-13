@@ -79,11 +79,19 @@ export const PAGE_HTML = String.raw`<!doctype html>
 	   der Agent laeuft in einer Ecke, niemand starrt auf diesen Bildschirm. */
 	#conn { display: flex; align-items: center; gap: .6rem; font-weight: 700; }
 	#conn.ok { color: var(--ok); }
+	#conn.unknown { color: var(--muted); }
 	#conn.unstable { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); border-color: var(--warn); }
 	#conn.down { background: color-mix(in srgb, var(--crit) 18%, transparent); color: var(--crit); border-color: var(--crit); animation: pulse 1.4s ease-in-out infinite; }
 	@keyframes pulse { 50% { opacity: .55; } }
 	.dot { width: .8rem; height: .8rem; border-radius: 50%; background: currentColor; flex: none; }
 	#conn .detail { font-weight: 400; font-size: .9rem; opacity: .85; }
+	/* Druckerzustand -- eine Zeile je Drucker, gleiche Farbsprache wie oben. */
+	#printerConn { display: flex; flex-direction: column; gap: .5rem; }
+	.pconn { display: flex; align-items: center; gap: .6rem; font-weight: 700; }
+	.pconn.ok { color: var(--ok); }
+	.pconn.error { color: var(--crit); animation: pulse 1.4s ease-in-out infinite; }
+	.pconn .detail { font-weight: 400; font-size: .9rem; opacity: .85; }
+	#printerConn.hat-fehler { background: color-mix(in srgb, var(--crit) 18%, transparent); border-color: var(--crit); }
 	.actions { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: .8rem; }
 	/* Aufklappbarer Bon im Protokoll */
 	.bon-toggle {
@@ -126,6 +134,11 @@ export const PAGE_HTML = String.raw`<!doctype html>
 
 <!-- Betrieb -->
 <section id="conn" class="hidden ok"><span class="dot"></span><span id="connText"></span><span class="detail" id="connDetail"></span></section>
+
+<!-- Zweites Glied der Kette. Der Kasten darüber sagt nur, ob der SERVER
+     erreichbar ist -- ob auch Papier herauskommt, ist eine andere Frage, und
+     sie war bisher nirgends beantwortet. -->
+<section id="printerConn" class="hidden"></section>
 
 <section id="statusBox" class="hidden">
 	<h2>Status</h2>
@@ -251,7 +264,7 @@ setInterval(paintCounters, 1000);
 // Auch ohne neue Logzeilen nachfassen: ein Verbindungsabriss aeussert sich
 // gerade dadurch, dass NICHTS mehr passiert.
 setInterval(() => {
-	fetch('/api/status').then((r) => r.json()).then((s) => { counters = s.counters; paintCounters(); if (s.configured && s.health) { paintHealth(s.health); paintSim(s.simulatedOffline); } }).catch(() => {});
+	fetch('/api/status').then((r) => r.json()).then((s) => { counters = s.counters; paintCounters(); if (s.configured && s.health) { paintHealth(s.health); paintPrinterHealth(s.printerHealth); paintSim(s.simulatedOffline); } }).catch(() => {});
 }, 5000);
 
 async function refreshStatus() {
@@ -274,6 +287,7 @@ async function refreshStatus() {
 	$('conn').classList.remove('hidden');
 	$('serverInfo').textContent = 'Konfiguration: ' + s.configPath;
 	paintHealth(s.health);
+	paintPrinterHealth(s.printerHealth);
 	paintSim(s.simulatedOffline);
 
 	const tbody = $('printerTable').querySelector('tbody');
@@ -293,7 +307,7 @@ const es = new EventSource('/events');
 es.onmessage = (ev) => {
 	const entry = JSON.parse(ev.data);
 	renderEntry(entry);
-	fetch('/api/status').then((r) => r.json()).then((s) => { counters = s.counters; paintCounters(); if (s.health) paintHealth(s.health); });
+	fetch('/api/status').then((r) => r.json()).then((s) => { counters = s.counters; paintCounters(); if (s.health) { paintHealth(s.health); paintPrinterHealth(s.printerHealth); } });
 };
 
 // Verbindungszustand. Wird auch in den Tab-Titel geschrieben: der Agent
@@ -301,10 +315,16 @@ es.onmessage = (ev) => {
 // Ausfall auch ohne die Seite im Vordergrund.
 function paintHealth(h) {
 	const box = $('conn');
-	box.classList.remove('ok', 'unstable', 'down');
+	box.classList.remove('ok', 'unknown', 'unstable', 'down');
 	box.classList.add(h.state);
 	const seit = h.lastOkAt ? ' · zuletzt erreichbar ' + fmtTime(h.lastOkAt) : '';
-	if (h.state === 'down') {
+	if (h.state === 'unknown') {
+		// Vor dem ersten geglückten Abruf ist "in Ordnung" eine Behauptung ohne
+		// Grundlage -- sie stand hier früher trotzdem.
+		$('connText').textContent = 'Noch keine Antwort vom Server';
+		$('connDetail').textContent = 'Der erste Abruf läuft noch.';
+		document.title = 'PROSIT Druck-Agent';
+	} else if (h.state === 'down') {
 		$('connText').textContent = 'Keine Verbindung zum Server';
 		$('connDetail').textContent = h.consecutiveFailures + ' Fehlversuche in Folge' + seit + (h.lastError ? ' · ' + h.lastError : '');
 		document.title = '⛔ Keine Verbindung — PROSIT Druck-Agent';
@@ -317,6 +337,44 @@ function paintHealth(h) {
 		$('connDetail').textContent = seit;
 		document.title = 'PROSIT Druck-Agent';
 	}
+}
+
+/**
+ * Zustand der Ausgabe je Drucker. Bewusst ein EIGENER Kasten neben dem
+ * Verbindungskasten und nicht in ihm: "Server erreichbar" und "Drucker druckt"
+ * sind zwei verschiedene Aussagen, und die zweite ist die, wegen der jemand
+ * an der Ausgabe steht.
+ */
+function paintPrinterHealth(list) {
+	const box = $('printerConn');
+	if (!list || list.length === 0) {
+		box.classList.add('hidden');
+		return;
+	}
+	box.classList.remove('hidden');
+	const fehler = list.filter((p) => p.state === 'error');
+	box.classList.toggle('hat-fehler', fehler.length > 0);
+	box.innerHTML = '';
+	for (const p of list) {
+		const zeile = document.createElement('div');
+		zeile.className = 'pconn ' + p.state;
+		const text =
+			p.state === 'error'
+				? 'Drucker „' + p.name + '“ gibt nichts aus — seit ' + fmtTime(p.since)
+				: 'Drucker „' + p.name + '“ druckt';
+		const detail =
+			p.state === 'error'
+				? p.detail ?? ''
+				: p.lastPrintedAt
+					? 'zuletzt gedruckt ' + fmtTime(p.lastPrintedAt)
+					: 'noch nichts zu drucken gehabt';
+		zeile.innerHTML =
+			'<span class="dot"></span><span>' + escapeHtml(text) + '</span><span class="detail">' + escapeHtml(detail) + '</span>';
+		box.appendChild(zeile);
+	}
+	// Der Tab-Titel ist oft alles, was man sieht -- ein toter Drucker gehört
+	// dort genauso hinein wie ein toter Server.
+	if (fehler.length > 0) document.title = '⛔ Drucker gibt nichts aus — PROSIT Druck-Agent';
 }
 
 // Simulierter Abriss. Wichtig zu wissen: die Drosselung in den

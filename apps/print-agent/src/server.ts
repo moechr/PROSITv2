@@ -15,10 +15,48 @@ export interface RemotePrinter {
 
 export class ServerError extends Error {}
 
-async function request(serverUrl: string, path: string, init: RequestInit & { token?: string } = {}): Promise<Response> {
-	const { token, ...rest } = init;
+/**
+ * Zeitgrenze für einen Abruf, der NICHT offengehalten wird. Der Long-Poll
+ * rechnet sich seine eigene aus (Wartezeit + dieser Zuschlag).
+ *
+ * Ohne Grenze kann eine Anfrage unbegrenzt hängen: bricht die Verbindung weg,
+ * ohne dass die Gegenstelle sie sauber schließt (WLAN weg, Server hart
+ * beendet, Route tot), wartet `fetch` weiter. Und ein hängender Abruf meldet
+ * WEDER ErfolG NOCH Fehler -- die Gesundheitsanzeige bleibt deshalb auf dem
+ * letzten guten Stand stehen und zeigt weiter grün, während dieser Drucker in
+ * Wahrheit gar nichts mehr abholt. Genau dieses Bild am 2026-08-13: "der
+ * zuletzt erreichbar zähler blieb stehen", Anzeige trotzdem in Ordnung.
+ */
+const REQUEST_TIMEOUT_MS = 15_000;
+/** Zuschlag auf die Long-Poll-Wartezeit, bevor der Abruf selbst abgebrochen wird. */
+const LONG_POLL_GRACE_MS = 10_000;
+
+/**
+ * Verbindet das übergebene Abbruchsignal mit der Zeitgrenze -- `AbortSignal.any`
+ * gibt es erst ab Node 20.3, und der Agent soll auf dem laufen, was am
+ * Vereinsheim-Rechner installiert ist.
+ */
+function mitZeitgrenze(timeoutMs: number, signal?: AbortSignal): AbortSignal {
+	const zeit = AbortSignal.timeout(timeoutMs);
+	if (!signal) return zeit;
+	const controller = new AbortController();
+	const abbrechen = (grund: unknown) => controller.abort(grund);
+	if (signal.aborted) abbrechen(signal.reason);
+	if (zeit.aborted) abbrechen(zeit.reason);
+	signal.addEventListener('abort', () => abbrechen(signal.reason), { once: true });
+	zeit.addEventListener('abort', () => abbrechen(zeit.reason), { once: true });
+	return controller.signal;
+}
+
+async function request(
+	serverUrl: string,
+	path: string,
+	init: RequestInit & { token?: string; timeoutMs?: number } = {}
+): Promise<Response> {
+	const { token, timeoutMs, signal, ...rest } = init;
 	const res = await fetch(`${serverUrl}${path}`, {
 		...rest,
+		signal: mitZeitgrenze(timeoutMs ?? REQUEST_TIMEOUT_MS, signal ?? undefined),
 		headers: {
 			...(rest.headers ?? {}),
 			...(token ? { Authorization: `Bearer ${token}` } : {})
@@ -67,7 +105,12 @@ export async function fetchJobs(
 	 */
 	signal?: AbortSignal
 ): Promise<QueuedJob[]> {
-	const res = await request(serverUrl, `/print-instances/${printInstanceId}/next-jobs?wait=${waitMs}`, { token, signal });
+	const res = await request(serverUrl, `/print-instances/${printInstanceId}/next-jobs?wait=${waitMs}`, {
+		token,
+		signal,
+		// Der Server hält bis `waitMs` offen -- erst danach ist Schweigen ein Fehler.
+		timeoutMs: waitMs + LONG_POLL_GRACE_MS
+	});
 	const data = (await res.json()) as { jobs: QueuedJob[] };
 	return data.jobs;
 }

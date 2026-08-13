@@ -9,7 +9,16 @@ import { DOWN_AFTER_FAILURES, UNSTABLE_WINDOW_MS, healthSnapshot, recordFailure,
 describe('healthSnapshot', () => {
 	beforeEach(() => resetHealth());
 
-	it('startet als in Ordnung', () => {
+	it('behauptet vor dem ersten Abruf NICHT, dass alles in Ordnung ist', () => {
+		// Früher stand hier 'ok'. Das ist eine Aussage ohne Grundlage: mit dem
+		// Server wurde noch gar nicht gesprochen. Real aufgefallen (2026-08-13):
+		// "der agent hat gemeldet, dass die verbindung in ordnung ist" --
+		// während seit zwei Stunden nichts mehr ankam.
+		expect(healthSnapshot().state).toBe('unknown');
+	});
+
+	it('wird erst nach einem geglückten Abruf grün', () => {
+		recordSuccess();
 		expect(healthSnapshot().state).toBe('ok');
 	});
 

@@ -2,8 +2,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrinterMapping } from './config.js';
+import { printerHealthSnapshot, resetPrinterHealth } from './printerHealth.js';
 import { processOnce, runPrinterLoop, writeToTarget, RETRY_DELAY_MS, type Deps } from './runner.js';
 import type { QueuedJob } from './server.js';
 
@@ -70,7 +71,9 @@ describe('processOnce', () => {
 			})
 		);
 
-		expect(result).toEqual({ printed: 0, failed: true });
+		// Der Fehlertext gehört zum Ergebnis, nicht nur ins lokale Protokoll --
+		// die Schleife meldet ihn an den Server weiter (siehe unten).
+		expect(result).toEqual({ printed: 0, failed: true, error: 'Drucker aus' });
 		expect(ackJob).not.toHaveBeenCalled();
 	});
 
@@ -217,6 +220,127 @@ describe('runPrinterLoop', () => {
 		);
 
 		expect(slept).toEqual([]);
+	});
+});
+
+/**
+ * Der Weg, auf dem ein toter Drucker aus diesem Rechner herauskommt.
+ *
+ * Real passiert (2026-08-13): das Ziel eines Druckers war zwei Stunden lang
+ * nicht erreichbar. Der Agent versuchte es brav alle fünf Sekunden erneut und
+ * schrieb es in sein lokales Protokoll -- der SERVER erfuhr nichts davon. In
+ * der Verwaltung stand ein gesunder Drucker, an der Ausgabestelle blieb der
+ * Alarm aus, und über 90 Bons liefen in die Verfallsgrenze.
+ */
+describe('runPrinterLoop: Zustandsmeldung an den Server', () => {
+	beforeEach(() => resetPrinterHealth());
+
+	it('meldet einen Ausgabefehler an den Server -- daran hängen Alarm und Nachdruck', async () => {
+		const controller = new AbortController();
+		const reportPrinter = vi.fn<NonNullable<Deps['reportPrinter']>>(async () => {});
+		let runden = 0;
+
+		await runPrinterLoop(
+			mapping,
+			deps({
+				fetchJobs: async () => {
+					if (++runden > 2) controller.abort();
+					return [job('a')];
+				},
+				output: async () => {
+					throw new Error('connect ECONNREFUSED 127.0.0.1:9101');
+				},
+				reportPrinter
+			}),
+			controller.signal
+		);
+
+		expect(reportPrinter).toHaveBeenCalledWith('inst-1', 'error', expect.stringContaining('ECONNREFUSED'));
+		// Das Ziel gehört in die Meldung: an der Station liest jemand "Drucker
+		// meldet ein Problem" und muss wissen, WO nachzusehen ist.
+		expect(reportPrinter.mock.calls[0][2]).toContain(mapping.target);
+	});
+
+	it('meldet nur den Wechsel, nicht jeden Fehlversuch', async () => {
+		// Alle fünf Sekunden dieselbe Meldung wäre eine Flut -- und würde am
+		// Server das Nachdruck-Fenster bei jeder Wiederholung neu beginnen.
+		const controller = new AbortController();
+		const reportPrinter = vi.fn<NonNullable<Deps['reportPrinter']>>(async () => {});
+		let runden = 0;
+
+		await runPrinterLoop(
+			mapping,
+			deps({
+				fetchJobs: async () => {
+					if (++runden > 5) controller.abort();
+					return [job('a')];
+				},
+				output: async () => {
+					throw new Error('Drucker aus');
+				},
+				reportPrinter
+			}),
+			controller.signal
+		);
+
+		expect(reportPrinter).toHaveBeenCalledTimes(1);
+	});
+
+	it('meldet Entwarnung erst, wenn wieder wirklich Papier kam', async () => {
+		// Ein geglückter Abruf ohne Jobs beweist nichts über den Drucker --
+		// genau diese Verwechslung ließ die Anzeige zwei Stunden grün bleiben.
+		const controller = new AbortController();
+		const reportPrinter = vi.fn<NonNullable<Deps['reportPrinter']>>(async () => {});
+		let runden = 0;
+		let kaputt = true;
+
+		await runPrinterLoop(
+			mapping,
+			deps({
+				fetchJobs: async () => {
+					runden++;
+					if (runden === 2) kaputt = false;
+					// Runde 3 läuft leer: das darf die Entwarnung NICHT auslösen.
+					if (runden > 4) controller.abort();
+					return runden === 3 ? [] : [job('a')];
+				},
+				output: async () => {
+					if (kaputt) throw new Error('Drucker aus');
+				},
+				reportPrinter
+			}),
+			controller.signal
+		);
+
+		const zustaende = reportPrinter.mock.calls.map((c) => c[1]);
+		expect(zustaende).toEqual(['error', 'ok']);
+		// Die Entwarnung kam in Runde 4 (echter Druck), nicht in Runde 3 (leer).
+		expect(printerHealthSnapshot()[0].lastPrintedAt).not.toBeNull();
+	});
+
+	it('läuft weiter, wenn die Meldung selbst scheitert', async () => {
+		// Die Meldung ist Zusatzleistung. Ein Server, der gerade nicht antwortet,
+		// darf den Druckbetrieb nicht anhalten.
+		const controller = new AbortController();
+		const output = vi.fn(async () => {});
+		let runden = 0;
+
+		await runPrinterLoop(
+			mapping,
+			deps({
+				fetchJobs: async () => {
+					if (++runden > 2) controller.abort();
+					return [job('a')];
+				},
+				output,
+				reportPrinter: async () => {
+					throw new Error('Server weg');
+				}
+			}),
+			controller.signal
+		);
+
+		expect(output).toHaveBeenCalled();
 	});
 });
 
