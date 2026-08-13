@@ -64,20 +64,24 @@ export async function enqueuePrintJob(client: PoolClient, orderLineId: string, p
  * Nur `result = 'gebucht'`: eine ausverkauft abgelehnte Position soll an der
  * Station gar nicht erst auftauchen.
  */
-export async function enqueueEntryTickets(client: PoolClient, orderId: string): Promise<void> {
+export async function enqueueEntryTickets(client: PoolClient, orderId: string, onlyLineIds?: string[]): Promise<void> {
+	// `onlyLineIds` für nachträglich hinzugefügte Positionen (Ersatzartikel,
+	// siehe appendOrderLines): ohne diese Einschränkung bekämen die bereits
+	// vorhandenen Zeilen derselben Bestellung ein zweites Mal einen Bon.
 	await client.query(
 		`insert into print_jobs (print_instance_id, order_line_id, kind, not_before)
 		select s.print_instance_id, ol.id, 'ticket',
-		       o.created_at + (s.release_delay_seconds || ' seconds')::interval
+		       coalesce(ol.added_at, o.created_at) + (s.release_delay_seconds || ' seconds')::interval
 		from order_lines ol
 		join orders o on o.id = ol.order_id
 		join product_stations ps on ps.product_id = ol.product_id
 		join stations s on s.id = ps.station_id
 		where ol.order_id = $1
 		  and ol.result = 'gebucht'
+		  and ($2::uuid[] is null or ol.id = any($2::uuid[]))
 		  and s.print_instance_id is not null
 		  and s.bon_mode = 'eingang'`,
-		[orderId]
+		[orderId, onlyLineIds ?? null]
 	);
 	await wakeSpooler(client);
 }

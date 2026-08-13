@@ -83,6 +83,8 @@ interface LineRow {
 	print_job_printed_at: string | null;
 	print_job_expired_at: string | null;
 	is_direktverkauf: boolean;
+	paid_qty: number;
+	effective_price: string;
 }
 
 function toEpochMs(value: string): number {
@@ -97,6 +99,18 @@ function mapRowToLine(row: LineRow) {
 		qty: row.qty,
 		price: Number(row.unit_price),
 		note: row.note ?? undefined,
+		/**
+		 * Wie viele Einheiten dieser Position schon bezahlt sind, und wie viel
+		 * Geld daran hängt (hands-on gewünscht, 2026-08-13): wird eine bereits
+		 * bezahlte Position storniert -- weil der Gast nach "ausverkauft"
+		 * lieber gar nichts mag --, muss jemand Geld zurückgeben. Ohne diese
+		 * Zahl merkt das niemand.
+		 *
+		 * Betrag serverseitig gerechnet, nicht im Client: der Preis-Override
+		 * gehört dazu, und Geld soll nur an einer Stelle multipliziert werden.
+		 */
+		paidQty: row.paid_qty,
+		paidAmount: Math.round(row.paid_qty * Number(row.effective_price) * 100) / 100,
 		stationId: row.station_id ?? '',
 		status: row.status,
 		orderedAt: toEpochMs(row.ordered_at),
@@ -146,10 +160,14 @@ function mapRowToLine(row: LineRow) {
 const lineSelect = `
 	select
 		ol.id as line_id, ol.product_id, ol.product_name, ol.qty, ol.unit_price, ol.note,
-		-- order_lines hat keinen eigenen created_at: alle Zeilen einer Bestellung entstehen
-		-- in derselben Transaktion, orders.created_at ist für alle Zeilen dasselbe "bestellt um".
-		ol.status, o.created_at as ordered_at, ol.started_at, ol.finished_at, ol.served_at, ol.cancelled_at,
-		o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval as released_at,
+		ol.paid_qty, coalesce(ol.price_override, ol.unit_price) as effective_price,
+		-- order_lines hat normalerweise keinen eigenen Zeitpunkt: alle Zeilen einer Bestellung
+		-- entstehen in derselben Transaktion, orders.created_at ist für alle dasselbe "bestellt um".
+		-- Ausnahme sind nachträglich hinzugefügte Positionen (Ersatzartikel, Migration 0027) --
+		-- deren Fristen laufen ab IHREM Zeitpunkt, sonst wäre das Änderungsfenster bei ihnen
+		-- schon abgelaufen, bevor sie überhaupt existieren.
+		ol.status, coalesce(ol.added_at, o.created_at) as ordered_at, ol.started_at, ol.finished_at, ol.served_at, ol.cancelled_at,
+		coalesce(ol.added_at, o.created_at) + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval as released_at,
 		o.id as order_id, o.table_id, o.created_at as order_created_at,
 		t.display_name as table_label,
 		-- staff_id/echtes Login kommt später (Migration 0002); bis dahin ist waiter_name
@@ -225,7 +243,7 @@ async function fetchOpenAndRecentLines(
 	const commonWhere = `
 		${stationExistsClause}
 		and ol.result = 'gebucht'
-		and now() >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
+		and now() >= coalesce(ol.added_at, o.created_at) + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
 	`;
 
 	const [openResult, historyIdsResult] = await Promise.all([
@@ -238,7 +256,7 @@ async function fetchOpenAndRecentLines(
 				(ol.status = 'fertig' and ol.finished_at >= now() - ${FINISHED_HISTORY_WINDOW})
 				or (
 					ol.status = 'storniert'
-					and ol.cancelled_at >= o.created_at + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
+					and ol.cancelled_at >= coalesce(ol.added_at, o.created_at) + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
 					and ol.cancelled_at >= now() - ${FINISHED_HISTORY_WINDOW}
 				)
 			)

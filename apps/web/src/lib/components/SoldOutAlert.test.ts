@@ -45,22 +45,22 @@ describe('SoldOutAlert', () => {
 		expect(screen.queryByText(/Bier/)).toBeNull();
 	});
 
-	it('"OK" bestätigt nur das Popup -- die Bestellung bleibt in der Outbox stehen', async () => {
+	it('"Später entscheiden" schliesst nur das Popup -- die Bestellung bleibt als offene Aufgabe stehen', async () => {
 		const order = rejectedOrder();
 		outbox.orders = [order];
 		render(SoldOutAlert);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Später entscheiden' }));
 
 		expect(screen.queryByText('Leider ausverkauft')).toBeNull();
 		expect(outbox.orders).toHaveLength(1);
 	});
 
-	it('"Entfernen" entfernt die Bestellung ganz aus der Outbox', async () => {
+	it('"Ersatzlos, erledigt" entfernt die Bestellung ganz aus der Outbox', async () => {
 		outbox.orders = [rejectedOrder()];
 		render(SoldOutAlert);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Entfernen' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Ersatzlos, erledigt' }));
 
 		await new Promise((r) => setTimeout(r, 0));
 		expect(outbox.orders).toHaveLength(0);
@@ -71,5 +71,35 @@ describe('SoldOutAlert', () => {
 		render(SoldOutAlert);
 
 		expect(screen.queryByText('Leider ausverkauft')).toBeNull();
+	});
+	it('bietet je ausverkaufter Position einen Ersatz an, statt nur "weg damit"', async () => {
+		// Der eigentliche Punkt (hands-on gemeldet, 2026-08-13): "Entfernen" und
+		// "OK" räumten nur die Meldung weg -- der Gast bekam trotzdem nichts.
+		outbox.orders = [
+			rejectedOrder({
+				lines: [
+					{ lineId: 'l1', productId: 'p1', name: 'Weizen 0,5l', price: 4.2, qty: 1, result: 'ausverkauft' },
+					{ lineId: 'l2', productId: 'p2', name: 'Pizza', price: 9, qty: 1, result: 'ausverkauft' }
+				]
+			})
+		];
+		render(SoldOutAlert);
+
+		// Einer je Position -- bei mehreren muss klar sein, wofür man wählt.
+		expect(screen.getAllByRole('button', { name: 'Ersatz wählen' })).toHaveLength(2);
+	});
+
+	it('bietet keinen Ersatz für Positionen an, die gebucht werden konnten', async () => {
+		outbox.orders = [
+			rejectedOrder({
+				lines: [
+					{ lineId: 'l1', productId: 'p1', name: 'Weizen 0,5l', price: 4.2, qty: 1, result: 'ausverkauft' },
+					{ lineId: 'l2', productId: 'p2', name: 'Cola', price: 3, qty: 1, result: 'gebucht' }
+				]
+			})
+		];
+		render(SoldOutAlert);
+
+		expect(screen.getAllByRole('button', { name: 'Ersatz wählen' })).toHaveLength(1);
 	});
 });

@@ -345,3 +345,40 @@ export async function reprintSince(printInstanceId: string, since: number): Prom
 	const data = (await res.json()) as { reprinted: number };
 	return data.reprinted;
 }
+
+/**
+ * Hängt Positionen an eine bereits gesendete Bestellung an -- der
+ * Ersatzartikel für etwas Ausverkauftes (hands-on gewünscht, 2026-08-13:
+ * "ein ersatzartikel soll - wenn möglich - der selben bestellung zugeordnet
+ * werden können").
+ *
+ * Bewusst NICHT über die Outbox: die ist für den Weg vom Warenkorb zum
+ * Server da, mit unbegrenztem Retry. Hier steht die Bedienung vor dem Gast
+ * und braucht sofort eine Antwort -- vor allem, weil auch der Ersatz
+ * ausverkauft sein kann und dann eine neue Entscheidung fällig ist.
+ */
+export async function appendOrderLines(
+	orderId: string,
+	lines: { lineId: string; productId: string; name: string; price: number; qty: number; note?: string | null }[]
+): Promise<{ lineId: string; result: 'gebucht' | 'ausverkauft' }[]> {
+	const res = await fetchWithTimeout(`${apiBase}/orders/${orderId}/lines`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({
+			lines: lines.map((l) => ({
+				id: l.lineId,
+				productId: l.productId,
+				name: l.name,
+				price: l.price,
+				qty: l.qty,
+				note: l.note ?? null
+			}))
+		})
+	});
+	if (!res.ok) {
+		const body = await res.json().catch(() => null);
+		throw new Error(body?.message ?? `Ersatz konnte nicht gebucht werden (${res.status})`);
+	}
+	const data = (await res.json()) as { lines: { lineId: string; result: 'gebucht' | 'ausverkauft' }[] };
+	return data.lines;
+}

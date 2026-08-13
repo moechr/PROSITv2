@@ -78,7 +78,15 @@ async function bookLine(
 	 * nicht -- die Bedienung sieht die Ware stehen, das System sagt
 	 * "ausverkauft", und der Verkauf steht.
 	 */
-	allowOversell: boolean
+	allowOversell: boolean,
+	/**
+	 * Nachträglich zu einer bestehenden Bestellung hinzugefügt (Ersatzartikel,
+	 * Migration 0027) -- setzt `added_at`, woran beide Fristen hängen. Muss
+	 * hier gesetzt werden und nicht nachträglich per UPDATE: eine Zeile mit
+	 * qty>1 wird unten in mehrere Zeilen aufgeteilt, von denen nur die erste
+	 * die vom Client bekannte ID behält.
+	 */
+	nachtraeglich = false
 ): Promise<'gebucht' | 'ausverkauft'> {
 	const savepoint = `line_${savepointIndex}`;
 	await client.query(`savepoint ${savepoint}`);
@@ -118,8 +126,8 @@ async function bookLine(
 	// (siehe bookOrder unten), nicht pro Einheit.
 	for (let unit = 0; unit < line.qty; unit++) {
 		await client.query(
-			`insert into order_lines (id, order_id, product_id, product_name, unit_price, qty, note, price_override, result)
-			values ($1, $2, $3, $4, $5, 1, $6, $7, $8)`,
+			`insert into order_lines (id, order_id, product_id, product_name, unit_price, qty, note, price_override, result, added_at)
+			values ($1, $2, $3, $4, $5, 1, $6, $7, $8, ${nachtraeglich ? 'now()' : 'null'})`,
 			[
 				unit === 0 ? line.id : randomUUID(),
 				orderId,
@@ -134,6 +142,84 @@ async function bookLine(
 	}
 
 	return result;
+}
+
+export class UnknownOrderError extends Error {
+	constructor(orderId: string) {
+		super(`Bestellung ${orderId} existiert nicht.`);
+	}
+}
+
+/**
+ * Hängt Positionen an eine BESTEHENDE Bestellung an (hands-on gewünscht,
+ * 2026-08-13: "ein ersatzartikel soll -- wenn möglich -- der selben
+ * bestellung zugeordnet werden können").
+ *
+ * Der Fall dahinter: eine Position war ausverkauft, der Gast nimmt etwas
+ * anderes. Als eigene, zweite Bestellung wäre das für alle Beteiligten eine
+ * Bestellung zu viel -- die Ausgabe sähe zwei Vorgänge für einen Tisch, die
+ * Rechnung ebenso, und der Zusammenhang zum Ersetzten ginge verloren.
+ *
+ * Dieselbe Buchungslogik wie beim ersten Senden (`bookLine`): der Ersatz kann
+ * seinerseits ausverkauft sein, und das muss er genauso ehrlich melden.
+ *
+ * `added_at` (Migration 0027) markiert die neuen Zeilen als nachträglich --
+ * daran hängen beide Fristen (Änderungsfenster der Station, Arbeitsbon), die
+ * sonst ab der ursprünglichen Bestellzeit liefen und damit längst abgelaufen
+ * wären.
+ */
+export async function appendOrderLines(
+	client: PoolClient,
+	orderId: string,
+	lines: IncomingOrderLine[]
+): Promise<BookedLineResult[]> {
+	const order = await client.query<{ event_id: string }>('select event_id from orders where id = $1', [orderId]);
+	if (order.rowCount === 0) throw new UnknownOrderError(orderId);
+
+	// Idempotenz wie bei bookOrder, nur auf Zeilenebene: ein Wiederholungs-
+	// versuch nach verlorener Antwort darf den Ersatz nicht doppelt buchen.
+	const bekannt = await client.query<{ id: string; result: 'gebucht' | 'ausverkauft' }>(
+		'select id, result from order_lines where id = any($1::uuid[])',
+		[lines.map((l) => l.id)]
+	);
+	if (bekannt.rowCount === lines.length) {
+		return bekannt.rows.map((r) => ({ lineId: r.id, result: r.result }));
+	}
+
+	const eventSettings = await client.query<{ allow_oversell: boolean }>(
+		'select allow_oversell from events where id = $1',
+		[order.rows[0].event_id]
+	);
+	const allowOversell = eventSettings.rows[0]?.allow_oversell ?? false;
+
+	// Vorher/nachher vergleichen, statt die vom Client bekannten IDs zu
+	// nehmen: eine Zeile mit qty>1 wird in mehrere aufgeteilt, von denen nur
+	// die erste diese ID behält -- die übrigen Einheiten bekämen sonst keinen
+	// Arbeitsbon. Über `added_at` ginge es nicht: eine frühere Ersatzrunde
+	// derselben Bestellung trägt dieselbe Markierung und hat ihren Bon schon.
+	const vorher = new Set(
+		(await client.query<{ id: string }>('select id from order_lines where order_id = $1', [orderId])).rows.map(
+			(r) => r.id
+		)
+	);
+
+	const results: BookedLineResult[] = [];
+	for (const [index, line] of lines.entries()) {
+		const result = await bookLine(client, orderId, line, index, allowOversell, true);
+		results.push({ lineId: line.id, result });
+	}
+
+	const neueIds = (
+		await client.query<{ id: string }>('select id from order_lines where order_id = $1', [orderId])
+	).rows
+		.map((r) => r.id)
+		.filter((id) => !vorher.has(id));
+	await enqueueEntryTickets(client, orderId, neueIds);
+
+	publishAfterCommit(client, { type: 'orders' });
+	if (results.some((r) => r.result === 'gebucht')) publishAfterCommit(client, { type: 'menu' });
+
+	return results;
 }
 
 /**

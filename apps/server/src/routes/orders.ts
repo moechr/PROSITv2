@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
 import { commitAndPublish, discardPendingEvents } from '../events/bus.js';
-import { bookOrder, UnknownTableError } from '../orders/bookOrder.js';
+import { appendOrderLines, bookOrder, UnknownOrderError, UnknownTableError } from '../orders/bookOrder.js';
 
 const orderLineSchema = z.object({
 	id: z.string().uuid(),
@@ -41,6 +41,40 @@ export function registerOrderRoutes(app: FastifyInstance) {
 			discardPendingEvents(client);
 			if (err instanceof UnknownTableError) {
 				return reply.code(404).send({ error: 'unknown_table', message: err.message });
+			}
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		} finally {
+			client.release();
+		}
+	});
+
+	/**
+	 * Positionen an eine bestehende Bestellung anhängen -- der Ersatzartikel
+	 * für etwas Ausverkauftes (hands-on gewünscht, 2026-08-13). Bewusst kein
+	 * zweiter `POST /orders`: der Ersatz gehört zum selben Vorgang, sonst
+	 * sieht die Ausgabe zwei Bestellungen für einen Tisch und der
+	 * Zusammenhang zum Ersetzten ist weg.
+	 */
+	app.post('/orders/:id/lines', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		const body = z.object({ lines: z.array(orderLineSchema).min(1) }).safeParse(request.body);
+		if (!params.success || !body.success) {
+			return reply.code(400).send({ error: 'invalid_body' });
+		}
+
+		const pool = getPool();
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			const results = await appendOrderLines(client, params.data.id, body.data.lines);
+			await commitAndPublish(client);
+			return reply.code(201).send({ orderId: params.data.id, lines: results });
+		} catch (err) {
+			await client.query('rollback');
+			discardPendingEvents(client);
+			if (err instanceof UnknownOrderError) {
+				return reply.code(404).send({ error: 'unknown_order', message: err.message });
 			}
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });

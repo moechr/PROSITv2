@@ -216,9 +216,25 @@
 	 */
 	const pending = createPendingTracker();
 
+	/**
+	 * Bezahlter Anteil dieser Position -- 0, wenn nichts bezahlt ist oder das
+	 * Feld aus einer älteren gecachten Antwort fehlt.
+	 */
+	function bezahlterBetrag(line: ServerLine): number {
+		return line.paidAmount ?? 0;
+	}
+
 	function confirmCancel(line: ServerLine) {
 		if (pending.has(line.lineId)) return;
-		if (!confirm(`${line.qty}× "${line.name}" wirklich stornieren?`)) return;
+		// Wurde die Position schon bezahlt, hängt am Storno echtes Geld
+		// (hands-on gewünscht, 2026-08-13: "anzeigen, wie viel rückerstattet
+		// werden muss"). Das gehört VOR die Entscheidung, nicht danach.
+		const bezahlt = bezahlterBetrag(line);
+		const frage =
+			bezahlt > 0
+				? `${line.qty}× "${line.name}" wirklich stornieren?\n\nBereits bezahlt: ${bezahlt.toFixed(2)} €.\nDieser Betrag muss dem Gast zurückgegeben werden.`
+				: `${line.qty}× "${line.name}" wirklich stornieren?`;
+		if (!confirm(frage)) return;
 		pending.run(line.lineId, () => onCancel(line.lineId));
 	}
 
@@ -347,6 +363,15 @@
 				</span>
 			</div>
 			<div class="line-right">
+				<!-- Storniert UND bezahlt: hier liegt Geld beim Verein, das dem
+				     Gast gehört. Bleibt sichtbar, bis die Position aus der Liste
+				     verschwindet -- ein einmaliger Hinweis im Dialog wäre nach
+				     dem Wegtippen vergessen. -->
+				{#if line.status === 'storniert' && bezahlterBetrag(line) > 0}
+					<span class="refund" title="Bereits bezahlt und storniert -- Betrag zurückgeben">
+						↩ {bezahlterBetrag(line).toFixed(2)}&nbsp;€ zurück
+					</span>
+				{/if}
 				<StatusChip variant={statusVariant[line.status]} label={statusLabel[line.status]} />
 				{#if line.status === 'offen' && isBeforeRelease(line, now)}
 					<button class="edit" onclick={() => (editingLineId = line.lineId)} disabled={pending.has(line.lineId)}>
@@ -656,6 +681,19 @@
 		align-items: flex-end;
 		gap: var(--space-2);
 		flex-shrink: 0;
+	}
+
+	/* Ein offener Geldbetrag ist keine Statusinfo, sondern eine Aufgabe --
+	   entsprechend auffällig, mit tabellarischen Ziffern zum Ablesen. */
+	.refund {
+		padding: 0.1rem var(--space-2);
+		border-radius: var(--radius-sm);
+		background: var(--color-crit-bg);
+		color: var(--color-crit);
+		font-size: 0.78rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
 	}
 
 	.edit {

@@ -1,8 +1,12 @@
 <script lang="ts">
+	import ErsatzSheet from '$lib/components/ErsatzSheet.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import TableOrderStatus from '$lib/components/TableOrderStatus.svelte';
+	import type { Product } from '$lib/catalog.svelte';
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import { friendlyError } from '$lib/friendlyError';
+	import { bucheErsatz } from '$lib/ersatz';
+	import { erledigteRueckerstattungen, markiereRueckerstattungErledigt } from '$lib/refundAck';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxOrder, OutboxState } from '$lib/outbox/types';
 	import { cancelLine, editLine, fetchWaiterOrders, POLL_INTERVAL_MS } from '$lib/orderstate/api';
@@ -106,11 +110,108 @@
 	function confirmDismiss(order: (typeof needsAction)[number]) {
 		if (confirm('Diese noch nicht gesendete Bestellung wirklich verwerfen?')) outbox.dismiss(order.id);
 	}
+
+	/**
+	 * Ausverkauft ist kein Hinweis, sondern eine offene Aufgabe (hands-on
+	 * gewünscht, 2026-08-13): "es soll auf jeden Fall bei Meine Bestellungen
+	 * stark gewarnt werden, dass die bestellung überarbeitet werden muss.
+	 * Storno des einzelenen artikels soll möglich sein und ein ersatzartikel
+	 * soll -- wenn möglich -- der selben bestellung zugeordnet werden können."
+	 *
+	 * Vorher gab es hier nur "ausverkauft · bestätigen" -- also das Wegräumen
+	 * der Meldung. Der Gast stand danach immer noch ohne Getränk da, und
+	 * nichts erinnerte mehr daran.
+	 */
+	let ersatzFuer = $state<{ orderId: string; line: OutboxOrder['lines'][number] } | null>(null);
+	let ersatzBusy = $state(false);
+	let ersatzFehler = $state<string | null>(null);
+	/** Was zuletzt als Ersatz gebucht wurde -- kurz sichtbar, damit der Vorgang sichtbar endet. */
+	let ersatzGebucht = $state<{ lineId: string; name: string } | null>(null);
+
+	async function waehleErsatz(product: Product) {
+		if (!ersatzFuer) return;
+		const { orderId, line } = ersatzFuer;
+		ersatzBusy = true;
+		ersatzFehler = null;
+		// Gemeinsame Logik mit dem Popup im Moment der Ablehnung
+		// (SoldOutAlert) -- beide Wege müssen sich gleich verhalten, vor allem
+		// darin, wann die ausverkaufte Position als erledigt gilt.
+		const ergebnis = await bucheErsatz(orderId, line, product);
+		ersatzBusy = false;
+		if (ergebnis.ok) {
+			ersatzGebucht = { lineId: line.lineId, name: ergebnis.produktName };
+			ersatzFuer = null;
+			await reloadHistory();
+			return;
+		}
+		ersatzFehler =
+			ergebnis.grund === 'ausverkauft'
+				? `${ergebnis.produktName} ist ebenfalls ausverkauft — bitte etwas anderes wählen.`
+				: friendlyError(ergebnis.fehler, 'Ersatz konnte nicht gebucht werden');
+	}
+
+	/**
+	 * Offene Rückgaben: storniert, aber schon bezahlt (hands-on gewünscht,
+	 * 2026-08-13). Ohne diese Liste fällt niemandem auf, dass Geld beim
+	 * Verein liegt, das dem Gast gehört -- der Storno selbst passiert oft
+	 * Minuten später und woanders als die Zahlung.
+	 */
+	let erledigt = $state(erledigteRueckerstattungen());
+	let offeneRueckgaben = $derived(
+		history
+			.flatMap((o) => o.lines.map((l) => ({ line: l, tableLabel: o.tableLabel })))
+			.filter(({ line }) => line.status === 'storniert' && (line.paidAmount ?? 0) > 0 && !erledigt.has(line.lineId))
+	);
+	let rueckgabeSumme = $derived(offeneRueckgaben.reduce((summe, { line }) => summe + (line.paidAmount ?? 0), 0));
+
+	/**
+	 * Einzelne, bereits gebuchte Position derselben Bestellung stornieren --
+	 * für den Fall, dass der Gast nach "ausverkauft" auch den Rest nicht mehr
+	 * will. War sie schon bezahlt, steht der Rückgabebetrag in der Abfrage:
+	 * das ist der Moment, in dem jemand ans Portemonnaie denken muss.
+	 */
+	async function storniereGebuchteZeile(lineId: string, name: string) {
+		const bezahlt =
+			history.flatMap((o) => o.lines).find((l) => l.lineId === lineId)?.paidAmount ?? 0;
+		const frage =
+			bezahlt > 0
+				? `„${name}" wirklich stornieren?\n\nBereits bezahlt: ${bezahlt.toFixed(2)} €.\nDieser Betrag muss dem Gast zurückgegeben werden.`
+				: `„${name}" wirklich stornieren?`;
+		if (!confirm(frage)) return;
+		try {
+			await cancelLine(lineId);
+			await reloadHistory();
+		} catch (err) {
+			ersatzFehler = friendlyError(err, 'Stornieren fehlgeschlagen');
+		}
+	}
 </script>
 
 <header class="topbar">
 	<h1>Meine Bestellungen</h1>
 </header>
+
+<!-- Ganz oben, noch vor den offenen Bestellungen: hier liegt fremdes Geld.
+     Storniert wird oft Minuten später und an anderer Stelle als bezahlt --
+     ohne diese Liste erinnert nichts mehr daran (hands-on gewünscht,
+     2026-08-13). Abgehakt wird gerätelokal, siehe refundAck.ts. -->
+{#if offeneRueckgaben.length > 0}
+	<section class="refunds" role="alert">
+		<h2>Rückerstattung offen — {rueckgabeSumme.toFixed(2)} €</h2>
+		<p class="refund-hint">Diese Positionen wurden storniert, waren aber schon bezahlt.</p>
+		<ul>
+			{#each offeneRueckgaben as { line, tableLabel } (line.lineId)}
+				<li>
+					<span class="refund-line">{tableLabel} · {line.qty}× {line.name}</span>
+					<span class="refund-amount">{(line.paidAmount ?? 0).toFixed(2)} €</span>
+					<button onclick={() => (erledigt = markiereRueckerstattungErledigt(line.lineId))}>
+						zurückgegeben
+					</button>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
 
 {#if needsAction.length === 0}
 	{#if connectionStatus.online}
@@ -132,26 +233,54 @@
 				</div>
 
 				{#if order.state === 'abgelehnt'}
-					<!-- Teilablehnung: nur die tatsächlich ausverkauften Positionen brauchen
-					     eine Bestätigung. Gebuchte Positionen derselben Bestellung sind bereits
-					     serverseitig gebucht und stehen hier nur noch zur Information. -->
+					<!-- Teilablehnung: die ausverkauften Positionen sind eine offene
+					     Aufgabe, keine Meldung zum Wegklicken. Deshalb steht hier eine
+					     deutliche Warnung samt der drei möglichen Auswege; gebuchte
+					     Positionen derselben Bestellung lassen sich einzeln stornieren,
+					     falls der Gast ohne das Ausverkaufte auch den Rest nicht will. -->
+					<p class="rework" role="alert">
+						⚠ Diese Bestellung muss überarbeitet werden — {order.lines.filter((l) => l.result === 'ausverkauft').length}
+						{order.lines.filter((l) => l.result === 'ausverkauft').length === 1 ? 'Position ist' : 'Positionen sind'}
+						ausverkauft. Der Gast wartet auf eine Entscheidung.
+					</p>
 					<div class="lines">
 						{#each order.lines as line (line.lineId)}
-							<div class="line-row">
-								<span class:struck={line.result === 'gebucht'}>
+							<div class="line-row" class:sold-out={line.result === 'ausverkauft'}>
+								<span>
 									{line.qty}× {line.name}
 									{#if line.note}<span class="note">{line.note}</span>{/if}
 								</span>
 								{#if line.result === 'ausverkauft'}
-									<button class="ack" onclick={() => outbox.dismissLine(order.id, line.lineId)}>
-										ausverkauft · bestätigen
-									</button>
+									<span class="line-actions">
+										<button class="ersatz" onclick={() => ((ersatzFuer = { orderId: order.id, line }), (ersatzFehler = null))}>
+											Ersatz wählen
+										</button>
+										<button
+											class="ack"
+											onclick={() => outbox.dismissLine(order.id, line.lineId)}
+											title="Ohne Ersatz erledigen -- der Gast bekommt diese Position nicht"
+										>
+											ersatzlos
+										</button>
+									</span>
 								{:else}
-									<span class="ok-marker">gebucht</span>
+									<span class="line-actions">
+										{#if ersatzGebucht && ersatzGebucht.lineId === line.lineId}
+											<span class="ok-marker">Ersatz: {ersatzGebucht.name}</span>
+										{:else}
+											<span class="ok-marker">gebucht</span>
+										{/if}
+										<button class="storno-line" onclick={() => storniereGebuchteZeile(line.lineId, line.name)}>
+											stornieren
+										</button>
+									</span>
 								{/if}
 							</div>
 						{/each}
 					</div>
+					{#if ersatzFehler}
+						<p class="error">{ersatzFehler}</p>
+					{/if}
 				{:else}
 					<div class="lines">
 						{#each order.lines as line (line.lineId)}
@@ -166,6 +295,15 @@
 			</div>
 		{/each}
 	</div>
+{/if}
+
+{#if ersatzFuer}
+	<ErsatzSheet
+		ersetzt={{ name: ersatzFuer.line.name, productId: ersatzFuer.line.productId }}
+		busy={ersatzBusy}
+		onPick={waehleErsatz}
+		onClose={() => (ersatzFuer = null)}
+	/>
 {/if}
 
 <section class="history">
@@ -302,9 +440,117 @@
 		padding: var(--space-1) 0;
 	}
 
-	.struck {
-		text-decoration: line-through;
-		opacity: 0.7;
+	/* Deutlich, nicht dezent: hier hat jemand keine Ware bekommen, und
+	   niemand außer dieser Zeile erinnert später daran. */
+	.refunds {
+		margin: var(--space-3) var(--space-4) 0;
+		padding: var(--space-3);
+		border: 2px solid var(--color-crit);
+		border-radius: var(--radius);
+		background: var(--color-crit-bg);
+	}
+
+	.refunds h2 {
+		margin: 0;
+		font-size: 1rem;
+		color: var(--color-crit);
+	}
+
+	.refund-hint {
+		margin: var(--space-1) 0 var(--space-2);
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
+	}
+
+	.refunds ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	.refunds li {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	.refund-line {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.9rem;
+	}
+
+	.refund-amount {
+		flex-shrink: 0;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.refunds button {
+		flex-shrink: 0;
+		min-height: 2.2em;
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+		font-size: 0.8rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.rework {
+		margin: var(--space-2) 0 0;
+		padding: var(--space-2) var(--space-3);
+		border-left: 4px solid var(--color-crit);
+		border-radius: var(--radius-sm);
+		background: var(--color-crit-bg);
+		color: var(--color-crit);
+		font-size: 0.88rem;
+		font-weight: 600;
+	}
+
+	.line-row.sold-out {
+		border-left: 4px solid var(--color-crit);
+		padding-left: var(--space-2);
+	}
+
+	.line-actions {
+		flex-shrink: 0;
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	/* Der empfohlene Weg -- deshalb als einziger gefüllt. */
+	.ersatz {
+		min-height: 2.2em;
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid transparent;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font-size: 0.82rem;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.storno-line {
+		border: none;
+		background: none;
+		padding: 0;
+		color: var(--color-text-muted);
+		font-size: 0.78rem;
+		font-weight: 600;
+		text-decoration: underline;
+		cursor: pointer;
 	}
 
 	.ok-marker {

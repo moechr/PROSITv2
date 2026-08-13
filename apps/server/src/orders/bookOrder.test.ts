@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { bookOrder, type IncomingOrder } from './bookOrder.js';
+import { appendOrderLines, bookOrder, UnknownOrderError, type IncomingOrder } from './bookOrder.js';
 
 /**
  * Integrationstest gegen echte Postgres, wie in der Teststrategie
@@ -216,5 +216,126 @@ describe.skipIf(!process.env.DATABASE_URL)('bookOrder', () => {
 		} finally {
 			client.release();
 		}
+	});
+	describe('Ersatzartikel: appendOrderLines', () => {
+		/** Legt eine gebuchte Bestellung an und liefert ihre ID. */
+		async function bestellungMit(productId: string): Promise<string> {
+			const order = orderFor(productId, 1);
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				await bookOrder(client, order);
+				await client.query('commit');
+			} finally {
+				client.release();
+			}
+			return order.id;
+		}
+
+		async function anhaengen(orderId: string, productId: string, qty = 1) {
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				const ergebnis = await appendOrderLines(client, orderId, [
+					{ id: randomUUID(), productId, name: 'Ersatz', price: 3, qty }
+				]);
+				await client.query('commit');
+				return ergebnis;
+			} finally {
+				client.release();
+			}
+		}
+
+		it('hängt den Ersatz an DIESELBE Bestellung, statt eine zweite anzulegen', async () => {
+			// Der ganze Punkt: die Ausgabe soll einen Vorgang sehen, nicht zwei.
+			const orderId = await bestellungMit(await createProductWithStock(5));
+			await anhaengen(orderId, await createProductWithStock(5));
+
+			const { rows } = await pool.query<{ count: string }>(
+				'select count(*) from order_lines where order_id = $1',
+				[orderId]
+			);
+			expect(Number(rows[0].count)).toBe(2);
+			const bestellungen = await pool.query<{ count: string }>(
+				'select count(*) from orders where table_id = $1 and id = $2',
+				[tableId, orderId]
+			);
+			expect(Number(bestellungen.rows[0].count)).toBe(1);
+		});
+
+		it('bucht den Ersatz mit derselben Bestandsprüfung -- er kann selbst ausverkauft sein', async () => {
+			const orderId = await bestellungMit(await createProductWithStock(5));
+			const leer = await createProductWithStock(0);
+			expect(await anhaengen(orderId, leer)).toEqual([{ lineId: expect.any(String), result: 'ausverkauft' }]);
+		});
+
+		it('markiert die neue Position als nachträglich (added_at), die alten nicht', async () => {
+			// Daran hängen beide Fristen: Änderungsfenster der Station und
+			// Arbeitsbon. Ohne die Markierung liefen sie ab der ursprünglichen
+			// Bestellzeit und wären bei einem Ersatz sofort abgelaufen.
+			const orderId = await bestellungMit(await createProductWithStock(5));
+			await anhaengen(orderId, await createProductWithStock(5));
+
+			const { rows } = await pool.query<{ added_at: Date | null }>(
+				'select added_at from order_lines where order_id = $1 order by added_at nulls first',
+				[orderId]
+			);
+			expect(rows[0].added_at).toBeNull();
+			expect(rows[1].added_at).not.toBeNull();
+		});
+
+		it('markiert auch die zweite und dritte Einheit einer Position mit Menge > 1', async () => {
+			// Eine Zeile mit qty>1 wird serverseitig aufgeteilt; nur die erste
+			// behält die Client-ID. Würde added_at nachträglich über diese ID
+			// gesetzt, blieben die übrigen Einheiten unmarkiert.
+			const orderId = await bestellungMit(await createProductWithStock(5));
+			await anhaengen(orderId, await createProductWithStock(5), 3);
+
+			const { rows } = await pool.query<{ count: string }>(
+				'select count(*) from order_lines where order_id = $1 and added_at is not null',
+				[orderId]
+			);
+			expect(Number(rows[0].count)).toBe(3);
+		});
+
+		it('ist idempotent: derselbe Ersatz zweimal geschickt bucht nur einmal', async () => {
+			const orderId = await bestellungMit(await createProductWithStock(5));
+			const productId = await createProductWithStock(5);
+			const zeile = { id: randomUUID(), productId, name: 'Ersatz', price: 3, qty: 1 };
+
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				const erst = await appendOrderLines(client, orderId, [zeile]);
+				await client.query('commit');
+				await client.query('begin');
+				const nochmal = await appendOrderLines(client, orderId, [zeile]);
+				await client.query('commit');
+				expect(nochmal).toEqual(erst);
+			} finally {
+				client.release();
+			}
+
+			const { rows } = await pool.query<{ count: string }>(
+				'select count(*) from order_lines where order_id = $1',
+				[orderId]
+			);
+			expect(Number(rows[0].count)).toBe(2);
+		});
+
+		it('lehnt eine unbekannte Bestellung ab, statt sie stillschweigend anzulegen', async () => {
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				await expect(
+					appendOrderLines(client, randomUUID(), [
+						{ id: randomUUID(), productId: await createProductWithStock(1), name: 'x', price: 1, qty: 1 }
+					])
+				).rejects.toThrow(UnknownOrderError);
+				await client.query('rollback');
+			} finally {
+				client.release();
+			}
+		});
 	});
 });

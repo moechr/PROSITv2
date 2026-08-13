@@ -1,6 +1,11 @@
 <script lang="ts">
+	import ErsatzSheet from './ErsatzSheet.svelte';
+	import type { Product } from '$lib/catalog.svelte';
+	import { bucheErsatz } from '$lib/ersatz';
+	import { friendlyError } from '$lib/friendlyError';
 	import { scrollLock } from '$lib/scrollLock';
 	import { outbox } from '$lib/outbox/outbox.svelte';
+	import type { OrderLine } from '$lib/outbox/types';
 
 	/**
 	 * Backlog-Idee, hands-on gemeldet (2026-08-08): "wenn beim bestellen etwas
@@ -30,26 +35,120 @@
 		if (!current) return;
 		await outbox.dismiss(current.id);
 	}
+
+	/**
+	 * "Entfernen" und "OK" räumten bisher nur die Meldung weg -- das eigentliche
+	 * Problem stand danach weiter am Tisch (hands-on gemeldet, 2026-08-13: "die
+	 * ausverkauft meldung sollte anstelle entfernen und ok noch eine bessere
+	 * option der resolution des problems haben"). Der Ersatz gehört genau
+	 * hierhin: im Moment der Ablehnung steht die Bedienung noch beim Gast und
+	 * kann ihn fragen.
+	 */
+	let ersatzFuer = $state<{ orderId: string; line: OrderLine } | null>(null);
+	let ersatzBusy = $state(false);
+	let hinweis = $state<string | null>(null);
+
+	async function waehleErsatz(product: Product) {
+		if (!ersatzFuer) return;
+		ersatzBusy = true;
+		hinweis = null;
+		const ergebnis = await bucheErsatz(ersatzFuer.orderId, ersatzFuer.line, product);
+		ersatzBusy = false;
+		if (ergebnis.ok) {
+			ersatzFuer = null;
+			return;
+		}
+		hinweis =
+			ergebnis.grund === 'ausverkauft'
+				? `${ergebnis.produktName} ist ebenfalls ausverkauft — bitte etwas anderes wählen.`
+				: friendlyError(ergebnis.fehler, 'Ersatz konnte nicht gebucht werden');
+	}
 </script>
 
-{#if current}
+<!-- Während der Ersatz gewählt wird, tritt die Meldung beiseite: zwei
+     übereinanderliegende Ebenen mit eigenem Hintergrund sind auf einem Handy
+     nicht mehr bedienbar (die obere lag im Test hinter der unteren). Die
+     Meldung kommt von selbst zurück, wenn die Auswahl abgebrochen wird --
+     erledigt ist sie erst mit einer Entscheidung. -->
+{#if current && !ersatzFuer}
 	<div class="backdrop" use:scrollLock onclick={acknowledge} role="presentation"></div>
 	<div class="alert" role="alertdialog" aria-labelledby="sold-out-title">
 		<h2 id="sold-out-title">Leider ausverkauft</h2>
 		<p class="table">{current.tableLabel}</p>
 		<ul class="lines">
 			{#each soldOutLines as line (line.lineId)}
-				<li>{line.qty}× {line.name}</li>
+				<li>
+					<span>{line.qty}× {line.name}</span>
+					<button
+						class="ersatz"
+						disabled={ersatzBusy}
+						onclick={() => ((ersatzFuer = { orderId: current!.id, line }), (hinweis = null))}
+					>
+						Ersatz wählen
+					</button>
+				</li>
 			{/each}
 		</ul>
+		{#if hinweis}
+			<p class="hinweis">{hinweis}</p>
+		{/if}
 		<div class="actions">
-			<button class="remove" onclick={remove}>Entfernen</button>
-			<button class="ack" onclick={acknowledge}>OK</button>
+			<button class="remove" onclick={remove}>Ersatzlos, erledigt</button>
+			<!-- Nicht "OK": es ist nichts in Ordnung. Die Bestellung bleibt mit
+			     Warnung in "Meine Bestellungen" stehen, bis jemand entscheidet. -->
+			<button class="ack" onclick={acknowledge}>Später entscheiden</button>
 		</div>
+		<p class="footnote">Ungelöste Fälle stehen weiter unter „Meine Bestellungen“.</p>
 	</div>
 {/if}
 
+{#if ersatzFuer}
+	<ErsatzSheet
+		ersetzt={{ name: ersatzFuer.line.name, productId: ersatzFuer.line.productId }}
+		busy={ersatzBusy}
+		onPick={waehleErsatz}
+		onClose={() => (ersatzFuer = null)}
+	/>
+{/if}
+
 <style>
+	/* Der Ersatz steht bei der Position, nicht unten bei den Knöpfen: bei
+	   mehreren ausverkauften Positionen muss klar sein, für welche man
+	   gerade etwas anderes wählt. */
+	.lines li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+	}
+
+	.ersatz {
+		flex-shrink: 0;
+		min-height: 2.2em;
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid transparent;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font: inherit;
+		font-size: 0.82rem;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.hinweis {
+		margin: 0 0 var(--space-3);
+		color: var(--color-crit);
+		font-size: 0.85rem;
+		font-weight: 600;
+	}
+
+	.footnote {
+		margin: var(--space-3) 0 0;
+		font-size: 0.75rem;
+		color: var(--color-text-muted);
+	}
+
 	.backdrop {
 		position: fixed;
 		inset: 0;
@@ -84,11 +183,11 @@
 
 	.lines {
 		list-style: none;
-		margin: 0 0 var(--space-4);
+		margin: 0 0 var(--space-3);
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-1);
+		gap: var(--space-2);
 		font-weight: 600;
 	}
 

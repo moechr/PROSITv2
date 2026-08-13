@@ -40,6 +40,15 @@ export interface ServerLine {
 	printStatus?: 'queued' | 'printed' | 'expired' | null;
 	/** Direktverkauf/Bon-Verkauf (Ebene 11) -- Gast wartet live vor Ort, anders als eine Tischbestellung. Fehlt das Feld ganz (ältere gecachte Antwort), wird es wie `false` behandelt. */
 	isDirektverkauf?: boolean;
+	/**
+	 * Schon bezahlte Einheiten dieser Position und der Betrag dazu (Server:
+	 * routes/orderStatus.ts). Wird eine bezahlte Position storniert, ist genau
+	 * das der Betrag, den jemand zurückgeben muss -- ohne die Zahl fällt es
+	 * niemandem auf (hands-on gewünscht, 2026-08-13). Fehlen die Felder
+	 * (ältere gecachte Antwort), wird "nichts bezahlt" angenommen.
+	 */
+	paidQty?: number;
+	paidAmount?: number;
 }
 
 export interface ServerOrder {
