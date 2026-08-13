@@ -551,7 +551,7 @@ Bausteine: `keepalived` (VRRP) für die virtuelle IP, Postgres-Streaming-Replika
 
 **Drucker-Zuordnung:** Planung vorab in der Verwaltung, physische Kopplung zwangsläufig erst vor Ort — rein lokaler Schritt (Ebene 8).
 
-**Geräte-Übersicht:** aus dem SSE-Signal abgeleitete Live-Liste aller gekoppelten Geräte (Rolle, Online-Status) — ersetzt das alte separate Tool "Spider".
+**Geräte-Übersicht — gebaut (2026-08-13):** Verwaltung → Geräte, aus dem SSE-Signal abgeleitete Live-Liste (Rolle, Online-Status, „zuletzt vor X") — ersetzt das alte separate Tool „Spider". Bewusst **ohne eigene Tabelle**: die offene Verbindung IST das Lebenszeichen. Im Zelt meldet sich kein Gerät ab, es geht aus oder verliert WLAN; eine Tabelle würde stattdessen Leichen anzeigen, und nach einem Serverneustart füllt sich die Liste von selbst wieder. Ein verschwundenes Gerät bleibt zehn Minuten mit Zeitstempel stehen — „vor 2 Minuten weg" ist die eigentliche Information, wenn ein Tablet ausgefallen ist. Mehrere Fenster desselben Geräts zählen als ein Gerät; die Kennung liegt im Browser-Speicher (kein Fingerprinting), der Anzeigename ebenfalls gerätelokal.
 
 **Unter der GUI:** Event-Profil liegt als schlichter, versionierbarer Dateisatz vor, GUI bleibt Standardweg mit Server-seitiger Validierung beim Import (fängt Duplicate-IDs, Encoding-Fehler etc. ab, die eine von Hand gepflegte Datei nicht selbst merkt).
 
@@ -588,6 +588,8 @@ Screenshots, HAR-Netzwerkmitschnitte und das komplette Benutzerhandbuch eines ve
 | Bondrucker offline | Bestellung längst bestätigt, Druckauftrag wartet separat |
 | Bon an der Station verschlampt | Druck-Button jederzeit aktiv, Nachdruck als Zeitstempel-Verlauf |
 | Zwei Kellner bestellen gleichzeitig das letzte Stück | Server entscheidet atomar: einer `gebucht`, einer `ausverkauft` |
+| Eine Position ist ausverkauft, der Gast steht noch da | Ersatzartikel wird **derselben** Bestellung zugeordnet (`POST /orders/:id/lines`, Migration 0027), oder die Position wird ersatzlos erledigt — beides aus dem Meldungsdialog heraus und später erneut aus „Meine Bestellungen" |
+| Eine bereits bezahlte Position wird storniert | Rückgabebetrag steht in der Abfrage und danach dauerhaft an der Position; „Meine Bestellungen" führt offene Rückgaben mit Summe, abhakbar (gerätelokal, siehe `refundAck.ts`) |
 | Server-Hardware fällt komplett aus | Standby übernimmt VIP + Postgres-Rolle in Sekunden, für Geräte wie ein WLAN-Aussetzer |
 | Kellner außerhalb der WLAN-Reichweite | Bei Hybrid-Modus: Fallback über Cloud-Relay als zweiter Kandidaten-Endpunkt |
 | Lokaler Server verliert Internet (Hybrid-Modus aktiv) | Relay-Tunnel bricht ab, lokales WLAN funktioniert unverändert weiter |

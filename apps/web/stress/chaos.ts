@@ -48,9 +48,9 @@ export async function maybeSseDrop(id: number, page: Page): Promise<void> {
 	const durationMs = randomInt(c.sseDropMinMs, c.sseDropMaxMs);
 	recordChaosEvent(id, `SSE getrennt, HTTP bleibt an (${Math.round(durationMs / 1000)}s)`);
 	const handler = (route: Route) => route.abort();
-	await page.route('**/events', handler);
+	await page.route('**/events*', handler);
 	await sleep(durationMs);
-	await page.unroute('**/events', handler).catch(() => {});
+	await page.unroute('**/events*', handler).catch(() => {});
 	// Erzwingt einen sofortigen Reconnect-Versuch statt auf den nächsten
 	// zufälligen Verbindungsabbruch zu warten -- dasselbe Muster wie
 	// sse-and-resilience.spec.ts.

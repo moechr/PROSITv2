@@ -388,6 +388,22 @@
 		{ id: 'beide', label: 'Beides' },
 		{ id: 'gesamt', label: 'Gesamt' }
 	];
+
+	/**
+	 * Auf schmalen Geräten passen die beiden Spalten von "Beides" nicht
+	 * nebeneinander (hands-on gewünscht, 2026-08-13: "Bei mobilen Endgeräten
+	 * soll zwischen der tischweisen Auswahl und der gruppierten Auswahl
+	 * gewechselt werden können. sonst reicht die breite nicht"). Untereinander
+	 * gestapelt waren sie zwar da, aber unbrauchbar: die zweite Liste begann
+	 * erst nach der ganzen ersten, und beim Abarbeiten springt man ständig
+	 * zwischen beiden.
+	 *
+	 * Deshalb auf schmalen Bildschirmen genau eine von beiden, mit
+	 * vollflächigem Umschalter. Ab 800 px (die Stations-Displays laut Ebene 7)
+	 * ändert sich nichts -- dort stehen weiterhin beide nebeneinander, und der
+	 * Umschalter ist ausgeblendet.
+	 */
+	let mobileSpalte = $state<'tische' | 'gesamt'>('tische');
 </script>
 
 <div class="station" class:stale class:flash>
@@ -461,9 +477,30 @@
 		<p class="stale-banner">{reprintNotice}</p>
 	{/if}
 
+	{#if mode === 'beide'}
+		<div class="spalten-umschalter" role="tablist" aria-label="Sichtbare Liste">
+			<button
+				role="tab"
+				aria-selected={mobileSpalte === 'tische'}
+				class:active={mobileSpalte === 'tische'}
+				onclick={() => (mobileSpalte = 'tische')}
+			>
+				Nach Tisch
+			</button>
+			<button
+				role="tab"
+				aria-selected={mobileSpalte === 'gesamt'}
+				class:active={mobileSpalte === 'gesamt'}
+				onclick={() => (mobileSpalte = 'gesamt')}
+			>
+				Insgesamt
+			</button>
+		</div>
+	{/if}
+
 	<div class="columns" class:kiosk={mode === 'gesamt'}>
 		{#if mode === 'beide'}
-			<section>
+			<section class:versteckt={mobileSpalte !== 'tische'}>
 				<StationOpenOrders
 				open={openLines}
 				pendingPrint={pendingPrintLines}
@@ -477,7 +514,7 @@
 			</section>
 		{/if}
 		{#if mode === 'beide' || mode === 'gesamt'}
-			<section>
+			<section class:versteckt={mode === 'beide' && mobileSpalte !== 'gesamt'}>
 				<StationSummary
 					open={openLines}
 					finished={finishedLines}
@@ -581,6 +618,15 @@
 		position: relative;
 		display: inline-flex;
 		align-items: center;
+		/* Ohne diese Begrenzung wächst das Auswahlfeld mit dem längsten
+		   Stationsnamen und schiebt die Seite auf einem Handy seitlich über
+		   den Rand hinaus (gemessen: 393 px auf einem 390-px-Gerät). */
+		max-width: 100%;
+		min-width: 0;
+	}
+
+	.station-switch select {
+		max-width: 100%;
 	}
 
 	.station-switch select {
@@ -708,6 +754,39 @@
 		padding: 0 var(--space-4) var(--space-4);
 	}
 
+	/* Zwei gleich große Flächen über die volle Breite -- dieselbe Form wie in
+	   der Tischauswahl, damit dieselbe Geste überall dasselbe bedeutet. */
+	.spalten-umschalter {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--space-2);
+		padding: 0 var(--space-4) var(--space-3);
+	}
+
+	.spalten-umschalter button {
+		min-height: 3rem;
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text-muted);
+		font: inherit;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.spalten-umschalter button.active {
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		border-color: transparent;
+	}
+
+	/* Nur auf schmalen Geräten wird wirklich versteckt. */
+	@media (max-width: 799px) {
+		.columns section.versteckt {
+			display: none;
+		}
+	}
+
 	/*
 	 * Ab hier (Stations-Displays, feste Querformat-Fläche laut architecture.md
 	 * Ebene 7) bekommt jede Spalte eine eigene, feststehende Scroll-Höhe statt
@@ -719,6 +798,12 @@
 	 * laufen nie schmaler als diese Grenze.
 	 */
 	@media (min-width: 800px) {
+		/* Ab hier stehen beide Listen nebeneinander -- dann gibt es nichts
+		   umzuschalten, und der Umschalter wäre nur ein irreführender Knopf. */
+		.spalten-umschalter {
+			display: none;
+		}
+
 		.station {
 			height: 100vh;
 			display: flex;

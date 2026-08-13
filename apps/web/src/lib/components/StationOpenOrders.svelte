@@ -597,6 +597,30 @@
 		min-width: 0;
 	}
 
+	/*
+	 * Auf Handy-Breite steht die Tisch-Spalte (Nummer, "Alle Bons drucken")
+	 * nicht mehr neben den Positionen, sondern darüber: nebeneinander nahm sie
+	 * die halbe Breite, und die Positionen -- das eigentliche Arbeitsmaterial
+	 * -- quetschten sich in den Rest (hands-on gemeldet, 2026-08-13).
+	 */
+	@media (max-width: 599px) {
+		.table-group {
+			grid-template-columns: 1fr;
+		}
+
+		.table-side {
+			/* Über die Positionen, nicht darunter: die Tischnummer sagt, wofür
+			   die ganze Gruppe gilt -- unter zehn Zeilen wäre sie sinnlos. */
+			order: -1;
+			position: static;
+			flex-direction: row;
+			align-items: center;
+			justify-content: space-between;
+			flex-wrap: wrap;
+			gap: var(--space-2);
+		}
+	}
+
 	.table-side {
 		position: sticky;
 		top: var(--space-2);
@@ -708,6 +732,37 @@
 		gap: var(--space-3);
 		flex: 1;
 		min-width: 0;
+	}
+
+	/*
+	 * Handy-Breite (hands-on gemeldet, 2026-08-13: "sonst reicht die breite
+	 * nicht"): Angaben und Aktion teilen sich sonst eine Zeile, und der
+	 * Artikelname -- die wichtigste Information beim Abarbeiten -- wird als
+	 * Letztes umbrochen und landet zwischen Kennung und Knopf.
+	 *
+	 * Deshalb hier gestapelt: erst die Angaben über die volle Breite, darunter
+	 * die Aktion rechtsbündig. Die Trefferflächen bleiben unverändert groß,
+	 * es geht nur um die Anordnung.
+	 */
+	@media (max-width: 599px) {
+		.line-content {
+			flex-wrap: wrap;
+			row-gap: var(--space-2);
+		}
+
+		.line-info {
+			flex: 1 1 100%;
+		}
+
+		/* Der Name bekommt eine eigene Zeile -- er ist der Grund, warum
+		   jemand auf die Liste schaut. */
+		.line-info .name {
+			flex: 1 1 100%;
+		}
+
+		.line-content > :not(.line-info) {
+			margin-left: auto;
+		}
 	}
 
 	/* Roter Rand statt nur des Textes -- fällt auch auf, ohne die Meldung

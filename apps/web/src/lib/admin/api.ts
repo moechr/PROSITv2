@@ -782,3 +782,25 @@ export async function downloadOrdersCsv(): Promise<void> {
 	a.click();
 	URL.revokeObjectURL(url);
 }
+
+/** Ein am Server angemeldetes Gerät (Ebene 11, Geräte-Übersicht). */
+export interface AdminDevice {
+	id: string;
+	name: string | null;
+	rolle: 'bedienung' | 'station' | 'kasse' | 'verwaltung' | 'unbekannt';
+	verbundenSeit: number | null;
+	zuletztGesehen: number;
+	online: boolean;
+	verbindungen: number;
+}
+
+/**
+ * Wer ist gerade verbunden -- abgeleitet aus den offenen SSE-Verbindungen,
+ * nicht aus einer Tabelle (Server: devices/registry.ts). Mit Zeitgrenze wie
+ * die übrigen Aufrufe, an denen eine ganze Ansicht hängt.
+ */
+export async function fetchDevices(): Promise<AdminDevice[]> {
+	const res = await ok(await fetchWithTimeout(`${apiBase}/devices`), 'Geräte konnten nicht geladen werden');
+	const data = (await res.json()) as { devices: AdminDevice[] };
+	return data.devices;
+}

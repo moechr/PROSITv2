@@ -84,7 +84,9 @@ test('Verbindungs-Warnung erscheint auch dann, wenn navigator.onLine fälschlich
 	const onLineBeforeBlock = await page.evaluate(() => navigator.onLine);
 	expect(onLineBeforeBlock).toBe(true);
 
-	await page.route('**/events', (route) => route.abort());
+	// Muster mit Stern: die SSE-Adresse traegt seit der Geraete-Uebersicht
+	// Parameter (?deviceId=...&role=...), '**/events' passt dann nicht mehr.
+	await page.route('**/events*', (route) => route.abort());
 	// Erzwingt einen Reconnect-Versuch der schon laufenden SSE-Verbindung,
 	// statt auf den nächsten zufälligen Verbindungsabbruch zu warten.
 	await page.evaluate(() => window.dispatchEvent(new Event('online')));

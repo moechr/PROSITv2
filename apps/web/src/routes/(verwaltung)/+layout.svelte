@@ -94,6 +94,7 @@
 		{ href: '/verwaltung/bon', label: 'Bon-Layout' },
 		{ href: '/verwaltung/event', label: 'Event' },
 		{ href: '/verwaltung/auswertung', label: 'Auswertung' },
+		{ href: '/verwaltung/geraete', label: 'Geräte' },
 		{ href: '/verwaltung/sicherung', label: 'Sicherung' }
 	];
 </script>

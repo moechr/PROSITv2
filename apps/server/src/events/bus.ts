@@ -1,6 +1,11 @@
 import type { FastifyReply } from 'fastify';
 
-export type ServerEvent = { type: 'orders' } | { type: 'menu' } | { type: 'broadcast' };
+export type ServerEvent =
+	| { type: 'orders' }
+	| { type: 'menu' }
+	| { type: 'broadcast' }
+	/** Ein Gerät ist gekommen oder gegangen -- nur die Geräte-Übersicht hört zu (Ebene 11). */
+	| { type: 'devices' };
 
 /**
  * In-Prozess-Pub/Sub für SSE (Ebene 4). Bewusst grobkörnig: ein Event sagt

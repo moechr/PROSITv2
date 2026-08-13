@@ -1562,6 +1562,37 @@
 		gap: var(--space-3);
 	}
 
+	/*
+	 * Handy-Breite (hands-on gemeldet, 2026-08-13: "sonst reicht die breite
+	 * nicht"): Menge, Name, Wartezeit, Klapp-Pfeil und die beiden
+	 * Druck-Knöpfe in einer Zeile ergeben rund 500 px Mindestbreite -- auf
+	 * 390 px lief die Zeile rechts aus dem Bild, und ausgerechnet die
+	 * Aktionen waren abgeschnitten.
+	 *
+	 * Gestapelt: oben Menge und Name (danach wird gesucht), darunter
+	 * Wartezeit und Aktionen nebeneinander. Trefferflächen bleiben gleich
+	 * groß.
+	 */
+	@media (max-width: 599px) {
+		.row-main {
+			flex-wrap: wrap;
+			row-gap: var(--space-2);
+		}
+
+		.row-summary {
+			flex: 1 1 100%;
+			flex-wrap: wrap;
+		}
+
+		.row-summary .name {
+			flex: 1 1 100%;
+		}
+
+		.print-actions {
+			margin-left: auto;
+		}
+	}
+
 	.row-summary {
 		display: flex;
 		align-items: center;

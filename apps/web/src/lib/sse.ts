@@ -1,7 +1,13 @@
 import { browser } from '$app/environment';
 import { apiBase } from './api';
+import { deviceId, deviceName } from './deviceId';
 
-export type ServerEvent = { type: 'orders' } | { type: 'menu' } | { type: 'broadcast' };
+export type ServerEvent =
+	| { type: 'orders' }
+	| { type: 'menu' }
+	| { type: 'broadcast' }
+	/** Ein Gerät ist gekommen oder gegangen -- nur die Geräte-Übersicht hört zu (Ebene 11). */
+	| { type: 'devices' };
 export type ConnectionState = 'connected' | 'disconnected';
 
 const BACKOFF_BASE_MS = 1500;
@@ -72,8 +78,52 @@ function dispatchStatus(status: ConnectionState) {
 	for (const listener of statusListeners) listener(status);
 }
 
+/**
+ * Rolle dieses Geräts aus der gerade offenen Ansicht (Ebene 11,
+ * Geräte-Übersicht). Bewusst aus dem Pfad abgeleitet statt aus einem
+ * eigenen Zustand: die Ansicht IST die Rolle, und beides auseinanderlaufen
+ * zu lassen wäre eine Fehlerquelle ohne Nutzen.
+ */
+function aktuelleRolle(): string {
+	if (!browser) return 'unbekannt';
+	const pfad = window.location.pathname;
+	if (pfad.startsWith('/station')) return 'station';
+	if (pfad.startsWith('/kasse')) return 'kasse';
+	if (pfad.startsWith('/verwaltung')) return 'verwaltung';
+	if (pfad.startsWith('/tables') || pfad.startsWith('/my-orders')) return 'bedienung';
+	return 'unbekannt';
+}
+
+/** Zuletzt gemeldete Rolle -- ändert sie sich, wird die Verbindung erneuert. */
+let gemeldeteRolle = '';
+
+function verbindungsAdresse(): string {
+	const id = deviceId();
+	if (!id) return `${apiBase}/events`;
+	gemeldeteRolle = aktuelleRolle();
+	const params = new URLSearchParams({ deviceId: id, role: gemeldeteRolle });
+	const name = deviceName();
+	if (name) params.set('name', name);
+	return `${apiBase}/events?${params.toString()}`;
+}
+
+/**
+ * Nach einem Ansichtswechsel neu verbinden, damit die Geräte-Übersicht die
+ * aktuelle Rolle zeigt. Die Verbindung selbst überlebt clientseitige
+ * Navigation -- ohne diesen Anstoß stünde ein Gerät für immer in der Rolle,
+ * in der es einmal gestartet ist. Kostet einen Verbindungsaufbau pro
+ * Rollenwechsel, und das passiert im Betrieb selten.
+ */
+export function meldeAnsichtswechsel(): void {
+	if (!source || !browser) return;
+	if (aktuelleRolle() === gemeldeteRolle) return;
+	source.close();
+	source = null;
+	connect();
+}
+
 function connect() {
-	source = new EventSource(`${apiBase}/events`);
+	source = new EventSource(verbindungsAdresse());
 
 	source.onopen = () => {
 		attempts = 0;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { preloadCode } from '$app/navigation';
+	import { afterNavigate, preloadCode } from '$app/navigation';
+	import { meldeAnsichtswechsel } from '$lib/sse';
 	import '$lib/styles/tokens.css';
 	import ConnectionBanner from '$lib/components/ConnectionBanner.svelte';
 	import BroadcastToast from '$lib/components/BroadcastToast.svelte';
@@ -80,6 +81,12 @@
 			preloadCode(path).catch(() => {});
 		}
 	});
+
+	// Nach jedem Ansichtswechsel die Rolle dieses Geräts neu melden
+	// (Geräte-Übersicht, Ebene 11). Die SSE-Verbindung überlebt clientseitige
+	// Navigation -- ohne diesen Anstoß stünde ein Gerät für immer in der
+	// Rolle, in der es gestartet ist.
+	afterNavigate(() => meldeAnsichtswechsel());
 </script>
 
 <ConnectionBanner />
