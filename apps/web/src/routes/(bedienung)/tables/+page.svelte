@@ -160,9 +160,18 @@
 				<span class="in-arbeit" class:invisible={activeCount === 0}>
 					{activeCount} in Arbeit
 				</span>
-				<span class="open-total" class:invisible={openTotal <= 0}>
-					{openTotal.toFixed(2)}&nbsp;€
-				</span>
+				<!-- Nur ein Zeichen statt des Betrags (am Handy gewünscht,
+				     2026-08-13): der ausgeschriebene Betrag brauchte so viel Breite,
+				     dass der Tischname daneben abgeschnitten wurde -- und welcher
+				     Tisch das ist, ist beim Durchgehen der Liste die wichtigere
+				     Information. Dass ETWAS offen ist, reicht hier; wie viel, steht
+				     im Tisch selbst. Der Betrag bleibt im Tooltip erreichbar. -->
+				<span
+					class="open-mark"
+					class:invisible={openTotal <= 0}
+					title="Noch offen: {openTotal.toFixed(2)} €"
+					aria-label={openTotal > 0 ? `Noch offen: ${openTotal.toFixed(2)} €` : undefined}
+				>€</span>
 			</button>
 		{/each}
 	{/if}
@@ -277,20 +286,27 @@
 	   die Zeile trennt sich schon durch ihre Linie vom Rest. */
 	.in-arbeit {
 		flex-shrink: 0;
-		width: 6.5rem;
+		width: 6rem;
 		text-align: right;
 		font-size: 0.82rem;
 		font-weight: 600;
 		color: var(--color-text-muted);
 	}
 
-	.open-total {
+	/* Warnzeichen statt Zahl: schmal, damit der Tischname die Breite bekommt,
+	   die er braucht. Kräftige Farbe, weil es eine offene Sache anzeigt. */
+	.open-mark {
 		flex-shrink: 0;
-		width: 5.5rem;
-		text-align: right;
+		width: 1.8rem;
+		height: 1.8rem;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 999px;
+		background: var(--color-warn-bg);
+		color: var(--color-warn);
 		font-size: 0.95rem;
 		font-weight: 700;
-		font-variant-numeric: tabular-nums;
 	}
 
 	/* Reserviert weiterhin den Platz (Layout bleibt stabil), aber unsichtbar

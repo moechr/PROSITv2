@@ -2,8 +2,8 @@ import { expect, test } from '@playwright/test';
 
 /**
  * Deckt die Übersicht in der Tischliste ab (Ebene 1, Bassist-Vorbild S.20):
- * ein Tisch mit offenem Betrag zeigt ihn **als Zahl** direkt in der Liste --
- * ohne ihn öffnen zu müssen.
+ * ein Tisch mit offenem Betrag ist in der Liste **erkennbar** -- ohne ihn
+ * öffnen zu müssen.
  *
  * Umgebaut am 2026-08-13 (am Handy gemeldet: "die Übersicht bzgl. bezahlen
  * und was noch offen in Arbeit ist, soll etwas aufgeräumter und klarer
@@ -35,7 +35,7 @@ test.beforeEach(async ({ request }) => {
 	}
 });
 
-test('Tischliste: offener Betrag steht als Zahl in der Zeile, Zahldialog bleibt einen Schritt entfernt', async ({
+test('Tischliste: offener Betrag ist an der Zeile erkennbar, Zahldialog bleibt einen Schritt entfernt', async ({
 	page
 }) => {
 	await page.goto('/');
@@ -49,7 +49,7 @@ test('Tischliste: offener Betrag steht als Zahl in der Zeile, Zahldialog bleibt 
 	// Vor der Bestellung kein Betrag an diesem Tisch -- die Zeile selbst
 	// existiert immer, der Platz bleibt reserviert (visibility statt Weglassen).
 	const zeile = page.locator('.table-row', { hasText: TABLE });
-	await expect(zeile.locator('.open-total')).toHaveClass(/invisible/);
+	await expect(zeile.locator('.open-mark')).toHaveClass(/invisible/);
 	await expect(page.getByRole('button', { name: TABLE })).toBeVisible();
 
 	await page.getByRole('button', { name: TABLE }).click();
@@ -62,11 +62,14 @@ test('Tischliste: offener Betrag steht als Zahl in der Zeile, Zahldialog bleibt 
 	await page.waitForURL('**/tables');
 	await page.getByRole('tab', { name: 'Biergarten', exact: true }).click();
 
-	// Jetzt steht der Betrag SICHTBAR in der Zeile -- das ist der Punkt: ohne
-	// den Tisch zu öffnen weiß man, worum es geht.
-	const betrag = page.locator('.table-row', { hasText: TABLE }).locator('.open-total');
-	await expect(betrag).toBeVisible({ timeout: 15000 });
-	await expect(betrag).toHaveText(/2[,.]50/); // 1× Wasser 0,5l à 2,50 €
+	// Jetzt markiert die Zeile, dass etwas offen ist -- ohne den Tisch zu
+	// öffnen. Bewusst nur ein Zeichen und nicht der ausgeschriebene Betrag:
+	// der brauchte so viel Breite, dass der Tischname abgeschnitten wurde
+	// (am Handy gewünscht, 2026-08-13). Die Zahl bleibt in der Beschriftung.
+	const marke = page.locator('.table-row', { hasText: TABLE }).locator('.open-mark');
+	await expect(marke).toBeVisible({ timeout: 15000 });
+	await expect(marke).not.toHaveClass(/invisible/);
+	await expect(marke).toHaveAttribute('aria-label', /2[,.]50/); // 1× Wasser 0,5l à 2,50 €
 	// Und er ist kein eigenes Tippziel mehr neben der fast zeilenbreiten
 	// Tischschaltfläche.
 	await expect(page.locator('.table-row', { hasText: TABLE }).getByRole('button', { name: /€/ })).toHaveCount(0);

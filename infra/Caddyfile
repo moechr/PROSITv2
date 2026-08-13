@@ -1,5 +1,5 @@
-# Lokaler HTTPS-Reverse-Proxy vor die beiden Dev-Server (apps/web :5183,
-# apps/server :3000) — löst die "secure context"-Falle aus Ebene 9 der
+# Lokaler HTTPS-Reverse-Proxy vor den Produktions-Build (apps/web :4180) und
+# den API-Server (apps/server :3000) — löst die "secure context"-Falle aus Ebene 9 der
 # Architektur (Service Worker/echtes Offline-App-Shell brauchen HTTPS oder
 # localhost, nicht plain-HTTP-auf-LAN). Zertifikat per DNS-01 über Hetzner
 # Cloud DNS, kein offener Port am Vereinsheim nötig. Der A-Record zeigt auf
@@ -35,5 +35,9 @@ prosit.moehome.de {
 		}
 	}
 
-	reverse_proxy localhost:5183
+	# 4180, nicht 5183: der gebaute Stand hat einen eigenen Port, damit der
+	# Dev-Server (5183) daneben laufen kann. Vorher teilten sich beide einen
+	# Port -- wer am Handy testete und nebenbei entwickelte, prüfte prompt am
+	# falschen Stand (2026-08-13 zweimal passiert).
+	reverse_proxy localhost:4180
 }
