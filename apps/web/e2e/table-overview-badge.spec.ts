@@ -27,9 +27,13 @@ const exactLabel = new RegExp(`^${TABLE}$`);
 
 async function readActiveCount(page: import('@playwright/test').Page): Promise<number> {
 	const row = page.locator('.table-row').filter({ has: page.locator('.label', { hasText: exactLabel }) });
-	const badge = row.locator('.active-badge');
-	if ((await badge.count()) === 0) return 0;
-	return Number((await badge.innerText()).trim());
+	const anzeige = row.locator('.in-arbeit');
+	if ((await anzeige.count()) === 0) return 0;
+	// Steht als "3 in Arbeit" statt als blosse Zahl in einer Farbfläche
+	// (umgebaut 2026-08-13, am Handy gewünscht: "die farbliche abtrennung ist
+	// auch unnötig"); leer bleibt der Platz reserviert, dann ist es 0.
+	const text = (await anzeige.innerText()).trim();
+	return Number(text.split(/\s/)[0]) || 0;
 }
 
 test.beforeEach(async ({ request }) => {
@@ -62,7 +66,9 @@ test('Tischliste: Badge zeigt Anzahl noch offener Positionen, verschwindet sobal
 
 	const baseline = await readActiveCount(page);
 
-	const tableButton = page.locator('.table-main').filter({ has: page.locator('.label', { hasText: exactLabel }) });
+	// Die ganze Zeile IST der Knopf (am Handy gewünscht, 2026-08-13: "die
+	// tischauswahl soll dennoch auf der ganzen breite klickbar bleiben").
+	const tableButton = page.locator('.table-row').filter({ has: page.locator('.label', { hasText: exactLabel }) });
 	await tableButton.click();
 	await page.waitForURL(/\/tables\/.+/);
 	const tableId = page.url().match(/\/tables\/([^/?]+)/)?.[1];

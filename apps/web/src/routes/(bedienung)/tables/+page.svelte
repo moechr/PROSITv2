@@ -146,35 +146,24 @@
 		{#each activeRoom.tables as table (table.id)}
 			{@const openTotal = overview[table.id]?.openTotal ?? 0}
 			{@const activeCount = overview[table.id]?.activeCount ?? 0}
-			<div class="table-row">
-				<button class="table-main" onclick={() => goto(`/tables/${table.id}`)}>
-					<span class="label">{table.displayName}</span>
-				</button>
-				<!-- Aufgeräumt (am Handy gemeldet, 2026-08-13: "die Übersicht bzgl.
-				     bezahlen und was noch offen in Arbeit ist, soll etwas aufgeräumter
-				     und klarer werden. klickbar muss das euro symbol nicht sein"):
-				     * Der offene Betrag steht jetzt als ZAHL da. Vorher war er nur im
-				       Tooltip versteckt, sichtbar war ein €-Symbol -- man musste den
-				       Tisch öffnen, um zu erfahren, worum es überhaupt geht.
-				     * Kein eigener Knopf mehr: die ganze Zeile öffnet ohnehin den
-				       Tisch, und der Zahldialog liegt dort einen Tipp entfernt. Zwei
-				       Tippziele nebeneinander, von denen eines fast die ganze Zeile
-				       ist, sind auf einem Handy eine Fehlerquelle.
-				     * `visibility: hidden` statt Weglassen haelt die Spalten ueber alle
-				       Zeilen hinweg an derselben Stelle. -->
-				<div class="indicators">
-					<span
-						class="active-badge"
-						class:invisible={activeCount === 0}
-						title="{activeCount} Position(en) noch in Arbeit"
-					>
-						{activeCount} in Arbeit
-					</span>
-					<span class="open-total" class:invisible={openTotal <= 0} title="Noch offen">
-						{openTotal.toFixed(2)}&nbsp;€
-					</span>
-				</div>
-			</div>
+			<!-- Die GANZE Zeile ist der Knopf (am Handy gemeldet, 2026-08-13: "die
+			     tischauswahl soll dennoch auf der ganzen breite klickbar bleiben").
+			     Vorher lag rechts daneben ein eigener Bereich für die Anzeigen -- wer
+			     dort tippte, tippte ins Leere, und genau dorthin zielt man, wenn man
+			     auf den Betrag schaut.
+			
+			     Anzeigen ohne eigene Farbfläche und in fester Breite, damit sie über
+			     alle Zeilen hinweg untereinander stehen ("in einer Flucht"):
+			     `visibility: hidden` hält den Platz, auch wo nichts steht. -->
+			<button class="table-row" onclick={() => goto(`/tables/${table.id}`)}>
+				<span class="label">{table.displayName}</span>
+				<span class="in-arbeit" class:invisible={activeCount === 0}>
+					{activeCount} in Arbeit
+				</span>
+				<span class="open-total" class:invisible={openTotal <= 0}>
+					{openTotal.toFixed(2)}&nbsp;€
+				</span>
+			</button>
 		{/each}
 	{/if}
 </div>
@@ -255,68 +244,59 @@
 	   ListRows eigenem, die ganze Zeile umschließendem Button. */
 	.table-row {
 		display: flex;
-		align-items: stretch;
-		border-bottom: 1px solid var(--color-border);
-	}
-
-	.table-main {
-		flex: 1;
-		display: flex;
 		align-items: center;
-		gap: var(--space-2);
+		gap: var(--space-3);
+		width: 100%;
 		min-height: var(--tap-min);
 		padding: var(--space-3) var(--space-4);
 		border: none;
+		border-bottom: 1px solid var(--color-border);
 		background: var(--color-surface);
-		text-align: left;
+		color: var(--color-text);
+		font: inherit;
 		font-size: 1.05rem;
 		font-weight: 600;
-		color: var(--color-text);
+		text-align: left;
 		cursor: pointer;
+	}
+
+	.table-row:active {
+		background: var(--color-bg);
 	}
 
 	.label {
 		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
-	/* Gemeinsamer Container für beide Chips (siehe Template-Kommentar) --
-	   feste Breite über `min-width` statt einer variablen, damit der rechte
-	   Zeilenrand nie davon abhängt, wie viele Chips diese Zeile gerade zeigt. */
-	.indicators {
-		display: flex;
+	/* Feste Breiten: dadurch stehen die Werte über alle Zeilen hinweg
+	   untereinander, statt je nach Inhalt zu wandern. Ohne eigene Farbfläche --
+	   die Zeile trennt sich schon durch ihre Linie vom Rest. */
+	.in-arbeit {
 		flex-shrink: 0;
-		align-items: center;
-		gap: var(--space-2);
-		min-width: 5.4rem;
-		justify-content: flex-end;
-		padding: 0 var(--space-3);
+		width: 6.5rem;
+		text-align: right;
+		font-size: 0.82rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+	}
+
+	.open-total {
+		flex-shrink: 0;
+		width: 5.5rem;
+		text-align: right;
+		font-size: 0.95rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
 	}
 
 	/* Reserviert weiterhin den Platz (Layout bleibt stabil), aber unsichtbar
 	   und nicht antippbar -- statt das Element ganz wegzulassen. */
 	.invisible {
 		visibility: hidden;
-	}
-
-	/* Beide Chips jetzt im selben Pill-Format vereinheitlicht (hands-on
-	   gemeldet, 2026-08-07: "die Chips sollen im Layout auch vereinheitlicht
-	   werden") -- gleiche Höhe/Radius/Symbolgröße, nur Farbe und Inhalt
-	   (Zeit vs. Betrag) unterscheiden sie noch. Auf-einen-Blick-Indikator für
-	   noch in Bearbeitung befindliche Positionen -- unabhängig vom
-	   Bezahlen-Chip, eine Sofortabrechnung kann z. B. schon bezahlt, aber
-	   noch nicht fertig sein. */
-	.active-badge {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.25em;
-		height: 1.8rem;
-		padding: 0 0.55em;
-		border-radius: 999px;
-		background: var(--color-warn-bg);
-		color: var(--color-warn);
-		font-size: 0.8rem;
-		font-weight: 700;
 	}
 
 	.ausweg {
