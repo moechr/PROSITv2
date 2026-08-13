@@ -12,6 +12,69 @@ const STANDARD_BREITE = 32; // 58mm, Schrift A -- Vorgabe, wenn der Aufrufer nic
  * für "stimmt der Inhalt/die Reihenfolge", ist kein Pixel-genauer Vorschau-
  * Renderer.
  */
+/** Eine Zeile der Vorschau, so wie sie gedruckt würde -- Grundlage für die Darstellung im Browser. */
+export interface VorschauZeile {
+	text: string;
+	groesse: Groesse;
+	fett: boolean;
+	ausrichtung: Align;
+	/** Trennlinien und Leerzeilen sind keine Textzeilen -- der Client stellt sie anders dar. */
+	art: 'text' | 'linie' | 'leer';
+}
+
+/**
+ * Dieselbe Befehlsliste, aber als STRUKTUR statt als Text: Größe, Fettschrift
+ * und Ausrichtung bleiben erhalten, statt in Sternchen und Großbuchstaben
+ * übersetzt zu werden.
+ *
+ * Der Grund (hands-on gemeldet, 2026-08-13: "warum wird die bon vorschau im
+ * browser ... nicht korrekt gerendert?"): die Klartext-Vorschau war nie eine
+ * Darstellung des Bons, sondern eine Skizze seines Inhalts. Für "stimmt die
+ * Reihenfolge" reichte das; für einen Editor, in dem man Größen einstellt,
+ * nicht -- dort will man sehen, wie das Papier aussieht.
+ */
+export function renderPreviewLines(ops: EscPosOp[], zeilenbreite = STANDARD_BREITE): VorschauZeile[] {
+	const zeilen: VorschauZeile[] = [];
+	let align: Align = 'left';
+	let bold = false;
+	let groesse: Groesse = 1;
+
+	for (const op of ops) {
+		switch (op.type) {
+			case 'align':
+				align = op.value;
+				break;
+			case 'bold':
+				bold = op.on;
+				break;
+			case 'doubleSize':
+				groesse = op.on ? 2 : 1;
+				break;
+			case 'size':
+				groesse = op.value;
+				break;
+			case 'text':
+				zeilen.push({ text: op.value, groesse, fett: bold, ausrichtung: align, art: 'text' });
+				break;
+			case 'rule':
+				zeilen.push({
+					text: '-'.repeat(op.breite ?? zeilenbreite),
+					groesse: 1,
+					fett: false,
+					ausrichtung: 'left',
+					art: 'linie'
+				});
+				break;
+			case 'feed':
+				for (let i = 0; i < op.lines; i++) {
+					zeilen.push({ text: '', groesse: 1, fett: false, ausrichtung: 'left', art: 'leer' });
+				}
+				break;
+		}
+	}
+	return zeilen;
+}
+
 export function renderPreviewText(ops: EscPosOp[], zeilenbreite = STANDARD_BREITE): string {
 	const lines: string[] = [];
 	let align: Align = 'left';

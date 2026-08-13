@@ -1,7 +1,14 @@
 <script lang="ts">
 	import BonBlockEditor from '$lib/components/BonBlockEditor.svelte';
 	import { friendlyError } from '$lib/friendlyError';
-	import { fetchBonSettings, previewBonSettings, saveBonSettings, type BonBlock, type BonSettings } from '$lib/admin/api';
+	import {
+		fetchBonSettings,
+		previewBonSettings,
+		saveBonSettings,
+		type BonBlock,
+		type BonSettings,
+		type BonVorschau
+	} from '$lib/admin/api';
 
 	/**
 	 * Bon-Layout zum Zusammenklicken (Ebene 8, hands-on gewünscht 2026-08-13:
@@ -48,7 +55,7 @@
 		{ wert: 2, label: 'Groß' },
 		{ wert: 3, label: 'Sehr groß' }
 	];
-	let preview = $state('');
+	let preview = $state<BonVorschau>({ zeilen: [], zeilenbreite: 32 });
 	let loading = $state(true);
 	let saveState = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
 	let error = $state<string | null>(null);
@@ -172,8 +179,29 @@
 
 		<div class="preview-panel">
 			<h2>Vorschau</h2>
-			<p class="hint">Mit Beispieldaten, exakt derselbe Renderer wie beim echten Druck.</p>
-			<pre class="preview">{preview}</pre>
+			<p class="hint">
+				Mit Beispieldaten, exakt derselbe Renderer wie beim echten Druck — Größen, Fettschrift und Ausrichtung so, wie
+				der Drucker sie setzt. Die Breite entspricht dem eingestellten Papier.
+			</p>
+			<div class="preview" style="--zeichen: {preview.zeilenbreite}">
+				{#each preview.zeilen as zeile, i (i)}
+					{#if zeile.art === 'leer'}
+						<div class="zeile leer">&nbsp;</div>
+					{:else}
+						<div
+							class="zeile"
+							class:linie={zeile.art === 'linie'}
+							class:fett={zeile.fett}
+							class:gross={zeile.groesse === 2}
+							class:sehr-gross={zeile.groesse === 3}
+							style="text-align: {zeile.ausrichtung}"
+						>
+							{zeile.text}
+						</div>
+					{/if}
+				{/each}
+				<div class="abriss">✂ {'- '.repeat(8)}</div>
+			</div>
 		</div>
 	</div>
 {/if}
@@ -286,6 +314,13 @@
 
 	/* Bon-Optik: schmale, monospace "Papierrolle" -- visuell erkennbar als
 	   Beleg-Vorschau, nicht als beliebiger Textblock. */
+	/*
+	 * Papierstreifen statt Textblock: die Breite ergibt sich aus der Anzahl
+	 * Zeichen, die der Drucker in eine Zeile bekommt (`--zeichen`), die
+	 * Zeilen tragen ihre echte Größe, Fettschrift und Ausrichtung. Immer
+	 * heller Grund mit dunkler Schrift, unabhängig vom Farbschema der App --
+	 * es ist Papier.
+	 */
 	.preview {
 		margin: 0;
 		padding: var(--space-4) var(--space-3);
@@ -295,8 +330,46 @@
 		box-shadow: 0 2px 10px rgb(0 0 0 / 15%);
 		font-family: 'Courier New', monospace;
 		font-size: 0.8rem;
-		line-height: 1.4;
+		line-height: 1.35;
+		/* `ch` ist im Monospace exakt eine Zeichenbreite -- so ist der Streifen
+		   genau so breit wie das Papier Zeichen fasst. */
+		width: calc(var(--zeichen) * 1ch + 2 * var(--space-3));
+		max-width: 100%;
+		overflow-x: auto;
+	}
+
+	.zeile {
 		white-space: pre-wrap;
-		max-width: 22rem;
+		overflow-wrap: anywhere;
+	}
+
+	.zeile.fett {
+		font-weight: 700;
+	}
+
+	/* Der Drucker vervielfacht die Zeichenbreite -- dieselbe Wirkung wie hier
+	   die Schriftgröße, und dieselbe Folge: weniger Zeichen je Zeile. */
+	.zeile.gross {
+		font-size: 1.6rem;
+		line-height: 1.15;
+	}
+
+	.zeile.sehr-gross {
+		font-size: 2.4rem;
+		line-height: 1.1;
+	}
+
+	.zeile.linie {
+		color: #555;
+	}
+
+	.zeile.leer {
+		height: 1.2em;
+	}
+
+	.abriss {
+		margin-top: var(--space-3);
+		color: #999;
+		letter-spacing: 0.1em;
 	}
 </style>

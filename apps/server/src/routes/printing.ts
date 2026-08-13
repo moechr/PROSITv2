@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
 import { buildEscPosBytes, zeichenProZeile } from '../printing/escpos.js';
-import { renderPreviewText } from '../printing/escposPreview.js';
+import { renderPreviewLines, renderPreviewText } from '../printing/escposPreview.js';
 import { createPairingCode, identifyAgent, PairingError, redeemPairingCode } from '../printing/agents.js';
 import { PRINT_JOB_COLUMNS, renderJob, type PrintJobRow } from '../printing/renderJob.js';
 import { waitForJobSignal } from '../printing/jobSignal.js';
@@ -681,9 +681,14 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		// Die Vorschau muss dieselbe Zeilenbreite annehmen wie der echte Druck --
 		// sonst zeigt sie bei 80mm-Papier eine zu schmale Spalte und der Umbruch
 		// stimmt nicht.
+		const breite = zeichenProZeile(settings.paperWidthMm, settings.font);
 		return reply.send({
-			preview: renderPreviewText(ops, zeichenProZeile(settings.paperWidthMm, settings.font)),
-			zeilenbreite: zeichenProZeile(settings.paperWidthMm, settings.font)
+			// `preview` bleibt für Bestandsaufrufe/Tests erhalten; die
+			// Verwaltung stellt inzwischen `zeilen` dar -- mit echter Größe,
+			// Fettschrift und Ausrichtung statt Sternchen im Text.
+			preview: renderPreviewText(ops, breite),
+			zeilen: renderPreviewLines(ops, breite),
+			zeilenbreite: breite
 		});
 	});
 }

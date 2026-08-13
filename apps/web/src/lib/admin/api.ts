@@ -338,7 +338,29 @@ export async function saveBonSettings(settings: BonSettings): Promise<void> {
 }
 
 /** Rendert eine Beispiel-Vorschau mit den (ggf. noch nicht gespeicherten) Einstellungen -- der Software-Simulator aus Ebene 8. */
-export async function previewBonSettings(settings: Partial<BonSettings>): Promise<string> {
+/** Eine Zeile der Bon-Vorschau, so wie sie gedruckt würde. */
+export interface VorschauZeile {
+	text: string;
+	groesse: 1 | 2 | 3;
+	fett: boolean;
+	ausrichtung: 'left' | 'center' | 'right';
+	art: 'text' | 'linie' | 'leer';
+}
+
+export interface BonVorschau {
+	zeilen: VorschauZeile[];
+	/** Zeichen pro Zeile (Papierbreite + Schriftart) -- gibt der Darstellung ihre Breite. */
+	zeilenbreite: number;
+}
+
+/**
+ * Vorschau als Struktur, nicht als Textblock: Größe, Fettschrift und
+ * Ausrichtung bleiben erhalten und werden im Browser wie auf Papier
+ * dargestellt (hands-on gemeldet, 2026-08-13: "warum wird die bon vorschau im
+ * browser ... nicht korrekt gerendert?" -- weil es vorher eine Textskizze mit
+ * Sternchen war, keine Darstellung).
+ */
+export async function previewBonSettings(settings: Partial<BonSettings>): Promise<BonVorschau> {
 	const res = await ok(
 		await fetch(`${apiBase}/bon-settings/preview`, {
 			method: 'POST',
@@ -347,8 +369,8 @@ export async function previewBonSettings(settings: Partial<BonSettings>): Promis
 		}),
 		'Vorschau konnte nicht geladen werden'
 	);
-	const data = (await res.json()) as { preview: string };
-	return data.preview;
+	const data = (await res.json()) as BonVorschau;
+	return { zeilen: data.zeilen ?? [], zeilenbreite: data.zeilenbreite ?? 32 };
 }
 
 /**

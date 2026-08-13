@@ -43,23 +43,26 @@ test('Der Editor beginnt mit dem Bon, der gerade gedruckt wird -- nicht mit eine
 	await expect(page.locator('.blocks')).toContainText('Artikel');
 });
 
+/** Position einer Zeile in der Vorschau -- die Vorschau ist eine Zeilenliste, kein Textblock. */
+async function zeilenNummer(page: import('@playwright/test').Page, inhalt: string): Promise<number> {
+	const texte = await page.locator('.preview .zeile').allInnerTexts();
+	return texte.findIndex((z) => z.includes(inhalt));
+}
+
 test('Ein Baustein nach oben schieben ändert die Reihenfolge auf dem Bon', async ({ page }) => {
 	await zumBonEditor(page);
-	const vorschau = page.locator('.preview');
-	const artikelZeile = /Currywurst/;
-	const tischZeile = /TISCH/;
 
-	const vorherText = await vorschau.innerText();
-	expect(vorherText.search(tischZeile)).toBeLessThan(vorherText.search(artikelZeile));
+	expect(await zeilenNummer(page, 'Tisch 7')).toBeLessThan(await zeilenNummer(page, 'Currywurst'));
 
 	// Den Artikel-Baustein an den Anfang holen.
 	const artikelBlock = page.locator('.block', { hasText: 'Artikel' }).first();
 	await artikelBlock.getByRole('button', { name: 'Nach oben' }).click();
 	await artikelBlock.getByRole('button', { name: 'Nach oben' }).click();
-	await page.waitForTimeout(600);
+	await page.waitForTimeout(800);
 
-	const nachher = await vorschau.innerText();
-	expect(nachher.search(artikelZeile), 'Reihenfolge hat sich nicht geändert').toBeLessThan(nachher.search(tischZeile));
+	expect(await zeilenNummer(page, 'Currywurst'), 'Reihenfolge hat sich nicht geändert').toBeLessThan(
+		await zeilenNummer(page, 'Tisch 7')
+	);
 });
 
 test('Ein Baustein lässt sich entfernen und ein neuer hinzufügen', async ({ page }) => {
@@ -81,16 +84,20 @@ test('Ein Baustein lässt sich entfernen und ein neuer hinzufügen', async ({ pa
 	await expect(vorschau).toContainText('Guten Appetit!', { timeout: 15000 });
 });
 
-test('Größe und Ausrichtung wirken je Baustein', async ({ page }) => {
+test('Größe und Ausrichtung wirken je Baustein und sind in der Vorschau zu sehen', async ({ page }) => {
+	// Die Vorschau ist seit 2026-08-14 eine echte Darstellung (Papierstreifen
+	// mit richtigen Größen), keine Textskizze mit Sternchen mehr -- geprüft
+	// wird deshalb die Darstellung der Zeile, nicht ein Textmuster.
 	await zumBonEditor(page);
-	const vorschau = page.locator('.preview');
+	const artikelZeile = page.locator('.preview .zeile', { hasText: 'Currywurst' });
+	await expect(artikelZeile).not.toHaveClass(/sehr-gross/);
 
 	const artikelBlock = page.locator('.block', { hasText: 'Artikel' }).first();
 	await artikelBlock.getByLabel('Größe').selectOption('3');
+	await expect(artikelZeile).toHaveClass(/sehr-gross/, { timeout: 15000 });
 
-	// Die Vorschau stellt große Schrift gesperrt dar -- so wird sichtbar, wie
-	// breit die Zeile auf dem Papier wird.
-	await expect(vorschau).toContainText('C U R R Y W U R S T', { timeout: 15000 });
+	await artikelBlock.getByLabel('Ausrichtung').selectOption('center');
+	await expect(artikelZeile).toHaveCSS('text-align', 'center', { timeout: 15000 });
 });
 
 test('Der zusammengeklickte Bon überlebt Speichern und Neuladen', async ({ page }) => {
