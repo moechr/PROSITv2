@@ -1573,25 +1573,6 @@
 	 * Wartezeit und Aktionen nebeneinander. Trefferflächen bleiben gleich
 	 * groß.
 	 */
-	@media (max-width: 599px) {
-		.row-main {
-			flex-wrap: wrap;
-			row-gap: var(--space-2);
-		}
-
-		.row-summary {
-			flex: 1 1 100%;
-			flex-wrap: wrap;
-		}
-
-		.row-summary .name {
-			flex: 1 1 100%;
-		}
-
-		.print-actions {
-			margin-left: auto;
-		}
-	}
 
 	.row-summary {
 		display: flex;
@@ -2164,5 +2145,45 @@
 		align-self: flex-start;
 		padding: var(--space-1) var(--space-3);
 		font-size: 0.85rem;
+	}
+
+	/*
+	 * Am ENDE des Blocks, nicht bei der jeweiligen Grundregel: gleiche
+	 * Spezifität, und bei Gleichstand gewinnt die später stehende Regel.
+	 * Weiter oben eingefügt blieb die Handy-Anpassung wirkungslos (in der
+	 * Schwesterkomponente StationOpenOrders genau daran hängengeblieben,
+	 * 2026-08-13).
+	 */
+	@media (max-width: 599px) {
+		.row-main {
+			flex-wrap: wrap;
+			row-gap: var(--space-2);
+		}
+
+		.row-summary {
+			flex: 1 1 100%;
+			flex-wrap: wrap;
+			row-gap: var(--space-1);
+			column-gap: var(--space-2);
+		}
+
+		/* Menge und Name teilen sich die erste Zeile -- die Menge ist kurz,
+		   und getrennt kostete sie eine ganze Zeile für zwei Zeichen. Der
+		   Name darf dabei umbrechen. */
+		.row-summary .name {
+			flex: 1 1 8rem;
+			white-space: normal;
+		}
+
+		/* Der Klapp-Pfeil nach vorn: hinten angestellt landete er als
+		   einziges Element in einer eigenen, sonst leeren Zeile. Vorne ist er
+		   zugleich das übliche Aufklapp-Zeichen. */
+		.row-summary .chevron-badge {
+			order: -1;
+		}
+
+		.print-actions {
+			margin-left: auto;
+		}
 	}
 </style>

@@ -603,23 +603,6 @@
 	 * die halbe Breite, und die Positionen -- das eigentliche Arbeitsmaterial
 	 * -- quetschten sich in den Rest (hands-on gemeldet, 2026-08-13).
 	 */
-	@media (max-width: 599px) {
-		.table-group {
-			grid-template-columns: 1fr;
-		}
-
-		.table-side {
-			/* Über die Positionen, nicht darunter: die Tischnummer sagt, wofür
-			   die ganze Gruppe gilt -- unter zehn Zeilen wäre sie sinnlos. */
-			order: -1;
-			position: static;
-			flex-direction: row;
-			align-items: center;
-			justify-content: space-between;
-			flex-wrap: wrap;
-			gap: var(--space-2);
-		}
-	}
 
 	.table-side {
 		position: sticky;
@@ -745,23 +728,13 @@
 	 * es geht nur um die Anordnung.
 	 */
 	@media (max-width: 599px) {
-		.line-content {
-			flex-wrap: wrap;
-			row-gap: var(--space-2);
-		}
-
-		.line-info {
-			flex: 1 1 100%;
-		}
-
-		/* Der Name bekommt eine eigene Zeile -- er ist der Grund, warum
-		   jemand auf die Liste schaut. */
+		/* Der Name bekommt innerhalb der Angaben eine eigene Zeile -- er ist
+		   der Grund, warum jemand auf die Liste schaut. Die Aktion bleibt
+		   aber DANEBEN stehen: eine eigene Zeile nur für den Knopf ließ die
+		   Kacheln doppelt so hoch werden und halb leer aussehen (am Handy
+		   gesehen, 2026-08-13). */
 		.line-info .name {
 			flex: 1 1 100%;
-		}
-
-		.line-content > :not(.line-info) {
-			margin-left: auto;
 		}
 	}
 
@@ -945,5 +918,54 @@
 		font-weight: 700;
 		text-transform: uppercase;
 		letter-spacing: 0.02em;
+	}
+
+	/*
+	 * Handy-Anpassungen bewusst am ENDE des Style-Blocks: sie haben dieselbe
+	 * Spezifität wie die Grundregeln oben, und bei Gleichstand gewinnt die
+	 * später stehende. Weiter oben eingefügt blieben sie wirkungslos -- die
+	 * Gruppe sah auf dem Handy unverändert aus, obwohl die Regeln da waren
+	 * (2026-08-13 hineingelaufen).
+	 */
+	@media (max-width: 599px) {
+		.table-group {
+			grid-template-columns: 1fr;
+		}
+
+		.table-side {
+			/* Über die Positionen, nicht darunter: die Tischnummer sagt, wofür
+			   die ganze Gruppe gilt -- unter zehn Zeilen wäre sie sinnlos.
+			   Eine Zeile, kein Umbruch: Nummer links, Aktion rechts. Mit
+			   Umbruch standen beide zentriert untereinander und die Gruppe
+			   begann mit zwei fast leeren Zeilen (am Handy gesehen,
+			   2026-08-13). */
+			order: -1;
+			position: static;
+			flex-direction: row;
+			align-items: center;
+			justify-content: space-between;
+			flex-wrap: nowrap;
+			gap: var(--space-2);
+			min-width: 0;
+		}
+
+		/* Der Streifen bleibt ganz oben -- er sagt, worum es sich handelt,
+		   bevor die Nummer sagt, um welches. */
+		.direktverkauf-banner {
+			order: -2;
+		}
+
+		.table-name {
+			flex: 1 1 auto;
+			min-width: 0;
+			text-align: left;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		.print-all {
+			flex-shrink: 0;
+		}
 	}
 </style>
