@@ -787,6 +787,8 @@ export async function downloadOrdersCsv(): Promise<void> {
 export interface AdminDevice {
 	id: string;
 	name: string | null;
+	/** Vom Server aus dem User-Agent abgeleitet ("iPhone · Safari"). */
+	plattform: string | null;
 	rolle: 'bedienung' | 'station' | 'kasse' | 'verwaltung' | 'unbekannt';
 	verbundenSeit: number | null;
 	zuletztGesehen: number;

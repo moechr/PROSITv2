@@ -29,6 +29,8 @@ export interface Geraet {
 	id: string;
 	/** Angemeldetes Personal, soweit bekannt -- Freitext, es gibt kein echtes Login. */
 	name: string | null;
+	/** Aus dem User-Agent abgeleitet ("iPhone · Safari") -- macht Geräte ohne eigenen Namen unterscheidbar. */
+	plattform: string | null;
 	rolle: GeraeteRolle;
 	/** Seit wann ununterbrochen verbunden (ms seit Epoch), null wenn gerade offline. */
 	verbundenSeit: number | null;
@@ -48,13 +50,17 @@ class DeviceRegistry {
 	private geraete = new Map<string, Eintrag>();
 	private verbindungen = new Map<FastifyReply, string>();
 
-	verbinde(reply: FastifyReply, info: { id: string; name: string | null; rolle: GeraeteRolle }): void {
+	verbinde(
+		reply: FastifyReply,
+		info: { id: string; name: string | null; rolle: GeraeteRolle; plattform?: string | null }
+	): void {
 		this.verbindungen.set(reply, info.id);
 		const jetzt = Date.now();
 		const vorhanden = this.geraete.get(info.id);
 		this.geraete.set(info.id, {
 			id: info.id,
 			name: info.name,
+			plattform: info.plattform ?? null,
 			rolle: info.rolle,
 			// Bei einer zweiten Verbindung bleibt der ursprüngliche Beginn stehen.
 			verbundenSeit: vorhanden?.online ? vorhanden.verbundenSeit : jetzt,
@@ -98,6 +104,42 @@ class DeviceRegistry {
 }
 
 export const deviceRegistry = new DeviceRegistry();
+
+/**
+ * Kurzbeschreibung des Geräts aus dem User-Agent (hands-on gewünscht,
+ * 2026-08-13: "ggfs. die zuordnung/ausfindig machen des namens über den
+ * angemeldeten namen und die metadaten vom browser machen?").
+ *
+ * Der User-Agent kommt ohnehin mit jeder Verbindung -- keine zusätzliche
+ * Abfrage, kein Fingerprinting. Absichtlich grob: "iPhone · Safari" reicht,
+ * um zwei Geräte im Zelt auseinanderzuhalten, ohne eine Gerätekartei
+ * anzulegen. Unbekanntes bleibt unbekannt, statt geraten zu werden.
+ */
+export function beschreibePlattform(userAgent: string | undefined): string | null {
+	if (!userAgent) return null;
+
+	const system =
+		/iPhone/i.test(userAgent) ? 'iPhone'
+		: /iPad/i.test(userAgent) ? 'iPad'
+		: /Android/i.test(userAgent) ? 'Android'
+		: /Windows/i.test(userAgent) ? 'Windows'
+		: /Macintosh|Mac OS X/i.test(userAgent) ? 'Mac'
+		: /Linux/i.test(userAgent) ? 'Linux'
+		: null;
+
+	// Reihenfolge zählt: Edge und Chrome tragen beide "Chrome" im Namen, und
+	// jeder Browser auf iOS trägt "Safari".
+	const browser =
+		/Edg\//i.test(userAgent) ? 'Edge'
+		: /OPR\//i.test(userAgent) ? 'Opera'
+		: /Firefox\//i.test(userAgent) ? 'Firefox'
+		: /Chrome\//i.test(userAgent) ? 'Chrome'
+		: /Safari\//i.test(userAgent) ? 'Safari'
+		: null;
+
+	const teile = [system, browser].filter(Boolean);
+	return teile.length > 0 ? teile.join(' · ') : null;
+}
 
 /** Nimmt nur bekannte Rollen an -- der Wert kommt aus einer Query-Angabe des Clients. */
 export function parseRolle(wert: unknown): GeraeteRolle {

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { warteAufServiceWorker } from './pwa-helfer.js';
+import { stelleTischlisteSicher, warteAufServiceWorker } from './pwa-helfer.js';
 
 /**
  * Am Handy gemeldet (2026-08-12): "die personalübersicht lädt dauerhaft nach

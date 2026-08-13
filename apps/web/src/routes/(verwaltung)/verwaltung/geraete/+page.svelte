@@ -106,6 +106,9 @@
 					</span>
 					<span class="meta">
 						{rollenLabel[geraet.rolle]}
+						{#if geraet.plattform}
+							· {geraet.plattform}
+						{/if}
 						{#if geraet.verbindungen > 1}
 							· {geraet.verbindungen} Fenster
 						{/if}
@@ -128,8 +131,9 @@
 <section class="eigenes-geraet">
 	<h3>Name dieses Geräts</h3>
 	<p class="hint">
-		Nur zur Wiedererkennung in dieser Liste („Theke links“, „Küche“). Der Name bleibt auf dem Gerät und hat sonst keine
-		Wirkung.
+		Ohne eigenen Namen steht hier das angemeldete Personal, dazu Gerät und Browser. Ein fester Name („Theke links“,
+		„Küche“) ist dann sinnvoll, wenn dasselbe Gerät immer am selben Platz steht — er bleibt auf dem Gerät und hat sonst
+		keine Wirkung.
 	</p>
 	<div class="namensfeld">
 		<input type="text" bind:value={eigenerName} placeholder="z. B. Theke links" aria-label="Gerätename" />

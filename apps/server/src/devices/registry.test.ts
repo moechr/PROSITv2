@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyReply } from 'fastify';
-import { deviceRegistry, NACHLEUCHTEN_MS, parseRolle } from './registry.js';
+import { beschreibePlattform, deviceRegistry, NACHLEUCHTEN_MS, parseRolle } from './registry.js';
 
 /** Verbindungen sind hier nur Identitäten -- das Register schreibt nie auf sie. */
 function verbindung(): FastifyReply {
@@ -79,5 +79,37 @@ describe('Geräte-Register', () => {
 		expect(parseRolle('bedienung')).toBe('bedienung');
 		expect(parseRolle('<script>')).toBe('unbekannt');
 		expect(parseRolle(undefined)).toBe('unbekannt');
+	});
+	describe('Plattform aus dem User-Agent', () => {
+		it('erkennt die im Zelt üblichen Geräte', () => {
+			expect(
+				beschreibePlattform(
+					'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+				)
+			).toBe('iPhone · Safari');
+			expect(
+				beschreibePlattform(
+					'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
+				)
+			).toBe('Android · Chrome');
+			expect(
+				beschreibePlattform(
+					'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+				)
+			).toBe('Windows · Chrome');
+		});
+
+		it('unterscheidet Edge von Chrome, obwohl beide "Chrome" tragen', () => {
+			expect(
+				beschreibePlattform(
+					'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0'
+				)
+			).toBe('Windows · Edge');
+		});
+
+		it('rät nicht, wenn nichts Bekanntes drinsteht', () => {
+			expect(beschreibePlattform(undefined)).toBeNull();
+			expect(beschreibePlattform('curl/8.4.0')).toBeNull();
+		});
 	});
 });

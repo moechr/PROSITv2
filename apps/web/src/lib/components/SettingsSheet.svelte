@@ -8,6 +8,7 @@
 	import { broadcast } from '$lib/broadcast.svelte';
 	import StockSheet from '$lib/components/StockSheet.svelte';
 	import BroadcastSheet from './BroadcastSheet.svelte';
+	import { appAuffrischen, aufUpdatePruefen, BUILD_KENNUNG, offeneBestellungen } from '$lib/appUpdate';
 
 	let { onClose }: { onClose: () => void } = $props();
 
@@ -28,6 +29,44 @@
 		session.currentUser = null;
 		onClose();
 		goto('/');
+	}
+
+	/**
+	 * App neu holen (hands-on gemeldet, 2026-08-13: "die app ist nun so super
+	 * persistent, dass ich diese komplett schließen und öffnen musste").
+	 *
+	 * Die Kehrseite der Offlinefähigkeit: der Service Worker liefert aus dem
+	 * Gerät aus, damit die App ohne Netz startet -- also braucht es einen
+	 * sichtbaren Weg, ihn absichtlich zu übergehen, statt die App im
+	 * Betriebssystem zu schließen.
+	 *
+	 * Zweistufig: erst höflich nachfragen (das reicht fast immer und kostet
+	 * nichts), und nur wenn das nicht hilft, alles verwerfen und neu holen.
+	 */
+	let updateLaeuft = $state(false);
+	let updateHinweis = $state<string | null>(null);
+
+	async function nachUpdateSuchen() {
+		updateLaeuft = true;
+		updateHinweis = null;
+		const gefunden = await aufUpdatePruefen();
+		updateLaeuft = false;
+		updateHinweis = gefunden
+			? 'Neuer Stand gefunden — die App lädt sich gleich selbst neu.'
+			: 'Kein neuer Stand vorhanden. Dieses Gerät ist aktuell.';
+	}
+
+	async function allesNeuHolen() {
+		const wartend = offeneBestellungen();
+		const warnung =
+			wartend > 0
+				? `Achtung: ${wartend} Bestellung${wartend === 1 ? '' : 'en'} ist noch nicht zugestellt. Sie bleibt erhalten und geht danach automatisch raus.
+
+Alles neu holen?`
+				: 'Alles neu holen? Die App holt Programm und Daten frisch vom Server — dafür wird kurz eine Verbindung gebraucht.';
+		if (!confirm(warnung)) return;
+		updateLaeuft = true;
+		await appAuffrischen();
 	}
 
 	const themeOptions: { value: Theme; label: string }[] = [
@@ -119,6 +158,22 @@
 		</div>
 	</div>
 
+	<!-- Stand und Auffrischen unten, direkt über dem Abmelden: gebraucht wird
+	     beides selten, aber dann sucht man es genau hier. -->
+	<div class="field">
+		<span>Stand dieser App</span>
+		<p class="build">{BUILD_KENNUNG}</p>
+		<div class="update-actions">
+			<button class="update-check" disabled={updateLaeuft} onclick={nachUpdateSuchen}>
+				{updateLaeuft ? 'Prüft …' : 'Nach Update suchen'}
+			</button>
+			<button class="update-hard" disabled={updateLaeuft} onclick={allesNeuHolen}>Alles neu holen</button>
+		</div>
+		{#if updateHinweis}
+			<p class="update-hinweis">{updateHinweis}</p>
+		{/if}
+	</div>
+
 	<button class="logout" onclick={logout}>
 		<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -172,6 +227,52 @@
 
 	.field {
 		margin-bottom: var(--space-4);
+	}
+
+	/* Klein, aber lesbar und markierbar: bei einer Rückfrage soll man die
+	   Kennung vorlesen oder kopieren können. */
+	.build {
+		margin: var(--space-1) 0 var(--space-2);
+		font-family: ui-monospace, monospace;
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
+		user-select: text;
+	}
+
+	.update-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+
+	.update-actions button {
+		flex: 1 1 10rem;
+		min-height: var(--tap-min);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	/* Der harte Weg sieht anders aus als der harmlose -- er wirft den
+	   gespeicherten Stand weg und braucht dafür kurz eine Verbindung. */
+	.update-actions .update-hard {
+		border-color: var(--color-warn);
+		color: var(--color-warn);
+	}
+
+	.update-actions button:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+
+	.update-hinweis {
+		margin: var(--space-2) 0 0;
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
 	}
 
 	/* Gleiche Anmutung wie der Nachrichten-Eintrag, aber eigene Klasse:

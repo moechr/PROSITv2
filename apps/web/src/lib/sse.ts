@@ -1,6 +1,7 @@
 import { browser } from '$app/environment';
 import { apiBase } from './api';
 import { deviceId, deviceName } from './deviceId';
+import { session } from './session.svelte';
 
 export type ServerEvent =
 	| { type: 'orders' }
@@ -94,16 +95,29 @@ function aktuelleRolle(): string {
 	return 'unbekannt';
 }
 
-/** Zuletzt gemeldete Rolle -- ändert sie sich, wird die Verbindung erneuert. */
+/**
+ * Name dieses Geräts für die Übersicht: ein selbst vergebener Gerätename hat
+ * Vorrang ("Theke links"), sonst das gerade angemeldete Personal (hands-on
+ * gewünscht, 2026-08-13: "ggfs. die zuordnung/ausfindig machen des namens
+ * über den angemeldeten namen ... machen?"). Wer an der Ausgabe steht, sucht
+ * "Heino", nicht eine Zufallskennung. Woher das Gerät kommt (iPhone, Android)
+ * ergänzt der Server aus dem User-Agent, der ohnehin mitkommt.
+ */
+function gemeldeterName(): string | null {
+	return deviceName() ?? session.currentUser ?? null;
+}
+
+/** Zuletzt gemeldete Angaben -- ändern sie sich, wird die Verbindung erneuert. */
 let gemeldeteRolle = '';
+let gemeldeterNameZuletzt: string | null = null;
 
 function verbindungsAdresse(): string {
 	const id = deviceId();
 	if (!id) return `${apiBase}/events`;
 	gemeldeteRolle = aktuelleRolle();
+	gemeldeterNameZuletzt = gemeldeterName();
 	const params = new URLSearchParams({ deviceId: id, role: gemeldeteRolle });
-	const name = deviceName();
-	if (name) params.set('name', name);
+	if (gemeldeterNameZuletzt) params.set('name', gemeldeterNameZuletzt);
 	return `${apiBase}/events?${params.toString()}`;
 }
 
@@ -116,7 +130,7 @@ function verbindungsAdresse(): string {
  */
 export function meldeAnsichtswechsel(): void {
 	if (!source || !browser) return;
-	if (aktuelleRolle() === gemeldeteRolle) return;
+	if (aktuelleRolle() === gemeldeteRolle && gemeldeterName() === gemeldeterNameZuletzt) return;
 	source.close();
 	source = null;
 	connect();

@@ -61,7 +61,29 @@
 		// aber reiner Client-Code und läuft hier unabhängig davon ganz normal;
 		// das Manifest-Link-Tag selbst steht deshalb statisch in app.html statt
 		// dynamisch injiziert zu werden.
-		import('virtual:pwa-register').then(({ registerSW }) => registerSW({ immediate: true }));
+		import('virtual:pwa-register').then(({ registerSW }) =>
+			registerSW({
+				immediate: true,
+				/**
+				 * Von selbst nach neuen Ständen sehen (hands-on gemeldet,
+				 * 2026-08-13: "die app ist nun so super persistent, dass ich diese
+				 * komplett schließen und öffnen musste"). Ohne diesen Anstoß prüft
+				 * ein Browser erst beim nächsten echten Seitenaufruf -- und den gibt
+				 * es auf einem Gerät, das tagelang offen im Kioskmodus steht, nie.
+				 *
+				 * Zusätzlich beim Aufwachen: genau dann kommt ein Tablet aus dem
+				 * Standby zurück, und genau dann fällt auf, dass es alt ist.
+				 */
+				onRegisteredSW(_url, registrierung) {
+					if (!registrierung) return;
+					const pruefen = () => registrierung.update().catch(() => {});
+					setInterval(pruefen, 15 * 60 * 1000);
+					document.addEventListener('visibilitychange', () => {
+						if (document.visibilityState === 'visible') pruefen();
+					});
+				}
+			})
+		);
 
 		// SvelteKit lädt den JS-Code jeder Route erst beim ersten Aufruf nach
 		// (im Dev-Server sichtbar, aber ohne Service-Worker-Precache genauso im

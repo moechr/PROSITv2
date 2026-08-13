@@ -10,7 +10,23 @@ import { SvelteKitPWA } from '@vite-pwa/sveltekit';
  */
 const shellRevision = Date.now().toString(36);
 
+/**
+ * Sichtbare Kennung dieses Builds (hands-on gewünscht, 2026-08-13: "ggfs.
+ * auch irgendwo eine Build/Versionsnummer anzeigen lassen"). Ohne sie lässt
+ * sich am Gerät nicht beantworten, ob der neue Stand überhaupt angekommen ist
+ * -- man sieht nur, dass etwas anders aussieht oder eben nicht.
+ *
+ * Zeitpunkt statt Zähler: er sagt zusätzlich, WIE alt der Stand ist, und
+ * braucht keine gepflegte Versionsdatei, die im Zweifel niemand hochzählt.
+ */
+const buildZeit = new Date();
+const buildKennung = `${buildZeit.toISOString().slice(0, 16).replace('T', ' ')} · ${shellRevision}`;
+
 export default defineConfig({
+	define: {
+		__BUILD_KENNUNG__: JSON.stringify(buildKennung),
+		__BUILD_ZEIT__: JSON.stringify(buildZeit.toISOString())
+	},
 	server: {
 		// 5183 ist projektweit die Dev-Adresse: Playwright (playwright.config.ts),
 		// der Demo-Betrieb (demo/config.ts) und Caddy (infra/Caddyfile) erwarten

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { eventBus } from '../events/bus.js';
-import { deviceRegistry, parseRolle } from '../devices/registry.js';
+import { beschreibePlattform, deviceRegistry, parseRolle } from '../devices/registry.js';
 
 export function registerEventRoutes(app: FastifyInstance) {
 	app.get('/events', (request, reply) => {
@@ -35,7 +35,9 @@ export function registerEventRoutes(app: FastifyInstance) {
 			deviceRegistry.verbinde(reply, {
 				id: geraeteId,
 				name: kennung.success ? (kennung.data.name?.trim() || null) : null,
-				rolle: parseRolle(kennung.success ? kennung.data.role : undefined)
+				rolle: parseRolle(kennung.success ? kennung.data.role : undefined),
+				// Der User-Agent kommt ohnehin mit -- keine zusätzliche Abfrage.
+				plattform: beschreibePlattform(request.headers['user-agent'])
 			});
 			eventBus.publish({ type: 'devices' });
 		}
