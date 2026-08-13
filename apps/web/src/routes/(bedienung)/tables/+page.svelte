@@ -80,18 +80,41 @@
 <header class="topbar">
 	<MessagesButton />
 	<h1>Tische</h1>
+</header>
+
+<!-- Vollflächiger Umschalter statt des früheren schmalen "# Tischnummer"-
+     Knopfes in der Ecke (hands-on gewünscht, 2026-08-13: "bei der tischauswahl
+     soll vollflächig zwischen dem Zahlenfeld und der Scroll-Auswahl hin und
+     her gewechselt werden können"). Zwei gleich große Hälften über die ganze
+     Breite: mit einer Hand, im Gehen, ohne Zielen zu treffen.
+
+     Die beiden Wege schließen einander jetzt aus, statt übereinander zu
+     liegen -- auf einem Handy ist der Platz für beides zusammen zu knapp,
+     und wer die Nummer tippt, sucht nicht gleichzeitig in der Liste. -->
+<div class="modus" role="tablist" aria-label="Art der Tischauswahl">
 	<button
-		class="quick-jump-toggle"
-		class:active={quickJumpOpen}
-		aria-expanded={quickJumpOpen}
+		role="tab"
+		aria-selected={!quickJumpOpen}
+		class:active={!quickJumpOpen}
 		onclick={() => {
 			selbstUmgeschaltet = true;
-			quickJumpOpen = !quickJumpOpen;
+			quickJumpOpen = false;
 		}}
 	>
-		# Tischnummer
+		Tischliste
 	</button>
-</header>
+	<button
+		role="tab"
+		aria-selected={quickJumpOpen}
+		class:active={quickJumpOpen}
+		onclick={() => {
+			selbstUmgeschaltet = true;
+			quickJumpOpen = true;
+		}}
+	>
+		# Zahlenfeld
+	</button>
+</div>
 
 {#if quickJumpOpen}
 	<div class="quick-jump">
@@ -100,8 +123,7 @@
 			<p class="error">{quickJumpError}</p>
 		{/if}
 	</div>
-{/if}
-
+{:else}
 <CategoryTabs tabs={roomTabs} activeId={activeRoomId} onSelect={(id) => (activeRoomId = id)} />
 
 <div
@@ -158,6 +180,7 @@
 		{/each}
 	{/if}
 </div>
+{/if}
 
 <style>
 	.topbar {
@@ -177,21 +200,28 @@
 		text-overflow: ellipsis;
 	}
 
-	.quick-jump-toggle {
-		flex-shrink: 0;
-		min-height: var(--tap-min);
-		padding: 0 var(--space-4);
+	/* Zwei gleich große Hälften über die volle Breite -- kein Zielen nötig. */
+	.modus {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--space-2);
+		padding: 0 var(--space-4) var(--space-3);
+	}
+
+	.modus button {
+		min-height: 3rem;
 		border-radius: var(--radius);
 		border: 1px solid var(--color-border);
 		background: var(--color-surface);
-		font-weight: 600;
+		color: var(--color-text-muted);
+		font: inherit;
+		font-weight: 700;
 		cursor: pointer;
 	}
 
-	/* Sichtbar, ob das Zahlenfeld gerade offen ist -- es kann jetzt auch beim
-	   Öffnen der Seite schon offen sein (Event-Einstellung), nicht mehr nur
-	   nach einem Tippen. */
-	.quick-jump-toggle.active {
+	/* Deutlich gefüllt statt nur umrandet: welcher Weg gerade offen ist, muss
+	   im Vorbeigehen erkennbar sein. */
+	.modus button.active {
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);
 		border-color: transparent;

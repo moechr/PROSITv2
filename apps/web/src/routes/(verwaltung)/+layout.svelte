@@ -23,14 +23,23 @@
 	let pinInput = $state('');
 	let pinError = $state('');
 	let checking = $state(false);
+	/**
+	 * Ob die Sperre nur deshalb greift, weil der Server nicht erreichbar war.
+	 * Macht einen Unterschied für den Menschen davor: ein PIN hilft dann
+	 * nämlich auch nicht weiter, geprüft wird er beim Server (hands-on
+	 * gemeldet, 2026-08-13).
+	 */
+	let ohneVerbindung = $state(false);
 
 	async function loadPinState() {
 		try {
 			const event = await fetchEvent();
 			pinRequired = event.verwaltungPinSet;
+			ohneVerbindung = false;
 		} catch {
 			// Netz kurz weg -- lieber vorsichtshalber sperren als versehentlich offenlassen.
 			pinRequired = true;
+			ohneVerbindung = true;
 		}
 	}
 	loadPinState();
@@ -90,11 +99,27 @@
 </script>
 
 {#if pinRequired === null}
-	<p class="loading">Lädt…</p>
+	<!-- Auch der Ladezustand braucht einen Rückweg: ohne Netz stand hier
+	     dauerhaft nur "Lädt…" -- kein Menü, kein Zurück, die App war von hier
+	     aus nicht mehr verlassbar (hands-on gemeldet, 2026-08-13: "wenn ich
+	     offline von der bedien ansicht wegnavigiere ist es schwer bis
+	     unmöglich wieder zurück zu kommen, weil das menü fehlt oder nur
+	     'lädt...' dransteht"). -->
+	<div class="lock-screen">
+		<p class="loading">Lädt…</p>
+		<button class="leave" onclick={leaveWithoutPin}>Zurück zur Anmeldung</button>
+	</div>
 {:else if pinRequired && !verwaltungLock.unlocked}
 	<div class="lock-screen">
 		<h1>Verwaltung gesperrt</h1>
-		<p class="hint">Bitte PIN eingeben, um fortzufahren.</p>
+		{#if ohneVerbindung}
+			<p class="hint">
+				Keine Verbindung zum Server — der PIN lässt sich gerade nicht prüfen. Die Verwaltung bleibt
+				deshalb zu; Bestellen und Abarbeiten funktionieren weiter.
+			</p>
+		{:else}
+			<p class="hint">Bitte PIN eingeben, um fortzufahren.</p>
+		{/if}
 		<form onsubmit={(e) => (e.preventDefault(), submitPin())}>
 			<input
 				type="password"
@@ -110,7 +135,10 @@
 			{/if}
 			<button type="submit" disabled={checking || !pinInput.trim()}>{checking ? 'Prüft …' : 'Entsperren'}</button>
 		</form>
-		<button class="leave" onclick={leaveWithoutPin}>Zurück</button>
+		{#if ohneVerbindung}
+			<button class="retry" onclick={loadPinState}>Erneut versuchen</button>
+		{/if}
+		<button class="leave" onclick={leaveWithoutPin}>Zurück zur Anmeldung</button>
 	</div>
 {:else}
 	<div class="shell">
@@ -288,6 +316,18 @@
 		color: var(--color-text-muted);
 		font-weight: 600;
 		text-decoration: underline;
+		cursor: pointer;
+	}
+
+	.lock-screen .retry {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-4);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+		font-weight: 600;
 		cursor: pointer;
 	}
 </style>

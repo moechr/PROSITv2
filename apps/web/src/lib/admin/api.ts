@@ -552,8 +552,16 @@ export interface AdminEvent {
 	verwaltungPinSet: boolean;
 }
 
+/**
+ * Mit Zeitgrenze, wie fetchStaff: an dieser Antwort hängt der Zugang zur
+ * ganzen Verwaltung ((verwaltung)/+layout.svelte prüft damit die PIN-Sperre).
+ * Ein hängender Aufruf ließ die Seite dauerhaft auf "Lädt…" stehen -- ohne
+ * Menü, ohne Rückweg (hands-on gemeldet, 2026-08-13: "wenn ich offline von
+ * der bedien ansicht wegnavigiere ist es schwer bis unmöglich wieder zurück
+ * zu kommen").
+ */
 export async function fetchEvent(): Promise<AdminEvent> {
-	const res = await ok(await fetch(`${apiBase}/event`), 'Event konnte nicht geladen werden');
+	const res = await ok(await fetchWithTimeout(`${apiBase}/event`), 'Event konnte nicht geladen werden');
 	return res.json();
 }
 

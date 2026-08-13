@@ -39,4 +39,14 @@ export async function alsBedienungAnmelden(page: Page, name = 'Manuel'): Promise
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
+
+	// Die Tischauswahl kann per Event-Einstellung mit dem Zahlenfeld
+	// aufgehen (Migration 0026); dann ist die Tischliste ausgeblendet, und
+	// jeder Test, der einen Tisch antippt, scheitert an einem Zustand, den er
+	// nie hergestellt hat. Hier gerätelokal umschalten statt die geteilte
+	// Einstellung anzufassen -- die gehört dem Betrieb, nicht dem Test.
+	const zurListe = page.getByRole('tab', { name: 'Tischliste' });
+	if ((await zurListe.count()) > 0 && (await zurListe.getAttribute('aria-selected')) === 'false') {
+		await zurListe.click();
+	}
 }

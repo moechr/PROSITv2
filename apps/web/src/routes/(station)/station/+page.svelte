@@ -3,6 +3,15 @@
 	import ListRow from '$lib/components/ListRow.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { SUPERVISION_STATION_ID } from '$lib/orderstate/api';
+
+	/**
+	 * Ohne Netz und ohne gespeicherten Katalog stand hier dauerhaft "Lädt…"
+	 * (hands-on gemeldet, 2026-08-13: "weil das menü fehlt oder nur 'lädt...'
+	 * dransteht"). Ein Ladezustand, der nie endet, ist eine Sackgasse -- er
+	 * sagt nicht, was los ist, und bietet nichts an. Die App versucht es im
+	 * Hintergrund ohnehin weiter (catalog.svelte.ts, Backoff), der Weg zurück
+	 * zur Anmeldung muss aber sichtbar sein.
+	 */
 </script>
 
 <header class="topbar">
@@ -10,7 +19,15 @@
 </header>
 
 <div class="list">
-	{#if !catalog.loaded}
+	{#if !catalog.loaded && catalog.error}
+		<p class="empty">
+			Die Ausgabestellen konnten nicht geladen werden — {catalog.error}
+		</p>
+		<div class="ausweg">
+			<button onclick={() => catalog.init()}>Erneut versuchen</button>
+			<button onclick={() => goto('/')}>Zurück zur Anmeldung</button>
+		</div>
+	{:else if !catalog.loaded}
 		<p class="empty">Lädt…</p>
 	{:else if catalog.stations.length === 0}
 		<p class="empty">Keine Ausgabestellen konfiguriert.</p>
@@ -43,5 +60,24 @@
 	.empty {
 		padding: var(--space-4);
 		color: var(--color-text-muted);
+	}
+
+	.ausweg {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		padding: 0 var(--space-4) var(--space-4);
+	}
+
+	.ausweg button {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-4);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
 	}
 </style>

@@ -46,8 +46,13 @@ test('Einstellung "Zahlenfeld": die Tischauswahl geht mit dem Zahlenfeld auf, di
 
 	const zahlenfeld = page.locator('.quick-jump');
 	await expect(zahlenfeld).toBeVisible({ timeout: 10000 });
-	// Die Tischliste ist deshalb nicht weg -- sie steht darunter.
+	// Die beiden Wege schließen einander aus (hands-on gewünscht,
+	// 2026-08-13) -- die Liste ist also weg, aber mit einem Tipp zurück.
+	await expect(page.getByRole('button', { name: 'Stammtisch' })).toHaveCount(0);
+	await page.getByRole('tab', { name: 'Tischliste' }).click();
 	await expect(page.getByRole('button', { name: 'Stammtisch' })).toBeVisible();
+	await page.getByRole('tab', { name: '# Zahlenfeld' }).click();
+	await expect(zahlenfeld).toBeVisible();
 
 	// Und die Nummer führt wirklich zum Tisch.
 	await zahlenfeld.getByRole('button', { name: '1', exact: true }).click();
@@ -86,6 +91,9 @@ test('Einstellung "Tischliste": das Zahlenfeld ist zu, lässt sich aber weiterhi
 	await expect(page.getByRole('button', { name: 'Stammtisch' })).toBeVisible({ timeout: 10000 });
 	await expect(page.locator('.quick-jump')).toHaveCount(0);
 
-	await page.getByRole('button', { name: '# Tischnummer' }).click();
+	await page.getByRole('tab', { name: '# Zahlenfeld' }).click();
 	await expect(page.locator('.quick-jump')).toBeVisible();
+	// Und wieder zurück -- vollflächig, beide Richtungen.
+	await page.getByRole('tab', { name: 'Tischliste' }).click();
+	await expect(page.getByRole('button', { name: 'Stammtisch' })).toBeVisible();
 });
