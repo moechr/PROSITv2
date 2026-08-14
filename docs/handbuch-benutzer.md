@@ -35,8 +35,11 @@ Zwei Angaben, mehr nicht:
 Dann **Einloggen**. Das Gerät merkt sich die Auswahl; beim nächsten Öffnen bist du gleich wieder da.
 
 Die Ansicht lässt sich jederzeit über das **Menü** (☰ rechts unten) wechseln. Dort steht auch die
-**Versionsnummer** des Stands, der gerade auf dem Gerät läuft, und der Knopf **App neu laden** — den
-brauchst du nur, wenn dir jemand sagt, dass es eine neue Fassung gibt.
+**Versionsnummer** des Stands, der gerade auf dem Gerät läuft.
+
+Um Updates musst du dich **nicht kümmern**: Die App fragt von selbst nach, sobald sie wieder
+Verbindung hat, und lädt einen neuen Stand — aber erst, wenn du gerade keine Bestellung offen hast.
+Mitten im Tippen passiert nie etwas.
 
 ## 2. Bestellen
 
@@ -329,5 +332,5 @@ Ausfällen nicht, für die man sie anlegt.
 | Es kommt kein Bon | Drucker aus, kein Papier, oder kein Netz. | Verwaltung → Geräte ansehen: Steht dort ein Fehler? Dann Drucker prüfen. |
 | „Bons wurden nie gedruckt" | Aufträge lagen zu lange und sind verfallen. | Nichts weiter — die Positionen gelten als erledigt. Ursache am Drucker beheben. |
 | Zahlen sehen veraltet aus | Das Gerät war offline. | Kurz warten, bis die Verbindung wieder steht. |
-| Die App zeigt einen alten Stand | Die App hält sich hartnäckig im Zwischenspeicher. | Menü → **App neu laden**. |
+| Die App zeigt einen alten Stand | Sie holt sich den neuen selbst, sobald Verbindung da ist und keine Bestellung offen ist. | Warenkorb leeren oder absenden, kurz warten. Hilft das nicht: App schließen und neu öffnen. |
 | Ausgabeliste zeigt nichts | Falsche Ausgabestelle gewählt, oder es ist wirklich nichts offen. | Oben links die Station prüfen. |

@@ -9,6 +9,7 @@
 	import { catalog } from '$lib/catalog.svelte';
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import { theme } from '$lib/theme.svelte';
+	import { festgefahrenesUpdateHeilen, starteUpdateWache, updateVersuchMerken } from '$lib/appUpdate';
 
 	let { children } = $props();
 
@@ -61,29 +62,47 @@
 		// aber reiner Client-Code und läuft hier unabhängig davon ganz normal;
 		// das Manifest-Link-Tag selbst steht deshalb statisch in app.html statt
 		// dynamisch injiziert zu werden.
-		import('virtual:pwa-register').then(({ registerSW }) =>
-			registerSW({
+		/**
+		 * Von selbst aktuell bleiben (hands-on gewünscht, 2026-08-14: "kann die
+		 * app nicht bei verbindung mit dem server selber abprüfen, ob eine neue
+		 * version vorliegt und diese dann laden?").
+		 *
+		 * Ohne eigenen Anstoß prüft ein Browser erst beim nächsten echten
+		 * Seitenaufruf -- und den gibt es auf einem Gerät, das tagelang im
+		 * Kioskmodus offen steht, nie. Angestoßen wird deshalb bei
+		 * zurückkehrender Verbindung, beim Aufwachen und im Intervall; das
+		 * Neuladen selbst wartet auf einen Moment, in dem niemand mitten in
+		 * einer Eingabe ist (siehe appUpdate.ts).
+		 */
+		import('virtual:pwa-register').then(({ registerSW }) => {
+			let standBereit: (() => void) | null = null;
+
+			const neuLaden = registerSW({
 				immediate: true,
-				/**
-				 * Von selbst nach neuen Ständen sehen (hands-on gemeldet,
-				 * 2026-08-13: "die app ist nun so super persistent, dass ich diese
-				 * komplett schließen und öffnen musste"). Ohne diesen Anstoß prüft
-				 * ein Browser erst beim nächsten echten Seitenaufruf -- und den gibt
-				 * es auf einem Gerät, das tagelang offen im Kioskmodus steht, nie.
-				 *
-				 * Zusätzlich beim Aufwachen: genau dann kommt ein Tablet aus dem
-				 * Standby zurück, und genau dann fällt auf, dass es alt ist.
-				 */
+				onNeedRefresh() {
+					// Der neue Stand liegt fertig auf dem Gerät und wartet.
+					standBereit?.();
+				},
 				onRegisteredSW(_url, registrierung) {
 					if (!registrierung) return;
-					const pruefen = () => registrierung.update().catch(() => {});
-					setInterval(pruefen, 15 * 60 * 1000);
-					document.addEventListener('visibilitychange', () => {
-						if (document.visibilityState === 'visible') pruefen();
+					standBereit = starteUpdateWache({
+						pruefen: () => void registrierung.update().catch(() => {}),
+						anwenden: () => {
+							// Festhalten, von welchem Stand aus -- kommt danach dieselbe
+							// Kennung zurück, hat der Service Worker den alten Stand
+							// weitergereicht und `festgefahrenesUpdateHeilen()` greift
+							// beim nächsten Start ein.
+							updateVersuchMerken();
+							void neuLaden(true);
+						}
 					});
+					// Ein Stand, der schon vor dem Start dieser Wache bereitlag.
+					if (registrierung.waiting) standBereit();
 				}
-			})
-		);
+			});
+
+			void festgefahrenesUpdateHeilen();
+		});
 
 		// SvelteKit lädt den JS-Code jeder Route erst beim ersten Aufruf nach
 		// (im Dev-Server sichtbar, aber ohne Service-Worker-Precache genauso im

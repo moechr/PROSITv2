@@ -55,7 +55,21 @@ export default defineConfig({
 	plugins: [
 		sveltekit(),
 		SvelteKitPWA({
-			registerType: 'autoUpdate',
+			/**
+			 * 'prompt' statt 'autoUpdate' -- nicht, um zu fragen, sondern um den
+			 * Zeitpunkt selbst zu bestimmen (hands-on gewünscht, 2026-08-14:
+			 * "kann die app nicht bei verbindung mit dem server selber abprüfen,
+			 * ob eine neue version vorliegt und diese dann laden?").
+			 *
+			 * 'autoUpdate' lädt die Seite neu, sobald der neue Stand da ist --
+			 * auch mitten in einer Eingabe. Im Zelt wäre das ein halb getippter
+			 * Warenkorb, der ohne Vorwarnung verschwindet. Mit 'prompt' bleibt der
+			 * neue Service Worker wartend, und `starteUpdateWache()` (appUpdate.ts)
+			 * übernimmt ihn beim nächsten Moment, in dem niemand mittendrin ist.
+			 *
+			 * Gefragt wird trotzdem nichts.
+			 */
+			registerType: 'prompt',
 			manifest: {
 				name: 'PROSIT',
 				short_name: 'PROSIT',
@@ -80,6 +94,19 @@ export default defineConfig({
 				]
 			},
 			workbox: {
+				/**
+				 * Muss hier stehen, seit `registerType` auf 'prompt' liegt:
+				 * 'autoUpdate' hatte `clientsClaim` still mitgesetzt. Ohne das
+				 * installiert sich der Service Worker zwar, übernimmt die bereits
+				 * offene Seite aber erst beim nächsten Aufruf -- die App wäre nach
+				 * dem allerersten Laden noch nicht offlinefähig. Beim Umstellen
+				 * fielen daraus prompt sieben Build-Tests (Kaltstart, Outbox nach
+				 * Neustart, Anmeldung ohne Netz).
+				 *
+				 * `skipWaiting` bleibt bewusst aus: Wann der neue Stand übernimmt,
+				 * entscheidet appUpdate.ts -- nicht mitten in einer Eingabe.
+				 */
+				clientsClaim: true,
 				globPatterns: ['**/*.{js,css,ico,png,svg,webp}'],
 				// Kein statisches HTML im Build (ssr=false, siehe routes/+layout.ts
 				// -- die Shell kommt dynamisch aus dem Node-Server, keine Datei, die

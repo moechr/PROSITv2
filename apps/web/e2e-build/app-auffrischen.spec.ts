@@ -6,70 +6,115 @@ import { alsBedienungAnmelden, warteAufServiceWorker } from './pwa-helfer.js';
  * ich diese komplett schließen und öffnen musste. ggfs. auch irgendwo eine
  * Build/Versionsnummer anzeigen lassen".
  *
+ * Und der Nachsatz dazu (2026-08-14): "der button zum app neu laden und
+ * update checken stört mich. kann die app nicht bei verbindung mit dem server
+ * selber abprüfen, ob eine neue version vorliegt und diese dann laden?"
+ *
+ * Deshalb prüft diese Datei jetzt das Gegenteil von vorher: dass es die
+ * Knöpfe NICHT mehr gibt, dass der Stand trotzdem ablesbar bleibt, und dass
+ * die App sich selbst um Aktualität kümmert.
+ *
  * Gehört in die Build-Suite: im Dev-Server gibt es weder Service Worker noch
  * eine Build-Kennung -- genau die beiden Dinge, um die es hier geht.
- *
- * Geprüft wird, was der Betreiber am Gerät tatsächlich braucht: **sehen, auf
- * welchem Stand das Gerät ist**, und **den Stand erneuern können, ohne die
- * App im Betriebssystem zu schließen**.
  */
 
-test('Das Menü zeigt den Stand der App und bietet beide Wege zum Auffrischen', async ({ page }) => {
+test('Das Menü zeigt den Stand der App -- ohne Knöpfe zum Aktualisieren', async ({ page }) => {
 	await alsBedienungAnmelden(page);
 	await warteAufServiceWorker(page);
 
 	await page.getByRole('button', { name: 'Menü' }).click();
 
-	// Kennung: Zeitpunkt plus kurze Build-Kennung, nicht "dev".
+	// Kennung: Zeitpunkt plus kurze Build-Kennung, nicht "dev". Sie bleibt --
+	// man muss am Gerät ablesen können, welcher Stand läuft.
 	const kennung = page.locator('.build');
 	await expect(kennung).toBeVisible();
 	await expect(kennung).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} · \w+$/);
 
-	await expect(page.getByRole('button', { name: 'Nach Update suchen' })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Alles neu holen' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Nach Update suchen' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Alles neu holen' })).toHaveCount(0);
 });
 
-test('"Nach Update suchen" antwortet auch dann, wenn es nichts Neues gibt', async ({ page }) => {
-	// Ein Knopf ohne Rückmeldung wäre schlimmer als keiner: man tippt ihn
-	// mehrfach und weiß am Ende trotzdem nicht, woran man ist.
-	await alsBedienungAnmelden(page);
-	await warteAufServiceWorker(page);
-
-	await page.getByRole('button', { name: 'Menü' }).click();
-	await page.getByRole('button', { name: 'Nach Update suchen' }).click();
-
-	await expect(page.getByText(/Kein neuer Stand|Neuer Stand gefunden/)).toBeVisible({ timeout: 20000 });
-});
-
-test('"Alles neu holen" räumt den Gerätespeicher leer und startet die App neu', async ({ page }) => {
-	await alsBedienungAnmelden(page);
-	await warteAufServiceWorker(page);
-
-	// Vorher: der Service Worker hat etwas abgelegt, und die Speisekarte liegt
-	// als lokale Kopie im Gerät.
-	const vorher = await page.evaluate(async () => ({
-		caches: (await caches.keys()).length,
-		katalog: localStorage.getItem('prosit-catalog-cache') !== null
-	}));
-	expect(vorher.caches).toBeGreaterThan(0);
-	expect(vorher.katalog).toBe(true);
-
-	page.on('dialog', (dialog) => dialog.accept());
-	await page.getByRole('button', { name: 'Menü' }).click();
-	await page.getByRole('button', { name: 'Alles neu holen' }).click();
-
-	// Die App kommt von selbst zurück -- und zwar arbeitsfähig, nicht als
-	// leere Seite.
-	await expect(page.getByRole('button', { name: 'Stammtisch' })).toBeVisible({ timeout: 30000 });
-
-	// Anmeldung und Geräte-Kennung überleben: nach dem Auffrischen soll
-	// dasselbe Gerät weiterarbeiten, nicht neu eingerichtet werden müssen.
+test('Die App fragt von selbst nach einem neuen Stand, sobald die Verbindung zurück ist', async ({ page }) => {
+	// Der Kern des Wunsches. Gezählt wird `registration.update()` -- genau der
+	// Aufruf, mit dem eine PWA beim Server nachfragt, ob es etwas Neues gibt.
 	//
-	// Mit `expect.poll`, weil die Seite hier ein zweites Mal neu lädt: nach
-	// dem Abmelden des alten Service Workers übernimmt der frisch
-	// installierte, und die App lädt sich dabei planmäßig noch einmal. Ein
-	// einzelnes `page.evaluate` fällt genau in dieses Fenster ("Execution
-	// context was destroyed") -- hier hineingelaufen.
+	// NICHT über den Netzverkehr: den Abruf von sw.js stößt die Service-Worker-
+	// Maschinerie des Browsers an, nicht die Seite, und `page.on('request')`
+	// sieht ihn deshalb nie (hier hineingelaufen).
+	await page.addInitScript(() => {
+		const w = window as unknown as { __updateAufrufe: number };
+		w.__updateAufrufe = 0;
+		const original = ServiceWorkerRegistration.prototype.update;
+		ServiceWorkerRegistration.prototype.update = function (...args) {
+			w.__updateAufrufe++;
+			return original.apply(this, args);
+		};
+	});
+
+	await alsBedienungAnmelden(page);
+	await warteAufServiceWorker(page);
+
+	const vorher = await page.evaluate(() => (window as unknown as { __updateAufrufe: number }).__updateAufrufe);
+	await page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+	await expect
+		.poll(() => page.evaluate(() => (window as unknown as { __updateAufrufe: number }).__updateAufrufe), {
+			timeout: 20000
+		})
+		.toBeGreaterThan(vorher);
+});
+
+test('Ein bereitstehender Stand wird NICHT geladen, während ein Warenkorb offen ist', async ({ page }) => {
+	// Die Absicherung, die den ganzen Automatismus erst verantwortbar macht:
+	// ein Neustart mitten im Tippen wäre im Zelt schlimmer als ein alter Stand.
+	await alsBedienungAnmelden(page);
+	await warteAufServiceWorker(page);
+	await page.getByRole('button', { name: 'Stammtisch' }).click();
+	await page.waitForURL(/\/tables\/.+/);
+	await page.getByRole('button', { name: 'Bier 0,5l', exact: true }).click();
+
+	// Der Warenkorb ist gespiegelt -- daran erkennt die App "jemand ist
+	// mittendrin".
+	await expect
+		.poll(async () =>
+			page.evaluate(() =>
+				Object.keys(localStorage).some((k) => k.startsWith('prosit-cart-draft-') && localStorage.getItem(k) !== '[]')
+			)
+		)
+		.toBe(true);
+
+	// Entscheidend fürs Zelt: Auch wenn die App in dieser Zeit nachfragt, lädt
+	// sie nicht von selbst neu -- der Warenkorb bleibt stehen. Gemessen an der
+	// Seite selbst: ein Neuladen würde den Zähler zurücksetzen.
+	await page.evaluate(() => {
+		(window as unknown as { __ueberlebt: boolean }).__ueberlebt = true;
+		window.dispatchEvent(new Event('online'));
+	});
+	await page.waitForTimeout(3000);
+
+	expect(await page.evaluate(() => (window as unknown as { __ueberlebt?: boolean }).__ueberlebt === true)).toBe(true);
+	await expect(page.getByRole('button', { name: 'Warenkorb' })).toBeVisible();
+});
+
+test('Noch nicht zugestellte Bestellungen überstehen einen Neustart der App', async ({ page }) => {
+	// Vorher hing dieser Nachweis am Knopf "Alles neu holen". Der ist weg --
+	// die Zusage dahinter gilt weiter und wird jetzt über einen echten Neustart
+	// geprüft.
+	await page.route('**/orders', (route) => route.abort());
+	await alsBedienungAnmelden(page);
+	await warteAufServiceWorker(page);
+	await page.getByRole('button', { name: 'Stammtisch' }).click();
+	await page.waitForURL(/\/tables\/.+/);
+
+	await page.getByRole('button', { name: 'Bier 0,5l', exact: true }).click();
+	await page.getByRole('button', { name: 'Warenkorb' }).click();
+	await page.getByRole('button', { name: 'Bestellung senden' }).click();
+	await expect(page.getByText('wird gesendet')).toBeVisible({ timeout: 15000 });
+
+	await page.reload();
+
+	// Anmeldung und Geräte-Kennung überleben ebenso: dasselbe Gerät soll
+	// weiterarbeiten, nicht neu eingerichtet werden müssen.
 	await expect
 		.poll(
 			async () =>
@@ -82,40 +127,6 @@ test('"Alles neu holen" räumt den Gerätespeicher leer und startet die App neu'
 			{ timeout: 30000 }
 		)
 		.toEqual({ angemeldet: 'Manuel', geraeteId: expect.any(String) });
-});
 
-test('Noch nicht zugestellte Bestellungen überleben das Auffrischen', async ({ page }) => {
-	// Der Fall, der beim Aufräumen wehtun würde: eine Bestellung liegt in der
-	// Outbox und ist noch nicht beim Server. Sie darf nicht mit weggeräumt
-	// werden, nur weil jemand die Anzeige auffrischt.
-	//
-	// Das Senden wird gezielt blockiert statt das Gerät offline zu nehmen:
-	// "Alles neu holen" braucht selbst eine Verbindung (es holt ja alles neu),
-	// die Bestellung soll aber trotzdem hängen bleiben. Die Blockade übersteht
-	// das Neuladen.
-	await page.route('**/orders', (route) => route.abort());
-	await alsBedienungAnmelden(page);
-	await warteAufServiceWorker(page);
-	await page.getByRole('button', { name: 'Stammtisch' }).click();
-	await page.waitForURL(/\/tables\/.+/);
-
-	await page.getByRole('button', { name: 'Bier 0,5l', exact: true }).click();
-	await page.getByRole('button', { name: 'Warenkorb' }).click();
-	await page.getByRole('button', { name: 'Bestellung senden' }).click();
-	await expect(page.getByText('wird gesendet')).toBeVisible({ timeout: 15000 });
-
-	// Die Warnung nennt die Zahl, statt still zu löschen.
-	const dialoge: string[] = [];
-	page.on('dialog', (dialog) => {
-		dialoge.push(dialog.message());
-		dialog.accept();
-	});
-	await page.getByRole('button', { name: 'Menü' }).click();
-	await page.getByRole('button', { name: 'Alles neu holen' }).click();
-
-	await expect(page.getByRole('button', { name: 'Bier 0,5l', exact: true })).toBeVisible({ timeout: 30000 });
-	expect(dialoge.join(' ')).toMatch(/noch nicht zugestellt/);
-
-	// Und die Bestellung steht nach dem Neuladen immer noch da.
 	await expect(page.getByText('wird gesendet')).toBeVisible({ timeout: 20000 });
 });

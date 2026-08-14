@@ -444,10 +444,25 @@ Der Name wird aus dem angemeldeten Personalnamen und den Browser-Angaben abgelei
 
 ### App aktualisieren
 
-Die PWA ist absichtlich hartnäckig zwischengespeichert. Damit ein Stand trotzdem gezielt erneuert
-werden kann, gibt es im Menü **„App neu laden"** (`appUpdate.ts`): Caches leeren, Service Worker
-erneuern, Daten neu holen. Daneben steht die **Build-Kennung** (Zeitstempel + Kürzel), damit sich am
-Gerät ablesen lässt, welcher Stand läuft.
+Die PWA hält sich **von selbst aktuell** — es gibt keinen Knopf dafür (`appUpdate.ts`).
+
+Nachgefragt wird bei **zurückkehrender Verbindung**, beim **Aufwachen** des Geräts und alle 15
+Minuten. Liegt ein neuer Stand bereit, wird er **nicht sofort** übernommen, sondern beim nächsten
+Moment, in dem niemand mitten in einer Eingabe ist — erkennbar am gespiegelten Warenkorb
+(`prosit-cart-draft-*`). Ein Neustart mitten im Tippen wäre im Zelt schlimmer als ein alter Stand.
+
+Deshalb steht `registerType` auf `'prompt'` statt `'autoUpdate'`: nicht um zu fragen, sondern um den
+Zeitpunkt selbst zu bestimmen. `'autoUpdate'` lädt neu, sobald der Stand da ist. Wichtig dabei:
+`clientsClaim: true` muss dann **ausdrücklich** in den Workbox-Optionen stehen — `'autoUpdate'`
+setzte es still mit, und ohne es ist die App nach dem allerersten Laden noch nicht offlinefähig.
+
+Kommt nach einem Versuch dieselbe **Build-Kennung** zurück, hat der Service Worker den alten Stand
+weitergereicht. Dann frischt das Gerät **einmalig** hart auf (Caches leeren, Service Worker
+abmelden, neu laden). Einmalig, weil ein Server, der wirklich noch den alten Build ausliefert, sonst
+eine Neulade-Schleife auslöst.
+
+Die **Build-Kennung** (Zeitstempel + Kürzel) bleibt im Menü sichtbar — man muss am Gerät ablesen
+können, welcher Stand läuft.
 
 ## 15. Wenn etwas ausfällt
 

@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { appAuffrischen, offeneBestellungen } from './appUpdate';
+import {
+	appAuffrischen,
+	eingabeLaeuft,
+	festgefahrenesUpdateHeilen,
+	starteUpdateWache,
+	updateVersuchMerken
+} from './appUpdate';
 import { outbox } from './outbox/outbox.svelte';
 import type { OutboxOrder } from './outbox/types';
 
@@ -86,11 +92,6 @@ describe('App auffrischen', () => {
 		expect(reihenfolge).toContain('cache geleert');
 	});
 
-	it('zählt noch nicht zugestellte Bestellungen -- die Grundlage für die Warnung davor', () => {
-		outbox.orders = [bestellung('wartend'), bestellung('bestaetigt'), bestellung('abgelehnt')];
-		expect(offeneBestellungen()).toBe(2);
-	});
-
 	it('scheitert nicht, wenn es weder Caches noch Service Worker gibt', async () => {
 		vi.stubGlobal('caches', undefined);
 		vi.stubGlobal('navigator', { ...navigator, serviceWorker: undefined });
@@ -101,5 +102,121 @@ describe('App auffrischen', () => {
 		// Im Dev-Server oder unsicheren Kontext bleibt das Neuladen übrig --
 		// und genau das muss trotzdem passieren.
 		expect(neuLaden).toHaveBeenCalled();
+	});
+});
+
+describe('Von selbst aktuell bleiben', () => {
+	// Hands-on gewünscht (2026-08-14): "kann die app nicht bei verbindung mit
+	// dem server selber abprüfen, ob eine neue version vorliegt und diese dann
+	// laden?" -- die Knöpfe im Menü sind dafür ersatzlos entfallen.
+	beforeEach(() => {
+		localStorage.clear();
+		sessionStorage.clear();
+	});
+
+	function wache(overrides: Partial<Parameters<typeof starteUpdateWache>[0]> = {}) {
+		const pruefen = vi.fn();
+		const anwenden = vi.fn();
+		const hoerer = new Map<string, () => void>();
+		let tick: (() => void) | null = null;
+		const fertig = starteUpdateWache({
+			pruefen,
+			anwenden,
+			fenster: { addEventListener: (typ: string, fn: EventListener) => hoerer.set(typ, fn as () => void) } as never,
+			dokument: {
+				addEventListener: (typ: string, fn: EventListener) => hoerer.set(typ, fn as () => void),
+				visibilityState: 'visible'
+			} as never,
+			intervall: (fn: () => void) => (tick = fn),
+			laeuftEingabe: () => false,
+			...overrides
+		});
+		return { pruefen, anwenden, fertig, ausloesen: (typ: string) => hoerer.get(typ)?.(), tick: () => tick?.() };
+	}
+
+	it('prüft, sobald die Verbindung zurückkommt', () => {
+		// Der eigentliche Wunsch: nicht auf den nächsten Zufall warten.
+		const { pruefen, ausloesen } = wache();
+		expect(pruefen).not.toHaveBeenCalled();
+		ausloesen('online');
+		expect(pruefen).toHaveBeenCalledTimes(1);
+	});
+
+	it('prüft auch beim Aufwachen und im Intervall', () => {
+		const { pruefen, ausloesen, tick } = wache();
+		ausloesen('visibilitychange');
+		tick();
+		expect(pruefen).toHaveBeenCalledTimes(2);
+	});
+
+	it('lädt sofort neu, wenn niemand mitten in einer Eingabe ist', () => {
+		const { anwenden, fertig } = wache();
+		fertig();
+		expect(anwenden).toHaveBeenCalled();
+	});
+
+	it('lädt NICHT neu, während ein Warenkorb offen ist', () => {
+		// Der Kern der Sache: ein Neustart mitten im Tippen wäre im Zelt
+		// schlimmer als ein alter Stand -- der halb erfasste Warenkorb wäre weg.
+		const { anwenden, fertig } = wache({ laeuftEingabe: () => true });
+		fertig();
+		expect(anwenden).not.toHaveBeenCalled();
+	});
+
+	it('holt das Neuladen beim nächsten Anlass nach, sobald der Warenkorb leer ist', () => {
+		let tippt = true;
+		const { anwenden, fertig, ausloesen } = wache({ laeuftEingabe: () => tippt });
+		fertig();
+		expect(anwenden).not.toHaveBeenCalled();
+
+		tippt = false;
+		ausloesen('online');
+		expect(anwenden).toHaveBeenCalledTimes(1);
+	});
+
+	it('erkennt einen angefangenen Warenkorb, aber keinen leeren', () => {
+		expect(eingabeLaeuft()).toBe(false);
+		localStorage.setItem('prosit-cart-draft-tisch-7', JSON.stringify([]));
+		expect(eingabeLaeuft()).toBe(false);
+		localStorage.setItem('prosit-cart-draft-tisch-7', JSON.stringify([{ lineId: 'l1', qty: 1 }]));
+		expect(eingabeLaeuft()).toBe(true);
+	});
+});
+
+describe('Festgefahrenes Update heilen', () => {
+	beforeEach(() => sessionStorage.clear());
+
+	it('tut nichts ohne vorherigen Versuch', async () => {
+		const hart = vi.fn();
+		expect(await festgefahrenesUpdateHeilen(hart, 'B')).toBe(false);
+		expect(hart).not.toHaveBeenCalled();
+	});
+
+	it('räumt den Merker weg, wenn der neue Stand angekommen ist', async () => {
+		updateVersuchMerken('A');
+		const hart = vi.fn();
+		expect(await festgefahrenesUpdateHeilen(hart, 'B')).toBe(false);
+		expect(hart).not.toHaveBeenCalled();
+		expect(sessionStorage.getItem('prosit-update-versuch')).toBeNull();
+	});
+
+	it('frischt hart auf, wenn nach dem Versuch derselbe Stand läuft', async () => {
+		// Genau der Fall, für den es vorher einen Knopf brauchte: der Service
+		// Worker hat den alten Stand weitergereicht.
+		updateVersuchMerken('A');
+		const hart = vi.fn().mockResolvedValue(undefined);
+		expect(await festgefahrenesUpdateHeilen(hart, 'A')).toBe(true);
+		expect(hart).toHaveBeenCalledTimes(1);
+	});
+
+	it('frischt kein zweites Mal hart auf -- sonst lädt das Gerät endlos neu', async () => {
+		// Liefert der Server wirklich noch den alten Build, läge die Ursache
+		// nicht am Gerät. Eine Schleife machte es unbenutzbar.
+		updateVersuchMerken('A');
+		const hart = vi.fn().mockResolvedValue(undefined);
+		await festgefahrenesUpdateHeilen(hart, 'A');
+		updateVersuchMerken('A');
+		expect(await festgefahrenesUpdateHeilen(hart, 'A')).toBe(false);
+		expect(hart).toHaveBeenCalledTimes(1);
 	});
 });
