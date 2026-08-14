@@ -100,6 +100,43 @@ test('Größe und Ausrichtung wirken je Baustein und sind in der Vorschau zu seh
 	await expect(artikelZeile).toHaveCSS('text-align', 'center', { timeout: 15000 });
 });
 
+test('Unterstreichen, Invers und Doppeldruck wirken je Baustein', async ({ page }) => {
+	// Hands-on gewünscht 2026-08-14: "es sollen sämtliche gängige escpos
+	// formatierungen möglich sein". Geprüft wird die Wirkung in der Vorschau --
+	// dieselbe Kette, die auch die Bytes für den Drucker baut.
+	await zumBonEditor(page);
+	const artikelZeile = page.locator('.preview .zeile', { hasText: 'Currywurst' });
+	await expect(artikelZeile).not.toHaveClass(/invers/);
+
+	const artikelBlock = page.locator('.block', { hasText: 'Artikel' }).first();
+	await artikelBlock.getByLabel('Unterstrichen').selectOption('2');
+	await expect(artikelZeile).toHaveClass(/dick-unterstrichen/, { timeout: 15000 });
+
+	await artikelBlock.getByRole('checkbox', { name: 'Invers' }).check();
+	await expect(artikelZeile).toHaveClass(/invers/, { timeout: 15000 });
+
+	await artikelBlock.getByRole('checkbox', { name: 'Doppeldruck' }).check();
+	await expect(artikelZeile).toHaveClass(/doppelt/, { timeout: 15000 });
+});
+
+test('Ein QR-Code lässt sich hinzufügen und verschlüsselt ohne Zutun die Bon-Kennung', async ({ page }) => {
+	// Der Fall, für den ein Code auf einem Bon überhaupt Sinn ergibt:
+	// Abholschein einscannen statt Nummer abtippen.
+	await zumBonEditor(page);
+	await page.locator('#neuer-baustein').selectOption('qr');
+	await page.getByRole('button', { name: 'Baustein hinzufügen' }).click();
+
+	const codeZeile = page.locator('.preview .zeile.code');
+	await expect(codeZeile).toBeVisible({ timeout: 15000 });
+	await expect(codeZeile).toContainText('QR-Code');
+	// Die Beispiel-Kennung aus der Vorschau, ohne dass etwas eingetragen wurde.
+	await expect(codeZeile).toContainText('A3F2');
+
+	// Ein eigener Text ersetzt die Kennung.
+	await page.locator('.block', { hasText: 'QR-Code' }).last().getByLabel('Inhalt des Codes').fill('https://beispiel.test');
+	await expect(codeZeile).toContainText('https://beispiel.test', { timeout: 15000 });
+});
+
 test('Der zusammengeklickte Bon überlebt Speichern und Neuladen', async ({ page }) => {
 	await zumBonEditor(page);
 

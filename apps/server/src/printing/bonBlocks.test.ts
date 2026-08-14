@@ -20,7 +20,8 @@ const daten: BlockDaten = {
 	kennung: '#A3F2 · Manuel',
 	bedienung: 'Manuel',
 	bestellzeit: 'bestellt 13.08., 20:00',
-	druckzeit: 'gedruckt 13.08., 20:05'
+	druckzeit: 'gedruckt 13.08., 20:05',
+	code: 'A3F2'
 };
 
 const ticket: TicketData = {
@@ -62,6 +63,61 @@ describe('Bon-Bausteine', () => {
 		expect(ops).toContainEqual({ type: 'size', value: 3 });
 		expect(ops).toContainEqual({ type: 'bold', on: true });
 		expect(ops).toContainEqual({ type: 'align', value: 'center' });
+	});
+
+	describe('Die übrigen ESC/POS-Auszeichnungen', () => {
+		// Hands-on gewünscht 2026-08-14: "es sollen sämtliche gängige escpos
+		// formatierungen möglich sein".
+		it('trägt Unterstreichung, Invers und Doppeldruck je Baustein', () => {
+			const ops = bloeckeZuOps([block('artikel', { unterstrichen: 2, invers: true, doppelt: true })], daten, 32);
+			expect(ops).toContainEqual({ type: 'underline', value: 2 });
+			expect(ops).toContainEqual({ type: 'invert', on: true });
+			expect(ops).toContainEqual({ type: 'doubleStrike', on: true });
+		});
+
+		it('schaltet jede Auszeichnung hinter der Zeile wieder ab', () => {
+			// Der eigentliche Fallstrick: eine offen gelassene Auszeichnung färbt
+			// auf alle folgenden Zeilen ab, und das sieht man erst am Papier.
+			const ops = bloeckeZuOps(
+				[block('artikel', { unterstrichen: 1, invers: true, doppelt: true }), block('preis')],
+				daten,
+				32
+			);
+			const preisIndex = ops.findIndex((o) => o.type === 'text' && o.value.includes('6.50'));
+			const vorPreis = ops.slice(0, preisIndex);
+			expect(vorPreis).toContainEqual({ type: 'underline', value: 0 });
+			expect(vorPreis).toContainEqual({ type: 'invert', on: false });
+			expect(vorPreis).toContainEqual({ type: 'doubleStrike', on: false });
+		});
+
+		it('setzt die Schriftart je Baustein und danach auf die des Bons zurück', () => {
+			const ops = bloeckeZuOps([block('artikel', { schrift: 'b' }), block('preis')], daten, 32, 'a');
+			expect(ops).toContainEqual({ type: 'font', value: 'b' });
+			// Nach dem schmalen Baustein zurück auf A -- sonst schrumpft der Rest.
+			const preisIndex = ops.findIndex((o) => o.type === 'text' && o.value.includes('6.50'));
+			expect(ops.slice(0, preisIndex)).toContainEqual({ type: 'font', value: 'a' });
+		});
+
+		it('lässt eine gespeicherte Liste von vor der Erweiterung unverändert drucken', () => {
+			// Ohne die neuen Felder darf sich am Bon nichts ändern.
+			const alt = bloeckeLesen([{ typ: 'artikel', groesse: 1, fett: true, ausrichtung: 'left' }]);
+			const ops = bloeckeZuOps(alt, daten, 32);
+			expect(ops.some((o) => o.type === 'underline' || o.type === 'invert' || o.type === 'doubleStrike')).toBe(false);
+		});
+	});
+
+	describe('Codes', () => {
+		it('verschlüsselt ohne eigenen Text die Bon-Kennung', () => {
+			// Der Sinn eines Codes auf dem Abholschein: einscannen statt abtippen.
+			const ops = bloeckeZuOps([block('qr'), block('barcode')], daten, 32);
+			expect(ops).toContainEqual({ type: 'qr', data: 'A3F2', modul: 4 });
+			expect(ops).toContainEqual({ type: 'barcode', data: 'A3F2', hoehe: 40 });
+		});
+
+		it('nimmt stattdessen den eingetragenen Text -- etwa eine Adresse', () => {
+			const ops = bloeckeZuOps([block('qr', { text: 'https://prosit.example/speisekarte' })], daten, 32);
+			expect(ops).toContainEqual({ type: 'qr', data: 'https://prosit.example/speisekarte', modul: 4 });
+		});
 	});
 
 	it('zieht die Trennlinie über die übergebene Breite', () => {

@@ -187,6 +187,23 @@
 				{#each preview.zeilen as zeile, i (i)}
 					{#if zeile.art === 'leer'}
 						<div class="zeile leer">&nbsp;</div>
+					{:else if zeile.art === 'qr' || zeile.art === 'barcode'}
+						<!--
+							Kein echtes Codebild: die Vorschau zeigt, DASS dort ein Code
+							steht, wie viel Platz er nimmt und was er verschlüsselt. Ein
+							gezeichneter QR-Code würde eine Genauigkeit vortäuschen, die
+							erst der Drucker liefern kann.
+						-->
+						<div class="zeile code" style="text-align: {zeile.ausrichtung}">
+							<span
+								class="code-feld"
+								class:strich={zeile.art === 'barcode'}
+								style="--kante: {zeile.groesse}"
+							>
+								<span class="code-art">{zeile.art === 'qr' ? 'QR-Code' : 'Strichcode'}</span>
+								<span class="code-inhalt">{zeile.text}</span>
+							</span>
+						</div>
 					{:else}
 						<div
 							class="zeile"
@@ -194,6 +211,11 @@
 							class:fett={zeile.fett}
 							class:gross={zeile.groesse === 2}
 							class:sehr-gross={zeile.groesse === 3}
+							class:unterstrichen={zeile.unterstrichen === 1}
+							class:dick-unterstrichen={zeile.unterstrichen === 2}
+							class:invers={zeile.invers}
+							class:doppelt={zeile.doppelt}
+							class:schmal={zeile.schrift === 'b'}
 							style="text-align: {zeile.ausrichtung}"
 						>
 							{zeile.text}
@@ -359,8 +381,72 @@
 		line-height: 1.1;
 	}
 
+	.zeile.unterstrichen {
+		text-decoration: underline;
+		text-decoration-thickness: 1px;
+	}
+
+	.zeile.dick-unterstrichen {
+		text-decoration: underline;
+		text-decoration-thickness: 3px;
+	}
+
+	/* Weiß auf Schwarz -- der Papierstreifen bleibt weiß, die Zeile kehrt um.
+	   `inline-block` über einen inneren Rahmen wäre genauer, aber der Drucker
+	   schwärzt tatsächlich die ganze Zeilenbreite. */
+	.zeile.invers {
+		background: #111;
+		color: #fff;
+	}
+
+	/* Doppelanschlag ist kräftiger als fett, aber nicht breiter. */
+	.zeile.doppelt {
+		-webkit-text-stroke: 0.4px currentColor;
+	}
+
+	/* Schrift B ist schmaler -- mehr Zeichen je Zeile, kleinere Punkte. */
+	.zeile.schmal {
+		font-size: 0.78em;
+	}
+
 	.zeile.linie {
 		color: #555;
+	}
+
+	.zeile.code {
+		margin: var(--space-1) 0;
+	}
+
+	.code-feld {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 2px;
+		padding: var(--space-2);
+		border: 2px dashed #555;
+		color: #333;
+		/* Kantenlänge wächst mit der eingestellten Größe -- genau das, was die
+		   Modulgröße auf dem Papier bewirkt. */
+		min-width: calc(var(--kante) * 3.5em);
+		min-height: calc(var(--kante) * 3.5em);
+		justify-content: center;
+	}
+
+	/* Ein Strichcode ist breit und flach, kein Quadrat. */
+	.code-feld.strich {
+		min-height: calc(var(--kante) * 1.4em);
+		min-width: calc(var(--kante) * 8em);
+	}
+
+	.code-art {
+		font-size: 0.7em;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+	}
+
+	.code-inhalt {
+		font-weight: 700;
+		overflow-wrap: anywhere;
 	}
 
 	.zeile.leer {

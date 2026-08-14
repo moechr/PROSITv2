@@ -36,7 +36,9 @@
 		bestellzeit: 'Bestellzeit',
 		druckzeit: 'Druckzeit',
 		linie: 'Trennlinie',
-		leerzeile: 'Leerzeile'
+		leerzeile: 'Leerzeile',
+		qr: 'QR-Code',
+		barcode: 'Strichcode'
 	};
 
 	/** Reihenfolge im Hinzufügen-Menü: die häufigen zuerst. */
@@ -50,6 +52,8 @@
 		'bedienung',
 		'bestellzeit',
 		'druckzeit',
+		'qr',
+		'barcode',
 		'linie',
 		'leerzeile'
 	];
@@ -57,12 +61,20 @@
 	/** Bausteine ohne eigenen Text -- für sie sind Größe/Fett/Ausrichtung ohne Wirkung. */
 	const ohneDarstellung = new Set<BonBlockTyp>(['linie', 'leerzeile']);
 
+	/**
+	 * Codes tragen keine Schriftauszeichnung: fett oder unterstrichen wäre bei
+	 * einem QR-Code sinnlos, die Größe dagegen schon (sie bestimmt die
+	 * Kantenlänge auf dem Papier).
+	 */
+	const codes = new Set<BonBlockTyp>(['qr', 'barcode']);
+
 	let neuerTyp = $state<BonBlockTyp>('text');
 
 	function anlegen(typ: BonBlockTyp): BonBlock {
 		if (typ === 'tisch') return { typ, groesse: 2, fett: true, ausrichtung: 'center' };
 		if (typ === 'artikel') return { typ, groesse: 1, fett: true, ausrichtung: 'left' };
 		if (typ === 'text') return { typ, text: '', groesse: 1, fett: false, ausrichtung: 'center' };
+		if (codes.has(typ)) return { typ, text: '', groesse: 1, fett: false, ausrichtung: 'center' };
 		return { typ, groesse: 1, fett: false, ausrichtung: 'left' };
 	}
 
@@ -119,6 +131,18 @@
 						value={block.text ?? ''}
 						oninput={(e) => aendern(index, { text: e.currentTarget.value })}
 					/>
+				{:else if codes.has(block.typ)}
+					<input
+						type="text"
+						class="text-feld"
+						placeholder="Leer = Bon-Kennung (z. B. A3F2)"
+						aria-label="Inhalt des Codes"
+						value={block.text ?? ''}
+						oninput={(e) => aendern(index, { text: e.currentTarget.value })}
+					/>
+					{#if block.typ === 'barcode'}
+						<p class="hinweis">Strichcode CODE39: nur Ziffern, Großbuchstaben und <code>-.$/+%</code>. Alles andere wird weggelassen.</p>
+					{/if}
 				{/if}
 
 				{#if !ohneDarstellung.has(block.typ)}
@@ -148,14 +172,60 @@
 								<option value="right">Rechts</option>
 							</select>
 						</label>
-						<label class="fett">
-							<input
-								type="checkbox"
-								checked={block.fett}
-								onchange={(e) => aendern(index, { fett: e.currentTarget.checked })}
-							/>
-							Fett
-						</label>
+						{#if !codes.has(block.typ)}
+							<label>
+								<span class="sr-only">Unterstrichen</span>
+								<select
+									aria-label="Unterstrichen"
+									value={block.unterstrichen ?? 0}
+									onchange={(e) =>
+										aendern(index, { unterstrichen: Number(e.currentTarget.value) as 0 | 1 | 2 })}
+								>
+									<option value={0}>Nicht unterstrichen</option>
+									<option value={1}>Unterstrichen</option>
+									<option value={2}>Dick unterstrichen</option>
+								</select>
+							</label>
+							<label>
+								<span class="sr-only">Schriftart</span>
+								<select
+									aria-label="Schriftart"
+									value={block.schrift ?? ''}
+									onchange={(e) =>
+										aendern(index, {
+											schrift: (e.currentTarget.value || undefined) as 'a' | 'b' | undefined
+										})}
+								>
+									<option value="">Schrift wie Bon</option>
+									<option value="a">Schrift A (breit)</option>
+									<option value="b">Schrift B (schmal)</option>
+								</select>
+							</label>
+							<label class="fett">
+								<input
+									type="checkbox"
+									checked={block.fett}
+									onchange={(e) => aendern(index, { fett: e.currentTarget.checked })}
+								/>
+								Fett
+							</label>
+							<label class="fett">
+								<input
+									type="checkbox"
+									checked={block.invers ?? false}
+									onchange={(e) => aendern(index, { invers: e.currentTarget.checked })}
+								/>
+								Invers
+							</label>
+							<label class="fett">
+								<input
+									type="checkbox"
+									checked={block.doppelt ?? false}
+									onchange={(e) => aendern(index, { doppelt: e.currentTarget.checked })}
+								/>
+								Doppeldruck
+							</label>
+						{/if}
 					</div>
 				{/if}
 			</li>
@@ -258,6 +328,17 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-1);
+	}
+
+	.hinweis {
+		margin: 0;
+		font-size: 0.8rem;
+		color: var(--color-text-muted, inherit);
+		opacity: 0.8;
+	}
+
+	.hinweis code {
+		font-family: ui-monospace, monospace;
 	}
 
 	.leer {

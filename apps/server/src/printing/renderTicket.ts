@@ -245,10 +245,11 @@ export function renderTicket(data: TicketData, settings: BonSettings, storno = f
 			.join(' · '),
 		bedienung: data.waiterName,
 		bestellzeit: `bestellt ${formatDateTime(data.orderedAt)}`,
-		druckzeit: `gedruckt ${formatDateTime(data.printedAt)}`
+		druckzeit: `gedruckt ${formatDateTime(data.printedAt)}`,
+		code: data.shortLineId
 	};
 
-	ops.push(...bloeckeZuOps(bonBloecke(settings), daten, breite));
+	ops.push(...bloeckeZuOps(bonBloecke(settings), daten, breite, settings.font));
 
 	if (storno) {
 		// Noch einmal am Ende: wer den Zettel von unten aus dem Drucker zieht,

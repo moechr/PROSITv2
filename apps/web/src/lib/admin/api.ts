@@ -267,15 +267,26 @@ export type BonBlockTyp =
 	| 'bestellzeit'
 	| 'druckzeit'
 	| 'linie'
-	| 'leerzeile';
+	| 'leerzeile'
+	| 'qr'
+	| 'barcode';
 
 export interface BonBlock {
 	typ: BonBlockTyp;
-	/** Nur für 'text' -- bei allen anderen kommt der Inhalt aus der Bestellung. */
+	/**
+	 * Nur für 'text' -- bei allen anderen kommt der Inhalt aus der Bestellung.
+	 * Bei 'qr'/'barcode' ersetzt ein Eintrag hier die Bon-Kennung.
+	 */
 	text?: string;
 	groesse: 1 | 2 | 3;
 	fett: boolean;
 	ausrichtung: 'left' | 'center' | 'right';
+	/** Die übrigen ESC/POS-Auszeichnungen; fehlend heißt aus. */
+	unterstrichen?: 0 | 1 | 2;
+	invers?: boolean;
+	doppelt?: boolean;
+	/** Schriftart nur für diesen Baustein; ohne Angabe die des Bons. */
+	schrift?: 'a' | 'b';
 }
 
 async function ok(res: Response, fallback: string): Promise<Response> {
@@ -344,7 +355,11 @@ export interface VorschauZeile {
 	groesse: 1 | 2 | 3;
 	fett: boolean;
 	ausrichtung: 'left' | 'center' | 'right';
-	art: 'text' | 'linie' | 'leer';
+	art: 'text' | 'linie' | 'leer' | 'qr' | 'barcode';
+	unterstrichen: 0 | 1 | 2;
+	invers: boolean;
+	doppelt: boolean;
+	schrift: 'a' | 'b';
 }
 
 export interface BonVorschau {

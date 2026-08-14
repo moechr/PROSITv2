@@ -1,4 +1,4 @@
-import type { Align, EscPosOp, Groesse } from './escpos.js';
+import { code39Tauglich, type Align, type EscPosOp, type Groesse, type Schriftart, type Unterstrichen } from './escpos.js';
 
 const STANDARD_BREITE = 32; // 58mm, Schrift A -- Vorgabe, wenn der Aufrufer nichts sagt.
 
@@ -18,8 +18,18 @@ export interface VorschauZeile {
 	groesse: Groesse;
 	fett: boolean;
 	ausrichtung: Align;
-	/** Trennlinien und Leerzeilen sind keine Textzeilen -- der Client stellt sie anders dar. */
-	art: 'text' | 'linie' | 'leer';
+	/**
+	 * Codes sind keine Textzeilen: der Client zeichnet ein Feld in der Größe,
+	 * die der Code auf dem Papier einnimmt, mit den verschlüsselten Daten
+	 * darunter. Ein echtes QR-Bild wäre eine Genauigkeit, die die Vorschau
+	 * nicht halten kann -- was zählt, ist "steht da einer, wie groß, mit
+	 * welchem Inhalt".
+	 */
+	art: 'text' | 'linie' | 'leer' | 'qr' | 'barcode';
+	unterstrichen: Unterstrichen;
+	invers: boolean;
+	doppelt: boolean;
+	schrift: Schriftart;
 }
 
 /**
@@ -38,9 +48,40 @@ export function renderPreviewLines(ops: EscPosOp[], zeilenbreite = STANDARD_BREI
 	let align: Align = 'left';
 	let bold = false;
 	let groesse: Groesse = 1;
+	let unterstrichen: Unterstrichen = 0;
+	let invers = false;
+	let doppelt = false;
+	let schrift: Schriftart = 'a';
+
+	/** Eine Zeile mit dem gerade gültigen Zustand -- Abweichungen als Argument. */
+	function zeile(text: string, art: VorschauZeile['art'], abweichung: Partial<VorschauZeile> = {}): VorschauZeile {
+		return {
+			text,
+			groesse,
+			fett: bold,
+			ausrichtung: align,
+			art,
+			unterstrichen,
+			invers,
+			doppelt,
+			schrift,
+			...abweichung
+		};
+	}
 
 	for (const op of ops) {
 		switch (op.type) {
+			case 'init':
+				// ESC @ setzt alles zurück -- sonst schleppt die Vorschau eine
+				// Auszeichnung über den Bon-Anfang hinweg mit.
+				align = 'left';
+				bold = false;
+				groesse = 1;
+				unterstrichen = 0;
+				invers = false;
+				doppelt = false;
+				schrift = 'a';
+				break;
 			case 'align':
 				align = op.value;
 				break;
@@ -53,21 +94,57 @@ export function renderPreviewLines(ops: EscPosOp[], zeilenbreite = STANDARD_BREI
 			case 'size':
 				groesse = op.value;
 				break;
-			case 'text':
-				zeilen.push({ text: op.value, groesse, fett: bold, ausrichtung: align, art: 'text' });
+			case 'font':
+				schrift = op.value;
 				break;
+			case 'underline':
+				unterstrichen = op.value;
+				break;
+			case 'invert':
+				invers = op.on;
+				break;
+			case 'doubleStrike':
+				doppelt = op.on;
+				break;
+			case 'text':
+				zeilen.push(zeile(op.value, 'text'));
+				break;
+			case 'qr':
+				// Die Modulgröße bestimmt die Kantenlänge auf dem Papier -- als
+				// Größe 1-3 zurückgerechnet, damit die Darstellung sie zeigen kann.
+				zeilen.push(zeile(op.data, 'qr', { groesse: klemme(Math.round(op.modul / 4)) }));
+				break;
+			case 'barcode': {
+				// Denselben Filter wie der Druck anwenden: was das Gerät wegwirft,
+				// darf die Vorschau nicht zeigen.
+				const nutz = code39Tauglich(op.data);
+				if (nutz) zeilen.push(zeile(nutz, 'barcode', { groesse: klemme(Math.round(op.hoehe / 40)) }));
+				break;
+			}
 			case 'rule':
-				zeilen.push({
-					text: '-'.repeat(op.breite ?? zeilenbreite),
-					groesse: 1,
-					fett: false,
-					ausrichtung: 'left',
-					art: 'linie'
-				});
+				zeilen.push(
+					zeile('-'.repeat(op.breite ?? zeilenbreite), 'linie', {
+						groesse: 1,
+						fett: false,
+						ausrichtung: 'left',
+						unterstrichen: 0,
+						invers: false,
+						doppelt: false
+					})
+				);
 				break;
 			case 'feed':
 				for (let i = 0; i < op.lines; i++) {
-					zeilen.push({ text: '', groesse: 1, fett: false, ausrichtung: 'left', art: 'leer' });
+					zeilen.push(
+						zeile('', 'leer', {
+							groesse: 1,
+							fett: false,
+							ausrichtung: 'left',
+							unterstrichen: 0,
+							invers: false,
+							doppelt: false
+						})
+					);
 				}
 				break;
 		}
@@ -75,11 +152,17 @@ export function renderPreviewLines(ops: EscPosOp[], zeilenbreite = STANDARD_BREI
 	return zeilen;
 }
 
+function klemme(wert: number): Groesse {
+	return wert >= 3 ? 3 : wert === 2 ? 2 : 1;
+}
+
 export function renderPreviewText(ops: EscPosOp[], zeilenbreite = STANDARD_BREITE): string {
 	const lines: string[] = [];
 	let align: Align = 'left';
 	let bold = false;
 	let groesse: Groesse = 1;
+	let unterstrichen: Unterstrichen = 0;
+	let invers = false;
 	const LINE_WIDTH = zeilenbreite;
 
 	function pushLine(raw: string) {
@@ -94,6 +177,11 @@ export function renderPreviewText(ops: EscPosOp[], zeilenbreite = STANDARD_BREIT
 		if (groesse === 2) text = text.toUpperCase();
 		if (groesse >= 3) text = text.toUpperCase().split('').join(' ');
 		if (bold) text = `**${text}**`;
+		// Auszeichnungen, die es im Klartext nicht gibt, als Marker -- wie schon
+		// bei fett. Diese Vorschau bleibt eine Skizze; die tatsächliche
+		// Darstellung liefert renderPreviewLines().
+		if (unterstrichen) text = `_${text}_`;
+		if (invers) text = `[${text}]`;
 		if (align === 'center') {
 			const pad = Math.max(0, Math.floor((LINE_WIDTH - text.length) / 2));
 			text = ' '.repeat(pad) + text;
@@ -122,9 +210,27 @@ export function renderPreviewText(ops: EscPosOp[], zeilenbreite = STANDARD_BREIT
 				// Für die Klartext-Vorschau ohne Belang -- die Breite steckt in
 				// `zeilenbreite`, die der Aufrufer aus Papier und Schrift bildet.
 				break;
+			case 'underline':
+				unterstrichen = op.value;
+				break;
+			case 'invert':
+				invers = op.on;
+				break;
+			case 'doubleStrike':
+				// Im Klartext nicht von fett zu unterscheiden -- ein eigener Marker
+				// würde mehr Genauigkeit vortäuschen als die Skizze hat.
+				break;
 			case 'text':
 				pushLine(op.value);
 				break;
+			case 'qr':
+				lines.push(`[QR: ${op.data}]`);
+				break;
+			case 'barcode': {
+				const nutz = code39Tauglich(op.data);
+				if (nutz) lines.push(`[Strichcode: ${nutz}]`);
+				break;
+			}
 			case 'rule':
 				lines.push('-'.repeat(op.breite ?? LINE_WIDTH));
 				break;

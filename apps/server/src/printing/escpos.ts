@@ -48,6 +48,12 @@ export type Groesse = 1 | 2 | 3;
  */
 export type Schriftart = 'a' | 'b';
 
+/**
+ * Unterstreichung: 0 = aus, 1 = ein Punkt stark, 2 = zwei Punkte stark
+ * (`ESC - n`). Mehr Stufen kennt der Standard nicht.
+ */
+export type Unterstrichen = 0 | 1 | 2;
+
 /** Zeichen pro Zeile, je nach Papier und Schriftart -- Grundlage für Trennlinien. */
 export function zeichenProZeile(papierbreiteMm: 58 | 80, schrift: Schriftart): number {
 	// Praxiswerte der Epson-TM-Reihe: 58mm/Schrift A = 32, Schrift B = 42;
@@ -74,10 +80,60 @@ export type EscPosOp =
 	| { type: 'doubleSize'; on: boolean }
 	| { type: 'size'; value: Groesse }
 	| { type: 'font'; value: Schriftart }
+	| { type: 'underline'; value: Unterstrichen }
+	/** Weiß auf Schwarz (`GS B`) -- auf Thermopapier die kräftigste Hervorhebung überhaupt. */
+	| { type: 'invert'; on: boolean }
+	/** Doppelanschlag (`ESC G`): etwas kräftiger als fett, auf manchen Geräten der einzige sichtbare Unterschied. */
+	| { type: 'doubleStrike'; on: boolean }
 	| { type: 'text'; value: string }
 	| { type: 'feed'; lines: number }
 	| { type: 'rule'; breite?: number }
+	/** QR-Code (`GS ( k`). `modul` ist die Punktgröße je Modul, 1-16. */
+	| { type: 'qr'; data: string; modul: number }
+	/** Strichcode CODE39 (`GS k`). `hoehe` in Punkten. */
+	| { type: 'barcode'; data: string; hoehe: number }
 	| { type: 'cut' };
+
+/**
+ * CODE39 kann nur Großbuchstaben, Ziffern und ein paar Sonderzeichen. Alles
+ * andere wird entfernt, statt es dem Drucker zu überlassen -- der druckt sonst
+ * je nach Modell einen unlesbaren oder gar keinen Code, und beides fällt erst
+ * am Papier auf.
+ */
+export function code39Tauglich(data: string): string {
+	return data
+		.toUpperCase()
+		.split('')
+		.filter((z) => /[0-9A-Z $%+\-./]/.test(z))
+		.join('');
+}
+
+/** `GS ( k`-Rahmen: pL/pH ist die Länge von (cn fn + Nutzdaten). */
+function gsK(cn: number, fn: number, rest: number[]): Buffer {
+	const len = rest.length + 2;
+	return Buffer.from([GS, 0x28, 0x6b, len & 0xff, (len >> 8) & 0xff, cn, fn, ...rest]);
+}
+
+/**
+ * QR-Code als Byte-Folge: Modell wählen, Modulgröße setzen, Fehlerkorrektur
+ * setzen, Daten in den Symbolspeicher legen, drucken. Genau diese fünf
+ * Schritte in dieser Reihenfolge verlangt der Standard -- ein einzelner
+ * Befehl reicht nicht.
+ */
+function qrBytes(data: string, modul: number): Buffer {
+	const nutz = Buffer.from(data, 'latin1');
+	const groesse = Math.min(16, Math.max(1, Math.round(modul)));
+	return Buffer.concat([
+		gsK(49, 65, [50, 0]), // Modell 2
+		gsK(49, 67, [groesse]), // Modulgröße
+		// Fehlerkorrektur M (48=L, 49=M, 50=Q, 51=H): ein Bon wird nass, geknickt
+		// und schräg gescannt -- L wäre zu wenig, H kostet unnötig Fläche.
+		gsK(49, 69, [49]),
+		gsK(49, 80, [48, ...nutz]), // Daten ablegen
+		gsK(49, 81, [48]) // drucken
+	]);
+}
+
 
 /**
  * `asciiOnly` schreibt Umlaute um (ä -> ae) statt sich auf die Zeichentabelle
@@ -117,6 +173,37 @@ export function buildEscPosBytes(ops: EscPosOp[], asciiOnly = true): Buffer {
 				// ESC M n -- 0 = Schrift A, 1 = Schrift B.
 				chunks.push(Buffer.from([ESC, 0x4d, op.value === 'b' ? 1 : 0]));
 				break;
+			case 'underline':
+				// ESC - n -- 0 aus, 1 einfach, 2 doppelt stark.
+				chunks.push(Buffer.from([ESC, 0x2d, op.value]));
+				break;
+			case 'invert':
+				// GS B n -- Schwarz/Weiß getauscht.
+				chunks.push(Buffer.from([GS, 0x42, op.on ? 1 : 0]));
+				break;
+			case 'doubleStrike':
+				// ESC G n -- derselbe Text zweimal angeschlagen.
+				chunks.push(Buffer.from([ESC, 0x47, op.on ? 1 : 0]));
+				break;
+			case 'qr':
+				chunks.push(qrBytes(op.data, op.modul));
+				break;
+			case 'barcode': {
+				const nutz = code39Tauglich(op.data);
+				// Ohne verwertbare Zeichen gar nichts drucken -- ein leerer
+				// Strichcode ist schlimmer als keiner: er sieht nach Fehler aus.
+				if (!nutz) break;
+				chunks.push(
+					Buffer.from([GS, 0x68, Math.min(255, Math.max(1, Math.round(op.hoehe)))]), // GS h: Höhe
+					Buffer.from([GS, 0x77, 2]), // GS w: Modulbreite
+					Buffer.from([GS, 0x48, 2]), // GS H: Klartext unter den Code
+					// GS k m n d1..dn, m=69 -> CODE39 mit Längenangabe. Start-/
+					// Stoppzeichen (*) setzt das Gerät selbst.
+					Buffer.from([GS, 0x6b, 69, nutz.length]),
+					Buffer.from(nutz, 'latin1')
+				);
+				break;
+			}
 			case 'text':
 				chunks.push(Buffer.from(sanitizeForPrinter(op.value, { asciiOnly }) + '\n', 'latin1'));
 				break;
@@ -124,7 +211,12 @@ export function buildEscPosBytes(ops: EscPosOp[], asciiOnly = true): Buffer {
 				chunks.push(Buffer.from([ESC, 0x64, op.lines]));
 				break;
 			case 'rule':
-				chunks.push(Buffer.from('-'.repeat(32) + '\n', 'latin1'));
+				// Die Breite kommt vom Aufrufer (Papier + Schriftart). Vorher stand
+				// hier fest 32 -- auf 80-mm-Papier zeigte die Vorschau damit eine
+				// 48 Zeichen lange Linie, gedruckt wurden 32. Beide Vorschau-
+				// Funktionen rechneten von Anfang an mit `breite`, nur der echte
+				// Druck nicht.
+				chunks.push(Buffer.from('-'.repeat(op.breite ?? 32) + '\n', 'latin1'));
 				break;
 			case 'cut':
 				// GS V 1 -- Partial Cut, gängigster Wert bei Epson-TM-Geräten.

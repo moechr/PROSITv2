@@ -610,12 +610,20 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 						'bestellzeit',
 						'druckzeit',
 						'linie',
-						'leerzeile'
+						'leerzeile',
+						'qr',
+						'barcode'
 					]),
 					text: z.string().optional(),
 					groesse: z.union([z.literal(1), z.literal(2), z.literal(3)]),
 					fett: z.boolean(),
-					ausrichtung: z.enum(['left', 'center', 'right'])
+					ausrichtung: z.enum(['left', 'center', 'right']),
+					// Die uebrigen Auszeichnungen sind optional, damit ein Client von
+					// vor dieser Erweiterung weiterhin gueltige Listen schickt.
+					unterstrichen: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
+					invers: z.boolean().optional(),
+					doppelt: z.boolean().optional(),
+					schrift: z.enum(['a', 'b']).optional()
 				})
 			)
 			.default([])
