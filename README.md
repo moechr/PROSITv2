@@ -4,6 +4,12 @@ Robustes Bestellsystem für Vereinsfeste – Neuentwicklung als Ersatz für das 
 
 Kein Kassenmodul, keine TSE-Anbindung, kein NFC-Login. Der Fokus liegt ausschließlich auf einem verlässlichen Bestell-, Küchen- und Thekensystem, das WLAN-Aussetzer, Serverausfälle und gleichzeitige Bestellungen auf die letzte verfügbare Einheit ohne Datenverlust und ohne Duplikate übersteht.
 
+## Handbücher
+
+- **[Benutzerhandbuch](docs/handbuch-benutzer.md)** — Bedienung für Bedienung, Ausgabe, Kasse und Verwaltung, mit Bildern.
+- **[Technisches Handbuch](docs/handbuch-technik.md)** — wie das System funktioniert: Abläufe, Datenwege, Betrieb.
+- **[Architektur](docs/architecture.md)** — das Entscheidungs-Logbuch: *warum* es so gebaut ist.
+
 ## Status
 
 `apps/web` (SvelteKit) und `apps/server` (Fastify + Postgres) sind verdrahtet: Bestellen, Warenkorb-Positionsbearbeitung, Bestellstatus je Tisch und Stationsansicht laufen gegen die echte, idempotente Bestell-API samt atomarem Bestands-Check (siehe [apps/server/README.md](apps/server/README.md)). Noch offen: SSE (Ebene 4) — Status/Stationsansichten pollen aktuell alle 4s statt live per Push; der Zahldialog ist bewusst nur Konzept (Ebene 1), noch nicht gebaut. Details: [docs/architecture.md](docs/architecture.md).

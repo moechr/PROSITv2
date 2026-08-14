@@ -123,7 +123,7 @@
 				<span>Bausteine</span>
 				<p class="hint">
 					Reihenfolge von oben nach unten — genau so kommt der Bon aus dem Drucker. Jeder Baustein trägt seine eigene
-					Größe, Ausrichtung und Fettschrift.
+					Größe, Ausrichtung und Auszeichnung: fett, unterstrichen, invers, Doppeldruck, Schriftart.
 				</p>
 				<BonBlockEditor
 					blocks={settings.blocks}

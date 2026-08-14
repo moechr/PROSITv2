@@ -1,0 +1,492 @@
+# PROSIT — Technisches Handbuch
+
+Wie PROSIT funktioniert: Abläufe, Datenwege, Betrieb.
+
+Dieses Handbuch beschreibt den **Ist-Zustand**. Es ist nicht `docs/architecture.md` — das ist ein
+Entscheidungs-Logbuch, chronologisch nach Ebenen geordnet, und beantwortet **warum** etwas so gebaut
+ist. Hier steht, **wie** es sich verhält. Wo eine Entscheidung den Ausschlag gibt, verweise ich auf
+die Ebene dort, statt sie noch einmal zu erzählen.
+
+Aus diesem Handbuch ist das [Benutzerhandbuch](handbuch-benutzer.md) abgeleitet — es erklärt
+dieselben Abläufe für die Bedienung, mit Bildern und ohne Innenleben.
+
+## Inhalt
+
+1. [Was PROSIT ist](#1-was-prosit-ist)
+2. [Die Bestandteile](#2-die-bestandteile)
+3. [Rollen und Ansichten](#3-rollen-und-ansichten)
+4. [Der Weg einer Bestellung](#4-der-weg-einer-bestellung)
+5. [Offline: die Outbox](#5-offline-die-outbox)
+6. [Ausverkauft](#6-ausverkauft)
+7. [Ausgabestellen](#7-ausgabestellen)
+8. [Bezahlen](#8-bezahlen)
+9. [Drucken](#9-drucken)
+10. [Der Bon-Baukasten](#10-der-bon-baukasten)
+11. [Echtzeit: SSE](#11-echtzeit-sse)
+12. [Datenmodell](#12-datenmodell)
+13. [Einstellungen](#13-einstellungen)
+14. [Betrieb](#14-betrieb)
+15. [Wenn etwas ausfällt](#15-wenn-etwas-ausfällt)
+16. [Entwicklung und Tests](#16-entwicklung-und-tests)
+
+---
+
+## 1. Was PROSIT ist
+
+PROSIT ist ein Bestell- und Abrechnungssystem für ein Vereinsfest. Bedienungen nehmen an Tischen
+Bestellungen auf, Küche und Ausschank sehen sie sofort, es entstehen Bons zum Austragen, und am Ende
+wird kassiert.
+
+Der eine Satz, aus dem sich fast alles Übrige ergibt:
+
+> **Eine aufgenommene Bestellung darf nicht verloren gehen — auch dann nicht, wenn das Netz weg ist,
+> der Akku leer wird oder jemand die App abschießt.**
+
+Deshalb schreibt das Bediengerät jede Bestellung zuerst in eine **lokale Warteschlange (Outbox)** und
+erst danach zum Server. Deshalb ist die Weboberfläche eine **PWA**, die vollständig offline startet.
+Und deshalb liegen die Druckaufträge in der **Datenbank** statt im Speicher eines Geräts.
+
+Ein Server bedient genau **ein laufendes Fest**. Es gibt keine Event-Auswahl, kein Mandantenmodell.
+
+## 2. Die Bestandteile
+
+Drei eigenständige Projekte im selben Verzeichnis, bewusst **ohne** npm-Workspaces — jedes hat seine
+eigenen Abhängigkeiten und wird für sich gebaut:
+
+| Verzeichnis | Was es ist | Läuft wo |
+|---|---|---|
+| `apps/server` | Fastify 5 + Zod, Postgres | auf dem Festserver |
+| `apps/web` | SvelteKit 5 (Runes), als PWA gebaut | im Browser jedes Geräts |
+| `apps/print-agent` | Node-Prozess, holt Druckaufträge ab | am Rechner mit dem Drucker |
+
+Dazu, außerhalb dieses Repos:
+
+- **Postgres** — die einzige Quelle der Wahrheit.
+- **`d:\dev\escpos-emulator`** — ein ESC/POS-Emulator in Rust. Er nimmt Druckaufträge über TCP
+  entgegen und zeigt den Bon, wie ihn ein echter Thermodrucker setzen würde. Damit lässt sich die
+  ganze Druckkette ohne Hardware prüfen (siehe [Drucken](#9-drucken)).
+
+### Wo was liegt
+
+```
+apps/server/src/
+  routes/        HTTP-Endpunkte (orders, printing, admin, reports, backup, …)
+  orders/        Buchungslogik (bookOrder: Bestand, Ausverkauft, Anhängen)
+  printing/      Bon-Rendering, ESC/POS-Bytes, Spooler, Warteschlange
+  events/        Ereignisbus für SSE
+  db.ts          Verbindungspool
+  db/migrations/ Nummerierte SQL-Dateien, über Dateinamen verfolgt
+
+apps/web/src/
+  routes/        Ansichten, nach Rollen gruppiert: (bedienung) (kasse) (station) (verwaltung)
+  lib/outbox/    Die lokale Warteschlange samt IndexedDB
+  lib/orderstate/Ableitung des Zustands einer Position
+  lib/admin/     API-Aufrufe der Verwaltung
+  lib/components/Geteilte Bausteine
+```
+
+## 3. Rollen und Ansichten
+
+Angemeldet wird auf der Startseite: **Name aus der Personalliste + Ansicht**. Es gibt bewusst
+**keine echte Authentifizierung** — das ist ein dokumentierter, offener Punkt (siehe
+`architecture.md`, „Bewusst weggelassen"). Die einzige Schranke ist ein **PIN vor der Verwaltung**,
+und der schützt gegen Verirren, nicht gegen Angriff.
+
+| Ansicht | Route | Wofür |
+|---|---|---|
+| Bedienung | `/tables`, `/tables/[id]`, `/my-orders` | Bestellungen aufnehmen, eigene Bestellungen verfolgen |
+| Ausgabe (Station) | `/station`, `/station/[id]` | Offene Positionen abarbeiten |
+| POS-Kasse | `/kasse` | Verkauf über den Tresen, ohne Tisch |
+| Verwaltung | `/verwaltung/…` | Einrichtung, Auswertung, Geräte, Sicherung |
+
+Die gewählte Rolle steht im Gerät (`session.svelte.ts`), nicht auf dem Server. Ein Gerät kann
+jederzeit wechseln.
+
+## 4. Der Weg einer Bestellung
+
+```
+Bedienung tippt                Server                          Ausgabe
+─────────────────              ──────────────────              ──────────────
+Warenkorb
+  │
+  └─ „Absenden"
+       │
+       ├─► Outbox (IndexedDB)  ─── POST /orders ───►  bookOrder()
+       │   Zustand: wartend                             ├─ Bestand prüfen/abbuchen
+       │                                                ├─ Position: gebucht | ausverkauft
+       │                                                └─ Ereignis „orders"
+       │                                                        │
+       │◄── Antwort je Position ────────────────────────────────┤
+       │    gebucht / ausverkauft                               │
+       │                                                        └──► SSE ──► Stationsansicht
+       └─ Zustand: bestätigt (oder abgelehnt)
+```
+
+Wichtig an dieser Kette:
+
+1. **Die Outbox kommt vor dem Netz.** Der Warenkorb wird lokal zu einer Bestellung mit eigener UUID,
+   bevor irgendein Byte den Server sieht. Die UUID kommt vom Gerät — damit ist ein erneutes Senden
+   ungefährlich (`POST /orders` ist idempotent über die Bestell-ID).
+2. **Jede Position wird einzeln beschieden.** Eine ausverkaufte Position lässt die anderen Positionen
+   derselben Bestellung stehen. Es gibt kein „alles oder nichts".
+3. **Das Ereignis wird erst beim Commit veröffentlicht** (`commitAndPublish`). Ein Rollback
+   veröffentlicht nichts — die Ausgabe sieht nie eine Bestellung, die es nicht gibt.
+
+### Nachträglich anhängen
+
+`POST /orders/:id/lines` hängt Positionen an eine **bestehende** Bestellung. Das ist der Weg für den
+Ersatzartikel nach „ausverkauft": Der Ersatz gehört zum selben Vorgang. Ein zweiter `POST /orders`
+würde der Ausgabe zwei Bestellungen für einen Tisch zeigen, und der Zusammenhang wäre weg.
+
+## 5. Offline: die Outbox
+
+Die Outbox (`lib/outbox/`) ist ein Zustandsautomat je Bestellung, gespeichert in **IndexedDB**:
+
+```
+Entwurf ──► Wartend ──► Übertragen ──┬──► Bestätigt
+              ▲                      │
+              └──────────────────────┴──► Abgelehnt   (ausverkauft)
+                   Netzfehler
+```
+
+- **Wartend** ist ein *Netzproblem*. Es wird automatisch erneut versucht, mit Backoff
+  (1,5 s bis 20 s), zusätzlich sofort bei `online` und beim Zurückkehren in den Vordergrund.
+- **Abgelehnt** ist eine *Serverentscheidung*. Sie wird **nie** automatisch wiederholt. Die Bedienung
+  muss entscheiden: entfernen, oder Ersatz buchen.
+- Beim Start werden Bestellungen im Zustand „Übertragen" auf „Wartend" zurückgesetzt. Die App wurde
+  mitten in einer Übertragung geschlossen; das als Erfolg zu werten wäre geraten.
+
+### Was offline noch geht
+
+Die Anwendung ist als PWA mit Workbox gebaut (`generateSW`). Die App-Hülle liegt im Precache, dazu
+`navigateFallback` auf `/` — die App startet also auch ohne Netz, auf **jeder** Unterseite.
+
+| Offline verfügbar | Nicht verfügbar |
+|---|---|
+| App starten, Rolle wählen | Aktuelle Bestände |
+| Speisekarte (zwischengespeichert) | Fremde Bestellungen, Stationsansicht |
+| Bestellungen aufnehmen und in die Outbox legen | Bezahlen |
+| Eigene Bestellungen in „Meine Bestellungen" | Verwaltung |
+
+Damit das nicht raten lässt, erklärt `offlineErklaerung.ts` an **jeder** betroffenen Stelle in
+Klartext, was der Offline-Zustand dort bedeutet — nicht bloß ein Symbol in der Ecke.
+
+Die Personalliste wird lokal zwischengespeichert (`staffCache.ts`), sonst hinge die Anmeldung nach
+einem Kaltstart ohne Netz endlos. Alle Netzaufrufe laufen über `fetchWithTimeout.ts`; ein Aufruf ohne
+Zeitgrenze ist im Festbetrieb ein hängender Bildschirm.
+
+## 6. Ausverkauft
+
+Bestand hängt an **Zutaten** (`product_ingredients`), nicht am fertigen Gericht: Eine Bratwurst im
+Brötchen verbraucht eine Wurst und ein Brötchen. Nur Zutaten haben eine gepflegte `stock`-Spalte.
+`stock = NULL` heißt „keine Bestandsführung" (Fassbier).
+
+Beim Buchen werden die betroffenen Produkte mit `select … for update` gesperrt. Zwei Bedienungen, die
+gleichzeitig das letzte Stück bestellen: Eine gewinnt (`gebucht`), die andere bekommt `ausverkauft`.
+
+Ist `allow_oversell` gesetzt, wird trotzdem gebucht — für Feste, die lieber nachliefern als absagen.
+
+**Was die Bedienung sieht:** In „Meine Bestellungen" wird die betroffene Position deutlich
+hervorgehoben, mit Handlungsaufforderung. Möglich sind:
+
+- **Einzelne Position stornieren** — der Rest der Bestellung bleibt.
+- **Ersatzartikel buchen** — landet über `POST /orders/:id/lines` in **derselben** Bestellung.
+- Wurde bereits bezahlt, wird der **Rückerstattungsbetrag** angezeigt (`refundAck.ts`), damit an der
+  Kasse nicht gerechnet werden muss.
+
+## 7. Ausgabestellen
+
+Eine **Station** ist eine Ausgabestelle: Küche, Grill, Ausschank. Produkte werden ihr über
+`product_stations` zugeordnet (Verwaltung → Zuordnung). Eine Position erscheint genau bei der
+Station, die sie herstellt.
+
+Die Stationsansicht (`/station/[id]`) hat zwei Darstellungen:
+
+- **Tischweise** — was gehört zu Tisch 7?
+- **Gruppiert** — wie viele Currywürste insgesamt? Für die Zubereitung.
+
+Auf schmalen Geräten reicht die Breite nicht für beides, deshalb wird dort umgeschaltet statt
+nebeneinandergestellt.
+
+Jede Station hat einen **Bon-Modus** (`stations.bon_mode`):
+
+| Wert | Bedeutung |
+|---|---|
+| `fertigstellung` | Standard. Der Bon läuft heraus, wenn die Position abgeschlossen wird — als Laufzettel zum Austragen. |
+| `eingang` | Arbeitsbon: Der Bon läuft beim Eintreffen der Bestellung heraus. |
+| `kein` | Rein digitale Bearbeitung, es entsteht kein Druckauftrag. |
+
+Zwei weitere Einstellungen wirken hier:
+
+- **Kurze Halte-Pause vor dem Nachrücken** (`grace_hold_enabled`) — verhindert, dass eine gerade
+  abgehakte Zeile sofort verschwindet und die Finger auf der falschen Zeile landen.
+- **Unbedruckte Positionen bleiben sichtbar** (`keep_unprinted_visible`) — eine abgeschlossene, aber
+  noch nicht gedruckte Position verschwindet nicht aus dem Blick.
+
+## 8. Bezahlen
+
+Bezahlt wird tischweise (`/tables/[id]`) oder direkt an der POS-Kasse (`/kasse`).
+
+- **Teilzahlung** ist der Normalfall: `order_lines.paid_qty` zählt mit, wie viel einer Position
+  schon bezahlt ist. Vier Bier, zwei bezahlt — das ist ein gültiger Zwischenstand.
+- **Sofortabrechnung** (`sofortabrechnung_enabled`): Bestellen und Kassieren in einem Schritt, gilt
+  global für alle Tische, nicht pro Tisch.
+- **Rückgeld als Trinkgeld** (`tip_as_change_enabled`) blendet im Zahldialog die entsprechende Option
+  ein.
+- **Bestätigen vor dem Kassieren** (`confirm_before_payment`) schiebt eine Rückfrage davor.
+
+Zahlungen liegen in `payments` mit `payment_lines` je Position — eine Zahlung kann mehrere Positionen
+teilweise abdecken.
+
+### Direktverkauf
+
+Ist `direktverkauf_enabled` gesetzt, gibt es einen Verkauf ohne Tisch: Der Gast steht vor der
+Ausgabe. Mit `prioritize_direktverkauf` rücken solche Positionen in der Stationsansicht nach vorn —
+der Gast wartet dort, während eine Tischbestellung erst noch ausgetragen werden muss.
+
+## 9. Drucken
+
+Die Druckkette ist bewusst so gebaut, dass **kein Gerät im Saal** einen Druckauftrag im Speicher
+hält. Ein Auftrag entsteht in der Datenbank und verschwindet erst, wenn er gedruckt ist.
+
+```
+Ereignis (Position fertig / Abholschein)
+   │
+   ├─► print_jobs  (Zeile in Postgres, mit Verfallsgrenze)
+   │
+   ├─ transport = 'network' ─► Spooler im Server ─── TCP 9100 ───► Drucker
+   ├─ transport = 'agent'   ─► Print-Agent holt ab ── USB/TCP ───► Drucker
+   └─ transport = 'manual'  ─► wartet auf Bestätigung in der Verwaltung
+```
+
+**Beide Wege rendern über dieselbe Funktion** (`renderJob()` → `buildEscPosBytes()`). Es gibt keinen
+zweiten Bon-Renderer, der auseinanderlaufen könnte.
+
+### Der Spooler
+
+`printing/spooler.ts` bedient `transport = 'network'`. Er ist **ereignisgesteuert**: `enqueuePrintJob()`
+setzt per `pg_notify` in derselben Transaktion ein Signal, das Postgres erst beim Commit zustellt.
+Dazu ein Sicherheits-Tick alle 15 s, der ein verpasstes Signal, einen Neustart mit wartenden Aufträgen
+und die Wiederholungen abfängt.
+
+Fehlversuche zählen in `print_jobs.attempts` und werden mit wachsendem Abstand wiederholt
+(0/2/5/15/60 s). Ein ausgeschalteter Drucker blockiert damit weder die Warteschlange noch die anderen
+Drucker.
+
+Ein Detail mit Folgen: **Als Erfolg zählt, dass die Bytes herausgeschrieben sind** — nicht, dass die
+Gegenstelle die Verbindung schließt. Viele Bondrucker schicken kein zeitnahes FIN. Würde erst
+`close` zählen, liefe jeder Druck in die Zeitüberschreitung, der Auftrag würde als fehlgeschlagen
+gewertet und **doppelt** gedruckt.
+
+### Der Print-Agent
+
+`apps/print-agent` ist ein kleiner Node-Prozess für Drucker, die nur lokal erreichbar sind (USB). Er
+holt Aufträge per **Long-Poll** ab (`GET /print-instances/:id/next-jobs`, hält bis ~25 s offen) und
+bestätigt mit `DELETE /print-jobs/:id`. Er bringt eine eigene kleine Weboberfläche für die
+Einrichtung mit und meldet regelmäßig seinen Zustand.
+
+Gekoppelt wird über einen **Pairing-Code** aus der Verwaltung (`print_pairing_codes`), nicht über eine
+von Hand gepflegte Konfigurationsdatei. Der Server bleibt alleinige Quelle der Wahrheit; Umbenennen,
+Transportwechsel oder ein neues Bon-Layout brauchen danach kein Anfassen des Geräts mehr.
+
+### Sichtbarkeit
+
+Jede Druckerinstanz führt `last_seen_at`, `last_error` und `last_error_at`. Verwaltung → **Drucker**
+zeigt daraus „zuletzt aktiv vor X", den Fehlertext und die Zahl wartender bzw. verfallener Aufträge. Ohne das lässt
+sich ein toter Drucker nicht von einem unbenutzten unterscheiden.
+
+Aufträge, die zu lange liegen, verfallen (`jobExpiry.ts`) — sonst rauscht nach einer Störung der
+Rückstau einer ganzen Stunde auf Papier heraus.
+
+### Abholscheine an der POS-Kasse
+
+`pos_kasse_receipt_mode` steuert, was beim Verkauf über den Tresen gedruckt wird:
+
+| Wert | Ergebnis |
+|---|---|
+| `aus` | kein Abholschein |
+| `pro_station` | je Ausgabestelle ein Bon (nur deren Positionen) |
+| `einzelbon` | ein Bon über die ganze Bestellung |
+
+## 10. Der Bon-Baukasten
+
+Das Bon-Layout ist eine **Liste von Bausteinen** (`bon_settings.blocks`, JSONB), keine feste
+Reihenfolge mit Schaltern. Die Liste *ist* das Layout: Reihenfolge zählt, Bausteine dürfen doppelt
+vorkommen, und was nicht in der Liste steht, wird nicht gedruckt.
+
+**Bausteintypen:** Freier Text · Tisch/Bon-Nummer · Artikel · Anmerkung · Preis · Kennung ·
+Bedienung · Bestellzeit · Druckzeit · Trennlinie · Leerzeile · QR-Code · Strichcode
+
+**Je Baustein einstellbar:** Größe (1–3) · Fett · Ausrichtung · Unterstrichen (einfach/dick) ·
+Invers · Doppeldruck · Schriftart A/B
+
+Das entspricht den ESC/POS-Befehlen `GS !`, `ESC E`, `ESC a`, `ESC -`, `GS B`, `ESC G`, `ESC M`.
+QR-Code läuft über `GS ( k` (fünfteilige Folge: Modell, Modulgröße, Fehlerkorrektur, Daten ablegen,
+drucken), Strichcode über `GS k` als CODE39. Ohne eigenen Text verschlüsseln beide die Bon-Kennung —
+Abholschein einscannen statt abtippen.
+
+Zwei Dinge sind **bewusst keine Bausteine**:
+
+- **Der Storno-Hinweis.** Ein Widerruf landet auf demselben Stapel wie die echten Arbeitsbons und muss
+  sich beim Durchblättern auf einen Blick unterscheiden. Ein versehentlich entfernter Hinweis wäre ein
+  Zettel, der wie ein Arbeitsauftrag aussieht.
+- **Papierbreite und Schriftart des Geräts.** Die beschreiben den Drucker, nicht das Layout. Aus ihnen
+  ergibt sich die Zeichenzahl je Zeile (58 mm: 32/42, 80 mm: 48/64) und damit die Länge der
+  Trennlinien.
+
+### Die Vorschau
+
+Die Verwaltung zeigt einen **Papierstreifen** in der Breite des eingestellten Papiers, mit echten
+Größen, echter Ausrichtung und echten Auszeichnungen. Sie entsteht aus derselben Befehlsliste, die
+auch die Druckbytes erzeugt (`renderPreviewLines()` neben `buildEscPosBytes()`).
+
+Codes zeichnet die Vorschau als **Feld in ihrer Papiergröße mit dem Inhalt darunter**, nicht als
+gemaltes Symbol: Ein selbst gezeichneter QR-Code wäre nicht scanbar, sähe aber wie einer aus.
+
+> **Regel für Erweiterungen:** Jede neue Formatierung muss durch **drei** Stellen —
+> `escpos.ts` (Bytes), `escposPreview.ts` (Vorschau) und den Emulator. Fehlt eine, zeigt das
+> Prüfwerkzeug etwas anderes als das Gerät. Genau das war am 13./14.08.2026 zweimal der Fall.
+
+## 11. Echtzeit: SSE
+
+Änderungen erreichen die Geräte über **Server-Sent Events** (`GET /events`), nicht über Polling. Der
+Ereignisbus (`events/bus.ts`) veröffentlicht **nach dem Commit**; vorher wäre das Ereignis eine
+Behauptung über eine Transaktion, die noch scheitern kann.
+
+Zusätzlich gibt es **Broadcasts** (`broadcasts`): kurze Mitteilungen der Verwaltung an alle Geräte
+(„Bier ist alle", „Küche schließt in 20 Minuten").
+
+Die Uhr der Geräte wird gegen die Serverzeit abgeglichen (`clockSync.svelte.ts`, aus dem
+`Date`-Header jeder Antwort). Ohne das würde ein Gerät mit falsch gestellter Uhr „zuletzt erreichbar
+vor 3 Stunden" anzeigen, obwohl der Drucker gerade eben gedruckt hat.
+
+## 12. Datenmodell
+
+Die tragenden Tabellen:
+
+| Tabelle | Inhalt |
+|---|---|
+| `events` | Das eine Fest samt aller globalen Schalter |
+| `rooms`, `tables` | Räume und Tische (`display_name` = der Alias, den die Bedienung sieht) |
+| `categories`, `products` | Speisekarte |
+| `product_ingredients` | Zutaten mit `stock` — daran hängt „ausverkauft" |
+| `product_stations` | Welche Ausgabestelle stellt was her |
+| `stations` | Ausgabestellen samt `bon_mode` |
+| `staff` | Personalliste für die Anmeldung |
+| `orders`, `order_lines` | Bestellungen und Positionen (`paid_qty`, `finished_at`, `added_at`) |
+| `payments`, `payment_lines` | Zahlungen, auch teilweise |
+| `print_instances` | Drucker: `transport`, `host`, `port`, `last_seen_at`, `last_error` |
+| `print_jobs` | Druckwarteschlange: `kind` (`ticket`/`receipt`), `attempts`, `expired_at` |
+| `print_agents`, `print_pairing_codes` | Agenten und ihre Kopplung |
+| `bon_settings` | Bon-Layout, inkl. `blocks` (JSONB) |
+| `broadcasts` | Mitteilungen an alle Geräte |
+
+**Migrationen** liegen als nummerierte SQL-Dateien in `apps/server/db/migrations/` und werden über
+den Dateinamen verfolgt. Sie laufen beim Serverstart. Jede trägt oben in Prosa, *warum* sie existiert
+— mehrere davon sind das ehrlichste Protokoll dieses Projekts.
+
+## 13. Einstellungen
+
+Global, in `events`, gesetzt unter Verwaltung → Event:
+
+| Schalter | Wirkung |
+|---|---|
+| Hybrid-Modus | Bedienung und Selbstbedienung nebeneinander |
+| Sofortabrechnung | Bestellen und Kassieren in einem Schritt |
+| Rückgeld als Trinkgeld | Zusätzliche Option im Zahldialog |
+| Kurze Halte-Pause vor dem Nachrücken | Abgehakte Zeile verschwindet nicht sofort |
+| Unbedruckte Positionen bleiben sichtbar | Fertig, aber noch nicht gedruckt bleibt im Blick |
+| Bestätigen vor dem Kassieren | Rückfrage vor der Zahlung |
+| Direktverkauf | Verkauf ohne Tisch |
+| Direktverkauf bevorzugen | Solche Positionen zuerst in der Ausgabe |
+| Überverkauf erlauben | Buchen trotz zu geringem Bestand |
+| Tischauswahl öffnet mit | Zahlenfeld oder Scroll-Liste |
+| Verwaltungs-PIN | Sperre vor der Verwaltung |
+
+Gerätebezogen (im Browser gespeichert): gewählte Rolle, Gerätename, Anzeigethema.
+
+## 14. Betrieb
+
+### Voraussetzungen
+
+Node 20+, Postgres 16, ein Netz, in dem sich alle Geräte und Drucker sehen.
+
+### Start
+
+```bash
+# Datenbank
+docker compose up -d                    # bringt prosit-postgres-1
+
+# Server (Port 3000)
+cd apps/server && npm run dev
+
+# Weboberfläche (Entwicklung, Port 5183)
+cd apps/web && npm run dev
+
+# Weboberfläche (Produktionsbau, eigener Port)
+cd apps/web && npm run build && node tools/start-prod.mts     # PORT=4180
+```
+
+Der Service Worker existiert **nur im gebauten Stand**, nicht in `vite dev`. Alles, was mit Offline
+zu tun hat, muss gegen den Produktionsbau geprüft werden.
+
+### Sicherung
+
+Verwaltung → Sicherung erzeugt einen vollständigen Auszug (`routes/backup.ts`). **Die Sicherung
+gehört von der Maschine herunter** — eine Sicherung auf demselben Rechner überlebt genau die
+Ausfälle nicht, für die man sie anlegt. Das ist ein offener Punkt.
+
+### Geräte
+
+Verwaltung → Geräte zeigt, welche Geräte sich gemeldet haben, mit Name, Rolle und letztem Lebenszeichen.
+Der Name wird aus dem angemeldeten Personalnamen und den Browser-Angaben abgeleitet
+(`deviceId.ts`) — das ist zuverlässiger, als von jedem Helfer eine Eingabe zu erwarten.
+
+### App aktualisieren
+
+Die PWA ist absichtlich hartnäckig zwischengespeichert. Damit ein Stand trotzdem gezielt erneuert
+werden kann, gibt es im Menü **„App neu laden"** (`appUpdate.ts`): Caches leeren, Service Worker
+erneuern, Daten neu holen. Daneben steht die **Build-Kennung** (Zeitstempel + Kürzel), damit sich am
+Gerät ablesen lässt, welcher Stand läuft.
+
+## 15. Wenn etwas ausfällt
+
+| Ausfall | Was passiert | Was zu tun ist |
+|---|---|---|
+| WLAN weg am Bediengerät | Bestellungen laufen in die Outbox, Zustand „wartend". Speisekarte kommt aus dem Cache, Bestände sind veraltet. | Weiterarbeiten. Der Abgleich läuft von selbst, sobald das Netz wieder da ist. |
+| Server weg | Wie oben, für alle Geräte. | Server starten. Nichts geht verloren. |
+| Drucker aus | Aufträge bleiben in `print_jobs`, `attempts` steigt, `last_error` steht in der Verwaltung. | Drucker einschalten. Zu alte Aufträge verfallen bewusst. |
+| Print-Agent tot | Aufträge bleiben liegen, `last_seen_at` altert sichtbar. | Agent starten. |
+| Gerät abgestürzt / App geschlossen | Outbox liegt in IndexedDB und überlebt. „Übertragen" wird zu „Wartend". | App öffnen. |
+| Position ausverkauft | Bestellung ist teilweise gebucht, die Position ist „abgelehnt". | In „Meine Bestellungen" stornieren oder Ersatz buchen. |
+
+Die Ausfallliste in `architecture.md` („Ausfallszenarien — Testliste") ist die längere Fassung und
+gibt zu jedem Fall an, welcher Test ihn abdeckt.
+
+## 16. Entwicklung und Tests
+
+```bash
+# Server
+cd apps/server && npx tsc --noEmit
+DATABASE_URL=postgres://prosit:prosit@localhost:5432/prosit npx vitest run
+
+# Web
+cd apps/web && npm run check && npx vitest run
+npx playwright test                    # gegen den Entwicklungsserver
+npm run test:e2e:build                 # gegen den Produktionsbau (PWA/Offline)
+
+# Emulator
+cd d:/dev/escpos-emulator && cargo test
+```
+
+Zwei Fallstricke, die Zeit kosten, wenn man sie nicht kennt:
+
+1. **Die Server-Tests brauchen die Datenbank für sich.** Läuft der Entwicklungsserver parallel, greifen
+   Spooler und Verfallslogik in dieselben Zeilen, und Tests schlagen scheinbar zufällig fehl. Erst den
+   API-Server stoppen.
+2. **Die e2e-Tests teilen sich eine Datenbank.** Wer für einen Versuch Einstellungen ändert (Bon-Layout,
+   Tischauswahl-Modus), muss den vorgefundenen Stand wiederherstellen — sonst fallen fremde Tests um.
+   Die Bon-Editor-Tests machen das in `beforeEach`/`afterEach` vor.
+
+Der Produktionsbau schreibt nach `build/`, der e2e-Bau nach `build-e2e/` — sonst schießt ein Testlauf
+den laufenden Server ab.
