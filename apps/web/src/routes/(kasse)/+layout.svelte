@@ -3,6 +3,7 @@
 	import SettingsSheet from '$lib/components/SettingsSheet.svelte';
 	import { broadcast } from '$lib/broadcast.svelte';
 	import { initWakeLock } from '$lib/wakeLock';
+	import AnsichtSperre from '$lib/components/AnsichtSperre.svelte';
 
 	/**
 	 * Eigene Routengruppe für die Direktkasse (Ebene 11, hands-on gemeldet,
@@ -24,7 +25,12 @@
 	let settingsOpen = $state(false);
 </script>
 
-{@render children()}
+<!-- Kritischer Bereich: hier wird Geld angefasst (Migration 0031, hands-on
+     gewünscht 2026-08-16: "Kritische bereiche bedürfen einer pin"). Die
+     Sperre prüft erst die Berechtigung, dann -- falls hinterlegt -- den PIN. -->
+<AnsichtSperre view="kasse" titel="POS-Kasse">
+	{@render children()}
+</AnsichtSperre>
 
 <button class="settings-fab" onclick={() => (settingsOpen = true)} aria-label="Menü">
 	<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

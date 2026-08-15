@@ -12,9 +12,15 @@ import type { AdminStaff } from './admin/api';
  * Arbeit (Outbox, Speisekarte) längst offlinefähig ist. Eine Namensliste ist
  * das Letzte, was dafür am Netz hängen darf.
  *
- * Bewusst nur Name/Rolle/ID, keine PIN: die Liste liegt unverschlüsselt im
- * Gerät, und ein Login ist hier ohnehin nur die Frage "welches Personal bin
- * ich" (siehe docs/architecture.md, "kein Kassen-Login").
+ * Gespeichert werden Name, Rolle, ID, die erlaubten Ansichten und die Frage,
+ * OB ein PIN gesetzt ist -- der PIN selbst nie. Er verlässt den Server auch
+ * gar nicht (Migration 0031); hier liegt nur, was die Anmeldung zum Anzeigen
+ * braucht.
+ *
+ * Die Rechte gehören mit in den Speicher: Nach einem Kaltstart ohne Netz muss
+ * die Anmeldung wissen, welche Ansichten sie überhaupt anbieten darf. Ohne
+ * sie stünden alle offen -- ausgerechnet in der Lage, in der niemand
+ * nachfragen kann.
  */
 
 const CACHE_KEY = 'prosit-staff-cache';
@@ -36,7 +42,10 @@ export function loadCachedStaff(): AdminStaff[] {
 export function cacheStaff(staff: AdminStaff[]): void {
 	if (!browser) return;
 	try {
-		localStorage.setItem(CACHE_KEY, JSON.stringify(staff.map(({ id, name, role }) => ({ id, name, role }))));
+		localStorage.setItem(
+			CACHE_KEY,
+			JSON.stringify(staff.map(({ id, name, role, allowedViews, pinSet }) => ({ id, name, role, allowedViews, pinSet })))
+		);
 	} catch {
 		// Speicher voll/gesperrt -- kein Beinbruch, nur kein Fallback beim nächsten Kaltstart.
 	}

@@ -1,12 +1,32 @@
 <script lang="ts">
 	import { friendlyError } from '$lib/friendlyError';
-	import { createStaff, deleteStaff, fetchStaff, updateStaff, type AdminStaff } from '$lib/admin/api';
+	import {
+		createStaff,
+		deleteStaff,
+		fetchStaff,
+		setStaffPin,
+		updateStaff,
+		type AdminStaff,
+		type Ansicht
+	} from '$lib/admin/api';
 
 	/**
 	 * Personal-Verwaltung (Ebene 11) -- entspricht OrderSprinters "Benutzer"
-	 * und Bassists `users`. Verwaltet die `staff`-Tabelle (Name/Rolle/PIN),
-	 * KEIN Passwort-Hashing (Projekt-Entscheidung "kein Kassen-Login", siehe
-	 * docs/architecture.md). Der Login-Dropdown (routes/+page.svelte) zieht
+	 * und Bassists `users`.
+	 *
+	 * Seit Migration 0031 auch die Zugriffssteuerung (hands-on gewünscht,
+	 * 2026-08-16): Je Person steht hier, welche Ansichten sie öffnen darf und
+	 * ob vor den kritischen davon ein PIN abgefragt wird.
+	 *
+	 * Die Rolle bleibt daneben bestehen -- sie wählt nur noch die Startansicht
+	 * beim Anmelden vor. Was jemand DARF, steht in den Häkchen; das ist eine
+	 * Liste, weil dieselbe Person am Fest oft an mehreren Stellen aushilft.
+	 *
+	 * Der PIN wird nie angezeigt: Der Server kennt nur seinen Hash und meldet
+	 * zurück, OB einer gesetzt ist. Vorher stand er hier im Klartext -- und
+	 * ging über `GET /staff` an jedes Gerät im Netz.
+	 *
+	 * Der Login-Dropdown (routes/+page.svelte) zieht
 	 * seit Ebene 11 (2026-08-08) direkt aus derselben `staff`-Tabelle statt
 	 * der früheren lokalen Fixture-Liste -- diese Seite ist damit die
 	 * eigentliche Quelle für die Personalauswahl beim Einloggen, nicht nur
@@ -22,16 +42,33 @@
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 
+	/** Reihenfolge wie im Anmeldebildschirm; die kritischen sind markiert. */
+	const ansichten: { id: Ansicht; label: string; kritisch?: boolean }[] = [
+		{ id: 'bedienung', label: 'Bedienung' },
+		{ id: 'kasse', label: 'POS-Kasse', kritisch: true },
+		{ id: 'station', label: 'Ausgabestelle' },
+		{ id: 'verwaltung', label: 'Verwaltung', kritisch: true }
+	];
+
 	let newName = $state('');
 	let newRole = $state<AdminStaff['role']>('kellner');
-	let newPin = $state('');
+	let newViews = $state<Ansicht[]>(['bedienung']);
 	let creating = $state(false);
 
 	let editing = $state<AdminStaff | null>(null);
 	let editName = $state('');
 	let editRole = $state<AdminStaff['role']>('kellner');
-	let editPin = $state('');
+	let editViews = $state<Ansicht[]>([]);
 	let savingEdit = $state(false);
+
+	/** PIN-Eingabe je Person -- nur beim Setzen, nie zum Anzeigen. */
+	let pinFuer = $state<string | null>(null);
+	let pinWert = $state('');
+	let pinBusy = $state(false);
+
+	function umschalten(liste: Ansicht[], id: Ansicht): Ansicht[] {
+		return liste.includes(id) ? liste.filter((v) => v !== id) : [...liste, id];
+	}
 
 	async function load() {
 		loading = true;
@@ -52,12 +89,12 @@
 		if (!name) return;
 		creating = true;
 		try {
-			const created = await createStaff({ name, role: newRole, pin: newPin.trim() || null });
-			staff = [...staff, { id: created.id, name, role: newRole, pin: newPin.trim() || null }].sort((a, b) =>
-				a.name.localeCompare(b.name, 'de')
+			const created = await createStaff({ name, role: newRole, allowedViews: newViews });
+			staff = [...staff, { id: created.id, name, role: newRole, allowedViews: newViews, pinSet: false }].sort(
+				(a, b) => a.name.localeCompare(b.name, 'de')
 			);
 			newName = '';
-			newPin = '';
+			newViews = ['bedienung'];
 			newRole = 'kellner';
 			error = null;
 		} catch (err) {
@@ -71,7 +108,7 @@
 		editing = person;
 		editName = person.name;
 		editRole = person.role;
-		editPin = person.pin ?? '';
+		editViews = [...person.allowedViews];
 	}
 
 	async function saveEdit() {
@@ -80,7 +117,7 @@
 		if (!name) return;
 		savingEdit = true;
 		try {
-			const input = { name, role: editRole, pin: editPin.trim() || null };
+			const input = { name, role: editRole, allowedViews: editViews };
 			await updateStaff(editing.id, input);
 			staff = staff.map((p) => (p.id === editing!.id ? { ...p, ...input } : p)).sort((a, b) => a.name.localeCompare(b.name, 'de'));
 			editing = null;
@@ -88,6 +125,22 @@
 			error = friendlyError(err, 'Person konnte nicht gespeichert werden');
 		} finally {
 			savingEdit = false;
+		}
+	}
+
+	/** PIN setzen oder entfernen. `null` heißt: Diese Person wird künftig nicht mehr gefragt. */
+	async function pinSpeichern(person: AdminStaff, wert: string | null) {
+		pinBusy = true;
+		try {
+			await setStaffPin(person.id, wert);
+			staff = staff.map((p) => (p.id === person.id ? { ...p, pinSet: wert !== null } : p));
+			pinFuer = null;
+			pinWert = '';
+			error = null;
+		} catch (err) {
+			error = friendlyError(err, 'PIN konnte nicht gespeichert werden');
+		} finally {
+			pinBusy = false;
 		}
 	}
 
@@ -109,7 +162,15 @@
 
 <section>
 	<h2>Personal</h2>
-	<p class="hint">Name, Rolle und optionale PIN je Person. Kein Passwort -- die PIN ist nur eine Merkhilfe, kein Kassen-Login.</p>
+	<p class="hint">
+		Wer was sehen darf — und optional ein PIN davor. Die <strong>Rolle</strong> wählt nur die Startansicht beim
+		Anmelden vor; was jemand darf, steht in den Häkchen. Ohne PIN wird nichts abgefragt; abgefragt wird er vor
+		<strong>POS-Kasse</strong> und <strong>Verwaltung</strong>.
+	</p>
+	<p class="hint">
+		Das schützt gegen ein liegen gelassenes Gerät und gegen Neugier — nicht gegen jemanden, der die Schnittstelle
+		gezielt anspricht.
+	</p>
 
 	{#if error}
 		<p class="error">{error}</p>
@@ -129,7 +190,22 @@
 									<option {value}>{label}</option>
 								{/each}
 							</select>
-							<input type="text" bind:value={editPin} placeholder="PIN (optional)" aria-label="PIN" />
+							<fieldset class="views">
+								<legend>Darf öffnen</legend>
+								{#each ansichten as a (a.id)}
+									<label>
+										<input
+											type="checkbox"
+											checked={editViews.includes(a.id)}
+											onchange={() => (editViews = umschalten(editViews, a.id))}
+										/>
+										{a.label}{#if a.kritisch}<span class="kritisch" title="PIN wird abgefragt, falls gesetzt">*</span>{/if}
+									</label>
+								{/each}
+							</fieldset>
+							{#if editViews.length === 0}
+								<p class="warnung">Keine Ansicht freigegeben — diese Person kann sich nicht mehr anmelden.</p>
+							{/if}
 							<div class="edit-actions">
 								<button type="submit" disabled={savingEdit}>Speichern</button>
 								<button type="button" class="cancel" onclick={() => (editing = null)}>Abbrechen</button>
@@ -138,13 +214,50 @@
 					{:else}
 						<div class="staff-row">
 							<span class="name">{person.name}</span>
-							<span class="role-tag">{roleLabels[person.role]}</span>
-							{#if person.pin}<span class="pin muted">PIN {person.pin}</span>{/if}
+							{#if person.allowedViews.length === 0}
+								<span class="gesperrt">gesperrt</span>
+							{:else}
+								<span class="views-tags">
+									{#each ansichten.filter((a) => person.allowedViews.includes(a.id)) as a (a.id)}
+										<span class="role-tag">{a.label}</span>
+									{/each}
+								</span>
+							{/if}
+							<span class="pin-status" class:gesetzt={person.pinSet}>
+								{person.pinSet ? 'PIN gesetzt' : 'kein PIN'}
+							</span>
 							<div class="row-actions">
 								<button class="icon-btn" onclick={() => startEdit(person)} aria-label="{person.name} bearbeiten">✎</button>
+								<button
+									class="icon-btn"
+									onclick={() => ((pinFuer = person.id), (pinWert = ''))}
+									aria-label="PIN für {person.name} setzen">PIN</button
+								>
 								<button class="icon-btn remove" onclick={() => removeStaff(person)} aria-label="{person.name} löschen">✕</button>
 							</div>
 						</div>
+
+						{#if pinFuer === person.id}
+							<!-- Der bestehende PIN wird nie angezeigt: Der Server kennt nur
+							     seinen Hash. Setzen heißt deshalb immer "neu vergeben". -->
+							<form class="pin-form" onsubmit={(e) => (e.preventDefault(), pinSpeichern(person, pinWert.trim() || null))}>
+								<input
+									type="password"
+									inputmode="numeric"
+									autocomplete="off"
+									bind:value={pinWert}
+									placeholder={person.pinSet ? 'Neuer PIN' : 'PIN festlegen'}
+									aria-label="PIN für {person.name}"
+								/>
+								<button type="submit" disabled={pinBusy || !pinWert.trim()}>Setzen</button>
+								{#if person.pinSet}
+									<button type="button" class="cancel" disabled={pinBusy} onclick={() => pinSpeichern(person, null)}>
+										PIN entfernen
+									</button>
+								{/if}
+								<button type="button" class="cancel" onclick={() => (pinFuer = null)}>Abbrechen</button>
+							</form>
+						{/if}
 					{/if}
 				</li>
 			{/each}
@@ -160,7 +273,19 @@
 					<option {value}>{label}</option>
 				{/each}
 			</select>
-			<input type="text" placeholder="PIN (optional)" bind:value={newPin} aria-label="PIN" />
+			<fieldset class="views">
+				<legend>Darf öffnen</legend>
+				{#each ansichten as a (a.id)}
+					<label>
+						<input
+							type="checkbox"
+							checked={newViews.includes(a.id)}
+							onchange={() => (newViews = umschalten(newViews, a.id))}
+						/>
+						{a.label}{#if a.kritisch}<span class="kritisch" title="PIN wird abgefragt, falls gesetzt">*</span>{/if}
+					</label>
+				{/each}
+			</fieldset>
 			<button type="submit" disabled={creating}>Hinzufügen</button>
 		</form>
 	{/if}
@@ -209,14 +334,22 @@
 
 	.staff-row {
 		display: flex;
+		/* Umbruch statt Quetschen: Mit allen vier Freigaben drückten die
+		   Etiketten den Namen auf 0 px Breite -- er war schlicht weg (gemeldet
+		   mit Screenshot, 2026-08-16, gemessen: 0 px Box bei 58 px Inhalt).
+		   Dieselbe Falle wie in der Ausgabeansicht: `flex: 1` mit
+		   `min-width: 0` darf bis auf nichts schrumpfen. */
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-3);
 	}
 
 	.name {
 		font-weight: 600;
-		flex: 1;
-		min-width: 0;
+		/* Der Name ist der Anker der Zeile -- er behält seinen Platz, alles
+		   andere weicht in die nächste Zeile aus. */
+		flex: 1 1 8rem;
+		min-width: 6rem;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -232,10 +365,6 @@
 		flex-shrink: 0;
 	}
 
-	.pin {
-		font-size: 0.8rem;
-		flex-shrink: 0;
-	}
 
 	.row-actions {
 		display: flex;

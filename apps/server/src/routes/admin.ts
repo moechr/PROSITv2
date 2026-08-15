@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
+import { hashPin, verifyPin } from '../auth/pin.js';
 
 /** Dieselbe "das aktuelle Event"-Konvention wie in menu.ts/orderStatus.ts/printing.ts -- siehe dortige Begründung. */
 async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string | null> {
@@ -17,28 +18,85 @@ async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string 
  * schon vorhanden und getestet) und das Event-Profil selbst.
  */
 export function registerAdminRoutes(app: FastifyInstance) {
-	// ── Personal ──────────────────────────────────────────────────────────
-	// Kein Passwort-Hashing, `pin` bleibt Klartext (Projekt-Entscheidung:
-	// "kein Kassen-Login", siehe docs/architecture.md) -- dieselbe
-	// `staff.pin`-Spalte, die es schon vor diesem Admin-UI gab.
+	// ── Personal & Zugriff ───────────────────────────────────────────────
+	/**
+	 * Wer welche Ansicht öffnen darf, und optional ein PIN davor (Migration
+	 * 0031, hands-on gewünscht 2026-08-16).
+	 *
+	 * Weiterhin KEINE Sitzung und kein Token: Diese Endpunkte hier bleiben
+	 * offen erreichbar, geprüft wird nur, was die Oberfläche anzeigt und
+	 * freigibt. Das schützt gegen ein liegen gelassenes Tablet und gegen
+	 * Neugier, nicht gegen jemanden, der die API gezielt anspricht -- dieselbe
+	 * Einordnung wie beim früheren Verwaltungs-PIN, den das hier ablöst.
+	 *
+	 * Der PIN selbst verlässt den Server NIE. Nach außen geht nur `pinSet`.
+	 * Vorher lieferte `GET /staff` ihn im Klartext an jedes Gerät aus, das die
+	 * Personalliste lädt -- also auch an jedes Bedien-Tablet.
+	 */
+	const ANSICHTEN = ['bedienung', 'kasse', 'station', 'verwaltung'] as const;
 
 	app.get('/staff', async (_request, reply) => {
 		const pool = getPool();
 		const eventId = await currentEventId(pool);
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
-		const { rows } = await pool.query<{ id: string; name: string; role: string; pin: string | null }>(
-			'select id, name, role, pin from staff where event_id = $1 order by name',
-			[eventId]
-		);
-		return reply.send({ staff: rows.map((s) => ({ id: s.id, name: s.name, role: s.role, pin: s.pin })) });
+		const { rows } = await pool.query<{
+			id: string;
+			name: string;
+			role: string;
+			allowed_views: string[];
+			pin_hash: string | null;
+		}>('select id, name, role, allowed_views, pin_hash from staff where event_id = $1 order by name', [eventId]);
+		return reply.send({
+			staff: rows.map((s) => ({
+				id: s.id,
+				name: s.name,
+				role: s.role,
+				allowedViews: s.allowed_views,
+				pinSet: s.pin_hash !== null
+			}))
+		});
 	});
 
 	const staffBody = z.object({
 		name: z.string().min(1),
 		role: z.enum(['kellner', 'station', 'admin']),
-		pin: z.string().nullable()
+		/**
+		 * Leere Liste ist ausdrücklich erlaubt: So lässt sich jemand aussperren,
+		 * ohne den Namen zu löschen -- an dem hängen vergangene Bestellungen.
+		 */
+		allowedViews: z.array(z.enum(ANSICHTEN)).default(['bedienung'])
 	});
+
+	/**
+	 * Verhindert das Aussperren (hands-on eingewandt, 2026-08-16: "wird
+	 * sichergestellt, dass es auch min einen admin gibt, der alles kann/darf?
+	 * wegen aussperren").
+	 *
+	 * Ohne diese Prüfung genügt ein Häkchen zu wenig, und niemand kommt mehr in
+	 * die Verwaltung -- also auch nicht mehr dorthin, wo man es zurücknehmen
+	 * könnte. Über die offene API ließe sich das zwar reparieren, aber niemand
+	 * auf einem Fest sollte dafür `curl` brauchen.
+	 *
+	 * Geprüft wird das Ergebnis, nicht die Absicht: Es zählt, wie viele Personen
+	 * NACH der Änderung noch Verwaltung dürfen. Steht die Zahl schon vorher auf
+	 * null (frisch eingespieltes Profil), wird nicht blockiert -- schlimmer
+	 * kann es dann nicht werden, und eine Sperre würde nur das Aufräumen
+	 * verhindern.
+	 */
+	async function letzterVerwalter(
+		pool: ReturnType<typeof getPool>,
+		eventId: string,
+		staffId: string,
+		behaeltVerwaltung: boolean
+	): Promise<boolean> {
+		if (behaeltVerwaltung) return false;
+		const { rows } = await pool.query<{ id: string }>(
+			"select id from staff where event_id = $1 and 'verwaltung' = any(allowed_views)",
+			[eventId]
+		);
+		return rows.length > 0 && rows.every((r) => r.id === staffId);
+	}
 
 	app.post('/staff', async (request, reply) => {
 		const body = staffBody.safeParse(request.body);
@@ -50,12 +108,10 @@ export function registerAdminRoutes(app: FastifyInstance) {
 
 		const {
 			rows: [row]
-		} = await pool.query<{ id: string }>('insert into staff (event_id, name, role, pin) values ($1, $2, $3, $4) returning id', [
-			eventId,
-			body.data.name,
-			body.data.role,
-			body.data.pin
-		]);
+		} = await pool.query<{ id: string }>(
+			'insert into staff (event_id, name, role, allowed_views) values ($1, $2, $3, $4) returning id',
+			[eventId, body.data.name, body.data.role, body.data.allowedViews]
+		);
 		return reply.code(201).send({ id: row.id });
 	});
 
@@ -65,14 +121,53 @@ export function registerAdminRoutes(app: FastifyInstance) {
 		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
 
 		const pool = getPool();
-		const { rowCount } = await pool.query('update staff set name = $2, role = $3, pin = $4 where id = $1', [
+		const eventId = await currentEventId(pool);
+		if (eventId && (await letzterVerwalter(pool, eventId, params.data.id, body.data.allowedViews.includes('verwaltung')))) {
+			return reply.code(409).send({
+				error: 'last_admin',
+				message: 'Das ist die letzte Person mit Zugang zur Verwaltung. Erst jemand anderem Verwaltung geben.'
+			});
+		}
+		const { rowCount } = await pool.query('update staff set name = $2, role = $3, allowed_views = $4 where id = $1', [
 			params.data.id,
 			body.data.name,
 			body.data.role,
-			body.data.pin
+			body.data.allowedViews
 		]);
 		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
 		return reply.send({ id: params.data.id });
+	});
+
+	/** PIN setzen oder entfernen (`pin: null`). Danach steht nur `pinSet` nach außen. */
+	app.patch('/staff/:id/pin', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		const body = z.object({ pin: z.string().min(1).nullable() }).safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const hash = body.data.pin === null ? null : await hashPin(body.data.pin);
+		const { rowCount } = await pool.query('update staff set pin_hash = $2 where id = $1', [params.data.id, hash]);
+		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
+		return reply.send({ pinSet: hash !== null });
+	});
+
+	/**
+	 * Prüft den PIN einer Person. Antwortet bewusst nur mit ja/nein und ohne
+	 * Begründung -- "diese Person hat gar keinen PIN" wäre eine Auskunft, die
+	 * niemand braucht, der den PIN nicht ohnehin kennt.
+	 */
+	app.post('/staff/:id/verify-pin', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		const body = z.object({ pin: z.string() }).safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rows } = await pool.query<{ pin_hash: string | null }>('select pin_hash from staff where id = $1', [
+			params.data.id
+		]);
+		const ok = await verifyPin(body.data.pin, rows[0]?.pin_hash ?? null);
+		if (!ok) return reply.code(403).send({ ok: false });
+		return reply.send({ ok: true });
 	});
 
 	/** `orders.staff_id`/`order_lines.finished_by`/`cancelled_by` stehen auf `on delete set null` -- unkritisch, kein Vorab-Check wie bei Produkten/Kategorien nötig. */
@@ -81,6 +176,13 @@ export function registerAdminRoutes(app: FastifyInstance) {
 		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
 
 		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (eventId && (await letzterVerwalter(pool, eventId, params.data.id, false))) {
+			return reply.code(409).send({
+				error: 'last_admin',
+				message: 'Das ist die letzte Person mit Zugang zur Verwaltung. Erst jemand anderem Verwaltung geben.'
+			});
+		}
 		const { rowCount } = await pool.query('delete from staff where id = $1', [params.data.id]);
 		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
 		return reply.send({ id: params.data.id });
@@ -179,12 +281,11 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			table_entry_mode: string;
 			pos_kasse_receipt_mode: string;
 			pos_kasse_print_instance_id: string | null;
-			verwaltung_pin: string | null;
 		}>(
 			`select id, name, sofortabrechnung_enabled, tip_as_change_enabled,
 			        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, direktverkauf_enabled,
 			        allow_oversell, prioritize_direktverkauf, table_entry_mode,
-			        pos_kasse_receipt_mode, pos_kasse_print_instance_id, verwaltung_pin
+			        pos_kasse_receipt_mode, pos_kasse_print_instance_id
 			 from events order by created_at desc limit 1`
 		);
 		const event = rows[0];
@@ -202,48 +303,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			prioritizeDirektverkauf: event.prioritize_direktverkauf,
 			tableEntryMode: event.table_entry_mode,
 			posKasseReceiptMode: event.pos_kasse_receipt_mode,
-			posKassePrintInstanceId: event.pos_kasse_print_instance_id,
-			// Der PIN selbst geht NIE ans Netz -- jedes Gerät ruft /event ab
-			// (catalog.svelte.ts), auch Bedienung/Ausgabe, die nie in die
-			// Verwaltung kommen. Nur ob überhaupt einer gesetzt ist.
-			verwaltungPinSet: event.verwaltung_pin !== null
+			posKassePrintInstanceId: event.pos_kasse_print_instance_id
 		});
-	});
-
-	/**
-	 * PIN-Sperre fürs Verwaltungsmenü (Ebene 11, hands-on gemeldet,
-	 * 2026-08-08: "das verwaltungsmenü soll über eine pin gesperrt sein") --
-	 * rein clientseitig durchgesetzt ((verwaltung)/+layout.svelte zeigt sonst
-	 * eine Eingabemaske statt der Tabs/Inhalte), kein echter serverseitiger
-	 * Schutz der übrigen Admin-Routen (siehe docs/architecture.md "kein
-	 * Kassen-Login" -- PROSIT hat bewusst keine Sessions/Tokens). Schützt
-	 * gegen zufälligen Zugriff (Neugier, unbeaufsichtigtes Gerät), nicht
-	 * gegen jemanden, der gezielt die API selbst anspricht.
-	 */
-	app.post('/verwaltung-pin/verify', async (request, reply) => {
-		const body = z.object({ pin: z.string() }).safeParse(request.body);
-		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
-
-		const pool = getPool();
-		const { rows } = await pool.query<{ verwaltung_pin: string | null }>(
-			'select verwaltung_pin from events order by created_at desc limit 1'
-		);
-		const stored = rows[0]?.verwaltung_pin ?? null;
-		if (stored === null || stored !== body.data.pin) return reply.code(403).send({ ok: false });
-		return reply.send({ ok: true });
-	});
-
-	/** Setzt/ändert/löscht den Verwaltungs-PIN -- `pin: null` deaktiviert die Sperre wieder. */
-	app.patch('/verwaltung-pin', async (request, reply) => {
-		const body = z.object({ pin: z.string().min(1).nullable() }).safeParse(request.body);
-		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
-
-		const pool = getPool();
-		const eventId = await currentEventId(pool);
-		if (!eventId) return reply.code(404).send({ error: 'no_event' });
-
-		await pool.query('update events set verwaltung_pin = $2 where id = $1', [eventId, body.data.pin]);
-		return reply.send({ verwaltungPinSet: body.data.pin !== null });
 	});
 
 	/**

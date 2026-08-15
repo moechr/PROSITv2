@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { cacheStaff, loadCachedStaff } from './staffCache';
 import type { AdminStaff } from './admin/api';
 
-const MANUEL: AdminStaff = { id: 'a', name: 'Manuel', role: 'kellner', pin: null };
-const HEINO: AdminStaff = { id: 'b', name: 'Heino', role: 'station', pin: '1234' };
+const MANUEL: AdminStaff = { id: 'a', name: 'Manuel', role: 'kellner', allowedViews: ['bedienung'], pinSet: false };
+const HEINO: AdminStaff = { id: 'b', name: 'Heino', role: 'station', allowedViews: ['bedienung'], pinSet: true };
 
 describe('Personal-Zwischenspeicher', () => {
 	beforeEach(() => localStorage.clear());
@@ -19,12 +19,16 @@ describe('Personal-Zwischenspeicher', () => {
 		expect(gelesen[1].role).toBe('station');
 	});
 
-	it('speichert die PIN nicht mit', () => {
-		// Die Liste liegt unverschlüsselt im Gerät. Für die Frage "welches
-		// Personal bin ich" braucht es die PIN nicht.
+	it('speichert die Rechte mit, den PIN nicht', () => {
+		// Die Liste liegt unverschlüsselt im Gerät -- der PIN selbst verlässt
+		// den Server ohnehin nie (Migration 0031). Die erlaubten Ansichten
+		// müssen dagegen mit: Nach einem Kaltstart ohne Netz entscheidet die
+		// Anmeldung daran, was sie überhaupt anbietet.
 		cacheStaff([HEINO]);
-		expect(localStorage.getItem('prosit-staff-cache')).not.toContain('1234');
-		expect(loadCachedStaff()[0].pin).toBeUndefined();
+		const roh = localStorage.getItem('prosit-staff-cache') ?? '';
+		expect(roh).not.toContain('1234');
+		expect(loadCachedStaff()[0].allowedViews).toEqual(['bedienung']);
+		expect(loadCachedStaff()[0].pinSet).toBe(true);
 	});
 
 	it('überlebt einen kaputten Eintrag, statt den Start zu verhindern', () => {

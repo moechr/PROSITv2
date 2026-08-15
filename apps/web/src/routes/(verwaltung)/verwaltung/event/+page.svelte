@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { friendlyError } from '$lib/friendlyError';
-	import { fetchEvent, saveEvent, setVerwaltungPin, type AdminEvent } from '$lib/admin/api';
+	import SpeicherLeiste from '$lib/components/SpeicherLeiste.svelte';
+	import { fetchEvent, saveEvent, type AdminEvent } from '$lib/admin/api';
 
 	/**
 	 * Event-Profil (Ebene 11) -- entspricht Bassists `info`/Betriebs-
@@ -35,6 +36,31 @@
 	let prioritizeDirektverkauf = $state(false);
 	let tableEntryMode = $state<'liste' | 'nummer'>('liste');
 
+	/**
+	 * Alle Werte des Formulars in einer Zeichenkette -- Vergleichsgrundlage für
+	 * "gibt es ungespeicherte Änderungen?" (siehe SpeicherLeiste.svelte).
+	 *
+	 * Verglichen statt "wurde etwas angefasst": Wer einen Schalter umlegt und
+	 * wieder zurück, hat nichts geändert. Eine Warnung dafür würde die echten
+	 * Warnungen entwerten.
+	 */
+	let aktuellerStand = $derived(
+		JSON.stringify([
+			name,
+			sofortabrechnungEnabled,
+			tipAsChangeEnabled,
+			graceHoldEnabled,
+			keepUnprintedVisible,
+			confirmBeforePayment,
+			direktverkaufEnabled,
+			allowOversell,
+			prioritizeDirektverkauf,
+			tableEntryMode
+		])
+	);
+	let gespeicherterStand = $state('');
+	let dirty = $derived(!loading && gespeicherterStand !== '' && aktuellerStand !== gespeicherterStand);
+
 	async function load() {
 		loading = true;
 		try {
@@ -49,6 +75,7 @@
 			allowOversell = event.allowOversell;
 			prioritizeDirektverkauf = event.prioritizeDirektverkauf;
 			tableEntryMode = event.tableEntryMode;
+			gespeicherterStand = aktuellerStand;
 			error = null;
 		} catch (err) {
 			error = friendlyError(err, 'Event konnte nicht geladen werden');
@@ -58,51 +85,6 @@
 	}
 
 	load();
-
-	/**
-	 * PIN-Sperre fürs Verwaltungsmenü (Ebene 11, hands-on gemeldet,
-	 * 2026-08-08: "das verwaltungsmenü soll über eine pin gesperrt sein") --
-	 * eigener kleiner Abschnitt statt am großen Formular oben mitzuhängen:
-	 * der PIN-Wert selbst ist nie Teil von `event`/`fetchEvent()`
-	 * (siehe admin/api.ts), nur `verwaltungPinSet` (ob überhaupt einer da
-	 * ist), deshalb auch ein eigener Speichern-Weg.
-	 */
-	let pinInput = $state('');
-	let pinBusy = $state(false);
-	let pinError = $state('');
-	let pinSavedNotice = $state(false);
-
-	async function savePin() {
-		const trimmed = pinInput.trim();
-		if (!trimmed) return;
-		pinBusy = true;
-		pinError = '';
-		try {
-			await setVerwaltungPin(trimmed);
-			event = event ? { ...event, verwaltungPinSet: true } : event;
-			pinInput = '';
-			pinSavedNotice = true;
-			setTimeout(() => (pinSavedNotice = false), 2500);
-		} catch (err) {
-			pinError = friendlyError(err, 'PIN konnte nicht gespeichert werden');
-		} finally {
-			pinBusy = false;
-		}
-	}
-
-	async function removePin() {
-		if (!confirm('PIN-Sperre wirklich entfernen? Die Verwaltung ist danach für alle Geräte ohne PIN erreichbar.')) return;
-		pinBusy = true;
-		pinError = '';
-		try {
-			await setVerwaltungPin(null);
-			event = event ? { ...event, verwaltungPinSet: false } : event;
-		} catch (err) {
-			pinError = friendlyError(err, 'PIN konnte nicht entfernt werden');
-		} finally {
-			pinBusy = false;
-		}
-	}
 
 	async function save() {
 		const trimmed = name.trim();
@@ -116,7 +98,7 @@
 		// die POS-Kasse-Druckerzuordnung bei jedem Speichern hier stillschweigend
 		// auf 'aus'/null zurückgesetzt worden). Robust gegen jedes künftige neue
 		// Event-Feld, das diese Seite nicht selbst verwaltet.
-		const { id, verwaltungPinSet, ...rest } = event;
+		const { id, ...rest } = event;
 		const patch = {
 			...rest,
 			name: trimmed,
@@ -133,6 +115,7 @@
 		try {
 			await saveEvent(patch);
 			event = event ? { ...event, ...patch } : event;
+			gespeicherterStand = aktuellerStand;
 			error = null;
 			savedNotice = true;
 			setTimeout(() => (savedNotice = false), 2500);
@@ -261,45 +244,27 @@
 				die Nachzählung braucht.
 			</p>
 
+			<!-- Bleibt an der gewohnten Stelle (und für Enter im Formular); der
+			     mitlaufende Knopf steckt in der Leiste unten. -->
 			<button type="submit" disabled={saving}>Speichern</button>
 			{#if savedNotice}<span class="saved">Gespeichert.</span>{/if}
 		</form>
+
+		<SpeicherLeiste {dirty} {saving} gespeichert={savedNotice} onSave={save} />
 	{/if}
 </section>
 
 <section>
 	<h2>Zugriff</h2>
+	<!-- Der frühere globale Verwaltungs-PIN ist entfallen (Migration 0031,
+	     hands-on entschieden 2026-08-16): Wer welche Ansicht öffnen darf und
+	     ob dabei ein PIN abgefragt wird, steht jetzt je Person unter Personal.
+	     Zwei nebeneinanderliegende Sperren mit unterschiedlicher Logik hätten
+	     sich gegenseitig erklären müssen. -->
 	<p class="hint">
-		{#if event?.verwaltungPinSet}
-			PIN-Sperre ist aktiv -- die Verwaltung fragt bei jedem frischen Seitenaufruf danach.
-		{:else}
-			Kein PIN gesetzt -- die Verwaltung ist frei zugänglich, ohne Rückfrage.
-		{/if}
+		Zugriffsrechte und PINs stehen je Person unter <a href="/verwaltung/personal">Personal</a>. Ist dort kein
+		PIN hinterlegt, wird auch keiner abgefragt.
 	</p>
-
-	{#if pinError}
-		<p class="error">{pinError}</p>
-	{/if}
-
-	{#if !loading}
-		<form class="pin-form" onsubmit={(e) => (e.preventDefault(), savePin())}>
-			<input
-				type="password"
-				inputmode="numeric"
-				autocomplete="off"
-				bind:value={pinInput}
-				placeholder={event?.verwaltungPinSet ? 'Neuer PIN' : 'PIN festlegen'}
-				aria-label="Verwaltungs-PIN"
-			/>
-			<button type="submit" disabled={pinBusy || !pinInput.trim()}>
-				{event?.verwaltungPinSet ? 'PIN ändern' : 'PIN setzen'}
-			</button>
-			{#if event?.verwaltungPinSet}
-				<button type="button" class="danger" disabled={pinBusy} onclick={removePin}>PIN entfernen</button>
-			{/if}
-		</form>
-		{#if pinSavedNotice}<span class="saved">Gespeichert.</span>{/if}
-	{/if}
 </section>
 
 <style>
@@ -410,43 +375,9 @@
 		color: var(--color-ok, var(--color-accent));
 	}
 
-	.pin-form {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-		max-width: 24rem;
+	.saved {
+		font-size: 0.85rem;
+		color: var(--color-ok, var(--color-accent));
 	}
 
-	.pin-form input {
-		flex: 1;
-		min-width: 8rem;
-		min-height: var(--tap-min);
-		padding: 0 var(--space-3);
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-border);
-		font: inherit;
-		color: var(--color-text);
-	}
-
-	.pin-form button {
-		flex-shrink: 0;
-		min-height: var(--tap-min);
-		padding: 0 var(--space-4);
-		border-radius: var(--radius-sm);
-		border: none;
-		background: var(--color-accent);
-		color: var(--color-accent-contrast);
-		font-weight: 600;
-		cursor: pointer;
-	}
-
-	.pin-form button:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.pin-form button.danger {
-		background: var(--color-crit-bg);
-		color: var(--color-crit);
-	}
 </style>

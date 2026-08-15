@@ -35,7 +35,14 @@ async function main() {
 		// $lib/data/mock.ts-Fixture, auf die die ganze e2e-Suite ohnehin schon
 		// verweist (Manuel/Christian in mehreren Specs).
 		await pool.query(
-			`insert into staff (event_id, name, role) values ($1, 'Manuel', 'kellner'), ($1, 'Christian', 'kellner'), ($1, 'Andrea', 'kellner')`,
+			// Rechte gleich mitgeben (Migration 0031): Ohne sie greift die
+			// Vorgabe 'bedienung', und niemand käme an Ausgabe oder Verwaltung.
+			// Manuel deckt alles ab (die e2e-Suite meldet sich als er in jeder
+			// Ansicht an), die anderen bekommen einen realistischen Zuschnitt.
+			`insert into staff (event_id, name, role, allowed_views) values
+				($1, 'Manuel', 'admin', array['bedienung','kasse','station','verwaltung']),
+				($1, 'Christian', 'kellner', array['bedienung','kasse']),
+				($1, 'Andrea', 'kellner', array['bedienung'])`,
 			[event.id]
 		);
 

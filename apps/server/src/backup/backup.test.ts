@@ -58,7 +58,12 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 		await pool.query('insert into product_ingredients (product_id, ingredient_id) values ($1, $2)', [dishId, ingredientId]);
 		await pool.query('insert into product_stations (product_id, station_id) values ($1, $2)', [dishId, stationId]);
 
-		await pool.query('insert into staff (event_id, name, role, pin) values ($1, $2, $3, $4)', [eventId, 'Manuel', 'kellner', '1234']);
+		await pool.query('insert into staff (event_id, name, role, allowed_views) values ($1, $2, $3, $4)', [
+			eventId,
+			'Manuel',
+			'kellner',
+			['bedienung', 'verwaltung']
+		]);
 
 		await pool.query(
 			`insert into bon_settings (event_id, header_text, footer_text, show_prices, show_waiter, updated_at)
@@ -95,7 +100,10 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			}
 		]);
 		expect(p.stations).toEqual([{ name: 'Küche', bonMode: 'fertigstellung', releaseDelaySeconds: 30 }]);
-		expect(p.staff).toEqual([{ name: 'Manuel', role: 'kellner', pin: '1234' }]);
+		// Der PIN gehört bewusst NICHT ins Profil (Migration 0031): Ein
+		// Zugriffsgeheimnis hat in einer Datei nichts verloren, die
+		// weitergereicht und für Folgefeste geklont wird.
+		expect(p.staff).toEqual([{ name: 'Manuel', role: 'kellner', allowedViews: ['bedienung', 'verwaltung'] }]);
 		expect(p.bonSettings).toEqual({
 			headerText: 'Vereinsfest',
 			footerText: 'Danke!',

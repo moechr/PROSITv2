@@ -1,6 +1,9 @@
 import type { Pool } from 'pg';
 import { loadBonSettings, type BonSettings } from '../printing/renderTicket.js';
 
+/** Die vier Ansichten, die eine Person sehen darf (Migration 0031). */
+export type Ansicht = 'bedienung' | 'kasse' | 'station' | 'verwaltung';
+
 export const BACKUP_FORMAT = 'prosit-event-config';
 export const BACKUP_VERSION = 1;
 
@@ -32,7 +35,7 @@ export interface EventConfigPayload {
 	}[];
 	rooms: { label: string; sortOrder: number; tables: { tableNumber: number; alias: string | null }[] }[];
 	stations: { name: string; bonMode: 'kein' | 'fertigstellung' | 'eingang'; releaseDelaySeconds: number }[];
-	staff: { name: string; role: 'kellner' | 'station' | 'admin'; pin: string | null }[];
+	staff: { name: string; role: 'kellner' | 'station' | 'admin'; allowedViews: Ansicht[] }[];
 	bonSettings: BonSettings;
 }
 
@@ -103,8 +106,8 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				'select id, name, bon_mode, release_delay_seconds from stations where event_id = $1 order by sort_order, name',
 				[eventId]
 			),
-			pool.query<{ name: string; role: 'kellner' | 'station' | 'admin'; pin: string | null }>(
-				'select name, role, pin from staff where event_id = $1 order by name',
+			pool.query<{ name: string; role: 'kellner' | 'station' | 'admin'; allowed_views: Ansicht[] }>(
+				'select name, role, allowed_views from staff where event_id = $1 order by name',
 				[eventId]
 			),
 			loadBonSettings(pool, eventId)
@@ -169,7 +172,9 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 			bonMode: s.bon_mode,
 			releaseDelaySeconds: s.release_delay_seconds
 		})),
-		staff: staff.rows.map((s) => ({ name: s.name, role: s.role, pin: s.pin })),
+		// PIN bewusst NICHT im Profil: Ein Zugriffsgeheimnis gehört nicht in
+		// eine Datei, die weitergereicht und geklont wird (Migration 0031).
+		staff: staff.rows.map((s) => ({ name: s.name, role: s.role, allowedViews: s.allowed_views })),
 		bonSettings
 	};
 }

@@ -353,9 +353,23 @@
 					{/each}
 				</span>
 				<span class="meta">
-					{catalog.stationLabel(line.stationId)} · wartet {formatWaitTime(waitMinutes(line, now))}
-					{#if estimatedPrepText(line)}
-						· {estimatedPrepText(line)}
+					{catalog.stationLabel(line.stationId)}
+					<!--
+						Bei einer stornierten Position keine Wartezeit (hands-on gemeldet,
+						2026-08-16: "bei einem stornierten artikel sehe ich die wartezeit
+						in der küche bei 'meine Bestellungen' wie bei normalen artikeln
+						auch").
+
+						`waitMinutes` rechnet bis `finishedAt ?? jetzt` -- ein Storno setzt
+						`finishedAt` aber nicht, die Uhr lief also ewig weiter. Angezeigt
+						wurde damit "wartet 47 Min" für etwas, das niemand zubereitet.
+						Wann storniert wurde, steht ohnehin in der Zeitleiste darüber.
+					-->
+					{#if line.status !== 'storniert'}
+						· wartet {formatWaitTime(waitMinutes(line, now))}
+						{#if estimatedPrepText(line)}
+							· {estimatedPrepText(line)}
+						{/if}
 					{/if}
 					{#if editHint(line)}
 						· {editHint(line)}
@@ -470,9 +484,13 @@
 									<span class="note">{first.note}</span>
 								{/if}
 								<span class="meta">
-									{catalog.stationLabel(first.stationId)} · wartet {formatWaitTime(groupWaitMinutes(group))}
-									{#if estimatedPrepText(first)}
-										· {estimatedPrepText(first)}
+									{catalog.stationLabel(first.stationId)}
+									<!-- Wie bei der Einzelzeile: keine Wartezeit für Storniertes. -->
+									{#if first.status !== 'storniert'}
+										· wartet {formatWaitTime(groupWaitMinutes(group))}
+										{#if estimatedPrepText(first)}
+											· {estimatedPrepText(first)}
+										{/if}
 									{/if}
 								</span>
 							</span>

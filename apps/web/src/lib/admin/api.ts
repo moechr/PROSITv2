@@ -493,17 +493,29 @@ export async function bulkCreateTables(
 
 /**
  * Personal-Verwaltung (Ebene 11) -- `role` entspricht der bestehenden
- * DB-Check-Constraint auf `staff.role`. Kein Passwort-Hashing, `pin`
- * bleibt Klartext (Projekt-Entscheidung "kein Kassen-Login").
+ * DB-Check-Constraint auf `staff.role`.
+ *
+ * `allowedViews` entscheidet, was die Person überhaupt öffnen kann (Migration
+ * 0031). Leere Liste = gesperrt, ohne den Namen zu löschen -- an dem hängen
+ * vergangene Bestellungen.
+ *
+ * Der PIN selbst kommt NIE hier an, nur `pinSet`. Gesetzt und zurückgesetzt
+ * wird er über `setStaffPin`.
  */
+export type Ansicht = 'bedienung' | 'kasse' | 'station' | 'verwaltung';
+
+/** Ansichten, vor denen ein gesetzter PIN abgefragt wird. */
+export const KRITISCHE_ANSICHTEN: Ansicht[] = ['kasse', 'verwaltung'];
+
 export interface AdminStaff {
 	id: string;
 	name: string;
 	role: 'kellner' | 'station' | 'admin';
-	pin: string | null;
+	allowedViews: Ansicht[];
+	pinSet: boolean;
 }
 
-export type StaffInput = Omit<AdminStaff, 'id'>;
+export type StaffInput = Omit<AdminStaff, 'id' | 'pinSet'>;
 
 /**
  * Mit hartem Timeout, anders als die übrigen Verwaltungs-Aufrufe hier: an
@@ -532,8 +544,23 @@ export async function createStaff(input: StaffInput): Promise<{ id: string }> {
 	return res.json();
 }
 
+/**
+ * Bei 409 den Servertext durchreichen statt einer Nummer: Dahinter steckt die
+ * Aussperr-Sicherung ("letzte Person mit Zugang zur Verwaltung"), und genau
+ * dieser Satz ist die eigentliche Information -- dieselbe Behandlung wie bei
+ * `deleteProduct`.
+ */
+async function okMitGrund(res: Response, fallback: string): Promise<void> {
+	if (res.ok) return;
+	if (res.status === 409) {
+		const body = (await res.json().catch(() => null)) as { message?: string } | null;
+		throw new Error(body?.message ?? fallback);
+	}
+	throw new Error(`${fallback} (${res.status})`);
+}
+
 export async function updateStaff(id: string, input: StaffInput): Promise<void> {
-	await ok(
+	await okMitGrund(
 		await fetch(`${apiBase}/staff/${id}`, {
 			method: 'PATCH',
 			headers: { 'Content-Type': 'application/json' },
@@ -544,7 +571,7 @@ export async function updateStaff(id: string, input: StaffInput): Promise<void> 
 }
 
 export async function deleteStaff(id: string): Promise<void> {
-	await ok(await fetch(`${apiBase}/staff/${id}`, { method: 'DELETE' }), 'Person konnte nicht gelöscht werden');
+	await okMitGrund(await fetch(`${apiBase}/staff/${id}`, { method: 'DELETE' }), 'Person konnte nicht gelöscht werden');
 }
 
 /**
@@ -625,8 +652,6 @@ export interface AdminEvent {
 	/** Abholschein-Druck beim Kassieren an der POS-Kasse (Ebene 11, hands-on gemeldet 2026-08-10), siehe catalog.svelte.ts's EventSettings für die volle Begründung. */
 	posKasseReceiptMode: 'aus' | 'pro_station' | 'einzelbon';
 	posKassePrintInstanceId: string | null;
-	/** Nur OB ein PIN gesetzt ist -- der PIN-Wert selbst geht nie ans Netz, siehe verifyVerwaltungPin/setVerwaltungPin unten. */
-	verwaltungPinSet: boolean;
 }
 
 /**
@@ -642,7 +667,7 @@ export async function fetchEvent(): Promise<AdminEvent> {
 	return res.json();
 }
 
-export async function saveEvent(input: Omit<AdminEvent, 'id' | 'verwaltungPinSet'>): Promise<void> {
+export async function saveEvent(input: Omit<AdminEvent, 'id'>): Promise<void> {
 	await ok(
 		await fetch(`${apiBase}/event`, {
 			method: 'PATCH',
@@ -654,16 +679,15 @@ export async function saveEvent(input: Omit<AdminEvent, 'id' | 'verwaltungPinSet
 }
 
 /**
- * PIN-Sperre fürs Verwaltungsmenü (Ebene 11, hands-on gemeldet, 2026-08-08:
- * "das verwaltungsmenü soll über eine pin gesperrt sein") -- eigene, kleine
- * Routen statt am großen `saveEvent`-Formular mitzuhängen, weil der PIN
- * selbst nie im normalen `GET /event`-Ergebnis mitgeschickt wird (das ruft
- * jedes Gerät ab, auch Bedienung/Ausgabe). `verifyVerwaltungPin` liefert
- * `true`/`false`, wirft nicht bei falschem PIN (kein Fehlerfall, sondern die
- * erwartete "falsch eingegeben"-Antwort).
+ * PIN je Person (Migration 0031, hands-on gewünscht 2026-08-16) -- löst den
+ * früheren globalen Verwaltungs-PIN ab.
+ *
+ * `verifyStaffPin` liefert `true`/`false` und wirft nicht bei falschem PIN:
+ * Das ist kein Fehlerfall, sondern die erwartete Antwort auf eine
+ * Falscheingabe.
  */
-export async function verifyVerwaltungPin(pin: string): Promise<boolean> {
-	const res = await fetch(`${apiBase}/verwaltung-pin/verify`, {
+export async function verifyStaffPin(staffId: string, pin: string): Promise<boolean> {
+	const res = await fetch(`${apiBase}/staff/${staffId}/verify-pin`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ pin })
@@ -673,10 +697,10 @@ export async function verifyVerwaltungPin(pin: string): Promise<boolean> {
 	return true;
 }
 
-/** `pin: null` entfernt die Sperre wieder. */
-export async function setVerwaltungPin(pin: string | null): Promise<void> {
+/** `pin: null` entfernt den PIN wieder -- danach wird diese Person nicht mehr gefragt. */
+export async function setStaffPin(staffId: string, pin: string | null): Promise<void> {
 	await ok(
-		await fetch(`${apiBase}/verwaltung-pin`, {
+		await fetch(`${apiBase}/staff/${staffId}/pin`, {
 			method: 'PATCH',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ pin })

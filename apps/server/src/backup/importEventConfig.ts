@@ -62,7 +62,15 @@ export const importEventConfigSchema = z.object({
 			releaseDelaySeconds: z.number().int().min(0)
 		})
 	),
-	staff: z.array(z.object({ name: z.string().min(1), role: z.enum(['kellner', 'station', 'admin']), pin: z.string().nullable() })),
+	staff: z.array(
+		z.object({
+			name: z.string().min(1),
+			role: z.enum(['kellner', 'station', 'admin']),
+			allowedViews: z.array(z.enum(['bedienung', 'kasse', 'station', 'verwaltung'])).optional(),
+			/** Ältere Profile trugen hier einen Klartext-PIN. Wird gelesen und verworfen (Migration 0031). */
+			pin: z.string().nullable().optional()
+		})
+	),
 	bonSettings: z.object({
 		headerText: z.string(),
 		footerText: z.string(),
@@ -223,7 +231,20 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 	}
 
 	for (const s of data.staff) {
-		await client.query('insert into staff (event_id, name, role, pin) values ($1, $2, $3, $4)', [eventId, s.name, s.role, s.pin]);
+		await client.query('insert into staff (event_id, name, role, allowed_views) values ($1, $2, $3, $4)', [
+			eventId,
+			s.name,
+			s.role,
+			// Profil ohne Rechteangabe (vor Migration 0031): aus der Rolle
+			// ableiten statt alle auf 'bedienung' zu setzen -- sonst käme nach
+			// dem Einspielen niemand mehr in Ausgabe oder Verwaltung.
+			s.allowedViews ??
+				(s.role === 'admin'
+					? ['bedienung', 'kasse', 'station', 'verwaltung']
+					: s.role === 'station'
+						? ['station']
+						: ['bedienung', 'kasse'])
+		]);
 	}
 
 	await client.query(

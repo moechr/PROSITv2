@@ -1,5 +1,6 @@
 <script lang="ts">
 	import BonBlockEditor from '$lib/components/BonBlockEditor.svelte';
+	import SpeicherLeiste from '$lib/components/SpeicherLeiste.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import {
 		fetchBonSettings,
@@ -56,14 +57,27 @@
 		{ wert: 3, label: 'Sehr groß' }
 	];
 	let preview = $state<BonVorschau>({ zeilen: [], zeilenbreite: 32 });
+
 	let loading = $state(true);
 	let saveState = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
 	let error = $state<string | null>(null);
+
+	/**
+	 * Der zuletzt gespeicherte Stand als Zeichenkette -- Vergleichsgrundlage
+	 * für "gibt es ungespeicherte Änderungen?" (siehe SpeicherLeiste.svelte).
+	 *
+	 * Ein Vergleich statt eines "wurde etwas angefasst"-Schalters: Wer eine
+	 * Größe ändert und wieder zurückstellt, hat nichts geändert -- eine
+	 * Warnung dafür wäre falsch und würde die echten Warnungen entwerten.
+	 */
+	let gespeicherterStand = $state('');
+	let dirty = $derived(!loading && JSON.stringify(settings) !== gespeicherterStand);
 
 	async function load() {
 		loading = true;
 		try {
 			settings = await fetchBonSettings();
+			gespeicherterStand = JSON.stringify(settings);
 			error = null;
 			await refreshPreview();
 		} catch (err) {
@@ -95,6 +109,7 @@
 		saveState = 'saving';
 		try {
 			await saveBonSettings(settings);
+			gespeicherterStand = JSON.stringify(settings);
 			saveState = 'saved';
 			setTimeout(() => {
 				if (saveState === 'saved') saveState = 'idle';
@@ -166,6 +181,10 @@
 				beiden Fällen ersetzt, die kann kein Bondrucker.
 			</p>
 
+			<!-- Der eigentliche Speichern-Knopf steckt in der Leiste unten: Sie
+			     klebt am Rand und ist von jeder Scrollposition aus erreichbar.
+			     Dieser hier bleibt für die Tastatur (Enter im Formular) und für
+			     alle, die ihn an der gewohnten Stelle suchen. -->
 			<button type="submit" disabled={saveState === 'saving'}>
 				{#if saveState === 'saving'}
 					Speichert…
@@ -226,6 +245,13 @@
 			</div>
 		</div>
 	</div>
+
+	<SpeicherLeiste
+		{dirty}
+		saving={saveState === 'saving'}
+		gespeichert={saveState === 'saved'}
+		onSave={save}
+	/>
 {/if}
 
 <style>

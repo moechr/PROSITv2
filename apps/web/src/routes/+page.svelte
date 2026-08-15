@@ -2,9 +2,10 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Button from '$lib/components/Button.svelte';
-	import { fetchStaff, type AdminStaff } from '$lib/admin/api';
+	import { fetchStaff, type AdminStaff, type Ansicht } from '$lib/admin/api';
 	import { friendlyError } from '$lib/friendlyError';
 	import { session } from '$lib/session.svelte';
+	import { zugriff } from '$lib/zugriff.svelte';
 	import { cacheStaff, loadCachedStaff } from '$lib/staffCache';
 
 	/**
@@ -25,7 +26,7 @@
 	 * `session.currentUser`/`orders.waiter_name` sind ohnehin nur Freitext,
 	 * kein Login blockiert also den Betrieb, bis jemand Personal anlegt.
 	 */
-	type ViewOption = 'bedienung' | 'station' | 'verwaltung';
+	type ViewOption = Ansicht;
 
 	const roleToView: Record<AdminStaff['role'], ViewOption> = {
 		kellner: 'bedienung',
@@ -33,8 +34,9 @@
 		admin: 'verwaltung'
 	};
 
-	const views: { id: ViewOption; label: string }[] = [
+	const alleViews: { id: ViewOption; label: string }[] = [
 		{ id: 'bedienung', label: 'Bedienung' },
+		{ id: 'kasse', label: 'POS-Kasse' },
 		{ id: 'station', label: 'Ausgabestelle' },
 		{ id: 'verwaltung', label: 'Verwaltung' }
 	];
@@ -56,6 +58,17 @@
 	let userId = $state(gespeichert[0]?.id ?? '');
 	let manualName = $state('');
 	let view = $state<ViewOption>(gespeichert[0] ? roleToView[gespeichert[0].role] : 'bedienung');
+
+	/**
+	 * Nur, was die gewählte Person darf (Migration 0031, hands-on gewünscht
+	 * 2026-08-16: "ich möchte einschränken können, wer was sieht").
+	 *
+	 * Ohne Personalliste (Anmeldung über das Freitext-Namensfeld) bleibt alles
+	 * stehen: Eine Einrichtung ohne gepflegtes Personal darf niemanden
+	 * aussperren.
+	 */
+	let gewaehlt = $derived(staff.find((p) => p.id === userId) ?? null);
+	let views = $derived(gewaehlt ? alleViews.filter((v) => gewaehlt.allowedViews.includes(v.id)) : alleViews);
 
 	onMount(async () => {
 		try {
@@ -81,19 +94,34 @@
 	function selectPerson(id: string) {
 		userId = id;
 		const person = staff.find((s) => s.id === id);
-		if (person) view = roleToView[person.role];
+		if (!person) return;
+		// Startansicht: die zur Rolle passende, sofern erlaubt -- sonst die
+		// erste erlaubte. Ohne das stünde im Feld eine Ansicht, die beim
+		// Einloggen sofort abgewiesen würde.
+		const vorschlag = roleToView[person.role];
+		view = person.allowedViews.includes(vorschlag) ? vorschlag : (person.allowedViews[0] ?? 'bedienung');
 	}
 
 	function login() {
-		const name = staff.length > 0 ? (staff.find((s) => s.id === userId)?.name ?? null) : manualName.trim() || null;
+		const person = staff.find((s) => s.id === userId) ?? null;
+		const name = staff.length > 0 ? (person?.name ?? null) : manualName.trim() || null;
 		session.currentUser = name;
+		session.staffId = person?.id ?? null;
+		session.allowedViews = person?.allowedViews ?? [];
+		session.pinSet = person?.pinSet ?? false;
+		// Ein Personenwechsel schließt alles, was die vorherige Person
+		// freigeschaltet hatte.
+		zugriff.alleSperren();
 
 		if (view === 'bedienung') goto('/tables');
+		else if (view === 'kasse') goto('/kasse');
 		else if (view === 'station') goto('/station');
 		else if (view === 'verwaltung') goto('/verwaltung');
 	}
 
-	let canLogin = $derived(staff.length > 0 ? userId !== '' : manualName.trim() !== '');
+	// Ohne erlaubte Ansicht gibt es nichts zu betreten -- dann bleibt der Knopf
+	// aus, statt in eine leere Anmeldung zu laufen.
+	let canLogin = $derived(staff.length > 0 ? userId !== '' && views.length > 0 : manualName.trim() !== '');
 </script>
 
 <div class="page">
@@ -127,11 +155,17 @@
 
 	<label class="field">
 		<span>Ansicht</span>
-		<select bind:value={view}>
-			{#each views as v (v.id)}
-				<option value={v.id}>{v.label}</option>
-			{/each}
-		</select>
+		{#if views.length === 0}
+			<!-- Person ohne jede Berechtigung: ehrlich sagen, woran es liegt.
+			     Ein leeres Auswahlfeld sähe nach einem Fehler aus. -->
+			<p class="hint">Für diese Person ist keine Ansicht freigegeben — in der Verwaltung → Personal ändern.</p>
+		{:else}
+			<select bind:value={view}>
+				{#each views as v (v.id)}
+					<option value={v.id}>{v.label}</option>
+				{/each}
+			</select>
+		{/if}
 	</label>
 
 	<Button onclick={login} disabled={!canLogin}>Einloggen</Button>

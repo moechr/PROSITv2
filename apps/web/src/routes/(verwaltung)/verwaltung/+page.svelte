@@ -349,7 +349,7 @@
 			// `...rest` statt jedes Feld einzeln (dieselbe Regressionsklasse wie
 			// beim Event-Formular, siehe dortiger Kommentar) -- robust gegen jedes
 			// künftige neue Event-Feld, das diese Seite nicht selbst kennt.
-			const { id, verwaltungPinSet, ...rest } = posEvent;
+			const { id, ...rest } = posEvent;
 			await saveEvent(rest);
 		} catch (err) {
 			posEvent = previous;

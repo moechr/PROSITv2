@@ -3,71 +3,10 @@
 	import { goto } from '$app/navigation';
 	import SettingsSheet from '$lib/components/SettingsSheet.svelte';
 	import { broadcast } from '$lib/broadcast.svelte';
-	import { fetchEvent } from '$lib/admin/api';
-	import { friendlyError } from '$lib/friendlyError';
-	import { verwaltungLock } from '$lib/verwaltungLock.svelte';
+	import AnsichtSperre from '$lib/components/AnsichtSperre.svelte';
 
 	let { children } = $props();
 
-	/**
-	 * PIN-Sperre (Ebene 11, hands-on gemeldet, 2026-08-08: "das
-	 * verwaltungsmenü soll über eine pin gesperrt sein") -- `null` = noch am
-	 * Laden (kein "kurz alles sichtbar, dann Sperrbildschirm"-Flackern),
-	 * danach entweder gar kein PIN gesetzt (weiterhin frei zugänglich wie
-	 * bisher) oder gesperrt, bis `verwaltungLock.unlocked` stimmt. Bei jedem
-	 * Betreten dieses Layouts neu geprüft (nicht nur einmal beim App-Start),
-	 * damit ein frisch in der Event-Seite gesetzter PIN auch ohne Reload
-	 * sofort greift.
-	 */
-	let pinRequired = $state<boolean | null>(null);
-	let pinInput = $state('');
-	let pinError = $state('');
-	let checking = $state(false);
-	/**
-	 * Ob die Sperre nur deshalb greift, weil der Server nicht erreichbar war.
-	 * Macht einen Unterschied für den Menschen davor: ein PIN hilft dann
-	 * nämlich auch nicht weiter, geprüft wird er beim Server (hands-on
-	 * gemeldet, 2026-08-13).
-	 */
-	let ohneVerbindung = $state(false);
-
-	async function loadPinState() {
-		try {
-			const event = await fetchEvent();
-			pinRequired = event.verwaltungPinSet;
-			ohneVerbindung = false;
-		} catch {
-			// Netz kurz weg -- lieber vorsichtshalber sperren als versehentlich offenlassen.
-			pinRequired = true;
-			ohneVerbindung = true;
-		}
-	}
-	loadPinState();
-
-	async function submitPin() {
-		if (!pinInput.trim()) return;
-		checking = true;
-		pinError = '';
-		try {
-			const ok = await verwaltungLock.tryUnlock(pinInput.trim());
-			if (!ok) pinError = 'Falscher PIN.';
-			pinInput = '';
-		} catch (err) {
-			pinError = friendlyError(err, 'PIN konnte nicht geprüft werden');
-		} finally {
-			checking = false;
-		}
-	}
-
-	function leaveWithoutPin() {
-		verwaltungLock.lock();
-		goto('/');
-	}
-
-	/** Fokussiert das PIN-Feld beim Erscheinen -- `use:` statt `autofocus`-Attribut (a11y-Lint). */
-	function focusOnMount(node: HTMLElement) {
-		node.focus();
-	}
 
 	// Vereinheitlicht mit (bedienung)/(station): dasselbe Menü-Icon öffnet
 	// überall dasselbe SettingsSheet (Ansichtswechsel, Einstellungen,
@@ -99,49 +38,7 @@
 	];
 </script>
 
-{#if pinRequired === null}
-	<!-- Auch der Ladezustand braucht einen Rückweg: ohne Netz stand hier
-	     dauerhaft nur "Lädt…" -- kein Menü, kein Zurück, die App war von hier
-	     aus nicht mehr verlassbar (hands-on gemeldet, 2026-08-13: "wenn ich
-	     offline von der bedien ansicht wegnavigiere ist es schwer bis
-	     unmöglich wieder zurück zu kommen, weil das menü fehlt oder nur
-	     'lädt...' dransteht"). -->
-	<div class="lock-screen">
-		<p class="loading">Lädt…</p>
-		<button class="leave" onclick={leaveWithoutPin}>Zurück zur Anmeldung</button>
-	</div>
-{:else if pinRequired && !verwaltungLock.unlocked}
-	<div class="lock-screen">
-		<h1>Verwaltung gesperrt</h1>
-		{#if ohneVerbindung}
-			<p class="hint">
-				Keine Verbindung zum Server — der PIN lässt sich gerade nicht prüfen. Die Verwaltung bleibt
-				deshalb zu; Bestellen und Abarbeiten funktionieren weiter.
-			</p>
-		{:else}
-			<p class="hint">Bitte PIN eingeben, um fortzufahren.</p>
-		{/if}
-		<form onsubmit={(e) => (e.preventDefault(), submitPin())}>
-			<input
-				type="password"
-				inputmode="numeric"
-				autocomplete="off"
-				bind:value={pinInput}
-				placeholder="PIN"
-				aria-label="Verwaltungs-PIN"
-				use:focusOnMount
-			/>
-			{#if pinError}
-				<p class="error">{pinError}</p>
-			{/if}
-			<button type="submit" disabled={checking || !pinInput.trim()}>{checking ? 'Prüft …' : 'Entsperren'}</button>
-		</form>
-		{#if ohneVerbindung}
-			<button class="retry" onclick={loadPinState}>Erneut versuchen</button>
-		{/if}
-		<button class="leave" onclick={leaveWithoutPin}>Zurück zur Anmeldung</button>
-	</div>
-{:else}
+<AnsichtSperre view="verwaltung" titel="Verwaltung">
 	<div class="shell">
 		<header class="topbar">
 			<h1>Verwaltung</h1>
@@ -167,7 +64,7 @@
 			{@render children()}
 		</div>
 	</div>
-{/if}
+</AnsichtSperre>
 
 {#if settingsOpen}
 	<SettingsSheet onClose={() => (settingsOpen = false)} />
@@ -249,86 +146,5 @@
 		max-width: 40rem;
 	}
 
-	.loading {
-		padding: var(--space-4);
-		color: var(--color-text-muted);
-	}
 
-	.lock-screen {
-		min-height: 100vh;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: var(--space-3);
-		padding: var(--space-4);
-		text-align: center;
-	}
-
-	.lock-screen .hint {
-		margin: 0;
-		color: var(--color-text-muted);
-	}
-
-	.lock-screen form {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-		width: 100%;
-		max-width: 16rem;
-	}
-
-	.lock-screen input {
-		min-height: var(--tap-min);
-		padding: 0 var(--space-3);
-		border-radius: var(--radius);
-		border: 1px solid var(--color-border);
-		font: inherit;
-		font-size: 1.2rem;
-		text-align: center;
-		letter-spacing: 0.2em;
-	}
-
-	.lock-screen .error {
-		margin: 0;
-		color: var(--color-crit);
-		font-weight: 600;
-		font-size: 0.9rem;
-	}
-
-	.lock-screen button[type='submit'] {
-		min-height: var(--tap-min);
-		border-radius: var(--radius);
-		border: none;
-		background: var(--color-accent);
-		color: var(--color-accent-contrast);
-		font-weight: 600;
-		cursor: pointer;
-	}
-
-	.lock-screen button[type='submit']:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.lock-screen .leave {
-		border: none;
-		background: none;
-		color: var(--color-text-muted);
-		font-weight: 600;
-		text-decoration: underline;
-		cursor: pointer;
-	}
-
-	.lock-screen .retry {
-		min-height: var(--tap-min);
-		padding: 0 var(--space-4);
-		border-radius: var(--radius);
-		border: 1px solid var(--color-border);
-		background: var(--color-surface);
-		color: var(--color-text);
-		font: inherit;
-		font-weight: 600;
-		cursor: pointer;
-	}
 </style>
