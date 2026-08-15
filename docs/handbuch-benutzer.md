@@ -193,12 +193,17 @@ Sortieren lässt sich nach **Wartezeit**, **Anzahl** oder **Name**.
 
 ### Abarbeiten
 
-An jeder Zeile gibt es zwei Knöpfe:
+In der rechten Liste („Insgesamt herzustellen") gibt es an jeder Zeile zwei Knöpfe:
 
 - **1×** schließt die älteste Einheit ab.
 - **alle** schließt die ganze Menge ab.
 
 Beides druckt zugleich den Bon und räumt die Position aus der Liste.
+
+In der linken Liste („Offene Bestellungen") steht neben jedem Tisch ebenfalls ein **alle** — dort
+bedeutet es: alle Positionen **dieses Tisches** auf einmal. Der Knopf heißt in beiden Listen gleich,
+weil er beide Male dasselbe tut: alles abschließen, was in dieser Zeile steht. Worauf sich das
+bezieht, sagt die Zeile — links ein Tisch, rechts ein Artikel.
 
 Rot markierte Wartezeiten sind Positionen, die zu lange stehen. **Direktverkauf** ist orange
 hervorgehoben — dort steht ein Gast davor und wartet, während eine Tischbestellung erst noch

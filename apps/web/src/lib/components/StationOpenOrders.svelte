@@ -43,7 +43,7 @@
 		supervision?: boolean;
 		/** "Bon drucken" schließt die Position direkt ab (Festzelt-Modus/Ebene 7) — kein separater "gestartet"-Zwischenschritt mehr. */
 		onPrint: (lineId: string, scope: PrintScope) => void | Promise<void | boolean>;
-		/** Für "Alle Bons drucken" (mehrere Zeilen auf einmal) -- eine Transaktion, damit sie sich für das gruppierte Zurückholen als zusammengehörig erkennen lassen. */
+		/** Für "alle" am Tisch (mehrere Zeilen auf einmal) -- eine Transaktion, damit sie sich für das gruppierte Zurückholen als zusammengehörig erkennen lassen. */
 		onPrintBatch: (lineIds: string[], scope: PrintScope) => void | Promise<void | boolean>;
 		/**
 		 * Bon einer schon abgeschlossenen Position neu einreihen, ohne ihren
@@ -292,7 +292,7 @@
 	});
 
 	/**
-	 * "Alle Bons drucken" (ganzer Tisch): druckt/schließt jede Zeile des
+	 * "alle" am Tisch: druckt/schließt jede Zeile des
 	 * Tisches in einer Aktion ab. `group.lines` kann inzwischen auch noch
 	 * haltende Platzhalter enthalten (siehe oben) -- die sind serverseitig
 	 * schon erledigt, nur hier noch sichtbar, deshalb explizit gegen die
@@ -491,8 +491,21 @@
 						<!-- Kein eigenes ⚡ mehr neben dem Tischnamen: der Streifen oben
 						     sagt dasselbe deutlicher, zweimal wäre nur Rauschen. -->
 						<span class="table-name">{group.tableLabel}</span>
+						<!--
+							Beschriftung "alle" wie in der gruppierten Liste (hands-on
+							gewünscht, 2026-08-15). Der Bezug steckt in der Zeile, nicht im
+							Knopf: hier ist die Zeile ein Tisch, drüben ein Produkt --
+							"alle" heißt beide Male "alles, was in dieser Zeile steht".
+							Zwei verschiedene Wörter für denselben Gedanken haben mehr
+							verwirrt als geholfen.
+
+							Der volle Satz steht im `aria-label`: Für Screenreader (und für
+							die e2e-Tests) wären zwei Knöpfe namens "alle" auf einer Seite
+							sonst nicht auseinanderzuhalten.
+						-->
 						<button
 							class="print-all"
+							aria-label="Alle Bons für {group.tableLabel} drucken"
 							class:is-pending={pending.has(`table:${group.tableId}`)}
 							class:is-slow={pending.isSlow(`table:${group.tableId}`)}
 							disabled={!hasPrintable || pending.has(`table:${group.tableId}`)}
@@ -505,7 +518,7 @@
 								<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 									<path d="M20 6 9 17l-5-5" />
 								</svg>
-								Alle Bons drucken
+								alle
 							{/if}
 						</button>
 					</div>
@@ -598,7 +611,7 @@
 	}
 
 	/*
-	 * Auf Handy-Breite steht die Tisch-Spalte (Nummer, "Alle Bons drucken")
+	 * Auf Handy-Breite steht die Tisch-Spalte (Nummer, "alle")
 	 * nicht mehr neben den Positionen, sondern darüber: nebeneinander nahm sie
 	 * die halbe Breite, und die Positionen -- das eigentliche Arbeitsmaterial
 	 * -- quetschten sich in den Rest (hands-on gemeldet, 2026-08-13).
