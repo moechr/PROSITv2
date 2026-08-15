@@ -691,6 +691,15 @@
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-sm);
+		/*
+		 * Bezugsgröße für die Umbruch-Regel weiter unten. Der Platz, den eine
+		 * Zeile hat, hängt an der SPALTE, nicht am Fenster: Auf einem 1026 px
+		 * breiten Bildschirm ist die linke Liste trotzdem nur ~340 px breit,
+		 * weil rechts "Insgesamt herzustellen" und daneben die Tisch-Spalte
+		 * stehen. Eine Fensterabfrage greift dort nicht (hands-on gemeldet mit
+		 * Screenshot, 2026-08-16: "die buttons überdecken teilweise den text").
+		 */
+		container-type: inline-size;
 	}
 
 	/* Umhüllt den gesamten Inhalt außer dem Halte-Platzhalter (siehe Template) --
@@ -740,7 +749,19 @@
 	 * die Aktion rechtsbündig. Die Trefferflächen bleiben unverändert groß,
 	 * es geht nur um die Anordnung.
 	 */
-	@media (max-width: 599px) {
+	/*
+	 * Nach der Breite der ZEILE, nicht des Fensters (siehe `container-type`
+	 * oben). Vorher stand hier `@media (max-width: 599px)`: am Handy griff das,
+	 * am Stationsdisplay nie -- dort ist das Fenster breit und die Spalte
+	 * trotzdem schmal. Gemessen in genau dieser Lage: Der Name bekam 21 px
+	 * Breite bei 78 px Inhalt, quoll also aus seiner Box und lief unter dem
+	 * Abhak-Knopf durch. Für das Layout war alles in Ordnung -- die Boxen
+	 * überlappten sich nicht, nur der gezeichnete Text tat es.
+	 *
+	 * 420 px: darunter bleiben neben Wartezeit und Kennung keine brauchbaren
+	 * ~140 px mehr für den Namen übrig.
+	 */
+	@container (max-width: 420px) {
 		/* Der Name bekommt innerhalb der Angaben eine eigene Zeile -- er ist
 		   der Grund, warum jemand auf die Liste schaut. Die Aktion bleibt
 		   aber DANEBEN stehen: eine eigene Zeile nur für den Knopf ließ die
@@ -909,6 +930,12 @@
 		font-size: 1.25rem;
 		font-weight: 600;
 		min-width: 0;
+		/* Zweite Sicherung neben der Container-Abfrage: Ein einzelnes langes
+		   Wort ("Currywurst-Teller") hat keine Umbruchstelle und würde sonst
+		   auch in einer eigenen Zeile seitlich herauslaufen -- wieder unter den
+		   Knopf. Lieber mitten im Wort trennen als über einer Trefferfläche
+		   liegen. */
+		overflow-wrap: anywhere;
 	}
 
 	.note {

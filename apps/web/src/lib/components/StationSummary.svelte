@@ -1482,6 +1482,9 @@
 		position: relative;
 		display: flex;
 		flex-direction: column;
+		/* Bezugsgröße für die Umbruch-Regeln weiter unten -- die Spalte ist auch
+		   auf einem breiten Bildschirm schmal, siehe StationOpenOrders.svelte. */
+		container-type: inline-size;
 		padding: var(--space-3);
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
@@ -1844,6 +1847,9 @@
 		font-size: 1.3rem;
 		font-weight: 600;
 		min-width: 0;
+		/* Sonst läuft ein langer Name aus seiner Box und unter die Knöpfe --
+		   gemessen 2026-08-16: 24 px Box, 92 px Inhalt. */
+		overflow-wrap: anywhere;
 	}
 
 	.row.big .name {
@@ -2154,7 +2160,17 @@
 	 * Schwesterkomponente StationOpenOrders genau daran hängengeblieben,
 	 * 2026-08-13).
 	 */
-	@media (max-width: 599px) {
+	/*
+	 * Nach der Breite der ZEILE statt des Fensters (hands-on gemeldet mit
+	 * Screenshot, 2026-08-16: "die buttons überdecken teilweise den text").
+	 * Am Stationsdisplay ist das Fenster breit und diese Spalte trotzdem
+	 * schmal -- die Fensterabfrage griff dort nie, und der Name wurde auf
+	 * 24 px zusammengedrückt, während er 92 px brauchte.
+	 *
+	 * 460 px: etwas mehr als links, weil hier neben dem Namen noch Menge,
+	 * Wartezeit, Klapp-Pfeil und ZWEI Knöpfe stehen.
+	 */
+	@container (max-width: 460px) {
 		.row-main {
 			flex-wrap: wrap;
 			row-gap: var(--space-2);
