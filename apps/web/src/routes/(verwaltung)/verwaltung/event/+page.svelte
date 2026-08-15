@@ -25,7 +25,6 @@
 	let savedNotice = $state(false);
 
 	let name = $state('');
-	let hybridModeEnabled = $state(false);
 	let sofortabrechnungEnabled = $state(false);
 	let tipAsChangeEnabled = $state(false);
 	let graceHoldEnabled = $state(false);
@@ -41,7 +40,6 @@
 		try {
 			event = await fetchEvent();
 			name = event.name;
-			hybridModeEnabled = event.hybridModeEnabled;
 			sofortabrechnungEnabled = event.sofortabrechnungEnabled;
 			tipAsChangeEnabled = event.tipAsChangeEnabled;
 			graceHoldEnabled = event.graceHoldEnabled;
@@ -122,7 +120,6 @@
 		const patch = {
 			...rest,
 			name: trimmed,
-			hybridModeEnabled,
 			sofortabrechnungEnabled,
 			tipAsChangeEnabled,
 			graceHoldEnabled,
@@ -167,11 +164,6 @@
 				Name
 				<input type="text" bind:value={name} required />
 			</label>
-			<label class="checkbox-field">
-				<input type="checkbox" bind:checked={hybridModeEnabled} />
-				Hybrid-Modus aktiv
-			</label>
-
 			<label class="checkbox-field">
 				<input type="checkbox" bind:checked={sofortabrechnungEnabled} />
 				Sofortabrechnung

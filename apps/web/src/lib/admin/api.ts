@@ -610,7 +610,6 @@ export async function deleteStation(id: string): Promise<{ unroutedProducts: str
 export interface AdminEvent {
 	id: string;
 	name: string;
-	hybridModeEnabled: boolean;
 	sofortabrechnungEnabled: boolean;
 	tipAsChangeEnabled: boolean;
 	graceHoldEnabled: boolean;
@@ -733,8 +732,7 @@ export interface EventConfigExport {
 	exportedAt: string;
 	event: {
 		name: string;
-		hybridModeEnabled: boolean;
-		sofortabrechnungEnabled: boolean;
+			sofortabrechnungEnabled: boolean;
 		tipAsChangeEnabled: boolean;
 		graceHoldEnabled: boolean;
 		keepUnprintedVisible: boolean;

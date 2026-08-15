@@ -544,11 +544,22 @@ Bausteine: `keepalived` (VRRP) für die virtuelle IP, Postgres-Streaming-Replika
 
 **Split-Brain (2 Knoten):** Herzschlag über eigene Verbindung (nicht das Gäste-WLAN), Reachability-Check gegen eine dritte bekannte Adresse (z.B. Access Point) vor der Übernahme. Ein dritter Zeugen-Knoten wäre die wasserdichte Variante, kein Muss.
 
-**Netzwerk-Redundanz — Cloud-Relay statt VPN, nur im optionalen Hybrid-Modus:** Für Kellner außerhalb der WLAN-Reichweite: selbst betriebener Relay-Server (z.B. via `frp`), zu dem der lokale Server *ausgehend* tunnelt (kein Port-Forwarding/DynDNS am Vereinsheim-Router nötig) — nur wenn ein Event explizit mit Hybrid-Modus angelegt ist (Standard: aus). Fallback-Geräte versuchen nach lokalem Backoff das Relay als zweiten Kandidaten-Endpunkt; Idempotenz/Outbox sind transportunabhängig. Relay speichert nichts, reine Durchleitung. **Konsequenz:** JWT braucht dann eine echte, kurze Ablaufzeit statt gar keiner.
+**Netzwerk-Redundanz — Cloud-Relay: verworfen (2026-08-15).** Geplant war ein selbst betriebener Relay-Server (z.B. via `frp`), zu dem der lokale Server *ausgehend* tunnelt, damit Bedienungen außerhalb der WLAN-Reichweite weiterarbeiten können; aktiviert über den „Hybrid-Modus" am Event. Gebaut wurde davon nie etwas außer dem Schalter — und der ist mit Migration 0030 wieder entfallen.
+
+Verworfen aus vier Gründen, in dieser Reihenfolge:
+
+1. **Der Verlustfall ist längst abgedeckt.** Eine Bestellung außer Reichweite geht nicht verloren, sie wartet in der Outbox und geht raus, sobald das Netz zurück ist (Ebene 1). Übrig bliebe: veraltete Bestände sehen und außer Reichweite kassieren können. Für diese zwei Dinge lohnt der Aufwand nicht.
+2. **Es setzt echte Authentifizierung voraus.** Der Server hat bewusst keine (siehe „Bewusst weggelassen"). Solange nur das Vereins-WLAN drankommt, ist das vertretbar; ein Relay macht daraus „jeder im Internet, der die Adresse kennt". Das Relay wäre also kein Feature, sondern ein Feature plus ein Auth-Projekt davor. Genau das stand hier vorher schon als Konsequenz — nur als Nebensatz statt als Preisschild.
+3. **Es hängt an den zwei Netzen, die beim Fest am schlechtesten sind:** Internet am Vereinsheim für den Tunnel, Mobilfunk am Gerät für den Rückweg. Auf einem vollen Festplatz ist die Funkzelle überlastet — der Relay fiele genau dann aus, wenn man ihn bräuchte.
+4. **Ein Reichweitenproblem löst man mit Reichweite.** Ein zweiter Access Point kostet einmalig unter 150 €, hat keine fremde Abhängigkeit, braucht keine Authentifizierung und hilft zusätzlich Druckern und Stationsdisplays — die stehen fest und haben vom Relay ohnehin nichts.
+
+Damit fällt auch die deutliche Trennung wieder auf die Füße, die `infra/Caddyfile` heute schon bewusst herstellt: Das Zertifikat kommt per DNS-01, der A-Record zeigt auf eine private LAN-IP, von außen ist nichts erreichbar. Der Relay hätte genau diese Eigenschaft umgedreht.
+
+**Wann die Frage neu zu stellen wäre:** wenn ein Fest über räumlich getrennte Orte läuft, die WLAN nicht überbrücken kann. Das wäre aber kein Fallback für Nachzügler, sondern ein Mehrstandort-Aufbau — und der sähe anders aus (ein Server je Ort, oder ein gehosteter Server, an dem alle per Mobilfunk hängen).
 
 ## Ebene 11 · Vorab-Einrichtung
 
-**Event-Profil**, ein exportierbares/importierbares Profil: Speisekarte inkl. Zutaten + Start-Lagerbestand, Räume & Tische, Ausgabestellen mit geplanter Drucker-Zuordnung, Personalliste, Hybrid-Modus an/aus. Für Folgeveranstaltungen: Profil klonen statt neu aufbauen.
+**Event-Profil**, ein exportierbares/importierbares Profil: Speisekarte inkl. Zutaten + Start-Lagerbestand, Räume & Tische, Ausgabestellen mit geplanter Drucker-Zuordnung, Personalliste. Für Folgeveranstaltungen: Profil klonen statt neu aufbauen.
 
 **Geräte-Pairing:** PIN/QR-Code-Kopplungsdialog + Rollenauswahl aus vorher angelegter Liste (Kellner, Ausgabestelle, Server-Standby) — kein IT-Fachwissen vor Ort nötig.
 
@@ -594,8 +605,7 @@ Screenshots, HAR-Netzwerkmitschnitte und das komplette Benutzerhandbuch eines ve
 | Eine Position ist ausverkauft, der Gast steht noch da | Ersatzartikel wird **derselben** Bestellung zugeordnet (`POST /orders/:id/lines`, Migration 0027), oder die Position wird ersatzlos erledigt — beides aus dem Meldungsdialog heraus und später erneut aus „Meine Bestellungen" |
 | Eine bereits bezahlte Position wird storniert | Rückgabebetrag steht in der Abfrage und danach dauerhaft an der Position; „Meine Bestellungen" führt offene Rückgaben mit Summe, abhakbar (gerätelokal, siehe `refundAck.ts`) |
 | Server-Hardware fällt komplett aus | Standby übernimmt VIP + Postgres-Rolle in Sekunden, für Geräte wie ein WLAN-Aussetzer |
-| Kellner außerhalb der WLAN-Reichweite | Bei Hybrid-Modus: Fallback über Cloud-Relay als zweiter Kandidaten-Endpunkt |
-| Lokaler Server verliert Internet (Hybrid-Modus aktiv) | Relay-Tunnel bricht ab, lokales WLAN funktioniert unverändert weiter |
+| Kellner außerhalb der WLAN-Reichweite | Bestellungen laufen in die Outbox und gehen bei Rückkehr von allein raus; Bestände sind solange veraltet, Kassieren geht nicht. Kein Cloud-Relay — siehe Ebene 10 |
 
 ## Tech-Stack
 

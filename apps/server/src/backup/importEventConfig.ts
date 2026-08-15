@@ -7,7 +7,13 @@ export const importEventConfigSchema = z.object({
 	version: z.literal(BACKUP_VERSION),
 	event: z.object({
 		name: z.string().min(1),
-		hybridModeEnabled: z.boolean(),
+		/**
+		 * Nur noch geduldet, nicht mehr verwendet: Der Hybrid-Modus ist
+		 * entfallen (Migration 0030). Ältere Sicherungen tragen das Feld noch --
+		 * sie sollen sich weiterhin einlesen lassen, statt an einem Schalter zu
+		 * scheitern, den es nicht mehr gibt.
+		 */
+		hybridModeEnabled: z.boolean().optional(),
 		sofortabrechnungEnabled: z.boolean(),
 		tipAsChangeEnabled: z.boolean(),
 		graceHoldEnabled: z.boolean(),
@@ -114,15 +120,14 @@ export class UnknownReferenceError extends Error {}
  */
 export async function importEventConfig(client: PoolClient, eventId: string, data: EventConfigImport): Promise<ImportSummary> {
 	await client.query(
-		`update events set name = $2, hybrid_mode_enabled = $3, sofortabrechnung_enabled = $4,
-		        tip_as_change_enabled = $5, grace_hold_enabled = $6, keep_unprinted_visible = $7,
-		        confirm_before_payment = $8, direktverkauf_enabled = $9, allow_oversell = $10,
-		        prioritize_direktverkauf = $11, table_entry_mode = $12
+		`update events set name = $2, sofortabrechnung_enabled = $3,
+		        tip_as_change_enabled = $4, grace_hold_enabled = $5, keep_unprinted_visible = $6,
+		        confirm_before_payment = $7, direktverkauf_enabled = $8, allow_oversell = $9,
+		        prioritize_direktverkauf = $10, table_entry_mode = $11
 		 where id = $1`,
 		[
 			eventId,
 			data.event.name,
-			data.event.hybridModeEnabled,
 			data.event.sofortabrechnungEnabled,
 			data.event.tipAsChangeEnabled,
 			data.event.graceHoldEnabled,

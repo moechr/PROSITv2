@@ -93,11 +93,24 @@ test('Ein abgehakter, aber nicht gedruckter Bon bleibt in jeder Ansicht sichtbar
 
 test('Ohne Rückstand steht dort nichts', async ({ page, request }) => {
 	// Ein Hinweis, der immer da ist, wird nicht mehr gelesen.
-	const theke = await stationId(request);
-	const jobs = await request.get(`${API_BASE}/print-instances/${createdInstanceId}/next-jobs`).then((r) => r.json());
-	for (const job of jobs.jobs) await request.delete(`${API_BASE}/print-jobs/${job.id}`);
-
-	await page.goto(`/station/${theke}`);
-	await expect(page.locator('.columns')).toBeVisible({ timeout: 15000 });
-	await expect(page.locator('.unprinted-banner')).toHaveCount(0);
+	//
+	// Eigene, frisch angelegte Ausgabestelle statt der Theke: Diese Prüfung
+	// braucht eine Station OHNE jeden Rückstand, und die Theke trägt, was
+	// vorherige Tests dort hinterlassen haben -- auch der Test über diesem.
+	//
+	// Vorher stand hier die Theke, und es ging jahrelang gut. Aber nur, weil
+	// die Dev-Datenbank so voll war, dass die Ansicht (neueste Positionen,
+	// gedeckelt) den Rückstand gar nicht mehr zeigte. Auf einer aufgeräumten
+	// Datenbank fiel der Test sofort um (2026-08-15). Er hatte also nie das
+	// geprüft, was er behauptet.
+	const frisch = (
+		await request.post(`${API_BASE}/stations`, { data: { name: `Leer-Test ${Date.now()}` } }).then((r) => r.json())
+	).id as string;
+	try {
+		await page.goto(`/station/${frisch}`);
+		await expect(page.locator('.columns')).toBeVisible({ timeout: 15000 });
+		await expect(page.locator('.unprinted-banner')).toHaveCount(0);
+	} finally {
+		await request.delete(`${API_BASE}/stations/${frisch}`).catch(() => {});
+	}
 });

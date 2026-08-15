@@ -391,7 +391,6 @@ Global, in `events`, gesetzt unter Verwaltung → Event:
 
 | Schalter | Wirkung |
 |---|---|
-| Hybrid-Modus | Bedienung und Selbstbedienung nebeneinander |
 | Sofortabrechnung | Bestellen und Kassieren in einem Schritt |
 | Rückgeld als Trinkgeld | Zusätzliche Option im Zahldialog |
 | Kurze Halte-Pause vor dem Nachrücken | Abgehakte Zeile verschwindet nicht sofort |
@@ -404,6 +403,21 @@ Global, in `events`, gesetzt unter Verwaltung → Event:
 | Verwaltungs-PIN | Sperre vor der Verwaltung |
 
 Gerätebezogen (im Browser gespeichert): gewählte Rolle, Gerätename, Anzeigethema.
+
+### Was es NICHT gibt: den Hybrid-Modus
+
+Bis August 2026 stand in der Verwaltung ein Häkchen „Hybrid-Modus aktiv". Es tat nichts — der Wert
+wurde gespeichert, gesichert und angezeigt, aber nirgends ausgewertet.
+
+Gemeint war ein **Cloud-Relay**: ein selbst betriebener Server, zu dem der lokale Server ausgehend
+tunnelt, damit Bedienungen außerhalb der WLAN-Reichweite weiterarbeiten können. Die Idee ist
+verworfen (2026-08-15), die Spalte mit Migration 0030 entfallen. Begründung in
+`architecture.md`, Ebene 10 — kurz: Die Outbox deckt den Verlustfall schon ab, ein Relay setzt echte
+Authentifizierung voraus (die es bewusst nicht gibt), es hängt an Vereinsheim-Internet und Mobilfunk
+(beides beim Fest am schlechtesten), und ein zweiter Access Point löst dasselbe Problem billiger.
+
+Ältere Event-Profile tragen das Feld noch; der Import nimmt es entgegen und wirft es weg, statt die
+Sicherung abzulehnen.
 
 ## 14. Betrieb
 

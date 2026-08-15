@@ -10,7 +10,6 @@ export interface EventConfigPayload {
 	exportedAt: string;
 	event: {
 		name: string;
-		hybridModeEnabled: boolean;
 		sofortabrechnungEnabled: boolean;
 		tipAsChangeEnabled: boolean;
 		graceHoldEnabled: boolean;
@@ -48,7 +47,6 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 		await Promise.all([
 			pool.query<{
 				name: string;
-				hybrid_mode_enabled: boolean;
 				sofortabrechnung_enabled: boolean;
 				tip_as_change_enabled: boolean;
 				grace_hold_enabled: boolean;
@@ -59,7 +57,7 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				direktverkauf_enabled: boolean;
 				table_entry_mode: 'liste' | 'nummer';
 			}>(
-				`select name, hybrid_mode_enabled, sofortabrechnung_enabled, tip_as_change_enabled,
+				`select name, sofortabrechnung_enabled, tip_as_change_enabled,
 				        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, direktverkauf_enabled, allow_oversell, prioritize_direktverkauf,
 				        table_entry_mode
 				 from events where id = $1`,
@@ -142,7 +140,6 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 		exportedAt: new Date().toISOString(),
 		event: {
 			name: eventRow.rows[0].name,
-			hybridModeEnabled: eventRow.rows[0].hybrid_mode_enabled,
 			sofortabrechnungEnabled: eventRow.rows[0].sofortabrechnung_enabled,
 			tipAsChangeEnabled: eventRow.rows[0].tip_as_change_enabled,
 			graceHoldEnabled: eventRow.rows[0].grace_hold_enabled,

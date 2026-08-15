@@ -1,0 +1,32 @@
+-- Der Hybrid-Modus entfällt (hands-on entschieden, 2026-08-15: "streiche die
+-- relay idee").
+--
+-- `hybrid_mode_enabled` gibt es seit Migration 0001. Der Wert wurde
+-- gespeichert, über die API übertragen, ins Event-Profil gesichert, wieder
+-- eingelesen und in der Verwaltung als Häkchen angeboten -- aber an keiner
+-- einzigen Stelle ausgewertet. Umlegen änderte im Betrieb nichts.
+--
+-- Gemeint war die Netzwerk-Redundanz aus Ebene 10: ein selbst betriebener
+-- Relay-Server, zu dem der lokale Server ausgehend tunnelt, damit Bedienungen
+-- außerhalb der WLAN-Reichweite weiterarbeiten können. Die Idee ist verworfen,
+-- aus vier Gründen (ausführlich in docs/architecture.md):
+--
+-- 1. Die Outbox deckt den einzigen Verlustfall bereits ab -- eine Bestellung
+--    außer Reichweite geht nicht verloren, sie wartet im Gerät.
+-- 2. Der Server hat bewusst keine Authentifizierung. Solange nur das
+--    Vereins-WLAN drankommt, ist das vertretbar; ein Relay macht daraus
+--    "jeder im Internet, der die Adresse kennt".
+-- 3. Er hängt an Internet am Vereinsheim UND Mobilfunk am Gerät -- beides ist
+--    auf einem vollen Festplatz am unzuverlässigsten.
+-- 4. Ein Reichweitenproblem löst ein zweiter Access Point besser, billiger und
+--    ohne fremde Abhängigkeit -- und hilft auch Druckern und Stationen.
+--
+-- Die Spalte fällt weg, statt als toter Schalter stehen zu bleiben: Ein
+-- Häkchen, das man setzen kann und das nichts tut, ist im Festbetrieb
+-- schlimmer als eins, das fehlt.
+--
+-- Ältere Event-Profile (Sicherungen) tragen das Feld noch. Der Import liest es
+-- weiterhin entgegen und wirft es weg, statt die Sicherung abzulehnen -- siehe
+-- importEventConfig.ts.
+
+alter table events drop column hybrid_mode_enabled;

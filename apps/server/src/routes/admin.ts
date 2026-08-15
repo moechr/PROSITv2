@@ -168,7 +168,6 @@ export function registerAdminRoutes(app: FastifyInstance) {
 		const { rows } = await pool.query<{
 			id: string;
 			name: string;
-			hybrid_mode_enabled: boolean;
 			sofortabrechnung_enabled: boolean;
 			tip_as_change_enabled: boolean;
 			grace_hold_enabled: boolean;
@@ -182,7 +181,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			pos_kasse_print_instance_id: string | null;
 			verwaltung_pin: string | null;
 		}>(
-			`select id, name, hybrid_mode_enabled, sofortabrechnung_enabled, tip_as_change_enabled,
+			`select id, name, sofortabrechnung_enabled, tip_as_change_enabled,
 			        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, direktverkauf_enabled,
 			        allow_oversell, prioritize_direktverkauf, table_entry_mode,
 			        pos_kasse_receipt_mode, pos_kasse_print_instance_id, verwaltung_pin
@@ -193,7 +192,6 @@ export function registerAdminRoutes(app: FastifyInstance) {
 		return reply.send({
 			id: event.id,
 			name: event.name,
-			hybridModeEnabled: event.hybrid_mode_enabled,
 			sofortabrechnungEnabled: event.sofortabrechnung_enabled,
 			tipAsChangeEnabled: event.tip_as_change_enabled,
 			graceHoldEnabled: event.grace_hold_enabled,
@@ -253,8 +251,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 	 * (Ebene 11, hands-on gemeldet, 2026-08-08: "die einstellung aus dem
 	 * bezahldialog sollten in die verwaltung. die direktabrechnug soll global
 	 * eingestellt werden können und nicht tischweise") -- ein `eventBus`-Publish
-	 * ist hier nötig, anders als bei `hybridModeEnabled` bisher schon (dessen
-	 * fehlendes Publish ein Altlast-Detail ist): diese vier Felder werden von
+	 * ist hier nötig: diese vier Felder werden von
 	 * jedem angemeldeten Gerät live konsumiert (catalog.svelte.ts), sollen sich
 	 * also ohne Neuladen der Seite durchsetzen.
 	 */
@@ -262,7 +259,6 @@ export function registerAdminRoutes(app: FastifyInstance) {
 		const body = z
 			.object({
 				name: z.string().min(1),
-				hybridModeEnabled: z.boolean(),
 				sofortabrechnungEnabled: z.boolean(),
 				tipAsChangeEnabled: z.boolean(),
 				graceHoldEnabled: z.boolean(),
@@ -286,16 +282,15 @@ export function registerAdminRoutes(app: FastifyInstance) {
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
 		await pool.query(
-			`update events set name = $2, hybrid_mode_enabled = $3, sofortabrechnung_enabled = $4,
-			        tip_as_change_enabled = $5, grace_hold_enabled = $6, keep_unprinted_visible = $7,
-			        confirm_before_payment = $8, direktverkauf_enabled = $9, allow_oversell = $10,
-			        prioritize_direktverkauf = $11, table_entry_mode = $12,
-			        pos_kasse_receipt_mode = $13, pos_kasse_print_instance_id = $14
+			`update events set name = $2, sofortabrechnung_enabled = $3,
+			        tip_as_change_enabled = $4, grace_hold_enabled = $5, keep_unprinted_visible = $6,
+			        confirm_before_payment = $7, direktverkauf_enabled = $8, allow_oversell = $9,
+			        prioritize_direktverkauf = $10, table_entry_mode = $11,
+			        pos_kasse_receipt_mode = $12, pos_kasse_print_instance_id = $13
 			 where id = $1`,
 			[
 				eventId,
 				body.data.name,
-				body.data.hybridModeEnabled,
 				body.data.sofortabrechnungEnabled,
 				body.data.tipAsChangeEnabled,
 				body.data.graceHoldEnabled,
