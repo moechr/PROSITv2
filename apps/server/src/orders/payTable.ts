@@ -10,6 +10,12 @@ export class TableNotFoundError extends Error {
 
 export class InvalidSelectionError extends Error {}
 
+export class PaymentNotFoundError extends Error {
+	constructor(paymentId: string) {
+		super(`Zahlung ${paymentId} existiert nicht.`);
+	}
+}
+
 export interface BillLine {
 	lineId: string;
 	name: string;
@@ -184,6 +190,102 @@ export async function payTableLines(
 	publishAfterCommit(client, { type: 'orders' });
 
 	return { amount, tipAmount: roundedTip };
+}
+
+export interface UndoPaymentResult {
+	tableId: string;
+	amount: number;
+}
+
+/**
+ * Macht eine Zahlung rückgängig (hands-on gewünscht, 2026-08-16: "wenn
+ * abkassiert sollte es die möglichkeit geben, das rückgängig zu machen").
+ *
+ * Kehrt genau um, was `payTableLines` gemacht hat: `paid_qty` je betroffener
+ * Zeile zurücknehmen, `paid_at` löschen, sobald die Zeile dadurch wieder
+ * offen ist, und die Zahlung selbst entfernen. Löschen statt eines
+ * "storniert"-Vermerks -- die Auswertung (`buildReportSummary.ts`) zählt
+ * direkt aus `payments`/`payment_lines`; eine rückgängig gemachte Zahlung
+ * soll dort so aussehen, als sei sie nie passiert, nicht als zusätzliche
+ * Story-Zeile.
+ *
+ * Bewusst OHNE Zeitfenster oder Rollenprüfung -- dieselbe Vertrauensbasis
+ * wie beim Stornieren einer Position oder einer Preisänderung (kein
+ * Kassen-Login, siehe docs/architecture.md). Wer die Oberfläche bedient,
+ * darf auch einen Fehlkassiervorgang zurücknehmen.
+ */
+export async function undoPayment(client: PoolClient, paymentId: string): Promise<UndoPaymentResult> {
+	const { rows: paymentRows } = await client.query<{ table_id: string; amount: string }>(
+		'select table_id, amount from payments where id = $1 for update',
+		[paymentId]
+	);
+	const payment = paymentRows[0];
+	if (!payment) throw new PaymentNotFoundError(paymentId);
+
+	const { rows: lineRows } = await client.query<{ order_line_id: string; qty: number }>(
+		'select order_line_id, qty from payment_lines where payment_id = $1',
+		[paymentId]
+	);
+	for (const line of lineRows) {
+		// `greatest(0, …)`: Schutznetz gegen negative paid_qty, falls je etwas
+		// anderes an derselben Zeile gedreht hat -- darf im Normalbetrieb nie
+		// greifen, ein Fehlerbild wäre hier schlimmer als eine geklemmte Zahl.
+		await client.query(
+			`update order_lines
+			 set paid_qty = greatest(0, paid_qty - $2),
+			     paid_at = case when greatest(0, paid_qty - $2) < qty then null else paid_at end
+			 where id = $1`,
+			[line.order_line_id, line.qty]
+		);
+	}
+
+	// Löscht auch die payment_lines (on delete cascade, Migration 0006).
+	await client.query('delete from payments where id = $1', [paymentId]);
+
+	publishAfterCommit(client, { type: 'orders' });
+
+	return { tableId: payment.table_id, amount: Number(payment.amount) };
+}
+
+export interface RecentPayment {
+	id: string;
+	amount: number;
+	tipAmount: number;
+	paidAt: number;
+}
+
+/**
+ * Die jeweils letzte Zahlung je Tisch, für eine Menge von Tischen auf einmal
+ * (eine Abfrage statt einer je Tisch) -- Grundlage für "Zuletzt bezahlt: X €
+ * · Rückgängig" in der Kellner-Statusansicht (TableOrderStatus.svelte).
+ *
+ * Je TISCH statt je Bestellung: Eine Zahlung deckt oft mehrere Bestellungen
+ * desselben Tisches ab (Sofortabrechnung, mehrere Bedienungen am selben
+ * Tisch), eine Zuordnung zu genau einer Bestellung wäre keine ehrliche
+ * Antwort auf "was würde rückgängig gemacht".
+ */
+export async function fetchLastPayments(
+	client: Pick<PoolClient, 'query'>,
+	tableIds: string[]
+): Promise<Map<string, RecentPayment>> {
+	if (tableIds.length === 0) return new Map();
+	const { rows } = await client.query<{ id: string; table_id: string; amount: string; tip_amount: string; paid_at: string }>(
+		`select distinct on (table_id) id, table_id, amount, tip_amount, paid_at
+		 from payments
+		 where table_id = any($1::uuid[])
+		 order by table_id, paid_at desc`,
+		[tableIds]
+	);
+	const result = new Map<string, RecentPayment>();
+	for (const row of rows) {
+		result.set(row.table_id, {
+			id: row.id,
+			amount: Number(row.amount),
+			tipAmount: Number(row.tip_amount),
+			paidAt: new Date(row.paid_at).getTime()
+		});
+	}
+	return result;
 }
 
 export interface TableOverview {

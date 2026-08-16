@@ -51,6 +51,14 @@ export interface ServerLine {
 	paidAmount?: number;
 }
 
+/** Grundlage für "Zuletzt bezahlt: X € · Rückgängig" (hands-on gewünscht, 2026-08-16). */
+export interface RecentPayment {
+	id: string;
+	amount: number;
+	tipAmount: number;
+	paidAt: number;
+}
+
 export interface ServerOrder {
 	id: string;
 	tableId: string;
@@ -58,6 +66,13 @@ export interface ServerOrder {
 	waiterName: string | null;
 	createdAt: number;
 	lines: ServerLine[];
+	/**
+	 * Die letzte Zahlung DIESES TISCHES, nicht dieser Bestellung -- eine
+	 * Zahlung deckt oft mehrere Bestellungen desselben Tisches ab
+	 * (Sofortabrechnung, mehrere Bedienungen). `null`, wenn noch nie bezahlt
+	 * wurde, `undefined` bei einer älteren gecachten Antwort ohne dieses Feld.
+	 */
+	lastPayment?: RecentPayment | null;
 }
 
 export const statusLabel: Record<LineStatus, string> = {

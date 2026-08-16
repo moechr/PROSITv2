@@ -25,6 +25,7 @@
 		orders,
 		onCancel,
 		onEdit,
+		onUndoPayment,
 		showFilter = true,
 		showTable = false,
 		emptyMessage = 'Für diesen Tisch ist noch nichts bestellt.',
@@ -38,6 +39,13 @@
 		 */
 		onCancel: (lineId: string) => void | Promise<void>;
 		onEdit: (lineId: string, edit: { note: string | null; priceOverride: number | null }) => void | Promise<void>;
+		/**
+		 * Eine Zahlung rückgängig machen (hands-on gewünscht, 2026-08-16:
+		 * "wenn abkassiert sollte es die möglichkeit geben, das rückgängig zu
+		 * machen"). Optional -- ohne diese Prop bleibt "Zuletzt bezahlt"
+		 * eine reine Auskunft ohne Aktion.
+		 */
+		onUndoPayment?: (paymentId: string) => void | Promise<void>;
 		/** Aus/an je nach Kontext: in "Meine Bestellungen" sind ohnehin schon alle Bestellungen die eigenen — der Filter wäre dort ein wirkungsloses Bedienelement. */
 		showFilter?: boolean;
 		/** Tischname statt Kellnername in der Kopfzeile — in einer tischübergreifenden Ansicht ist der Tisch die relevante Zusatzinfo, nicht "ich selbst". */
@@ -242,6 +250,20 @@
 		pending.run(lineId, () => onEdit(lineId, edit));
 	}
 
+	/** Vor Minuten/Stunden statt einer Uhrzeit -- "gerade eben" ist die Frage, die "rückgängig" beantwortet, nicht "um wie viel Uhr". */
+	function vorZeit(ts: number): string {
+		const minuten = Math.max(0, Math.round((now - ts) / 60000));
+		if (minuten < 1) return 'gerade eben';
+		if (minuten < 60) return `vor ${minuten} Min`;
+		return `vor ${Math.round(minuten / 60)} Std`;
+	}
+
+	function confirmUndoPayment(paymentId: string, betrag: number) {
+		if (!onUndoPayment || pending.has(paymentId)) return;
+		if (!confirm(`Zahlung über ${betrag.toFixed(2)} € wirklich rückgängig machen?`)) return;
+		pending.run(paymentId, () => onUndoPayment(paymentId));
+	}
+
 	/**
 	 * Wie viele Sekunden bleiben noch, um spurlos zu ändern oder zu stornieren
 	 * (hands-on gewünscht, 2026-08-04: "der Bedienung soll sichtbar sein, wie
@@ -385,6 +407,21 @@
 					<span class="refund" title="Bereits bezahlt und storniert -- Betrag zurückgeben">
 						↩ {bezahlterBetrag(line).toFixed(2)}&nbsp;€ zurück
 					</span>
+				{:else if line.status !== 'storniert' && (line.paidQty ?? 0) > 0}
+					<!--
+						Sichtbar machen, was schon kassiert ist (hands-on gewünscht,
+						2026-08-16: "es soll auch einsehbar sein, welche artikel schon
+						bezahlt sind, in der kellner status ansicht"). Unterscheidet
+						"ganz" von "teilweise" -- bei einer Sofortabrechnung mit mehreren
+						Einheiten ist "2 von 4 bezahlt" eine andere Aussage als "bezahlt".
+					-->
+					<span class="paid" title="{bezahlterBetrag(line).toFixed(2)} € bereits bezahlt">
+						{#if (line.paidQty ?? 0) >= line.qty}
+							✓ bezahlt
+						{:else}
+							✓ {line.paidQty}/{line.qty} bezahlt
+						{/if}
+					</span>
 				{/if}
 				<StatusChip variant={statusVariant[line.status]} label={statusLabel[line.status]} />
 				{#if line.status === 'offen' && isBeforeRelease(line, now)}
@@ -451,6 +488,37 @@
 						<StatusChip variant={statusVariant[overall]} label={statusLabel[overall]} />
 					{/if}
 				</header>
+
+				{#if order.lastPayment}
+					<!--
+						"Zuletzt bezahlt" + Rückgängig (hands-on gewünscht, 2026-08-16).
+						Die Zahlung gehört zum TISCH, nicht zu dieser einen Bestellung --
+						steht deshalb bei jeder Bestellung dieses Tisches gleich, das ist
+						beabsichtigt: Bei mehreren offenen Bestellungen desselben Tisches
+						soll man nicht erst suchen müssen, wo der Hinweis steht.
+					-->
+					<p class="last-payment">
+						Zuletzt bezahlt: <strong>{order.lastPayment.amount.toFixed(2)}&nbsp;€</strong>
+						{#if order.lastPayment.tipAmount > 0}
+							(+{order.lastPayment.tipAmount.toFixed(2)}&nbsp;€ Trinkgeld)
+						{/if}
+						· {vorZeit(order.lastPayment.paidAt)}
+						{#if onUndoPayment}
+							<button
+								class="undo-payment"
+								disabled={pending.has(order.lastPayment.id)}
+								onclick={() => confirmUndoPayment(order.lastPayment!.id, order.lastPayment!.amount)}
+							>
+								{#if pending.has(order.lastPayment.id)}
+									<Spinner size={13} />
+									macht rückgängig…
+								{:else}
+									↩ rückgängig
+								{/if}
+							</button>
+						{/if}
+					</p>
+				{/if}
 
 				{#each groups as group (group.key)}
 					{#if group.lines.length === 1}
@@ -622,6 +690,39 @@
 		font-weight: 600;
 	}
 
+	.last-payment {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
+		background: var(--color-ok-bg);
+		color: var(--color-ok);
+		font-size: 0.85rem;
+		border-bottom: 1px solid var(--color-border);
+	}
+
+	.undo-payment {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-ok);
+		background: var(--color-bg);
+		color: var(--color-ok);
+		font: inherit;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.undo-payment:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+
 	.line {
 		display: flex;
 		align-items: flex-start;
@@ -711,6 +812,16 @@
 		font-size: 0.78rem;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+
+	.paid {
+		padding: 0.1rem var(--space-2);
+		border-radius: var(--radius-sm);
+		background: var(--color-ok-bg);
+		color: var(--color-ok);
+		font-size: 0.78rem;
+		font-weight: 700;
 		white-space: nowrap;
 	}
 

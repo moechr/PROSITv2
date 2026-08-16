@@ -286,6 +286,19 @@ export async function payTable(
 	return res.json();
 }
 
+/**
+ * Eine Zahlung rückgängig machen (hands-on gewünscht, 2026-08-16: "wenn
+ * abkassiert sollte es die möglichkeit geben, das rückgängig zu machen").
+ * Nimmt `paid_qty` je betroffener Zeile zurück und löscht die Zahlung.
+ */
+export async function undoPayment(paymentId: string): Promise<void> {
+	const res = await fetchWithTimeout(`${apiBase}/payments/${paymentId}`, { method: 'DELETE' });
+	if (!res.ok) {
+		const body = await res.json().catch(() => null);
+		throw new Error(body?.message ?? `Rückgängig machen fehlgeschlagen (${res.status})`);
+	}
+}
+
 export interface TableOverview {
 	/** Noch nicht bezahlter Betrag — Direktzugriff aus dem Sitzplan (Ebene 1, Bassist-Vorbild). */
 	openTotal: number;

@@ -25,7 +25,14 @@
 	import { newId } from '$lib/id';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxState } from '$lib/outbox/types';
-	import { cancelLine, editLine, fetchTableOrders, fetchTableOverview, POLL_INTERVAL_MS } from '$lib/orderstate/api';
+	import {
+		cancelLine,
+		editLine,
+		fetchTableOrders,
+		fetchTableOverview,
+		POLL_INTERVAL_MS,
+		undoPayment
+	} from '$lib/orderstate/api';
 	import { startPolling } from '$lib/poll';
 	import { subscribeToEvents } from '$lib/sse';
 	import { swipeTabs } from '$lib/swipeTabs';
@@ -141,6 +148,20 @@
 			await reloadStatus();
 		} catch (err) {
 			statusError = friendlyError(err, 'Bearbeiten fehlgeschlagen');
+		}
+	}
+
+	/**
+	 * Zahlung rückgängig machen (hands-on gewünscht, 2026-08-16) -- direkt an
+	 * dem Tisch, an dem kassiert wurde, gleich neben "Bezahlen" selbst.
+	 */
+	async function undoTablePayment(paymentId: string) {
+		try {
+			await undoPayment(paymentId);
+			await reloadStatus();
+			await reloadOverview();
+		} catch (err) {
+			statusError = friendlyError(err, 'Rückgängig machen fehlgeschlagen');
 		}
 	}
 
@@ -424,7 +445,12 @@
 			<!-- Sofortabrechnung ist seit Ebene 11 eine globale Event-Einstellung
 			     (Verwaltung → Event) statt eines Tisch-Umschalters hier -- siehe
 			     catalog.eventSettings/sendOrder() oben. -->
-			<TableOrderStatus orders={serverOrders} onCancel={cancelOrderLine} onEdit={editOrderLine} />
+			<TableOrderStatus
+				orders={serverOrders}
+				onCancel={cancelOrderLine}
+				onEdit={editOrderLine}
+				onUndoPayment={undoTablePayment}
+			/>
 		</section>
 	{:else}
 		<CategoryTabs
@@ -515,10 +541,14 @@
 				{#each sortedCart as line (line.lineId)}
 					<div class="cart-line">
 						<div class="cart-line-info">
-							<!-- Name und Preis in einer Zeile, lange Artikelnamen werden
-							     abgeschnitten statt den Preis in eine eigene Zeile zu
-							     drängen (hands-on gemeldet, 2026-08-08); Sonderwunsch bleibt
-							     wie gehabt eine eigene Zeile darunter. -->
+							<!-- Name und Preis in einer Zeile, wenn beide hineinpassen; ein
+							     langer Artikelname bricht jetzt um, statt mit "…" abgeschnitten
+							     zu werden (hands-on gewünscht, 2026-08-16: "im warenkorb sollte
+							     produkttext immer ganz sichtbar sein. keine '...' abkürzung,
+							     sondern umbruch") -- kehrt damit bewusst die frühere Entscheidung
+							     um (2026-08-08: Kürzen statt den Preis in eine eigene Zeile zu
+							     drängen). Der Preis bleibt oben durch `align-items: baseline`
+							     stehen, auch wenn der Name darunter zweizeilig wird. -->
 							<span class="title-row">
 								<span class="line-title">{line.qty}× {line.name}</span>
 								<span class="price">{lineTotal(line).toFixed(2)}&nbsp;€</span>
@@ -922,9 +952,12 @@
 
 	.line-title {
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		flex: 1 1 auto;
+		/* Umbruch statt Abschneiden -- siehe Kommentar im Template. Ein
+		   einzelnes langes Wort ohne Trennstelle würde sonst ebenso seitlich
+		   herauslaufen, siehe dieselbe Falle in der Ausgabeansicht
+		   (StationOpenOrders.svelte, 2026-08-16). */
+		overflow-wrap: anywhere;
 		font-weight: 600;
 	}
 

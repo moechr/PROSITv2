@@ -3,7 +3,16 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bookOrder, type IncomingOrder } from './bookOrder.js';
 import { cancelLine } from './cancelLine.js';
-import { getTableBill, getTableOverview, InvalidSelectionError, payTableLines, TableNotFoundError } from './payTable.js';
+import {
+	fetchLastPayments,
+	getTableBill,
+	getTableOverview,
+	InvalidSelectionError,
+	PaymentNotFoundError,
+	payTableLines,
+	TableNotFoundError,
+	undoPayment
+} from './payTable.js';
 
 describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 	const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -269,5 +278,150 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 		} finally {
 			client.release();
 		}
+	});
+
+	describe('undoPayment', () => {
+		// Hands-on gewünscht, 2026-08-16: "wenn abkassiert sollte es die
+		// möglichkeit geben, das rückgängig zu machen".
+
+		it('nimmt paid_qty zurück und öffnet die Position wieder', async () => {
+			const tableId = await createTable();
+			const productId = await createProduct(4);
+			const [lineId] = await orderUnits(tableId, productId, 1, 4);
+
+			const payClient = await pool.connect();
+			let paymentId: string;
+			try {
+				await payClient.query('begin');
+				const result = await payTableLines(payClient, tableId, [{ lineId, qty: 1 }], 0.5, 'Manuel');
+				await payClient.query('commit');
+				expect(result.amount).toBe(4);
+				const { rows } = await pool.query<{ id: string }>(
+					'select id from payments where table_id = $1 order by paid_at desc limit 1',
+					[tableId]
+				);
+				paymentId = rows[0].id;
+			} finally {
+				payClient.release();
+			}
+
+			// Vorher: bezahlt.
+			const vorher = await pool.query<{ paid_qty: number; paid_at: Date | null }>(
+				'select paid_qty, paid_at from order_lines where id = $1',
+				[lineId]
+			);
+			expect(vorher.rows[0].paid_qty).toBe(1);
+			expect(vorher.rows[0].paid_at).not.toBeNull();
+
+			const undoClient = await pool.connect();
+			try {
+				await undoClient.query('begin');
+				const result = await undoPayment(undoClient, paymentId);
+				await undoClient.query('commit');
+				expect(result).toEqual({ tableId, amount: 4 });
+			} finally {
+				undoClient.release();
+			}
+
+			// Nachher: wieder offen, kein Zahlungsdatum mehr, die Zahlung selbst weg.
+			const nachher = await pool.query<{ paid_qty: number; paid_at: Date | null }>(
+				'select paid_qty, paid_at from order_lines where id = $1',
+				[lineId]
+			);
+			expect(nachher.rows[0].paid_qty).toBe(0);
+			expect(nachher.rows[0].paid_at).toBeNull();
+			const { rowCount } = await pool.query('select 1 from payments where id = $1', [paymentId]);
+			expect(rowCount).toBe(0);
+		});
+
+		it('öffnet bei einer Teilzahlung nur den zurückgenommenen Anteil', async () => {
+			const tableId = await createTable();
+			const productId = await createProduct(2);
+			const lineIds = await orderUnits(tableId, productId, 4, 2);
+
+			const payClient = await pool.connect();
+			let paymentId: string;
+			try {
+				await payClient.query('begin');
+				// Nur 3 von 4 Einheiten bezahlen -- die Zeile bleibt "in Bearbeitung"
+				// auf Bestandsebene unberührt, aber teilweise bezahlt.
+				await payTableLines(
+					payClient,
+					tableId,
+					lineIds.slice(0, 3).map((lineId) => ({ lineId, qty: 1 })),
+					0,
+					null
+				);
+				await payClient.query('commit');
+				const { rows } = await pool.query<{ id: string }>(
+					'select id from payments where table_id = $1 order by paid_at desc limit 1',
+					[tableId]
+				);
+				paymentId = rows[0].id;
+			} finally {
+				payClient.release();
+			}
+
+			const undoClient = await pool.connect();
+			try {
+				await undoClient.query('begin');
+				await undoPayment(undoClient, paymentId);
+				await undoClient.query('commit');
+			} finally {
+				undoClient.release();
+			}
+
+			const { rows } = await pool.query<{ paid_qty: number }>(
+				'select paid_qty from order_lines where id = any($1::uuid[])',
+				[lineIds]
+			);
+			expect(rows.every((r) => r.paid_qty === 0)).toBe(true);
+		});
+
+		it('wirft für eine unbekannte Zahlung', async () => {
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				await expect(undoPayment(client, randomUUID())).rejects.toThrow(PaymentNotFoundError);
+			} finally {
+				await client.query('rollback');
+				client.release();
+			}
+		});
+	});
+
+	describe('fetchLastPayments', () => {
+		it('liefert je Tisch nur die NEUESTE Zahlung', async () => {
+			const tableId = await createTable();
+			const productId = await createProduct(3);
+			const lineIds = await orderUnits(tableId, productId, 2, 3);
+
+			for (const lineId of lineIds) {
+				const client = await pool.connect();
+				try {
+					await client.query('begin');
+					await payTableLines(client, tableId, [{ lineId, qty: 1 }], 0, null);
+					await client.query('commit');
+				} finally {
+					client.release();
+				}
+			}
+
+			const letzte = await fetchLastPayments(pool, [tableId]);
+			const eintrag = letzte.get(tableId);
+			expect(eintrag).toBeDefined();
+			expect(eintrag!.amount).toBe(3); // die zweite, neuere Zahlung -- nicht die Summe beider.
+		});
+
+		it('liefert eine leere Karte ohne Tisch-IDs, statt eine Abfrage ins Leere zu schicken', async () => {
+			const leer = await fetchLastPayments(pool, []);
+			expect(leer.size).toBe(0);
+		});
+
+		it('fehlt ein Tisch ganz in der Karte, wenn dort nie bezahlt wurde', async () => {
+			const tableId = await createTable();
+			const letzte = await fetchLastPayments(pool, [tableId]);
+			expect(letzte.has(tableId)).toBe(false);
+		});
 	});
 });
