@@ -143,8 +143,11 @@ test('Der zusammengeklickte Bon überlebt Speichern und Neuladen', async ({ page
 	await page.locator('.block', { hasText: 'Bestellzeit' }).first().getByRole('button', { name: 'Entfernen' }).click();
 	const vorherAnzahl = await page.locator('.block').count();
 
-	await page.getByRole('button', { name: /Speichern|Gespeichert/ }).click();
-	await expect(page.getByRole('button', { name: 'Gespeichert ✓' })).toBeVisible({ timeout: 15000 });
+	// Zwei Knöpfe heißen inzwischen "Speichern": der im Formular und der
+	// in der Speicher-Leiste (SpeicherLeiste.svelte, 2026-08-16). Das
+	// Formular ist eindeutig.
+	await page.locator('form').getByRole('button', { name: /Speichern|Gespeichert/ }).click();
+	await expect(page.locator('form').getByRole('button', { name: 'Gespeichert ✓' })).toBeVisible({ timeout: 15000 });
 
 	await page.reload();
 	await expect(page.locator('.preview')).not.toBeEmpty({ timeout: 15000 });

@@ -73,7 +73,10 @@ test('Der Schalter in der Verwaltung wirkt bis in die Bedienung durch', async ({
 	await page.waitForURL('**/verwaltung/event');
 
 	await page.getByLabel('Zahlenfeld').check();
-	await page.getByRole('button', { name: 'Speichern' }).click();
+	// Zwei Knöpfe heißen "Speichern": der im Formular und der in der
+	// Speicher-Leiste (SpeicherLeiste.svelte, 2026-08-16). Das Formular ist
+	// eindeutig.
+	await page.locator('form').getByRole('button', { name: 'Speichern' }).click();
 	await expect(page.getByText('Gespeichert.')).toBeVisible();
 
 	await page.goto('/tables');

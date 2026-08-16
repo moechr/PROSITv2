@@ -20,7 +20,7 @@ const PRODUCT_A = 'Radler 0,5l';
 const PRODUCT_B = 'Bier 0,5l';
 
 async function setEventPatch(request: APIRequestContext, patch: Record<string, unknown>) {
-	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	const { id, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());
 	await request.patch(`${API_BASE}/event`, { data: { ...event, ...patch } });
 }
 
@@ -54,17 +54,44 @@ async function assignStation(request: APIRequestContext, stationName: string, pr
  * e2e-Lauf stand die Theke ohne Drucker da, was den manuellen Betrieb
  * lahmlegte und spätere Specs je nach Reihenfolge kippen ließ (2026-08-11
  * beim Nachgehen wiederkehrender, wechselnder Fehlschläge gefunden).
+ *
+ * Seit 2026-08-16 auch `bonMode`/`releaseDelaySeconds`: Dieser Test verlässt
+ * sich darauf, dass die Theke im normalen "fertigstellung"-Modus arbeitet
+ * ("dort läuft nur der normale Arbeitsbon beim Fertigmarkieren"). Stand sie
+ * durch einen ANDEREN Test (arbeitsbon-storno.spec.ts, das seinerseits
+ * korrekt auf seinen eigenen Ausgangszustand zurücksetzt) bereits im
+ * Arbeitsbon-Modus "eingang", druckte schon das bloße Bestellen einen
+ * 'ticket'-Job an den hier zugewiesenen Testdrucker -- die Erwartung "an der
+ * eigenen Druckerzuordnung landet nichts" war dann falsch, nicht wegen
+ * dieses Tests, sondern wegen des Ausgangszustands, auf den er sich
+ * verlassen hatte. Explizit setzen statt den Standard anzunehmen -- exakt
+ * die Regel, die docs/architecture.md für diese Suite aufstellt.
  */
 let thekePrinterBefore: string | null = null;
+let thekeBonModeBefore: string | null = null;
+let thekeReleaseDelayBefore: number | null = null;
 
 test.beforeEach(async ({ request }) => {
 	const stations = await request.get(`${API_BASE}/stations`).then((r) => r.json());
-	thekePrinterBefore = stations.stations.find((s: { name: string }) => s.name === 'Theke')?.printInstanceId ?? null;
+	const theke = stations.stations.find((s: { name: string }) => s.name === 'Theke');
+	thekePrinterBefore = theke?.printInstanceId ?? null;
+	thekeBonModeBefore = theke?.bonMode ?? null;
+	thekeReleaseDelayBefore = theke?.releaseDelaySeconds ?? null;
+	await request.patch(`${API_BASE}/stations/${theke.id}`, {
+		data: { name: theke.name, bonMode: 'fertigstellung', releaseDelaySeconds: 0 }
+	});
 });
 
 test.afterEach(async ({ request }) => {
 	await setEventPatch(request, { direktverkaufEnabled: false, posKasseReceiptMode: 'aus', posKassePrintInstanceId: null });
 	await assignStation(request, 'Theke', thekePrinterBefore);
+	if (thekeBonModeBefore !== null) {
+		const stations = await request.get(`${API_BASE}/stations`).then((r) => r.json());
+		const theke = stations.stations.find((s: { name: string }) => s.name === 'Theke');
+		await request.patch(`${API_BASE}/stations/${theke.id}`, {
+			data: { name: theke.name, bonMode: thekeBonModeBefore, releaseDelaySeconds: thekeReleaseDelayBefore }
+		});
+	}
 	for (const id of createdInstanceIds) await request.delete(`${API_BASE}/print-instances/${id}`).catch(() => {});
 	createdInstanceIds = [];
 });

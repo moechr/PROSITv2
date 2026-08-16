@@ -55,7 +55,7 @@ test('Verwaltung Event: die vier globalen Einstellungen speichern und überleben
 	await tip.check();
 	await grace.check();
 	await keepUnprinted.check();
-	await page.getByRole('button', { name: 'Speichern' }).click();
+	await page.locator('form').getByRole('button', { name: 'Speichern' }).click();
 	await expect(page.getByText('Gespeichert.')).toBeVisible();
 
 	await page.reload();
@@ -69,7 +69,7 @@ test('Verwaltung Event: die vier globalen Einstellungen speichern und überleben
 	await tip.uncheck();
 	await grace.uncheck();
 	await keepUnprinted.uncheck();
-	await page.getByRole('button', { name: 'Speichern' }).click();
+	await page.locator('form').getByRole('button', { name: 'Speichern' }).click();
 	await expect(page.getByText('Gespeichert.')).toBeVisible();
 
 	await page.reload();
