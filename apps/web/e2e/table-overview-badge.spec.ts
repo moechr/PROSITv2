@@ -36,6 +36,8 @@ async function readActiveCount(page: import('@playwright/test').Page): Promise<n
 	return Number(text.split(/\s/)[0]) || 0;
 }
 
+let sofortabrechnungVorher: boolean | undefined;
+
 test.beforeEach(async ({ request }) => {
 	// Sofortabrechnung ist seit Ebene 11 eine globale Event-Einstellung (kein
 	// Tisch-Flag mehr) -- könnte von einer früheren Spec (sofortabrechnung.spec.ts)
@@ -47,7 +49,15 @@ test.beforeEach(async ({ request }) => {
 	// dazugekommene `confirmBeforePayment`, der Server lehnte den PATCH
 	// seitdem mit 400 ab) -- robust gegen jedes künftige neue Event-Feld.
 	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	sofortabrechnungVorher = event.sofortabrechnungEnabled;
 	await request.patch(`${API_BASE}/event`, { data: { ...event, sofortabrechnungEnabled: false } });
+});
+
+test.afterEach(async ({ request }) => {
+	// Nicht mit false weiterleben lassen, was immer diese Spec vorgefunden hat.
+	if (sofortabrechnungVorher === undefined) return;
+	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	await request.patch(`${API_BASE}/event`, { data: { ...event, sofortabrechnungEnabled: sofortabrechnungVorher } });
 });
 
 test('Tischliste: Badge zeigt Anzahl noch offener Positionen, verschwindet sobald fertig', async ({ page, request }) => {
