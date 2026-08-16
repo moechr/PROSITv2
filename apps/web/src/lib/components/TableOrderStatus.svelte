@@ -259,7 +259,7 @@
 	}
 
 	function confirmUndoPayment(paymentId: string, betrag: number) {
-		if (!onUndoPayment || pending.has(paymentId)) return;
+		if (!onUndoPayment || !catalog.eventSettings.paymentUndoEnabled || pending.has(paymentId)) return;
 		if (!confirm(`Zahlung über ${betrag.toFixed(2)} € wirklich rückgängig machen?`)) return;
 		pending.run(paymentId, () => onUndoPayment(paymentId));
 	}
@@ -503,7 +503,7 @@
 							(+{order.lastPayment.tipAmount.toFixed(2)}&nbsp;€ Trinkgeld)
 						{/if}
 						· {vorZeit(order.lastPayment.paidAt)}
-						{#if onUndoPayment}
+						{#if onUndoPayment && catalog.eventSettings.paymentUndoEnabled}
 							<button
 								class="undo-payment"
 								disabled={pending.has(order.lastPayment.id)}

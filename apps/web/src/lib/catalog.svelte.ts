@@ -107,6 +107,8 @@ export interface EventSettings {
 	posKasseReceiptMode: 'aus' | 'pro_station' | 'einzelbon';
 	/** Nur für den Modus 'einzelbon' relevant -- welcher Drucker den Sammelbon bekommt. Der Modus 'pro_station' nutzt stattdessen die ohnehin vorhandene Zuordnung je Ausgabestelle. */
 	posKassePrintInstanceId: string | null;
+	/** "Zahlung rückgängig machen" in der Kellner-Statusansicht anbieten (Migration 0032, hands-on gewünscht 2026-08-16). Default aus -- bewusst kein zu offener Weg an einer Kasse. */
+	paymentUndoEnabled: boolean;
 }
 
 const DEFAULT_EVENT_SETTINGS: EventSettings = {
@@ -120,7 +122,8 @@ const DEFAULT_EVENT_SETTINGS: EventSettings = {
 	direktverkaufEnabled: false,
 	tableEntryMode: 'liste',
 	posKasseReceiptMode: 'aus',
-	posKassePrintInstanceId: null
+	posKassePrintInstanceId: null,
+	paymentUndoEnabled: false
 };
 
 /**
@@ -210,7 +213,8 @@ class Catalog {
 				direktverkaufEnabled: event.direktverkaufEnabled,
 				tableEntryMode: event.tableEntryMode,
 				posKasseReceiptMode: event.posKasseReceiptMode,
-				posKassePrintInstanceId: event.posKassePrintInstanceId
+				posKassePrintInstanceId: event.posKassePrintInstanceId,
+				paymentUndoEnabled: event.paymentUndoEnabled
 			};
 			this.error = null;
 			this.loaded = true;
@@ -267,7 +271,8 @@ class Catalog {
 				direktverkaufEnabled: event.direktverkaufEnabled,
 				tableEntryMode: event.tableEntryMode,
 				posKasseReceiptMode: event.posKasseReceiptMode,
-				posKassePrintInstanceId: event.posKassePrintInstanceId
+				posKassePrintInstanceId: event.posKassePrintInstanceId,
+				paymentUndoEnabled: event.paymentUndoEnabled
 			};
 			this.persistCache();
 		} catch {

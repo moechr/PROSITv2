@@ -17,7 +17,29 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
  * (2026-08-16, an "Tisch 11" nach mehreren Testläufen).
  */
 
+const API_BASE = 'http://localhost:3000';
 const PRODUCT = 'Bier 0,5l';
+
+/**
+ * "Zahlung rückgängig machen" ist standardmäßig AUS (Migration 0032,
+ * hands-on entschieden 2026-08-16: "das soll default aus sein") -- der
+ * Rückgängig-Knopf selbst braucht die Einstellung eingeschaltet, um
+ * überhaupt zu erscheinen. Der erste Test hier prüft nur die reine
+ * "bezahlt"-Anzeige, die unabhängig von dieser Einstellung ist.
+ */
+let paymentUndoVorher: boolean | undefined;
+
+test.beforeEach(async ({ request }) => {
+	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	paymentUndoVorher = event.paymentUndoEnabled;
+	await request.patch(`${API_BASE}/event`, { data: { ...event, paymentUndoEnabled: true } });
+});
+
+test.afterEach(async ({ request }) => {
+	if (paymentUndoVorher === undefined) return;
+	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	await request.patch(`${API_BASE}/event`, { data: { ...event, paymentUndoEnabled: paymentUndoVorher } });
+});
 
 async function frischerTisch(request: APIRequestContext): Promise<{ id: string; number: number }> {
 	const { rooms } = await request.get('http://localhost:3000/sitzplan').then((r) => r.json());
@@ -96,6 +118,28 @@ test('Zahlung rückgängig machen öffnet die Position wieder und entfernt den H
 		// Und die Position selbst zeigt kein "bezahlt"-Zeichen mehr.
 		const status = page.locator('.line', { hasText: PRODUCT }).last();
 		await expect(status.getByText('✓ bezahlt')).toHaveCount(0);
+	} finally {
+		await request.delete(`http://localhost:3000/tables/${tisch.id}`).catch(() => {});
+	}
+});
+
+test('Ohne die Einstellung bleibt "Zahlung rückgängig machen" verborgen', async ({ page, request }) => {
+	// Default AUS (Migration 0032, hands-on entschieden 2026-08-16): "Zuletzt
+	// bezahlt" bleibt sichtbar (reine Information), der Rückgängig-Knopf
+	// selbst darf ohne die Einstellung nicht erscheinen. Überschreibt hier
+	// bewusst das beforeEach oben (das die Einstellung für die anderen beiden
+	// Tests einschaltet).
+	const { id, verwaltungPinSet, ...event } = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	await request.patch(`${API_BASE}/event`, { data: { ...event, paymentUndoEnabled: false } });
+
+	const tisch = await frischerTisch(request);
+	try {
+		const bezahlterBetrag = await bestellenUndBezahlen(page, tisch.number);
+
+		const hinweis = page.locator('.last-payment').first();
+		await expect(hinweis).toBeVisible({ timeout: 10000 });
+		await expect(hinweis).toContainText(bezahlterBetrag.toFixed(2));
+		await expect(hinweis.getByRole('button', { name: /rückgängig/ })).toHaveCount(0);
 	} finally {
 		await request.delete(`http://localhost:3000/tables/${tisch.id}`).catch(() => {});
 	}
