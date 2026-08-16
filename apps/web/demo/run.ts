@@ -153,20 +153,48 @@ async function fetchStations(): Promise<string[]> {
 	}
 }
 
-async function fetchStaffNames(): Promise<string[]> {
+interface DemoStaff {
+	name: string;
+	/** Leer heißt "alles erlaubt" (session.svelte.ts: darf()) -- genau wie beim echten Login. */
+	allowedViews: string[];
+}
+
+async function fetchStaff(): Promise<DemoStaff[]> {
 	try {
 		const res = await fetch(`${options.apiBase}/staff`);
-		const data = (await res.json()) as { staff?: { name: string }[] } | { name: string }[];
+		const data = (await res.json()) as { staff?: DemoStaff[] } | DemoStaff[];
 		const list = Array.isArray(data) ? data : (data.staff ?? []);
-		return list.map((s) => s.name);
+		return list.map((s) => ({ name: s.name, allowedViews: s.allowedViews ?? [] }));
 	} catch {
 		return [];
 	}
 }
 
+/**
+ * Wer darf die verlangte Ansicht überhaupt öffnen (Migration 0031,
+ * 2026-08-16)? Vor der Personal-Zugriffsverwaltung zeigte die Anmeldung bei
+ * JEDER Person alle vier Ansichten -- seitdem filtert sie nach den Rechten
+ * der ausgewählten Person (`routes/+page.svelte`, `views = $derived(...)`).
+ * Ein Fenster, das z. B. "Ausgabestelle" ohne passend berechtigte Person
+ * anmeldet, findet die Option im Dropdown schlicht nicht mehr -- genau das
+ * ließ die Ausgabe-/Kasse-/Verwaltungs-Fenster dieser Demo hier
+ * hängenbleiben (real aufgetreten, 2026-08-16: "npm run demo ist kaputt").
+ * Erste Person mit dem passenden Recht gewinnt; niemand berechtigt (leere
+ * Personalliste zählt dabei als "alle dürfen alles", siehe `darf()`) fällt
+ * auf die erste Person überhaupt zurück und warnt.
+ */
+function staffFor(staff: DemoStaff[], view: 'bedienung' | 'kasse' | 'station' | 'verwaltung'): string | undefined {
+	if (staff.length === 0) return undefined;
+	const berechtigt = staff.find((s) => s.allowedViews.length === 0 || s.allowedViews.includes(view));
+	if (berechtigt) return berechtigt.name;
+	console.warn(`  ! Niemand in der Personalliste darf "${view}" -- melde stattdessen ${staff[0].name} an (wird abgelehnt).`);
+	return staff[0].name;
+}
+
 /** Baut die Fensterliste -- Ausgabestellen kommen vom Server, nicht aus einer festen Liste. */
 async function planWindows(): Promise<WindowSpec[]> {
-	const staff = (await fetchStaffNames()).length > 0 ? await fetchStaffNames() : STAFF_FALLBACK;
+	const staffRecords = await fetchStaff();
+	const staff = staffRecords.length > 0 ? staffRecords.map((s) => s.name) : STAFF_FALLBACK;
 	const stations = await fetchStations();
 	const specs: WindowSpec[] = [];
 
@@ -178,23 +206,30 @@ async function planWindows(): Promise<WindowSpec[]> {
 					specs.push({ role, label: `Bedienung – ${name}`, staffName: name, ...PHONE_VIEWPORT });
 				}
 				break;
-			case 'station':
+			case 'station': {
 				if (stations.length === 0) {
 					console.warn('Keine Ausgabestellen gefunden — Station-Fenster übersprungen.');
 					break;
 				}
+				const stationStaff = staffFor(staffRecords, 'station');
 				for (const stationName of stations) {
-					specs.push({ role, label: `Ausgabe – ${stationName}`, stationName, ...STATION_VIEWPORT });
+					specs.push({ role, label: `Ausgabe – ${stationName}`, staffName: stationStaff, stationName, ...STATION_VIEWPORT });
 				}
 				break;
+			}
 			case 'supervision':
-				specs.push({ role, label: 'Ausgabe – alle Stationen', ...STATION_VIEWPORT });
+				specs.push({
+					role,
+					label: 'Ausgabe – alle Stationen',
+					staffName: staffFor(staffRecords, 'station'),
+					...STATION_VIEWPORT
+				});
 				break;
 			case 'kasse':
-				specs.push({ role, label: 'POS-Kasse', staffName: staff[0], ...PHONE_VIEWPORT });
+				specs.push({ role, label: 'POS-Kasse', staffName: staffFor(staffRecords, 'kasse'), ...PHONE_VIEWPORT });
 				break;
 			case 'verwaltung':
-				specs.push({ role, label: 'Verwaltung', staffName: staff[0], ...STATION_VIEWPORT });
+				specs.push({ role, label: 'Verwaltung', staffName: staffFor(staffRecords, 'verwaltung'), ...STATION_VIEWPORT });
 				break;
 			case 'agent':
 				specs.push({ role, label: 'Druck-Agent', url: options.agentUrl, ...STATION_VIEWPORT });
