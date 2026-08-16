@@ -64,7 +64,7 @@ test('Batch-Abschluss von mehr als 8 Einheiten bleibt als EIN Ereignis sicht- un
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
 
-	await page.getByRole('button', { name: TABLE }).click();
+	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 	await page.getByRole('tab', { name: 'Getränke', exact: true }).click();
 

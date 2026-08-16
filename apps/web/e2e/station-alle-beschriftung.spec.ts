@@ -28,7 +28,7 @@ test('Links wie rechts steht "alle" -- unterscheidbar bleiben sie über ihr aria
 	await page.waitForURL('**/tables');
 
 	// Zwei Einheiten: erst ab zwei erscheint der "alle"-Knopf der Gruppe.
-	await page.getByRole('button', { name: TABLE }).click();
+	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 	await page.getByRole('tab', { name: 'Getränke', exact: true }).click();
 	for (let i = 0; i < 2; i++) await page.getByRole('button', { name: PRODUCT, exact: true }).click();

@@ -19,7 +19,7 @@ test('Abgeschickte Bestellung erscheint im Verlauf von "Meine Bestellungen" und 
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
 
-	await page.getByRole('button', { name: TABLE }).click();
+	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 	await page.getByRole('button', { name: PRODUCT, exact: true }).click();
 	await page.getByRole('button', { name: 'Warenkorb' }).click();

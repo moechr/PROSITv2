@@ -88,7 +88,7 @@ test('Supervision: kombiniert offene Positionen mehrerer Stationen, fertig marki
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
 
-	await page.getByRole('button', { name: TABLE }).click();
+	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 
 	await page.getByRole('button', { name: FAST_PRODUCT, exact: true }).click();

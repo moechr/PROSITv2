@@ -1,0 +1,28 @@
+-- "Zahlung rückgängig machen" (Migration 0032, vom Vortag) entfällt wieder
+-- (hands-on entschieden, 2026-08-17): "anstelle dem zuletzt bezahlt was du
+-- heute eingebaut hast, würde es mir auch reichen, wenn es eine absicherung
+-- bei der bezahlung selbst gibt ... bei den einzelnen artikeln reicht es
+-- dann mit der checkbox zu sehen, wenn bezahlt ist."
+--
+-- Die Bestätigung vor "Als bezahlt markieren" (`confirmBeforePayment`,
+-- Ebene 11) ist die eigentliche Absicherung -- ein nachträgliches "rückgängig
+-- machen" mit eigenem Banner/Knopf/Einstellung war für den tatsächlichen
+-- Bedarf zu viel: die pro Zeile längst vorhandene "✓ bezahlt"-Kennzeichnung
+-- reicht als Auskunft, welche Artikel schon bezahlt sind.
+--
+-- Ersetzt durch echte Filter in der Statusansicht (TableOrderStatus.svelte):
+-- "Noch in Bearbeitung" und "Noch nicht bezahlt", beide standardmäßig aktiv
+-- -- die für die Bedienung eigentlich interessanten Fälle, ohne fertige/
+-- bezahlte Positionen als Rauschen dazwischen.
+--
+-- Die Spalte fällt weg, statt als toter Schalter stehen zu bleiben (gleiches
+-- Vorgehen wie beim Hybrid-Modus, Migration 0030): ein Häkchen, das man
+-- setzen kann und das ohne UI-Anschluss nichts mehr tut, ist schlimmer als
+-- eins, das fehlt. `DELETE /payments/:paymentId` und `undoPayment()`/
+-- `fetchLastPayments()` (payTable.ts) fallen im selben Zug weg.
+--
+-- Ältere Event-Profile (Sicherungen) tragen das Feld noch. Der Import liest
+-- es weiterhin entgegen und wirft es weg, statt die Sicherung abzulehnen --
+-- siehe importEventConfig.ts.
+
+alter table events drop column payment_undo_enabled;

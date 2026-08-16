@@ -24,7 +24,7 @@ test('Eine noch nicht freigegebene Position lässt sich in-place bearbeiten (Son
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
 
-	await page.getByRole('button', { name: TABLE }).click();
+	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 	// "Portion Pommes" liegt unter der Kategorie "Beilage", nicht der Default-Tab.
 	// CategoryTabs setzt role="tab" explizit, keine role="button".

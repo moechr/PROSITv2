@@ -72,7 +72,7 @@ test('Zahldialog: Teilbetrag antippen, Trinkgeld eintragen, in zwei Runden ferti
 	// wurde") -- für diesen Test, der genau diesen Ablauf prüft, per
 	// beforeEach oben bereits global eingeschaltet.
 	await page.getByRole('tab', { name: 'Biergarten', exact: true }).click();
-	await page.getByRole('button', { name: TABLE }).click();
+	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 
 	// 3× Spezi bestellen -- der Produkt-Button legt pro Tap eine Einheit in den Warenkorb.

@@ -31,7 +31,7 @@ test('Navigation zu einer in dieser Sitzung noch nie besuchten Route funktionier
 
 	await context.setOffline(true);
 
-	await page.getByRole('button', { name: TABLE }).click();
+	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 	await expect(page.getByText('Internal Error')).not.toBeVisible();
 	await expect(page.getByRole('button', { name: PRODUCT, exact: true })).toBeVisible();
@@ -48,7 +48,7 @@ test('Bestellung bleibt während eines WLAN-Abbruchs sendbar (Outbox) und wird n
 	context
 }) => {
 	await loginAsBedienung(page, 'Manuel');
-	await page.getByRole('button', { name: TABLE }).click();
+	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 	await page.waitForTimeout(300);
 

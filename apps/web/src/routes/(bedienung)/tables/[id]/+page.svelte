@@ -28,14 +28,7 @@
 	import { newId } from '$lib/id';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxState } from '$lib/outbox/types';
-	import {
-		cancelLine,
-		editLine,
-		fetchTableOrders,
-		fetchTableOverview,
-		POLL_INTERVAL_MS,
-		undoPayment
-	} from '$lib/orderstate/api';
+	import { cancelLine, editLine, fetchTableOrders, fetchTableOverview, POLL_INTERVAL_MS } from '$lib/orderstate/api';
 	import { startPolling } from '$lib/poll';
 	import { subscribeToEvents } from '$lib/sse';
 	import { swipeTabs } from '$lib/swipeTabs';
@@ -151,20 +144,6 @@
 			await reloadStatus();
 		} catch (err) {
 			statusError = friendlyError(err, 'Bearbeiten fehlgeschlagen');
-		}
-	}
-
-	/**
-	 * Zahlung rückgängig machen (hands-on gewünscht, 2026-08-16) -- direkt an
-	 * dem Tisch, an dem kassiert wurde, gleich neben "Bezahlen" selbst.
-	 */
-	async function undoTablePayment(paymentId: string) {
-		try {
-			await undoPayment(paymentId);
-			await reloadStatus();
-			await reloadOverview();
-		} catch (err) {
-			statusError = friendlyError(err, 'Rückgängig machen fehlgeschlagen');
 		}
 	}
 
@@ -495,12 +474,7 @@
 			<!-- Sofortabrechnung ist seit Ebene 11 eine globale Event-Einstellung
 			     (Verwaltung → Event) statt eines Tisch-Umschalters hier -- siehe
 			     catalog.eventSettings/sendOrder() oben. -->
-			<TableOrderStatus
-				orders={serverOrders}
-				onCancel={cancelOrderLine}
-				onEdit={editOrderLine}
-				onUndoPayment={undoTablePayment}
-			/>
+			<TableOrderStatus orders={serverOrders} onCancel={cancelOrderLine} onEdit={editOrderLine} />
 		</section>
 	{:else}
 		<CategoryTabs

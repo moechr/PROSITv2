@@ -36,13 +36,19 @@ test('Verwaltung: neu angelegtes Produkt erscheint in der Bestellansicht der Bed
 	// zuerst unterscheiden was angelegt werden soll") -- erst danach
 	// erscheinen die eigentlichen Felder.
 	await page.getByRole('button', { name: 'Produkt Normal bestellbar' }).click();
-	await page.getByLabel('Name').fill(PRODUCT_NAME);
+	// Aufs Sheet selbst gescoped: ein Produkt ohne Kategorie zeigt in
+	// "Zuordnung offen" ein EIGENES "Kategorie"-Auswahlfeld je Zeile --
+	// mehrere solche Karteileichen (aus früheren, unterbrochenen Testläufen)
+	// machten `page.getByLabel('Kategorie')` sonst mehrdeutig (real
+	// aufgetreten, 2026-08-17).
+	const sheet = page.locator('.sheet');
+	await sheet.getByLabel('Name').fill(PRODUCT_NAME);
 	// Kategorien sind seit Ebene 11 ein eigenes Objekt (Dropdown aus bereits
 	// angelegten Kategorien, kein Freitext mehr) -- "Getränke" existiert
 	// bereits im Dev-Fest-Seed.
-	await page.getByLabel('Kategorie').selectOption({ label: 'Getränke' });
-	await page.getByLabel('Preis').fill('1.23');
-	await page.getByRole('button', { name: 'Speichern' }).click();
+	await sheet.getByLabel('Kategorie').selectOption({ label: 'Getränke' });
+	await sheet.getByLabel('Preis').fill('1.23');
+	await sheet.getByRole('button', { name: 'Speichern' }).click();
 
 	// Sheet schließt nach erfolgreichem Speichern, Produkt taucht in der Liste
 	// auf -- gezielt in der normal gruppierten Kategorie-Karte gesucht (nicht

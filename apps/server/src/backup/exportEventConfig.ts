@@ -22,7 +22,6 @@ export interface EventConfigPayload {
 		confirmBeforePayment: boolean;
 		direktverkaufEnabled: boolean;
 		tableEntryMode: 'liste' | 'nummer';
-		paymentUndoEnabled: boolean;
 	};
 	categories: { name: string; sortOrder: number }[];
 	products: {
@@ -60,11 +59,10 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				confirm_before_payment: boolean;
 				direktverkauf_enabled: boolean;
 				table_entry_mode: 'liste' | 'nummer';
-				payment_undo_enabled: boolean;
 			}>(
 				`select name, sofortabrechnung_enabled, tip_as_change_enabled,
 				        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, direktverkauf_enabled, allow_oversell, prioritize_direktverkauf,
-				        table_entry_mode, payment_undo_enabled
+				        table_entry_mode
 				 from events where id = $1`,
 				[eventId]
 			),
@@ -153,8 +151,7 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 			prioritizeDirektverkauf: eventRow.rows[0].prioritize_direktverkauf,
 			confirmBeforePayment: eventRow.rows[0].confirm_before_payment,
 			direktverkaufEnabled: eventRow.rows[0].direktverkauf_enabled,
-			tableEntryMode: eventRow.rows[0].table_entry_mode,
-			paymentUndoEnabled: eventRow.rows[0].payment_undo_enabled
+			tableEntryMode: eventRow.rows[0].table_entry_mode
 		},
 		categories: categories.rows.map((c) => ({ name: c.name, sortOrder: c.sort_order })),
 		products: products.rows.map((p) => ({

@@ -24,7 +24,7 @@ test('Auswertung: eine bezahlte Bestellung taucht in Mengen/Erlös/Kasseneingän
 	await page.waitForURL('**/tables');
 
 	// Festzelt ist der Default-Tab, kein Raumwechsel nötig.
-	await page.getByRole('button', { name: TABLE }).click();
+	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 
 	await page.getByRole('button', { name: PRODUCT, exact: true }).click();

@@ -25,7 +25,6 @@
 		orders,
 		onCancel,
 		onEdit,
-		onUndoPayment,
 		showFilter = true,
 		showTable = false,
 		emptyMessage = 'Für diesen Tisch ist noch nichts bestellt.',
@@ -39,13 +38,6 @@
 		 */
 		onCancel: (lineId: string) => void | Promise<void>;
 		onEdit: (lineId: string, edit: { note: string | null; priceOverride: number | null }) => void | Promise<void>;
-		/**
-		 * Eine Zahlung rückgängig machen (hands-on gewünscht, 2026-08-16:
-		 * "wenn abkassiert sollte es die möglichkeit geben, das rückgängig zu
-		 * machen"). Optional -- ohne diese Prop bleibt "Zuletzt bezahlt"
-		 * eine reine Auskunft ohne Aktion.
-		 */
-		onUndoPayment?: (paymentId: string) => void | Promise<void>;
 		/** Aus/an je nach Kontext: in "Meine Bestellungen" sind ohnehin schon alle Bestellungen die eigenen — der Filter wäre dort ein wirkungsloses Bedienelement. */
 		showFilter?: boolean;
 		/** Tischname statt Kellnername in der Kopfzeile — in einer tischübergreifenden Ansicht ist der Tisch die relevante Zusatzinfo, nicht "ich selbst". */
@@ -100,15 +92,41 @@
 	 * vs. abgeschlossen" verwenden. Filtert Zeilen aus, keine ganzen
 	 * Bestellungen -- eine Bestellung mit gemischtem Status bleibt mit ihren
 	 * passenden Zeilen sichtbar.
+	 *
+	 * Standardmäßig AN (hands-on entschieden, 2026-08-17, anstelle des
+	 * vorherigen "Zuletzt bezahlt"-Banners samt Rückgängig-Knopf: "es würde
+	 * mir auch reichen, wenn ... bei den einzelnen artikeln ... die checkbox
+	 * zu sehen [ist], wenn bezahlt ist ... default soll die bedienung 'noch
+	 * in bearbeitung' und 'nicht bezahlt' ... gefiltert haben"). Zusammen mit
+	 * `hidePaid` unten die zwei Filter, die von Anfang an nur die für die
+	 * Bedienung gerade relevanten Fälle zeigen -- fertige/bezahlte Positionen
+	 * bleiben ein Tap entfernt, statt dauerhaft mitzulaufen.
 	 */
-	let hideFinished = $state(false);
+	let hideFinished = $state(true);
 	function matchesStatusFilter(line: ServerLine): boolean {
 		if (!hideFinished) return true;
 		return line.status !== 'fertig' && line.status !== 'serviert' && line.status !== 'storniert';
 	}
 
+	/**
+	 * Zweiter Filter, analog zu `hideFinished` (hands-on entschieden,
+	 * 2026-08-17, siehe dortige Begründung): blendet vollständig bezahlte
+	 * Positionen aus. "Vollständig" statt "irgendetwas bezahlt" -- eine
+	 * Teilzahlung (mehrere Gäste am selben Tisch) ist weiterhin eine offene
+	 * Aufgabe, keine erledigte.
+	 */
+	let hidePaid = $state(true);
+	function matchesPaymentFilter(line: ServerLine): boolean {
+		if (!hidePaid) return true;
+		return (line.paidQty ?? 0) < line.qty;
+	}
+
+	function matchesFilters(line: ServerLine): boolean {
+		return matchesStatusFilter(line) && matchesPaymentFilter(line);
+	}
+
 	function sortedLines(order: ServerOrder) {
-		return [...order.lines].filter(matchesStatusFilter).sort(compareByUrgency);
+		return [...order.lines].filter(matchesFilters).sort(compareByUrgency);
 	}
 
 	/**
@@ -177,8 +195,8 @@
 		return expandedGroups.has(key);
 	}
 
-	/** Bestellungen, die nach dem Status-Filter keine einzige passende Zeile mehr haben, verschwinden ganz -- kein leerer Kartenrahmen ohne Inhalt. */
-	let filteredOrders = $derived(visibleOrders.filter((order) => order.lines.some(matchesStatusFilter)));
+	/** Bestellungen, die nach den Filtern keine einzige passende Zeile mehr haben, verschwinden ganz -- kein leerer Kartenrahmen ohne Inhalt. */
+	let filteredOrders = $derived(visibleOrders.filter((order) => order.lines.some(matchesFilters)));
 
 	// "Leer" und "gerade nicht ladbar" sehen für die Bedienung sonst gleich
 	// aus (Backlog: Gast fragt nach Bestellstatus, Antwort könnte auf
@@ -250,20 +268,6 @@
 		pending.run(lineId, () => onEdit(lineId, edit));
 	}
 
-	/** Vor Minuten/Stunden statt einer Uhrzeit -- "gerade eben" ist die Frage, die "rückgängig" beantwortet, nicht "um wie viel Uhr". */
-	function vorZeit(ts: number): string {
-		const minuten = Math.max(0, Math.round((now - ts) / 60000));
-		if (minuten < 1) return 'gerade eben';
-		if (minuten < 60) return `vor ${minuten} Min`;
-		return `vor ${Math.round(minuten / 60)} Std`;
-	}
-
-	function confirmUndoPayment(paymentId: string, betrag: number) {
-		if (!onUndoPayment || !catalog.eventSettings.paymentUndoEnabled || pending.has(paymentId)) return;
-		if (!confirm(`Zahlung über ${betrag.toFixed(2)} € wirklich rückgängig machen?`)) return;
-		pending.run(paymentId, () => onUndoPayment(paymentId));
-	}
-
 	/**
 	 * Wie viele Sekunden bleiben noch, um spurlos zu ändern oder zu stornieren
 	 * (hands-on gewünscht, 2026-08-04: "der Bedienung soll sichtbar sein, wie
@@ -321,6 +325,12 @@
 {/if}
 
 <div class="status-filter">
+	<!-- Beschriftung nennt den AKTUELLEN ZUSTAND, nicht die Wirkung des
+	     nächsten Taps (hands-on gemeldet, 2026-08-17, präzisiert nach
+	     Rückfrage: "ich meinte eingeblendet und ausgeblendet - der aktuelle
+	     zustand soll beschrieben sein"). "Fertige ausgeblendet" heißt: sie
+	     sind gerade nicht zu sehen. Die bisherige feste Beschriftung + nur
+	     ein Farbwechsel machte das nicht klar genug. -->
 	<button class="hide-finished" class:active={hideFinished} onclick={() => (hideFinished = !hideFinished)}>
 		<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			{#if hideFinished}
@@ -331,7 +341,22 @@
 				<circle cx="12" cy="12" r="3" />
 			{/if}
 		</svg>
-		Fertige ausblenden
+		{hideFinished ? 'Fertige ausgeblendet' : 'Fertige eingeblendet'}
+	</button>
+	<!-- Analog zu "Fertige ausgeblendet" (hands-on entschieden, 2026-08-17,
+	     anstelle des vorherigen "Zuletzt bezahlt"-Banners): beide Filter
+	     stehen standardmäßig an, siehe hidePaid oben für die Begründung. -->
+	<button class="hide-finished" class:active={hidePaid} onclick={() => (hidePaid = !hidePaid)}>
+		<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			{#if hidePaid}
+				<path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-10-8-10-8a18.6 18.6 0 0 1 4.22-5.66M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+				<path d="M1 1l22 22" />
+			{:else}
+				<path d="M2 12s3-8 10-8 10 8 10 8-3 8-10 8-10-8-10-8Z" />
+				<circle cx="12" cy="12" r="3" />
+			{/if}
+		</svg>
+		{hidePaid ? 'Bezahlte ausgeblendet' : 'Bezahlte eingeblendet'}
 	</button>
 </div>
 
@@ -346,6 +371,15 @@
 			{/if}
 		{:else if visibleOrders.length === 0}
 			Keine eigenen Bestellungen an diesem Tisch.
+		{:else if hideFinished && hidePaid}
+			<!-- "und" wäre hier zu genau: eine noch offene, aber schon vollständig
+			     bezahlte Position (Sofortabrechnung) landet z. B. NUR wegen
+			     hidePaid hier, ist aber nicht "fertig" -- "oder" bleibt in jedem
+			     Fall wahr, unabhängig davon, welcher der beiden Filter im
+			     Einzelfall gegriffen hat. -->
+			Alles hier ist schon fertig oder bezahlt.
+		{:else if hidePaid}
+			Alles hier ist schon bezahlt.
 		{:else}
 			Alles hier ist schon fertig.
 		{/if}
@@ -489,37 +523,6 @@
 					{/if}
 				</header>
 
-				{#if order.lastPayment}
-					<!--
-						"Zuletzt bezahlt" + Rückgängig (hands-on gewünscht, 2026-08-16).
-						Die Zahlung gehört zum TISCH, nicht zu dieser einen Bestellung --
-						steht deshalb bei jeder Bestellung dieses Tisches gleich, das ist
-						beabsichtigt: Bei mehreren offenen Bestellungen desselben Tisches
-						soll man nicht erst suchen müssen, wo der Hinweis steht.
-					-->
-					<p class="last-payment">
-						Zuletzt bezahlt: <strong>{order.lastPayment.amount.toFixed(2)}&nbsp;€</strong>
-						{#if order.lastPayment.tipAmount > 0}
-							(+{order.lastPayment.tipAmount.toFixed(2)}&nbsp;€ Trinkgeld)
-						{/if}
-						· {vorZeit(order.lastPayment.paidAt)}
-						{#if onUndoPayment && catalog.eventSettings.paymentUndoEnabled}
-							<button
-								class="undo-payment"
-								disabled={pending.has(order.lastPayment.id)}
-								onclick={() => confirmUndoPayment(order.lastPayment!.id, order.lastPayment!.amount)}
-							>
-								{#if pending.has(order.lastPayment.id)}
-									<Spinner size={13} />
-									macht rückgängig…
-								{:else}
-									↩ rückgängig
-								{/if}
-							</button>
-						{/if}
-					</p>
-				{/if}
-
 				{#each groups as group (group.key)}
 					{#if group.lines.length === 1}
 						{@render lineRow(group.lines[0])}
@@ -619,11 +622,16 @@
 		border-color: transparent;
 	}
 
-	/* Ersetzt die vorherige Dreiteilung (Jeder Status/In Arbeit/Fertig) durch
-	   einen einzelnen Ein/Aus-Schalter (hands-on gemeldet, 2026-08-07) --
-	   inhaltsbreit statt `flex:1` wie `.filter-switch button`, da hier nur
-	   noch ein einzelnes Element steht, kein Vollbreiten-Umschalter mehr. */
+	/* Ersetzte die vorherige Dreiteilung (Jeder Status/In Arbeit/Fertig) durch
+	   einen einzelnen Ein/Aus-Schalter (hands-on gemeldet, 2026-08-07); seit
+	   2026-08-17 zwei gleichartige Schalter nebeneinander (Status + Zahlung,
+	   siehe hidePaid oben) -- beide inhaltsbreit statt `flex:1` wie
+	   `.filter-switch button`, da es hier um unabhängige Ein/Aus-Schalter
+	   geht, keinen Vollbreiten-Umschalter zwischen Alternativen. */
 	.status-filter {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
 		margin-bottom: var(--space-3);
 	}
 
@@ -688,39 +696,6 @@
 		font-size: 0.85rem;
 		color: var(--color-text-muted);
 		font-weight: 600;
-	}
-
-	.last-payment {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2);
-		margin: 0;
-		padding: var(--space-2) var(--space-3);
-		background: var(--color-ok-bg);
-		color: var(--color-ok);
-		font-size: 0.85rem;
-		border-bottom: 1px solid var(--color-border);
-	}
-
-	.undo-payment {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3em;
-		min-height: var(--tap-min);
-		padding: 0 var(--space-3);
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-ok);
-		background: var(--color-bg);
-		color: var(--color-ok);
-		font: inherit;
-		font-weight: 700;
-		cursor: pointer;
-	}
-
-	.undo-payment:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
 	}
 
 	.line {

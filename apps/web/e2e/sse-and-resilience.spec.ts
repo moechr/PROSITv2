@@ -37,7 +37,7 @@ test('Bestellung erscheint per SSE fast live an der Station, nicht erst nach dem
 	const waiterCtx = await browser.newContext();
 	const waiter = await waiterCtx.newPage();
 	await loginAsBedienung(waiter, 'Manuel');
-	await waiter.getByRole('button', { name: TABLE }).click();
+	await waiter.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await waiter.waitForURL(/\/tables\/.+/);
 
 	const stationCtx = await browser.newContext();
@@ -102,7 +102,7 @@ test('Bestellung erscheint per SSE fast live an der Station, nicht erst nach dem
 
 test('Warenkorb-Entwurf und Kellnername überleben einen Reload', async ({ page }) => {
 	await loginAsBedienung(page, 'Christian');
-	await page.getByRole('button', { name: TABLE }).click();
+	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 
 	// Bewusst NICHT abschicken -- genau der Fall, den die Outbox (IndexedDB)

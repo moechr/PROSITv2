@@ -55,7 +55,7 @@ test('Sofortabrechnung: Zahldialog poppt automatisch nach dem Senden auf', async
 	await page.waitForURL('**/tables');
 
 	await page.getByRole('tab', { name: 'Biergarten', exact: true }).click();
-	await page.getByRole('button', { name: TABLE }).click();
+	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 
 	await page.getByRole('button', { name: PRODUCT, exact: true }).click();

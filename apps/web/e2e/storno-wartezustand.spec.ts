@@ -26,7 +26,16 @@ test('Stornieren zeigt einen Wartezustand und sperrt den Knopf, solange der Serv
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
 
-	await page.getByRole('button', { name: TABLE }).click();
+	// Anker-Regex statt bloßem Text/exact:true: eine lockere Suche nach
+	// "Tisch 3" träfe auch "Tisch 30374" & Co. (andere Specs legen eigene
+	// Tische mit zeitstempelbasierten Nummern an) -- exact:true wiederum
+	// träfe die eigene Zeile nicht mehr, sobald sie ein Aktivitäts-Badge im
+	// aria-label trägt ("Tisch 3, 2 in Arbeit", siehe tables/+page.svelte).
+	// Nicht am Anfang verankert (Alias-Tische wie "Tisch 1 · Stammtisch" tragen
+	// die Bezeichnung erst am Ende) -- stattdessen ein negativer Lookahead:
+	// keine Ziffer direkt danach, das schließt "Tisch 30374" & Co. aus, ohne
+	// das Badge-Komma vorauszusetzen.
+	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 	await page.getByRole('tab', { name: 'Getränke', exact: true }).click();
 	await page.getByRole('button', { name: PRODUCT, exact: true }).click();

@@ -35,7 +35,6 @@
 	let allowOversell = $state(false);
 	let prioritizeDirektverkauf = $state(false);
 	let tableEntryMode = $state<'liste' | 'nummer'>('liste');
-	let paymentUndoEnabled = $state(false);
 
 	/**
 	 * Alle Werte des Formulars in einer Zeichenkette -- Vergleichsgrundlage für
@@ -56,8 +55,7 @@
 			direktverkaufEnabled,
 			allowOversell,
 			prioritizeDirektverkauf,
-			tableEntryMode,
-			paymentUndoEnabled
+			tableEntryMode
 		])
 	);
 	let gespeicherterStand = $state('');
@@ -77,7 +75,6 @@
 			allowOversell = event.allowOversell;
 			prioritizeDirektverkauf = event.prioritizeDirektverkauf;
 			tableEntryMode = event.tableEntryMode;
-			paymentUndoEnabled = event.paymentUndoEnabled;
 			gespeicherterStand = aktuellerStand;
 			error = null;
 		} catch (err) {
@@ -113,8 +110,7 @@
 			direktverkaufEnabled,
 			allowOversell,
 			prioritizeDirektverkauf,
-			tableEntryMode,
-			paymentUndoEnabled
+			tableEntryMode
 		};
 		try {
 			await saveEvent(patch);
@@ -172,16 +168,6 @@
 			</label>
 			<p class="field-hint">
 				Zeigt vor "Als bezahlt markieren" eine kurze Rückfrage mit dem Betrag -- gegen Fehltipps beim schnellen Kassieren.
-			</p>
-
-			<label class="checkbox-field">
-				<input type="checkbox" bind:checked={paymentUndoEnabled} />
-				Zahlung rückgängig machen erlauben
-			</label>
-			<p class="field-hint">
-				Blendet in der Kellner-Statusansicht bei bereits bezahlten Positionen einen Knopf ein, um die Zahlung wieder zu
-				öffnen. Standardmäßig aus -- einmal als bezahlt vermerktes Geld sollte sich nicht ohne bewusste Freigabe wieder
-				zurücknehmen lassen.
 			</p>
 
 			<label class="checkbox-field">

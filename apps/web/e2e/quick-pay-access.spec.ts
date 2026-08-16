@@ -50,9 +50,9 @@ test('Tischliste: offener Betrag ist an der Zeile erkennbar, Zahldialog bleibt e
 	// existiert immer, der Platz bleibt reserviert (visibility statt Weglassen).
 	const zeile = page.locator('.table-row', { hasText: TABLE });
 	await expect(zeile.locator('.open-mark')).toHaveClass(/invisible/);
-	await expect(page.getByRole('button', { name: TABLE })).toBeVisible();
+	await expect(page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) })).toBeVisible();
 
-	await page.getByRole('button', { name: TABLE }).click();
+	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 	await page.getByRole('button', { name: PRODUCT, exact: true }).click();
 	await page.getByRole('button', { name: 'Warenkorb' }).click();
@@ -76,7 +76,7 @@ test('Tischliste: offener Betrag ist an der Zeile erkennbar, Zahldialog bleibt e
 
 	// Der Weg zum Zahlen bleibt kurz: Tisch antippen, dort der
 	// Bezahlen-Schnellzugriff in der Kopfzeile.
-	await page.getByRole('button', { name: TABLE }).click();
+	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 	await page.getByRole('button', { name: /^Bezahlen/ }).click();
 	await expect(page.getByRole('heading', { name: 'Bezahlen' })).toBeVisible({ timeout: 10000 });

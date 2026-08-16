@@ -652,8 +652,6 @@ export interface AdminEvent {
 	/** Abholschein-Druck beim Kassieren an der POS-Kasse (Ebene 11, hands-on gemeldet 2026-08-10), siehe catalog.svelte.ts's EventSettings für die volle Begründung. */
 	posKasseReceiptMode: 'aus' | 'pro_station' | 'einzelbon';
 	posKassePrintInstanceId: string | null;
-	/** "Zahlung rückgängig machen" in der Kellner-Statusansicht anbieten (Migration 0032). Default aus. */
-	paymentUndoEnabled: boolean;
 }
 
 /**
@@ -767,7 +765,6 @@ export interface EventConfigExport {
 		confirmBeforePayment: boolean;
 		direktverkaufEnabled: boolean;
 		tableEntryMode: 'liste' | 'nummer';
-		paymentUndoEnabled: boolean;
 	};
 	categories: { name: string; sortOrder: number }[];
 	products: {

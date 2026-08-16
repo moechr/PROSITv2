@@ -9,7 +9,7 @@
 	import { erledigteRueckerstattungen, markiereRueckerstattungErledigt } from '$lib/refundAck';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxOrder, OutboxState } from '$lib/outbox/types';
-	import { cancelLine, editLine, fetchWaiterOrders, POLL_INTERVAL_MS, undoPayment } from '$lib/orderstate/api';
+	import { cancelLine, editLine, fetchWaiterOrders, POLL_INTERVAL_MS } from '$lib/orderstate/api';
 	import type { ServerOrder } from '$lib/orderstate/orderStatus';
 	import { startPolling } from '$lib/poll';
 	import { session } from '$lib/session.svelte';
@@ -97,16 +97,6 @@
 			await reloadHistory();
 		} catch (err) {
 			historyError = friendlyError(err, 'Bearbeiten fehlgeschlagen');
-		}
-	}
-
-	/** Zahlung rückgängig machen (hands-on gewünscht, 2026-08-16). */
-	async function undoOrderPayment(paymentId: string) {
-		try {
-			await undoPayment(paymentId);
-			await reloadHistory();
-		} catch (err) {
-			historyError = friendlyError(err, 'Rückgängig machen fehlgeschlagen');
 		}
 	}
 
@@ -335,7 +325,6 @@
 		orders={filteredHistory}
 		onCancel={cancelOrderLine}
 		onEdit={editOrderLine}
-		onUndoPayment={undoOrderPayment}
 		showFilter={false}
 		showTable={tableFilter === 'alle'}
 		emptyMessage="Noch keine Bestellungen in dieser Schicht."

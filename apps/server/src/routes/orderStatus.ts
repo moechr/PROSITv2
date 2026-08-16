@@ -4,16 +4,7 @@ import { getPool } from '../db.js';
 import { commitAndPublish, discardPendingEvents, eventBus } from '../events/bus.js';
 import { AlreadyServedError, cancelLine, LineNotFoundError } from '../orders/cancelLine.js';
 import { editLine, NotEditableError } from '../orders/editLine.js';
-import {
-	fetchLastPayments,
-	getTableBill,
-	getTableOverview,
-	InvalidSelectionError,
-	PaymentNotFoundError,
-	payTableLines,
-	TableNotFoundError,
-	undoPayment
-} from '../orders/payTable.js';
+import { getTableBill, getTableOverview, InvalidSelectionError, payTableLines, TableNotFoundError } from '../orders/payTable.js';
 import { NotPrintableError, printLine, printLines } from '../orders/printLine.js';
 import { enqueuePrintJob } from '../printing/enqueuePrintJob.js';
 
@@ -320,17 +311,10 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			byOrder.get(row.order_id)!.push(mapRowToLine(row));
 		}
 
-		// Zahlung ist tischweit, nicht bestellungsweit -- hier gibt es ohnehin
-		// nur den einen Tisch aus der Route, deshalb reicht eine einzelne
-		// Abfrage ohne Map.
-		const lastPayments = await fetchLastPayments(pool, [params.data.tableId]);
-		const lastPayment = lastPayments.get(params.data.tableId) ?? null;
-
 		const orders = [...byOrder.entries()].map(([orderId, lines]) => ({
 			id: orderId,
 			...orderMeta.get(orderId)!,
-			lines,
-			lastPayment
+			lines
 		}));
 
 		return reply.send(orders);
@@ -379,16 +363,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			.map(([orderId, lines]) => ({ id: orderId, ...orderMeta.get(orderId)!, lines }))
 			.slice(0, 50);
 
-		// Letzte Zahlung je betroffenem Tisch, in einer Abfrage für alle
-		// gleichzeitig -- eine Bedienung sieht hier typischerweise mehrere
-		// Tische auf einmal, eine Abfrage je Tisch wäre unnötig teuer.
-		const lastPayments = await fetchLastPayments(
-			pool,
-			[...new Set(orders.map((o) => o.tableId))]
-		);
-		const ordersWithPayment = orders.map((o) => ({ ...o, lastPayment: lastPayments.get(o.tableId) ?? null }));
-
-		return reply.send(ordersWithPayment);
+		return reply.send(orders);
 	});
 
 	/**
@@ -810,33 +785,6 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			await client.query('rollback');
 			discardPendingEvents(client);
 			if (err instanceof InvalidSelectionError) return reply.code(409).send({ error: 'invalid_selection', message: err.message });
-			throw err;
-		} finally {
-			client.release();
-		}
-	});
-
-	/**
-	 * Eine Zahlung rückgängig machen (hands-on gewünscht, 2026-08-16): der
-	 * eigentliche Fehlerfall ist "falscher Tisch/Betrag kassiert" -- ohne
-	 * diesen Weg bliebe nur, den Fehler in der Auswertung stehen zu lassen
-	 * oder ihn woanders auszugleichen.
-	 */
-	app.delete('/payments/:paymentId', async (request, reply) => {
-		const params = z.object({ paymentId: z.string().uuid() }).safeParse(request.params);
-		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
-
-		const pool = getPool();
-		const client = await pool.connect();
-		try {
-			await client.query('begin');
-			const result = await undoPayment(client, params.data.paymentId);
-			await commitAndPublish(client);
-			return reply.send(result);
-		} catch (err) {
-			await client.query('rollback');
-			discardPendingEvents(client);
-			if (err instanceof PaymentNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message });
 			throw err;
 		} finally {
 			client.release();
