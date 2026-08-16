@@ -7,6 +7,7 @@
 		updateStation,
 		type AdminStation
 	} from '$lib/admin/api';
+	import { fetchStationLines } from '$lib/orderstate/api';
 
 	/**
 	 * Stationen-Stammdaten (Ebene 11) -- entspricht OrderSprinters/Bassists
@@ -85,10 +86,56 @@
 		editReleaseDelay = station.releaseDelaySeconds;
 	}
 
+	/**
+	 * Absicherung vor dem Wechsel des Bon-Modus (hands-on gemeldet,
+	 * 2026-08-17: "wenn der modus bei den stationen geändert wird, dann ist
+	 * das eine kritische generelle umstellung ... das hin und herschalten
+	 * die stationsansicht unbrauchbar macht für die station").
+	 *
+	 * Der Grund: der Modus wirkt nur auf EREIGNISSE (Eintreffen/Abschließen),
+	 * nicht rückwirkend auf schon laufende Positionen. Eine Position, die
+	 * unter "Arbeitsbon beim Eintreffen" schon sichtbar wurde, druckt bei
+	 * einem Wechsel auf "Kein Bon"/"Bon beim Abschließen" trotzdem nie einen
+	 * Storno-Bon, falls sie storniert wird -- der Zettel hängt aber
+	 * womöglich längst in der Küche. Umgekehrt bekommt eine Position, die
+	 * schon vor einem Wechsel AUF "Arbeitsbon beim Eintreffen" sichtbar war,
+	 * nie einen Arbeitsbon nachgereicht. Beides sieht für die Ausgabestelle
+	 * aus wie ein kaputtes System, ist aber genau das erwartbare Ergebnis
+	 * eines Wechsels mitten im Betrieb.
+	 *
+	 * Deshalb nur warnen, wenn es etwas zu warnen gibt: eine Umbenennung oder
+	 * ein geändertes Änderungsfenster braucht keine Rückfrage, ein
+	 * tatsächlicher Moduswechsel schon -- und die Warnung nennt die
+	 * tatsächliche Zahl offener Positionen, statt pauschal zu drohen.
+	 */
+	async function bonModeWechselBestaetigt(station: AdminStation): Promise<boolean> {
+		if (editBonMode === station.bonMode) return true;
+		let offene: number | null = null;
+		try {
+			const { lines } = await fetchStationLines(station.id);
+			offene = lines.filter((l) => l.line.status === 'offen' || l.line.status === 'in_arbeit').length;
+		} catch {
+			offene = null; // Nicht prüfbar -- im Zweifel warnen, nicht stillschweigend durchlassen.
+		}
+		const grund =
+			'Der Modus wirkt nur auf neu eintreffende/gerade abgeschlossene Positionen, nicht rückwirkend -- ' +
+			'für schon laufende Positionen kann dadurch ein Bon ausbleiben, der erwartet wird, oder ein Storno-Bon ' +
+			'fehlt für einen Zettel, der schon gedruckt wurde. Am sichersten ist der Wechsel, wenn diese Ausgabestelle gerade leer ist.';
+		const bestand =
+			offene === null
+				? 'Konnte nicht geprüft werden, ob gerade offene Positionen anstehen.'
+				: offene > 0
+					? `"${station.name}" hat gerade ${offene} offene Position${offene === 1 ? '' : 'en'}.`
+					: `"${station.name}" hat gerade keine offenen Positionen -- ein Wechsel jetzt ist unbedenklich.`;
+		if (offene === 0) return true; // Nachweislich nichts, das brechen könnte -- keine Rückfrage nötig.
+		return confirm(`${bestand}\n\n${grund}\n\nTrotzdem jetzt wechseln?`);
+	}
+
 	async function saveEdit() {
 		if (!editing) return;
 		const name = editName.trim();
 		if (!name) return;
+		if (!(await bonModeWechselBestaetigt(editing))) return;
 		savingEdit = true;
 		try {
 			const input = { name, bonMode: editBonMode, releaseDelaySeconds: editReleaseDelay };

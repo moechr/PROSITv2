@@ -108,9 +108,27 @@
 		</div>
 	{/if}
 
+	<!-- Weiter nach oben geholt (hands-on gemeldet, 2026-08-17): steht jetzt
+	     direkt unter der Menge, VOR den Feldern, die sie betrifft -- wer zuerst
+	     Sonderwunsch/Preis einträgt und erst danach unten auf den Haken stößt,
+	     hat den Umfang der eigenen Änderung bis dahin gar nicht gesehen. -->
+	{#if qty > 1}
+		<label class="split-toggle">
+			<input type="checkbox" bind:checked={splitOne} />
+			Nur eine Einheit mit diesen Angaben abspalten (Rest bleibt unverändert)
+		</label>
+		{#if !splitOne}
+			<!-- Ohne Haken UND mehr als 1 Einheit: die folgenden Angaben wirken
+			     auf die ganze Zeile, nicht nur auf die eine, die man vielleicht im
+			     Kopf hat (hands-on gemeldet, 2026-08-17: "soll der bedienung auch
+			     mitgeteilt werden, dass dies dann alle artikel ändert"). -->
+			<p class="all-hint">Ändert alle {qty} Einheiten dieser Position.</p>
+		{/if}
+	{/if}
+
 	<label class="field">
 		<span>Sonderwunsch</span>
-		<input type="text" bind:value={note} placeholder="z. B. ohne Zwiebeln" />
+		<input type="text" bind:value={note} placeholder="Sonderwunsch eintippen" />
 	</label>
 
 	{#if noteMemory.recent.length > 0}
@@ -134,13 +152,6 @@
 		{#if priceError}
 			<p class="error">{priceError}</p>
 		{/if}
-	{/if}
-
-	{#if qty > 1}
-		<label class="split-toggle">
-			<input type="checkbox" bind:checked={splitOne} />
-			Nur eine Einheit mit diesen Angaben abspalten (Rest bleibt unverändert)
-		</label>
 	{/if}
 
 	<p class="line-total">
@@ -263,6 +274,15 @@
 		background: var(--color-accent-soft);
 		color: var(--color-text);
 		font-size: 0.9rem;
+	}
+
+	/* Rein informativ (das ist die normale, erwartete Wirkung ohne Haken) --
+	   deshalb kein Kasten wie .split-hint, nur ein gedämpfter Hinweistext. */
+	.all-hint {
+		margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+		text-align: left;
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
 	}
 
 	.field {
