@@ -44,4 +44,14 @@ describe('Personal-Zwischenspeicher', () => {
 		localStorage.setItem('prosit-staff-cache', JSON.stringify([MANUEL, null, { name: 'ohne id' }]));
 		expect(loadCachedStaff().map((p) => p.name)).toEqual(['Manuel']);
 	});
+
+	it('wirft einen Eintrag von VOR Migration 0031 ohne `allowedViews` weg, statt die Anmeldung abstürzen zu lassen', () => {
+		// Real aufgetreten (2026-08-16): ein Gerät hatte noch einen Cache-Stand
+		// von vor der Zugriffsverwaltung. `+page.svelte` griff beim Kaltstart
+		// direkt auf `.allowedViews.includes(...)` zu -- ohne dieses Feld ein
+		// TypeError, noch bevor die frische Liste vom Server nachgeladen war.
+		const { allowedViews, ...ohneRechte } = MANUEL;
+		localStorage.setItem('prosit-staff-cache', JSON.stringify([ohneRechte, HEINO]));
+		expect(loadCachedStaff().map((p) => p.name)).toEqual(['Heino']);
+	});
 });

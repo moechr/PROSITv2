@@ -31,9 +31,15 @@ export function loadCachedStaff(): AdminStaff[] {
 		const raw = localStorage.getItem(CACHE_KEY);
 		if (!raw) return [];
 		const gelesen = JSON.parse(raw) as AdminStaff[];
-		// Kaputter/alter Eintrag darf den Start nicht verhindern.
+		// Kaputter/alter Eintrag darf den Start nicht verhindern -- das betrifft
+		// auch einen Stand von VOR Migration 0031: der kannte `allowedViews`
+		// noch nicht, ein solcher Eintrag läge sonst als scheinbar gültiger
+		// Datensatz ohne dieses Feld im Speicher und ließe die Anmeldeseite beim
+		// ersten Zugriff darauf abstürzen (real so aufgetreten, 2026-08-16).
 		if (!Array.isArray(gelesen)) return [];
-		return gelesen.filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string');
+		return gelesen.filter(
+			(p) => p && typeof p.id === 'string' && typeof p.name === 'string' && Array.isArray(p.allowedViews)
+		);
 	} catch {
 		return [];
 	}

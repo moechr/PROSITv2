@@ -68,7 +68,9 @@
 	 * aussperren.
 	 */
 	let gewaehlt = $derived(staff.find((p) => p.id === userId) ?? null);
-	let views = $derived(gewaehlt ? alleViews.filter((v) => gewaehlt.allowedViews.includes(v.id)) : alleViews);
+	// `?? []` zusätzlich zur Absicherung in staffCache.ts: ein Datensatz ohne
+	// dieses Feld darf die Seite nicht abstürzen lassen, egal woher er kommt.
+	let views = $derived(gewaehlt ? alleViews.filter((v) => (gewaehlt.allowedViews ?? []).includes(v.id)) : alleViews);
 
 	onMount(async () => {
 		try {
@@ -99,7 +101,8 @@
 		// erste erlaubte. Ohne das stünde im Feld eine Ansicht, die beim
 		// Einloggen sofort abgewiesen würde.
 		const vorschlag = roleToView[person.role];
-		view = person.allowedViews.includes(vorschlag) ? vorschlag : (person.allowedViews[0] ?? 'bedienung');
+		const erlaubt = person.allowedViews ?? [];
+		view = erlaubt.includes(vorschlag) ? vorschlag : (erlaubt[0] ?? 'bedienung');
 	}
 
 	function login() {
