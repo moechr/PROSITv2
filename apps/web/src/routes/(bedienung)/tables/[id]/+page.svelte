@@ -4,11 +4,14 @@
 	import { browser } from '$app/environment';
 	import Button from '$lib/components/Button.svelte';
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
+	import ErsatzSheet from '$lib/components/ErsatzSheet.svelte';
 	import LineEditor from '$lib/components/LineEditor.svelte';
 	import MessagesButton from '$lib/components/MessagesButton.svelte';
 	import PaymentDialog from '$lib/components/PaymentDialog.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import TableOrderStatus from '$lib/components/TableOrderStatus.svelte';
+	import { bucheErsatz } from '$lib/ersatz';
+	import type { OrderLine } from '$lib/outbox/types';
 	import {
 		addUnit,
 		applyLineChanges,
@@ -292,6 +295,41 @@
 
 	let tableOrders = $derived(outbox.orders.filter((o) => o.tableId === tableId));
 
+	/**
+	 * "Ersatz wählen" auch in "Gerade abgeschickt", nicht nur im aufpoppenden
+	 * Alert (hands-on überdacht, 2026-08-16: "das dialogfeld beim
+	 * ausverkauften artikel ist noch sehr komisch ... generell überdenke ...
+	 * wie kann das problem anwenderfreundlich behoben werden").
+	 *
+	 * Gemessen statt geraten: Ein Nachstellen des Ausverkauft-Falls zeigte
+	 * keinen Navigationsfehler (derselbe Weg blieb offen). Gefunden wurde
+	 * stattdessen eine echte Unstimmigkeit -- der Alert bot "Ersatz wählen"
+	 * UND "Entfernen", die Karte hier nur "Entfernen". Wählte jemand im Alert
+	 * "Später entscheiden", landete er auf einer Seite, die nur noch den
+	 * Entfernen-Weg zeigte -- der Ersatz-Weg schien verschwunden, obwohl er
+	 * es nicht war. Jetzt bietet diese Karte dieselben zwei Wege wie der
+	 * Alert, wo auch immer die Bedienung gerade hinschaut.
+	 */
+	let ersatzFuer = $state<{ orderId: string; line: OrderLine } | null>(null);
+	let ersatzBusy = $state(false);
+	let ersatzHinweis = $state<string | null>(null);
+
+	async function waehleErsatz(product: Product) {
+		if (!ersatzFuer) return;
+		ersatzBusy = true;
+		ersatzHinweis = null;
+		const ergebnis = await bucheErsatz(ersatzFuer.orderId, ersatzFuer.line, product);
+		ersatzBusy = false;
+		if (ergebnis.ok) {
+			ersatzFuer = null;
+			return;
+		}
+		ersatzHinweis =
+			ergebnis.grund === 'ausverkauft'
+				? `${ergebnis.produktName} ist ebenfalls ausverkauft — bitte etwas anderes wählen.`
+				: friendlyError(ergebnis.fehler, 'Ersatz konnte nicht gebucht werden');
+	}
+
 	const stateLabel: Record<OutboxState, string> = {
 		entwurf: 'Entwurf',
 		wartend: 'wird gesendet',
@@ -422,10 +460,22 @@
 								{/if}
 							</span>
 							{#if line.result === 'ausverkauft'}
-								<StatusChip variant="crit" label="ausverkauft" />
+								<span class="sold-out-actions">
+									<StatusChip variant="crit" label="ausverkauft" />
+									<button
+										class="ersatz-inline"
+										disabled={ersatzBusy}
+										onclick={() => ((ersatzFuer = { orderId: order.id, line }), (ersatzHinweis = null))}
+									>
+										Ersatz wählen
+									</button>
+								</span>
 							{/if}
 						</div>
 					{/each}
+					{#if ersatzHinweis && ersatzFuer?.orderId === order.id}
+						<p class="ersatz-hinweis">{ersatzHinweis}</p>
+					{/if}
 				</div>
 			{/each}
 		</section>
@@ -528,6 +578,15 @@
 
 	{#if paymentOpen}
 		<PaymentDialog {tableId} onClose={() => (paymentOpen = false)} onPaid={reloadStatus} />
+	{/if}
+
+	{#if ersatzFuer}
+		<ErsatzSheet
+			ersetzt={{ name: ersatzFuer.line.name, productId: ersatzFuer.line.productId }}
+			busy={ersatzBusy}
+			onPick={waehleErsatz}
+			onClose={() => (ersatzFuer = null)}
+		/>
 	{/if}
 
 
@@ -894,6 +953,37 @@
 		color: var(--color-crit);
 		font-weight: 600;
 		cursor: pointer;
+	}
+
+	.sold-out-actions {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	.ersatz-inline {
+		min-height: 2.2em;
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid transparent;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font: inherit;
+		font-size: 0.82rem;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.ersatz-inline:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+
+	.ersatz-hinweis {
+		margin: var(--space-2) 0 0;
+		font-size: 0.82rem;
+		font-weight: 600;
+		color: var(--color-crit);
 	}
 
 	.cart-backdrop {

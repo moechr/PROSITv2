@@ -1,5 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { thekeOhneAenderungsfenster } from './thekeFenster.js';
+
+const API_BASE = 'http://localhost:3000';
 
 /**
  * Der Artikelname darf nie aus seiner Box laufen (hands-on gemeldet mit
@@ -100,3 +102,47 @@ for (const { name, width, height } of BREITEN) {
 		expect(await ueberlaufende(page, '.row .name'), 'rechte Liste (Insgesamt herzustellen)').toEqual([]);
 	});
 }
+
+/**
+ * Zweiter, unabhängiger Fund derselben Art (2026-08-16): Die gruppierte
+ * Liste hängt bei Direktverkauf ein Badge ("⚡ 12× Direktverkauf") an den
+ * Namen -- mit eigenem `white-space: nowrap`, das `overflow-wrap` auf `.name`
+ * nicht mit umbrechen ließ. Bei vielen offenen Direktverkauf-Einheiten (hohe
+ * zweistellige Zahl) lief das Badge um wenige Pixel aus seiner Box.
+ *
+ * Direkt über die API gebucht statt über die POS-Kasse-Oberfläche geklickt:
+ * für eine zweistellige Menge wären das viele einzelne Klicks, und die
+ * Booking-Route selbst ist hier nicht der Prüfgegenstand.
+ */
+async function bucheDirektverkauf(request: APIRequestContext, produktId: string, produktName: string, preis: number) {
+	const ticket = await request.post(`${API_BASE}/direktverkauf/ticket`).then((r) => r.json());
+	await request.post(`${API_BASE}/orders`, {
+		data: {
+			id: crypto.randomUUID(),
+			tableId: ticket.tableId,
+			waiterName: 'e2e',
+			lines: [{ id: crypto.randomUUID(), productId: produktId, name: produktName, price: preis, qty: 25 }]
+		}
+	});
+}
+
+test('Das Direktverkauf-Badge läuft auch bei einer hohen Menge nicht aus seiner Box', async ({ page, request }) => {
+	const event = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	const { id, ...rest } = event;
+	await request.patch(`${API_BASE}/event`, { data: { ...rest, direktverkaufEnabled: true } });
+
+	const products = await request.get(`${API_BASE}/products`).then((r) => r.json());
+	const produkt = products.products.find((p: { name: string }) => p.name === PRODUKT);
+
+	try {
+		await bucheDirektverkauf(request, produkt.id, PRODUKT, produkt.price);
+
+		await page.setViewportSize({ width: 819, height: 592 }); // "Stationsdisplay schmal" -- hier gemessen aufgefallen.
+		await zurTheke(page);
+		await expect.poll(async () => page.locator('.row .direkt-share').count(), { timeout: 15000 }).toBeGreaterThan(0);
+
+		expect(await ueberlaufende(page, '.row .name'), 'rechte Liste, Direktverkauf-Badge').toEqual([]);
+	} finally {
+		await request.patch(`${API_BASE}/event`, { data: { ...rest, direktverkaufEnabled: event.direktverkaufEnabled } });
+	}
+});

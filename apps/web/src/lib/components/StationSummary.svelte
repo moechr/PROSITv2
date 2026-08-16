@@ -1905,6 +1905,7 @@
 	   hingeschaut wird. Warnfarbe wie beim Streifen in "Offene Bestellungen",
 	   damit dieselbe Sache links und rechts gleich aussieht. */
 	.direkt-share {
+		display: inline-block;
 		margin-left: var(--space-2);
 		padding: 0.1em 0.5em;
 		border-radius: var(--radius-sm);
@@ -1912,7 +1913,15 @@
 		color: var(--color-warn);
 		font-size: 0.75em;
 		font-weight: 700;
-		white-space: nowrap;
+		/* Kein `nowrap` mehr: bei einer hohen Direktverkauf-Menge ("⚡ 27×
+		   Direktverkauf") lief die Kachel bei schmalen Stationsdisplays um ein
+		   paar Pixel aus ihrer Box -- derselbe Fehlertyp wie beim Artikelnamen
+		   selbst (2026-08-16), nur an einem eigenen `white-space: nowrap`
+		   hängend, das `overflow-wrap` auf `.name` nicht überschreiben konnte.
+		   `inline-block` + `overflow-wrap` lässt das Badge notfalls selbst
+		   umbrechen, statt über den Rand zu laufen. */
+		overflow-wrap: anywhere;
+		max-width: 100%;
 	}
 
 	.row.big .direkt-share {

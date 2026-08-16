@@ -115,8 +115,12 @@ test('Ausverkauft: Ersatz landet in DERSELBEN Bestellung, nicht in einer zweiten
 	const bestellung = vorher[0];
 	expect(bestellung?.lines.map((l) => l.name), 'Ankerposition fehlt').toContain(ANKER);
 
-	// Das Popup im Moment der Ablehnung bietet jetzt den Ausweg an.
-	await page.getByRole('button', { name: 'Ersatz wählen' }).click();
+	// Das Popup im Moment der Ablehnung bietet jetzt den Ausweg an. Gezielt
+	// im Alert gesucht: Seit die Karte "Gerade abgeschickt" denselben
+	// Knopf ebenfalls anbietet (siehe unten), gibt es ihn zweimal auf der
+	// Seite.
+	const alert = page.getByRole('alertdialog', { name: 'Leider ausverkauft' });
+	await alert.getByRole('button', { name: 'Ersatz wählen' }).click();
 
 	// Innerhalb des Auswahlfensters suchen: dieselben Artikelnamen stehen auch
 	// auf der Seite dahinter.
@@ -150,7 +154,7 @@ test('Auch der Ersatz kann ausverkauft sein -- dann bleibt die Aufgabe offen', a
 	await setzeBestand(request, zweites, 0);
 	try {
 		await bestelleUndLassEsAusgehen(page, request, AUSVERKAUFT);
-		await page.getByRole('button', { name: 'Ersatz wählen' }).click();
+		await page.getByRole('alertdialog', { name: 'Leider ausverkauft' }).getByRole('button', { name: 'Ersatz wählen' }).click();
 		const auswahl = page.getByRole('region', { name: 'Ersatzartikel wählen' });
 		await auswahl.getByLabel('Artikel suchen').fill('Pizza Margherita');
 
@@ -174,4 +178,29 @@ test('Meine Bestellungen warnt deutlich, dass die Bestellung überarbeitet werde
 	await expect(page.getByRole('button', { name: 'Ersatz wählen' })).toBeVisible();
 	// Und der ausdrückliche Verzicht bleibt möglich.
 	await expect(page.getByRole('button', { name: 'ersatzlos' })).toBeVisible();
+});
+
+test('Nach "Später entscheiden" bleibt "Ersatz wählen" auf derselben Seite verfügbar', async ({ page, request }) => {
+	// Hands-on überdacht, 2026-08-16: "das dialogfeld beim ausverkauften
+	// artikel ist noch sehr komisch ... generell überdenke ... was gibt es
+	// überhaupt für optionen in dem fall und wie kann das problem
+	// anwenderfreundlich behoben werden."
+	//
+	// Ein Nachstellen des Falls zeigte keinen Navigationsfehler -- derselbe
+	// Weg blieb offen. Gefunden wurde stattdessen eine echte Unstimmigkeit:
+	// Der Alert bot "Ersatz wählen" UND "Entfernen" an, die Karte "Gerade
+	// abgeschickt" darunter nur "Entfernen". Nach "Später entscheiden" sah es
+	// so aus, als sei der Ersatz-Weg verschwunden, obwohl er es nicht war.
+	await bestelleUndLassEsAusgehen(page, request, AUSVERKAUFT);
+	await page.getByRole('button', { name: 'Später entscheiden' }).click();
+
+	// Keine Navigation -- immer noch dieselbe Tischseite.
+	await expect(page.getByRole('heading', { name: 'Leider ausverkauft' })).toHaveCount(0);
+	await expect(page.locator('h1.table-line')).toContainText('Stammtisch');
+
+	// Und "Ersatz wählen" steht jetzt in der Karte "Gerade abgeschickt" --
+	// derselbe Weg, den der Alert eben angeboten hatte, nicht nur "Entfernen".
+	const karte = page.locator('.order', { hasText: AUSVERKAUFT });
+	await expect(karte.getByRole('button', { name: 'Ersatz wählen' })).toBeVisible();
+	await expect(karte.getByRole('button', { name: 'Entfernen' })).toBeVisible();
 });
