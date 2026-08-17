@@ -70,8 +70,18 @@ test('Ein abgehakter, aber nicht gedruckter Bon bleibt in jeder Ansicht sichtbar
 
 	const theke = await stationId(request);
 	const openLines = await request.get(`${API_BASE}/stations/${theke}/open-lines`).then((r) => r.json());
-	const line = openLines.find((e: { line: { status: string } }) => e.line.status === 'offen');
-	expect(line, 'eine offene Position an der Theke').toBeTruthy();
+	// Nach Produktname UND der jüngsten Bestellzeit gesucht, nicht per
+	// bloßem ".find(status === 'offen')" -- die Theke sammelt über sehr
+	// viele Testläufe hinweg offene Alt-Positionen an (real angetroffen,
+	// 2026-08-17: über 1000 Stück), ein ungezielter erster Treffer griff
+	// dadurch praktisch nie die selbst gerade bestellte Position.
+	const eigene = (
+		openLines as { line: { status: string; name: string; orderedAt: number; lineId: string } }[]
+	)
+		.filter((e) => e.line.status === 'offen' && e.line.name === 'Bier 0,5l')
+		.sort((a, b) => b.line.orderedAt - a.line.orderedAt)[0];
+	expect(eigene, 'eine offene Position an der Theke').toBeTruthy();
+	const line = eigene;
 
 	// Abhaken: die Position gilt danach als erledigt, der Bon liegt aber nur in
 	// der Warteschlange. Genau der Zustand, der bisher wie "gedruckt" aussah.

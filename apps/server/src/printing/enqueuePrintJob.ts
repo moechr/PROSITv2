@@ -47,6 +47,40 @@ export async function enqueuePrintJob(client: PoolClient, orderLineId: string, p
 }
 
 /**
+ * Manueller Nachdruck einer einzelnen Position (`POST
+ * /order-lines/:id/reprint`, hands-on gemeldet 2026-08-11: "Was soll ich
+ * mit dem nicht gedruckt icon anfangen? ein retry wird mir nicht möglich
+ * sein?"). Bewusst OHNE die `bon_mode`-Einschränkung von `enqueuePrintJob`
+ * oben -- die gilt nur für den AUTOMATISCHEN Weg beim Abschließen (eine
+ * 'eingang'-Station hat ihren Zettel schon beim Eintreffen bekommen, ein
+ * zweiter automatischer wäre doppelt gedruckt). Ein manueller Nachdruck ist
+ * eine bewusste Anforderung der Bedienung ("dieser Position fehlt Papier,
+ * JETZT") -- unabhängig davon, über welchen Weg sie ihren Bon normalerweise
+ * bekommen hätte. Einzige Bedingung bleibt: die zuständige Station braucht
+ * überhaupt einen zugeordneten Drucker.
+ *
+ * Bug gefunden und behoben (2026-08-17): `/reprint` rief bisher
+ * `enqueuePrintJob()` direkt auf -- für jede Station im Modus 'eingang'
+ * lieferte das immer `enqueued: 0`, die Route meldete fälschlich "kein
+ * Drucker zuständig", obwohl einer zugeordnet war. Sichtbar geworden über
+ * zwei flackernde e2e-Tests (bon-nachdruck-position.spec.ts,
+ * station-ungedruckte-bons.spec.ts), zunächst für eine seltene Race
+ * gehalten -- tatsächlich aber ein deterministischer Fehler, der jede
+ * 'eingang'-Station traf.
+ */
+export async function enqueueReprint(client: PoolClient, orderLineId: string, productId: string): Promise<void> {
+	await client.query(
+		`insert into print_jobs (print_instance_id, order_line_id, kind)
+		select s.print_instance_id, $1, 'ticket'
+		from product_stations ps
+		join stations s on s.id = ps.station_id
+		where ps.product_id = $2 and s.print_instance_id is not null`,
+		[orderLineId, productId]
+	);
+	await wakeSpooler(client);
+}
+
+/**
  * Reiht die **Arbeitsbons** einer frisch gebuchten Bestellung ein (Modus
  * `bon_mode = 'eingang'`, Migration 0025).
  *

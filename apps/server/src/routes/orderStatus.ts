@@ -6,7 +6,7 @@ import { AlreadyServedError, cancelLine, LineNotFoundError } from '../orders/can
 import { editLine, NotEditableError } from '../orders/editLine.js';
 import { getTableBill, getTableOverview, InvalidSelectionError, payTableLines, TableNotFoundError } from '../orders/payTable.js';
 import { NotPrintableError, printLine, printLines } from '../orders/printLine.js';
-import { enqueuePrintJob } from '../printing/enqueuePrintJob.js';
+import { enqueueReprint } from '../printing/enqueuePrintJob.js';
 
 /**
  * Response-Form bewusst deckungsgleich mit apps/web's ServerOrder/ServerLine
@@ -560,10 +560,17 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 	 * scheitert bei einer bereits abgeschlossenen mit `NotPrintableError`.
 	 *
 	 * Deshalb ein eigener Weg, der ausschließlich einen Druckauftrag anlegt
-	 * und den Status NICHT anfasst. `enqueuePrintJob` bringt seine eigenen
-	 * Regeln mit (kein Drucker zugeordnet, Station arbeitet papierlos) -- gibt
-	 * es danach keinen neuen Auftrag, sagt die Antwort das ehrlich, statt
-	 * Erfolg zu melden und den Benutzer auf Papier warten zu lassen.
+	 * und den Status NICHT anfasst. `enqueueReprint` bringt seine eigenen
+	 * Regeln mit (kein Drucker zugeordnet) -- gibt es danach keinen neuen
+	 * Auftrag, sagt die Antwort das ehrlich, statt Erfolg zu melden und den
+	 * Benutzer auf Papier warten zu lassen.
+	 *
+	 * Bewusst NICHT `enqueuePrintJob` (die für den automatischen Weg beim
+	 * Abschließen zuständige Funktion, auf `bon_mode = 'fertigstellung'`
+	 * eingeschränkt) -- ein manueller Nachdruck soll bei JEDER Station mit
+	 * zugeordnetem Drucker funktionieren, unabhängig vom Bon-Modus. Bug
+	 * gefunden und behoben (2026-08-17): siehe enqueuePrintJob.ts für die
+	 * volle Begründung.
 	 */
 	app.post('/order-lines/:lineId/reprint', async (request, reply) => {
 		const params = z.object({ lineId: z.string().uuid() }).safeParse(request.params);
@@ -582,7 +589,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			const before = await client.query<{ count: string }>('select count(*) from print_jobs where order_line_id = $1', [
 				params.data.lineId
 			]);
-			await enqueuePrintJob(client, params.data.lineId, rows[0].product_id);
+			await enqueueReprint(client, params.data.lineId, rows[0].product_id);
 			const after = await client.query<{ count: string }>('select count(*) from print_jobs where order_line_id = $1', [
 				params.data.lineId
 			]);

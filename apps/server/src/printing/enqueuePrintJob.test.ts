@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { enqueueEntryTickets, enqueuePrintJob, enqueueStornoTickets } from './enqueuePrintJob.js';
+import { enqueueEntryTickets, enqueuePrintJob, enqueueReprint, enqueueStornoTickets } from './enqueuePrintJob.js';
 import { deliverableCondition } from './jobExpiry.js';
 
 /**
@@ -82,7 +82,8 @@ describe.skipIf(!process.env.DATABASE_URL)('enqueuePrintJob', () => {
 		return productId;
 	}
 
-	async function enqueueAndCount(productId: string): Promise<number> {
+	/** Legt eine eigene Bestellzeile an -- für enqueueAndCount()/enqueueReprintAndCount() unten. */
+	async function neueZeile(productId: string): Promise<string> {
 		// Auch `order_lines.id` kommt vom Client (Warenkorb-Position).
 		const lineId = randomUUID();
 		await pool.query(
@@ -90,11 +91,29 @@ describe.skipIf(!process.env.DATABASE_URL)('enqueuePrintJob', () => {
 			 values ($1, $2, $3, 'x', 1, 1, 'gebucht')`,
 			[lineId, orderId, productId]
 		);
+		return lineId;
+	}
 
+	async function enqueueAndCount(productId: string): Promise<number> {
+		const lineId = await neueZeile(productId);
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
 			await enqueuePrintJob(client, lineId, productId);
+			await client.query('commit');
+		} finally {
+			client.release();
+		}
+		const { rows } = await pool.query<{ count: string }>('select count(*) from print_jobs where order_line_id = $1', [lineId]);
+		return Number(rows[0].count);
+	}
+
+	async function enqueueReprintAndCount(productId: string): Promise<number> {
+		const lineId = await neueZeile(productId);
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await enqueueReprint(client, lineId, productId);
 			await client.query('commit');
 		} finally {
 			client.release();
@@ -121,6 +140,35 @@ describe.skipIf(!process.env.DATABASE_URL)('enqueuePrintJob', () => {
 		// Sonst käme der Zettel zweimal: einmal beim Eintreffen, einmal beim
 		// Fertigmarkieren.
 		expect(await enqueueAndCount(await setup('eingang'))).toBe(0);
+	});
+
+	/**
+	 * Echter Bug gefunden und behoben (2026-08-17): `/order-lines/:id/reprint`
+	 * rief bisher `enqueuePrintJob` direkt auf -- für eine 'eingang'-Station
+	 * lieferte das immer 0, die Route meldete fälschlich "kein Drucker
+	 * zuständig", obwohl einer zugeordnet war. Sichtbar geworden über zwei
+	 * flackernde e2e-Tests, zunächst für eine Race gehalten. `enqueueReprint`
+	 * ist der Fix: bewusst OHNE die `bon_mode`-Einschränkung, ein manueller
+	 * Nachdruck ist eine bewusste Anforderung unabhängig vom automatischen Weg.
+	 */
+	describe('enqueueReprint (manueller Nachdruck)', () => {
+		it('funktioniert bei einer fertigstellung-Station', async () => {
+			expect(await enqueueReprintAndCount(await setup('fertigstellung'))).toBe(1);
+		});
+
+		it('funktioniert bei einer eingang-Station -- der eigentliche Bugfix', async () => {
+			expect(await enqueueReprintAndCount(await setup('eingang'))).toBe(1);
+		});
+
+		it('funktioniert sogar bei einer rein digitalen Station, solange ein Drucker zugeordnet ist', async () => {
+			// Ungewöhnliche Konfiguration (Drucker an einer 'kein'-Station), aber
+			// kein Grund, eine ausdrückliche Bedienungsanfrage abzulehnen.
+			expect(await enqueueReprintAndCount(await setup('kein'))).toBe(1);
+		});
+
+		it('reiht nichts ein, wenn kein Drucker zugewiesen ist', async () => {
+			expect(await enqueueReprintAndCount(await setup('fertigstellung', false))).toBe(0);
+		});
 	});
 
 	/** Legt eine Bestellzeile an und reiht die Arbeitsbons der Bestellung ein. */
