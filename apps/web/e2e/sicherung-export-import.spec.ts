@@ -83,6 +83,38 @@ test('Sicherung: vollständige DB-Sicherung zeigt eine klare Fehlermeldung, wenn
 });
 
 /**
+ * Wiederherstellung über den Browser (hands-on gewünscht, 2026-08-18) --
+ * siehe apps/server/src/backup/databaseRestore.ts. Wie beim Konfigurations-
+ * Import oben lässt sich der ECHTE Erfolgspfad nicht gegen die geteilte,
+ * langjährig bebuchte Dev-DB testen (der Server lehnt jeden Restore-Versuch
+ * hier zurecht ab). Deckt deshalb den Sicherheits-Schutz selbst ab: Der
+ * bloße Versuch, gegen ein System mit Bestellhistorie wiederherzustellen,
+ * muss hart scheitern -- unabhängig vom Dateiinhalt, die Prüfung läuft VOR
+ * dem eigentlichen Wiederherstellen.
+ */
+test('Sicherung: Datenbank-Wiederherstellung wird bei bestehender Bestellhistorie abgelehnt, bevor irgendetwas ausgeführt wird', async ({
+	page
+}) => {
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/verwaltung');
+
+	await page.getByRole('link', { name: 'Sicherung' }).click();
+	await page.waitForURL('**/verwaltung/sicherung');
+
+	page.once('dialog', (dialog) => dialog.accept());
+	await page.setInputFiles('input[aria-label="Datenbank-Sicherungsdatei"]', {
+		name: 'fake-backup.sql',
+		mimeType: 'application/sql',
+		buffer: Buffer.from('-- kein echter Dump, nur für den Ablehnungspfad')
+	});
+	await page.getByRole('button', { name: 'Wiederherstellen (ersetzt alles)' }).click();
+	await expect(page.getByText(/bereits Bestellungen/)).toBeVisible({ timeout: 10000 });
+});
+
+/**
  * Debug-Log für den Feldbetrieb (hands-on vorgemerkt, 2026-08-17) -- siehe
  * apps/server/src/logging/fileLog.ts. Geprüft wird der Download selbst und
  * dass tatsächlich echte Log-Zeilen drinstehen (nicht nur eine leere

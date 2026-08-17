@@ -19,10 +19,15 @@ import type { Readable } from 'node:stream';
  * Escaping/Erweiterungen (`pgcrypto`), tatsächlich mit `psql`
  * wiederherstellbar. `--format=plain` (lesbares SQL statt Binärformat,
  * mit einem einfachen `psql $DATABASE_URL < backup.sql` wiederherstellbar
- * -- passender fürs Zielpublikum hier als `pg_restore`) und
- * `--no-owner --no-privileges` (die Wiederherstellung landet fast nie auf
- * exakt demselben DB-Benutzernamen, das würde sonst mit
- * Berechtigungsfehlern beim Restore aufschlagen).
+ * -- passender fürs Zielpublikum hier als `pg_restore`), `--no-owner
+ * --no-privileges` (die Wiederherstellung landet fast nie auf exakt
+ * demselben DB-Benutzernamen, das würde sonst mit Berechtigungsfehlern
+ * beim Restore aufschlagen) und `--clean --if-exists` (jede Tabelle wird
+ * vor ihrem `CREATE TABLE` per `DROP ... IF EXISTS` geräumt -- ohne das
+ * würde ein Restore auf ein frisch migriertes Zielsystem, das dieselben
+ * (leeren) Tabellen schon hat, sofort an "relation already exists"
+ * scheitern; das Backup ist damit auf jedem Zielstand restorable, nicht
+ * nur auf einer komplett leeren Datenbank ohne Schema).
  *
  * Braucht den `pg_dump`-Client auf PATH -- in den Docker-Images dieses
  * Projekts installiert (siehe apps/server/Dockerfile), auf einem
@@ -31,13 +36,10 @@ import type { Readable } from 'node:stream';
  * nicht automatisch vorhanden -- dann ein klarer Fehler statt eines
  * kaputten Downloads (siehe `spawnDatabaseDump` unten).
  *
- * Bewusst KEIN Wiederherstellungs-Endpunkt: eine SQL-Datei per HTTP-Upload
- * entgegenzunehmen und auszuführen wäre ein echtes RCE-Risiko (beliebiges
- * SQL, potenziell auch beliebige Shell-Funktionen je nach Postgres-
- * Konfiguration). Wiederherstellen ist bewusst eine Infrastruktur-
- * Operator-Aktion (`psql $DATABASE_URL < backup.sql`, App währenddessen
- * anhalten), keine App-Funktion -- die Sicherung-Seite zeigt die Befehle
- * nur als Text an.
+ * Die Kehrseite (Upload + `psql`-Ausführung über die Verwaltung) lebt in
+ * `databaseRestore.ts` -- 2026-08-18 bewusst NACHTRÄGLICH ergänzt (siehe
+ * dort für die Sicherheitsabwägung, die das hier ursprünglich verhindert
+ * hatte).
  */
 export class PgDumpNotAvailableError extends Error {}
 export class PgDumpFailedError extends Error {}
@@ -58,9 +60,11 @@ export interface DatabaseDump {
  * ohne den stdout-Stream selbst anzufassen.
  */
 export async function spawnDatabaseDump(databaseUrl: string): Promise<DatabaseDump> {
-	const child = spawn('pg_dump', [databaseUrl, '--format=plain', '--no-owner', '--no-privileges'], {
-		stdio: ['ignore', 'pipe', 'pipe']
-	});
+	const child = spawn(
+		'pg_dump',
+		[databaseUrl, '--format=plain', '--no-owner', '--no-privileges', '--clean', '--if-exists'],
+		{ stdio: ['ignore', 'pipe', 'pipe'] }
+	);
 
 	await new Promise<void>((resolve, reject) => {
 		child.once('spawn', () => resolve());

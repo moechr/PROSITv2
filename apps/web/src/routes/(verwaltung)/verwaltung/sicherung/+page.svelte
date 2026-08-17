@@ -141,6 +141,63 @@
 	}
 
 	/**
+	 * Wiederherstellung über den Browser (hands-on gewünscht, 2026-08-18:
+	 * "geht das nicht auch über den Browser?", nachdem bis dahin nur der
+	 * Befehl unten als Text stand) -- siehe apps/server/src/backup/
+	 * databaseRestore.ts für die ausführliche Sicherheitsabwägung. Roher
+	 * Datei-Inhalt als Body (`Content-Type: application/sql`) statt eines
+	 * JSON-Wrappers -- die Datei ist ohnehin schon reines SQL, ein Umweg über
+	 * Base64/JSON würde nur unnötig aufblähen.
+	 */
+	let restoreFileInput = $state<HTMLInputElement | undefined>();
+	let restoreFileName = $state<string | null>(null);
+	let restoring = $state(false);
+	let restoreError = $state<string | null>(null);
+	let restoreDone = $state(false);
+
+	function handleRestoreFileChange(event: Event) {
+		const file = (event.currentTarget as HTMLInputElement).files?.[0];
+		restoreError = null;
+		restoreDone = false;
+		restoreFileName = file?.name ?? null;
+	}
+
+	async function runRestore() {
+		const file = restoreFileInput?.files?.[0];
+		if (!file) return;
+		if (
+			!confirm(
+				'Das ERSETZT die komplette Datenbank dieses Systems mit dem Inhalt dieser Datei. Nur für ein frisches, leeres System vorgesehen -- der Server lehnt ab, sobald schon eine Bestellung existiert. Das kann nicht rückgängig gemacht werden. Fortfahren?'
+			)
+		) {
+			return;
+		}
+		restoring = true;
+		restoreError = null;
+		restoreDone = false;
+		try {
+			const sql = await file.text();
+			const res = await fetch(`${apiBase}/database-restore`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/sql' },
+				body: sql
+			});
+			if (!res.ok) {
+				const body = (await res.json().catch(() => null)) as { message?: string } | null;
+				throw new Error(body?.message ?? `Wiederherstellung fehlgeschlagen (${res.status})`);
+			}
+			restoreDone = true;
+			restoreFileName = null;
+			if (restoreFileInput) restoreFileInput.value = '';
+			await catalog.refreshCatalog();
+		} catch (err) {
+			restoreError = err instanceof Error ? err.message : 'Wiederherstellung fehlgeschlagen.';
+		} finally {
+			restoring = false;
+		}
+	}
+
+	/**
 	 * Debug-Log für den Feldbetrieb (hands-on vorgemerkt, 2026-08-17): kein
 	 * Terminal auf dem Fest, in das man schauen könnte, wenn etwas
 	 * schiefläuft -- siehe apps/server/src/logging/fileLog.ts für die
@@ -246,11 +303,41 @@
 	</button>
 
 	<details class="restore-hint">
-		<summary>Wiederherstellen</summary>
+		<summary>Per Kommandozeile wiederherstellen</summary>
 		<p>Auf dem Zielsystem, App vorher anhalten (nichts darf während der Wiederherstellung gleichzeitig schreiben):</p>
 		<pre>psql "$DATABASE_URL" &lt; prosit-db-backup-JJJJ-MM-TT.sql</pre>
 		<p class="hint">Ersetzt den kompletten Inhalt der Zieldatenbank -- nur auf einer leeren/neuen Datenbank ausführen.</p>
 	</details>
+</section>
+
+<section>
+	<h2>Datenbank wiederherstellen</h2>
+	<p class="hint warn">
+		Ersetzt die komplette Datenbank DIESES Systems mit dem Inhalt der hochgeladenen Sicherungsdatei -- Speisekarte,
+		Personal, Bestellhistorie, wirklich alles. Nur für ein frisches, leeres System gedacht (z. B. ein neu
+		aufgesetzter Rechner vor dem Fest): der Server lehnt ab, sobald hier schon eine Bestellung existiert.
+	</p>
+
+	<input
+		bind:this={restoreFileInput}
+		type="file"
+		accept=".sql,application/sql"
+		onchange={handleRestoreFileChange}
+		aria-label="Datenbank-Sicherungsdatei"
+	/>
+
+	{#if restoreError}
+		<p class="error">{restoreError}</p>
+	{/if}
+	{#if restoreDone}
+		<p class="result">Wiederhergestellt. Die Ansicht lädt gleich den neuen Stand.</p>
+	{/if}
+
+	{#if restoreFileName}
+		<button class="primary danger" onclick={runRestore} disabled={restoring}>
+			{restoring ? 'Wird wiederhergestellt…' : 'Wiederherstellen (ersetzt alles)'}
+		</button>
+	{/if}
 </section>
 
 <section>

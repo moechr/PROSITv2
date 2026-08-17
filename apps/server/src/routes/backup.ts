@@ -1,10 +1,20 @@
 import type { FastifyInstance } from 'fastify';
 import { PgDumpNotAvailableError, spawnDatabaseDump } from '../backup/databaseDump.js';
+import {
+	assertDatabaseEmpty,
+	OrdersExistError,
+	PsqlFailedError,
+	PsqlNotAvailableError,
+	restoreDatabaseDump
+} from '../backup/databaseRestore.js';
 import { exportEventConfig } from '../backup/exportEventConfig.js';
 import { importEventConfig, importEventConfigSchema, UnknownReferenceError } from '../backup/importEventConfig.js';
 import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
 import { readCombinedServerLog } from '../logging/fileLog.js';
+
+/** Obergrenze für eine hochgeladene Restore-Datei -- ein Fest-Datenbestand als reines SQL ist dafür großzügig bemessen, ohne dem Server unbegrenzten Speicherverbrauch zu erlauben. */
+const DATABASE_RESTORE_BODY_LIMIT = 500 * 1024 * 1024;
 
 /** Dieselbe "das aktuelle Event"-Konvention wie in menu.ts/orderStatus.ts/printing.ts/admin.ts -- siehe dortige Begründung. */
 async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string | null> {
@@ -53,6 +63,15 @@ async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string 
  * Transaktion).
  */
 export function registerBackupRoutes(app: FastifyInstance) {
+	// Nur für /database-restore gebraucht (siehe dort) -- eine hochgeladene
+	// .sql-Datei ist weder JSON noch Formulardaten, Fastify kennt den
+	// Content-Type ohne diesen Parser nicht und lehnt die Anfrage mit 415 ab.
+	// Global registriert (kein anderer Endpunkt sendet je `application/sql`),
+	// aber inhaltlich nur für diese eine Route relevant.
+	app.addContentTypeParser('application/sql', { parseAs: 'string' }, (_request, body, done) => {
+		done(null, body);
+	});
+
 	app.get('/export', async (_request, reply) => {
 		const pool = getPool();
 		const eventId = await currentEventId(pool);
@@ -136,6 +155,53 @@ export function registerBackupRoutes(app: FastifyInstance) {
 		reply.header('Content-Type', 'application/sql');
 		reply.header('Content-Disposition', `attachment; filename="prosit-db-backup-${timeStamp}.sql"`);
 		return reply.send(dump.child.stdout);
+	});
+
+	/**
+	 * Kehrseite von /database-backup, über die Verwaltung erreichbar (Ebene
+	 * 11, hands-on gewünscht 2026-08-18) -- siehe backup/databaseRestore.ts
+	 * für die ausführliche Sicherheitsabwägung. `assertDatabaseEmpty()` läuft
+	 * VOR dem eigentlichen `psql`-Aufruf, damit ein Fehltreffer auf einem
+	 * laufenden Fest gar nicht erst an die Datenbank kommt.
+	 */
+	app.post('/database-restore', { bodyLimit: DATABASE_RESTORE_BODY_LIMIT }, async (request, reply) => {
+		const databaseUrl = process.env.DATABASE_URL;
+		if (!databaseUrl) return reply.code(500).send({ error: 'no_database_url', message: 'DATABASE_URL ist nicht gesetzt.' });
+
+		const sql = request.body;
+		if (typeof sql !== 'string' || sql.trim().length === 0) {
+			return reply.code(400).send({ error: 'invalid_request', message: 'Keine SQL-Datei erhalten.' });
+		}
+
+		const pool = getPool();
+		try {
+			await assertDatabaseEmpty(pool);
+		} catch (err) {
+			if (err instanceof OrdersExistError) return reply.code(409).send({ error: 'has_history', message: err.message });
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		}
+
+		try {
+			await restoreDatabaseDump(databaseUrl, sql);
+		} catch (err) {
+			if (err instanceof PsqlNotAvailableError) return reply.code(500).send({ error: 'psql_unavailable', message: err.message });
+			if (err instanceof PsqlFailedError) {
+				request.log.error(`psql restore fehlgeschlagen: ${err.stderr}`);
+				return reply
+					.code(500)
+					.send({ error: 'restore_failed', message: `Wiederherstellung fehlgeschlagen: ${err.stderr || err.message}` });
+			}
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		}
+
+		// Grobkörnig beide Events auslösen -- nach einem Restore hat sich
+		// potenziell wirklich ALLES geändert (anderes Event, andere Speisekarte,
+		// andere Bestellungen), kein gezielteres Ereignis wäre hier ehrlicher.
+		eventBus.publish({ type: 'menu' });
+		eventBus.publish({ type: 'orders' });
+		return reply.send({ ok: true });
 	});
 
 	/**
