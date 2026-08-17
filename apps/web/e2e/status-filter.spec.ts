@@ -14,6 +14,12 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
  * (`confirmBeforePayment`) bleibt die eigentliche Absicherung, die
  * "✓ bezahlt"-Kennzeichnung pro Zeile die Auskunft.
  *
+ * Kombiniert als UND, nicht ODER (hands-on korrigiert, 2026-08-18: "die
+ * Filter ... sollten wie ein UND wirken und nicht wie ein ODER") -- eine
+ * Position verschwindet erst, wenn BEIDE aktiven Filter gleichzeitig
+ * zutreffen (fertig UND bezahlt), siehe `matchesFilters` in
+ * `TableOrderStatus.svelte`.
+ *
  * Jeder Testlauf bekommt einen EIGENEN, frisch angelegten Tisch -- dieselbe
  * Begründung wie beim vorherigen Rückgängig-Test: die Prüfung "verschwindet
  * standardmäßig" stimmt nur, wenn der Tisch vorher nichts Fremdes trägt.
@@ -57,35 +63,65 @@ async function bestellenUndBezahlen(page: Page, tableNumber: number) {
 	await page.getByRole('button', { name: 'Status öffnen' }).click();
 }
 
-test('Standardmäßig verschwindet eine vollständig bezahlte Position aus der Statusansicht', async ({ page, request }) => {
+test('Standardmäßig bleibt eine bezahlte, aber noch nicht fertige Position sichtbar (UND, nicht ODER)', async ({ page, request }) => {
 	const tisch = await frischerTisch(request);
 	try {
 		await bestellenUndBezahlen(page, tisch.number);
 
-		// Default: BEIDE Filter sind aktiv ("Fertige"/"Bezahlte ausgeblendet")
-		// -- die gerade bezahlte Position ist die einzige an diesem frischen
-		// Tisch, die ganze Bestellung verschwindet also aus der gefilterten
-		// Ansicht. "oder" statt "und" in der Meldung: die Position ist
-		// bezahlt, aber nicht fertig (bleibt status 'offen') -- nur hidePaid
-		// greift hier tatsächlich, hideFinished ist zwar ebenfalls an, hat
-		// aber nichts zu tun.
-		await expect(page.getByText('Alles hier ist schon fertig oder bezahlt.')).toBeVisible({ timeout: 10000 });
+		// Default: BEIDE Filter sind aktiv ("Fertige"/"Bezahlte ausgeblendet"),
+		// wirken aber als UND -- die Position ist zwar bezahlt, aber noch
+		// nicht fertig (bleibt status 'offen', muss also noch zubereitet und
+		// gebracht werden). Sie darf deshalb NICHT verschwinden, nur weil
+		// EINER der beiden Gründe zutrifft.
+		const zeile = page.locator('.line', { hasText: PRODUCT });
+		await expect(zeile).toHaveCount(1, { timeout: 10000 });
+		await expect(zeile.getByText('✓ bezahlt')).toBeVisible();
+	} finally {
+		await request.delete(`${API_BASE}/tables/${tisch.id}`).catch(() => {});
+	}
+});
+
+test('Erst wenn eine Position sowohl fertig als auch bezahlt ist, verschwindet sie', async ({ page, request }) => {
+	const tisch = await frischerTisch(request);
+	try {
+		await bestellenUndBezahlen(page, tisch.number);
+
+		const [order] = await request.get(`${API_BASE}/tables/${tisch.id}/orders`).then((r) => r.json());
+		const lineId = order.lines.find((l: { name: string }) => l.name === PRODUCT).lineId;
+		await request.patch(`${API_BASE}/order-lines/${lineId}`, { data: { status: 'fertig' } });
+
+		await page.reload();
+		await page.getByRole('button', { name: 'Status öffnen' }).click();
+
+		await expect(page.getByText('Alles hier ist schon fertig und bezahlt.')).toBeVisible({ timeout: 10000 });
 		await expect(page.locator('.line', { hasText: PRODUCT })).toHaveCount(0);
 	} finally {
 		await request.delete(`${API_BASE}/tables/${tisch.id}`).catch(() => {});
 	}
 });
 
-test('"Bezahlte einblenden" zeigt die Position wieder -- mit der "✓ bezahlt"-Kennzeichnung', async ({ page, request }) => {
+test('"Fertige einblenden" isoliert -- versteckt jetzt eine nur-bezahlte Position, "Bezahlte einblenden" zeigt sie wieder', async ({
+	page,
+	request
+}) => {
 	const tisch = await frischerTisch(request);
 	try {
 		await bestellenUndBezahlen(page, tisch.number);
 
-		const toggle = page.getByRole('button', { name: 'Bezahlte ausgeblendet' });
-		await expect(toggle).toBeVisible({ timeout: 10000 });
-		await toggle.click();
+		// Standardmäßig sichtbar (siehe voriger Test, UND-Semantik). Um
+		// `hidePaid` isoliert zu prüfen, erst `hideFinished` ausschalten --
+		// sonst wäre die Position (nicht fertig) ohnehin nie wegen
+		// `hideFinished` betroffen, aber der Test soll gezielt nur EINEN
+		// aktiven Filter zeigen.
+		await page.getByRole('button', { name: 'Fertige ausgeblendet' }).click();
+		await expect(page.getByRole('button', { name: 'Fertige eingeblendet' })).toBeVisible();
 
-		// Die Beschriftung nennt den neuen Zustand.
+		// Jetzt ist `hidePaid` der einzige aktive Filter -- die bezahlte
+		// Position verschwindet dadurch allein.
+		await expect(page.locator('.line', { hasText: PRODUCT })).toHaveCount(0);
+
+		const toggle = page.getByRole('button', { name: 'Bezahlte ausgeblendet' });
+		await toggle.click();
 		await expect(page.getByRole('button', { name: 'Bezahlte eingeblendet' })).toBeVisible();
 
 		const status = page.locator('.line', { hasText: PRODUCT }).last();
@@ -102,11 +138,7 @@ test('"Fertige ausgeblendet"/"eingeblendet" beschriftet den Status-Filter mit de
 	const tisch = await frischerTisch(request);
 	try {
 		await bestellenUndBezahlen(page, tisch.number);
-		// "Bezahlte ausgeblendet" -- die Position muss wieder sichtbar sein, um
-		// den zweiten Filter überhaupt an ihr zu prüfen.
-		await page.getByRole('button', { name: 'Bezahlte ausgeblendet' }).click();
 
-		// Default: "Fertige ausgeblendet" (nichts ist fertig, also nichts zu zeigen).
 		const statusToggle = page.getByRole('button', { name: 'Fertige ausgeblendet' });
 		await expect(statusToggle).toBeVisible();
 		await statusToggle.click();

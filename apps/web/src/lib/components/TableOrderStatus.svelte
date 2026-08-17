@@ -103,9 +103,8 @@
 	 * bleiben ein Tap entfernt, statt dauerhaft mitzulaufen.
 	 */
 	let hideFinished = $state(true);
-	function matchesStatusFilter(line: ServerLine): boolean {
-		if (!hideFinished) return true;
-		return line.status !== 'fertig' && line.status !== 'serviert' && line.status !== 'storniert';
+	function isFinishedLine(line: ServerLine): boolean {
+		return line.status === 'fertig' || line.status === 'serviert' || line.status === 'storniert';
 	}
 
 	/**
@@ -116,13 +115,31 @@
 	 * Aufgabe, keine erledigte.
 	 */
 	let hidePaid = $state(true);
-	function matchesPaymentFilter(line: ServerLine): boolean {
-		if (!hidePaid) return true;
-		return (line.paidQty ?? 0) < line.qty;
+	function isFullyPaidLine(line: ServerLine): boolean {
+		return (line.paidQty ?? 0) >= line.qty;
 	}
 
+	/**
+	 * Kombination beider Filter als UND, nicht ODER (hands-on korrigiert,
+	 * 2026-08-18: "die Filter 'Fertige' und 'bezahlte' ... sollten wie ein
+	 * UND wirken und nicht wie ein ODER"). Vorher verschwand eine Position
+	 * schon, wenn IRGENDEIN aktiver Filter zutraf -- eine per
+	 * Sofortabrechnung sofort bezahlte, aber noch gar nicht zubereitete
+	 * Position verschwand dadurch allein wegen `hidePaid`, obwohl sie noch
+	 * zubereitet und gebracht werden muss. Umgekehrt verschwand eine fertige,
+	 * aber noch nicht kassierte Position allein wegen `hideFinished`, obwohl
+	 * das Kassieren noch aussteht. Jetzt verschwindet eine Position erst,
+	 * wenn ALLE gerade aktiven Filter gleichzeitig zutreffen -- erst dann ist
+	 * wirklich nichts mehr zu tun. Ist nur einer der beiden Schalter aktiv,
+	 * ändert sich nichts: der wirkt weiterhin für sich allein, der
+	 * Unterschied entsteht ausschließlich im (Standard-)Fall, dass beide an
+	 * sind.
+	 */
 	function matchesFilters(line: ServerLine): boolean {
-		return matchesStatusFilter(line) && matchesPaymentFilter(line);
+		const activeReasons: boolean[] = [];
+		if (hideFinished) activeReasons.push(isFinishedLine(line));
+		if (hidePaid) activeReasons.push(isFullyPaidLine(line));
+		return activeReasons.length === 0 || !activeReasons.every(Boolean);
 	}
 
 	function sortedLines(order: ServerOrder) {
@@ -370,12 +387,12 @@
 		{:else if visibleOrders.length === 0}
 			Keine eigenen Bestellungen an diesem Tisch.
 		{:else if hideFinished && hidePaid}
-			<!-- "und" wäre hier zu genau: eine noch offene, aber schon vollständig
-			     bezahlte Position (Sofortabrechnung) landet z. B. NUR wegen
-			     hidePaid hier, ist aber nicht "fertig" -- "oder" bleibt in jedem
-			     Fall wahr, unabhängig davon, welcher der beiden Filter im
-			     Einzelfall gegriffen hat. -->
-			Alles hier ist schon fertig oder bezahlt.
+			<!-- "und" ist jetzt korrekt (siehe matchesFilters oben, 2026-08-18 auf
+			     UND-Semantik umgestellt): eine Position verschwindet nur noch,
+			     wenn BEIDE Filter gleichzeitig zutreffen -- ist hier nichts mehr
+			     zu sehen, war jede verbliebene Position also sowohl fertig als
+			     auch bezahlt. -->
+			Alles hier ist schon fertig und bezahlt.
 		{:else if hidePaid}
 			Alles hier ist schon bezahlt.
 		{:else}
