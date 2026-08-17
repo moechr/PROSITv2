@@ -74,6 +74,12 @@ Antippen legt in den Warenkorb. Mehrfach antippen erhöht die Menge.
 Steht unter einem Artikel **„nur noch 3×"**, wird es knapp — das ist der letzte bekannte Bestand.
 Ohne Netz kann diese Angabe veraltet sein.
 
+Ist die Einstellung **Geschätzte Zubereitungsdauer an der Kachel zeigen** eingeschaltet (Verwaltung
+→ Event, Default aus), steht bei Artikeln mit ausreichend Erfahrungswert zusätzlich **„dauert
+normalerweise ~X Min"** — praktisch, wenn der Gast schon beim Bestellen fragt, statt erst danach in
+*Meine Bestellungen* nachzusehen. Die Zahl berücksichtigt, wie viel gerade an der zuständigen
+Ausgabestelle wartet — bei Rückstau steigt sie entsprechend.
+
 Zu jeder Position lässt sich eine **Anmerkung** hinterlegen (»ohne Zwiebeln«). Häufig genutzte
 Anmerkungen merkt sich das Gerät und schlägt sie beim nächsten Mal vor.
 
@@ -120,9 +126,16 @@ Rückgeld unter, nur weil gerade viel los war.
 | **fertig – bitte abholen** | Fertig zubereitet, kann geholt werden. |
 | *wartet 12 Min · dauert normalerweise ~8 Min* | Wartezeit und Erfahrungswert — hilfreich, wenn der Gast fragt. |
 | *schon an der Station · nur stornierbar* | Zu weit fortgeschritten zum Ändern; **stornieren** geht noch. |
+| **✓ bezahlt** / **✓ 2/4 bezahlt** | Schon (teilweise) kassiert — praktisch, um vor dem nächsten Kassieren nachzusehen. |
 
-Mit **Fertige ausblenden** wird der Verlauf kurz, und über die Auswahl rechts filterst du auf einen
-einzelnen Tisch.
+Zwei Filter-Knöpfe zeigen den **aktuellen** Zustand, nicht die Wirkung des nächsten Tipps —
+*„Fertige ausgeblendet"* heißt: sie sind gerade nicht zu sehen, ein Tipp holt sie zurück
+(*„Fertige eingeblendet"*). Genauso für *„Bezahlte aus-/eingeblendet"*. Standardmäßig sind beide
+aktiv, weil das für dich die interessanten Fälle übrig lässt: noch in Bearbeitung **und** noch
+nicht bezahlt. Eine Position verschwindet dabei erst, wenn **beide** Filter gleichzeitig
+zutreffen — eine bereits kassierte, aber noch nicht zubereitete Position (Sofortabrechnung)
+bleibt also sichtbar, solange sie noch nicht fertig ist, und umgekehrt. Über die Auswahl rechts
+filterst du zusätzlich auf einen einzelnen Tisch.
 
 ## 4. Wenn ein Artikel ausverkauft ist
 
@@ -319,13 +332,36 @@ Die Liste entsteht aus den laufenden Verbindungen. Ein Gerät wechselt von selbs
 ausgeht oder das WLAN verliert, und bleibt danach noch eine Weile mit Zeitstempel stehen. Praktisch,
 um vor Ort die Frage zu beantworten: „Hängt das Tablet an Tisch 12 noch drin?"
 
+### Personal
+
+Wer mitarbeitet und was diese Person darf: die **Rolle** (Bedienung/Ausgabestelle/Verwaltung)
+schlägt beim Anmelden nur die Startansicht vor — was jemand tatsächlich öffnen darf, steht in den
+**Häkchen** darunter, weil dieselbe Person am Fest oft an mehreren Stellen aushilft.
+
+Bei **POS-Kasse** und **Verwaltung** lässt sich zusätzlich ein **PIN** hinterlegen — er wird nur
+abgefragt, wenn diese Person genau diese Ansicht öffnet, und nur einmal pro Sitzung am Gerät (ein
+frischer Seitenaufruf fragt wieder). Ohne hinterlegten PIN wird nichts gefragt. Der PIN wird nie
+angezeigt, nur ob einer gesetzt ist.
+
 ### Auswertung und Sicherung
 
 Unter **Auswertung** stehen Mengen, Erlöse und Kasseneingänge.
 
-Unter **Sicherung** erzeugst du einen vollständigen Auszug der Daten. **Lade ihn herunter und
-bewahre ihn woanders auf** — eine Sicherung, die auf demselben Rechner liegt, hilft genau bei den
-Ausfällen nicht, für die man sie anlegt.
+Unter **Sicherung** gibt es vier unabhängige Dinge:
+
+- **Konfiguration exportieren/importieren** — Speisekarte, Räume, Stationen, Personal und
+  Bon-Layout als Datei, zum Übertragen auf ein anderes System oder als Startpunkt fürs nächste
+  Fest. Ohne Bestellhistorie.
+- **Vollständige Datenbank-Sicherung** — ein exakter Schnappschuss inklusive Bestellhistorie und
+  Zahlungen, für den Fall eines Totalausfalls. **Lade sie herunter und bewahre sie woanders
+  auf** — eine Sicherung, die auf demselben Rechner liegt, hilft genau bei den Ausfällen nicht,
+  für die man sie anlegt.
+- **Datenbank wiederherstellen** — spielt eine solche Sicherungsdatei auf DIESEM System ein.
+  Ersetzt wirklich alles, deshalb nur für ein frisches, leeres System gedacht: Gibt es hier schon
+  eine Bestellung, wird abgelehnt.
+- **Transaktionsprotokoll und Server-Log** — zwei herunterladbare Protokolle für den Debug-Fall.
+  Das Transaktionsprotokoll zeigt, wer was getan hat (bestellt, storniert, bezahlt, …) — meist der
+  hilfreichere erste Blick bei einer Reklamation. Das Server-Log zeigt technische Ereignisse.
 
 ## 10. Wenn etwas klemmt
 

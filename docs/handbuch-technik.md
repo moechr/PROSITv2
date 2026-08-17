@@ -89,18 +89,33 @@ apps/web/src/
 
 Angemeldet wird auf der Startseite: **Name aus der Personalliste + Ansicht**. Es gibt bewusst
 **keine echte Authentifizierung** — das ist ein dokumentierter, offener Punkt (siehe
-`architecture.md`, „Bewusst weggelassen"). Die einzige Schranke ist ein **PIN vor der Verwaltung**,
-und der schützt gegen Verirren, nicht gegen Angriff.
+`architecture.md`, „Bewusst weggelassen").
 
-| Ansicht | Route | Wofür |
-|---|---|---|
-| Bedienung | `/tables`, `/tables/[id]`, `/my-orders` | Bestellungen aufnehmen, eigene Bestellungen verfolgen |
-| Ausgabe (Station) | `/station`, `/station/[id]` | Offene Positionen abarbeiten |
-| POS-Kasse | `/kasse` | Verkauf über den Tresen, ohne Tisch |
-| Verwaltung | `/verwaltung/…` | Einrichtung, Auswertung, Geräte, Sicherung |
+| Ansicht | Route | Wofür | Kritisch? |
+|---|---|---|---|
+| Bedienung | `/tables`, `/tables/[id]`, `/my-orders` | Bestellungen aufnehmen, eigene Bestellungen verfolgen | — |
+| Ausgabe (Station) | `/station`, `/station/[id]` | Offene Positionen abarbeiten | — |
+| POS-Kasse | `/kasse` | Verkauf über den Tresen, ohne Tisch | ✓ |
+| Verwaltung | `/verwaltung/…` | Einrichtung, Auswertung, Geräte, Sicherung | ✓ |
 
 Die gewählte Rolle steht im Gerät (`session.svelte.ts`), nicht auf dem Server. Ein Gerät kann
 jederzeit wechseln.
+
+**Zugriffssteuerung** (Migration 0031, `zugriff.svelte.ts`) läuft seit 2026-08-16 **pro Person**,
+nicht mehr über einen einzigen globalen Verwaltungs-PIN (der frühere Mechanismus,
+`events.verwaltung_pin`, ist mit Migration 0031 entfallen — nicht mit „Was es NICHT gibt" unten zu
+verwechseln, das betrifft den Hybrid-Modus). In Verwaltung → Personal legt jede Person fest:
+
+- welche der vier Ansichten sie öffnen darf (`staff_allowed_views`) — dieselbe Liste treibt auch das
+  Ansicht-Dropdown auf der Anmeldeseite,
+- optional einen eigenen **PIN**, gefragt nur vor den beiden **kritischen** Ansichten (Kasse,
+  Verwaltung) und nur, wenn diese Person überhaupt einen hinterlegt hat. Ohne PIN wird nichts
+  gefragt — ausdrücklich so gewünscht.
+
+Der PIN-Freischaltstatus ist reiner In-Memory-Zustand im Gerät, kein `localStorage`: ein frischer
+Seitenaufruf sperrt wieder, das Wechseln zwischen Verwaltungs-Reitern nicht. Wie beim
+Verwaltungs-PIN davor gilt weiterhin: Das schützt gegen Verirren an einem liegen gelassenen Gerät,
+nicht gegen Angriff — die API selbst bleibt offen erreichbar (`routes/admin.ts`).
 
 ## 4. Der Weg einer Bestellung
 
@@ -222,6 +237,27 @@ Zwei weitere Einstellungen wirken hier:
   abgehakte Zeile sofort verschwindet und die Finger auf der falschen Zeile landen.
 - **Unbedruckte Positionen bleiben sichtbar** (`keep_unprinted_visible`) — eine abgeschlossene, aber
   noch nicht gedruckte Position verschwindet nicht aus dem Blick.
+
+### Geschätzte Wartezeit
+
+Zwei unabhängige Zahlen, beide über `menu/waitEstimate.ts`:
+
+- **`avg_prep_seconds`** (pro Produkt, `products`): gleitender Mittelwert (EWMA, α=0,2) der Zeit
+  von Bestellung bis Fertigmeldung, aktualisiert bei jedem Abschluss (`updateAvgPrepTime()`,
+  `orders/printLine.ts`). Ein reiner historischer Wert — reagiert erst NACH einigen
+  Fertigmeldungen auf einen wachsenden Rückstand, dafür robust und einfach. Bleibt so auch der
+  Wert im Auswertungsbericht ("Durchlaufzeiten").
+- **`estimatedWaitSeconds`** (live berechnet, kein eigenes Feld in der DB): warteschlangen-bewusst,
+  seit 2026-08-18. Zwei Bausteine je Station — **Tempo** (Durchschnittsabstand der letzten 8
+  Fertigmeldungen) und **Warteschlangen-Position** (`row_number()` je offener Zeile, sortiert nach
+  Bestellzeit, event-weit über alle Tische einer Station hinweg). Wartezeit = Position × Tempo.
+  Reagiert sofort auf einen wachsenden Rückstand, nicht erst nach dessen Auflösung. Ohne Station
+  oder ohne mindestens zwei jüngste Fertigmeldungen `null` — der Client fällt dann auf
+  `avgPrepSeconds` zurück (`preferredWaitSeconds()`, `catalog.svelte.ts`).
+
+Angezeigt wird das Ergebnis an zwei Stellen: an der Artikel-Kachel beim Bestellen (nur wenn
+**Geschätzte Zubereitungsdauer an der Kachel zeigen** an ist, siehe Abschnitt 13) und in der
+Statusansicht der Bedienung (immer, unabhängig von diesem Schalter — dort ist die Frage nicht neu).
 
 ## 8. Bezahlen
 
@@ -400,7 +436,10 @@ Global, in `events`, gesetzt unter Verwaltung → Event:
 | Direktverkauf bevorzugen | Solche Positionen zuerst in der Ausgabe |
 | Überverkauf erlauben | Buchen trotz zu geringem Bestand |
 | Tischauswahl öffnet mit | Zahlenfeld oder Scroll-Liste |
-| Verwaltungs-PIN | Sperre vor der Verwaltung |
+| Geschätzte Zubereitungsdauer an der Kachel zeigen | „dauert normalerweise ~X Min" schon beim Bestellen, nicht erst im Status (Default aus) |
+
+Der frühere globale **Verwaltungs-PIN** stand ebenfalls hier — mit Migration 0031 durch die
+personenbezogene Zugriffssteuerung ersetzt, siehe Abschnitt 3.
 
 Gerätebezogen (im Browser gespeichert): gewählte Rolle, Gerätename, Anzeigethema.
 
@@ -446,9 +485,33 @@ zu tun hat, muss gegen den Produktionsbau geprüft werden.
 
 ### Sicherung
 
-Verwaltung → Sicherung erzeugt einen vollständigen Auszug (`routes/backup.ts`). **Die Sicherung
-gehört von der Maschine herunter** — eine Sicherung auf demselben Rechner überlebt genau die
-Ausfälle nicht, für die man sie anlegt. Das ist ein offener Punkt.
+Verwaltung → Sicherung (`routes/backup.ts`) bündelt vier unabhängige Dinge:
+
+| Was | Endpunkt | Wofür |
+|---|---|---|
+| Konfigurations-Export/-Import | `GET /export`, `POST /import` | Speisekarte/Räume/Stationen/Personal/Bon-Layout zwischen Systemen übertragen, per Namen referenziert (portabel). Import lehnt ab, sobald schon Bestellungen existieren. |
+| Vollständige DB-Sicherung | `GET /database-backup` | `pg_dump` (`--clean --if-exists`, `--no-owner --no-privileges`) -- 1:1-Schnappschuss inkl. Bestellhistorie, für Disaster Recovery. |
+| DB-Wiederherstellung | `POST /database-restore` | Kehrseite dazu -- Upload + `psql -v ON_ERROR_STOP=1` serverseitig, siehe `backup/databaseRestore.ts`. **Bewusst ohne echte Auth** (Sicherheitsabwägung dort ausführlich dokumentiert): verweigert jeden Versuch, sobald die Zieldatenbank schon Bestellungen hat (`assertDatabaseEmpty()`), nur für ein frisches System vor dem Fest gedacht. |
+| Logs | `GET /server-log`, `GET /action-log` | Siehe unten. |
+
+**Die DB-Sicherung gehört von der Maschine herunter** — eine Sicherung auf demselben Rechner
+überlebt genau die Ausfälle nicht, für die man sie anlegt. Das ist ein offener Punkt.
+
+### Logs
+
+Zwei unabhängige, rotierende Logdateien (`logging/rotatingFile.ts`, größenbasiert, zwei
+Generationen à ~5 MB), beide über Verwaltung → Sicherung herunterladbar:
+
+- **Server-Log** (`logging/fileLog.ts`) -- zweiter Pino-Stream neben stdout, deckt jede
+  bestehende `request.log.*`-Stelle automatisch mit ab. "Ist das System okay": HTTP-Anfragen,
+  Ausnahmen, Fehler.
+- **Transaktionsprotokoll** (`logging/actionLog.ts`, ergänzt 2026-08-18) -- "Was ist
+  passiert": eine kompakte, für Menschen lesbare Zeile je Aktion (bestellt, storniert,
+  bearbeitet, fertig, nachdruck, bezahlt), mit Zeit/Person/Tisch/Artikel/Betrag. Geloggt wird
+  ausnahmslos NACH einem erfolgreichen Commit in den jeweiligen Routen-Handlern, nie in den
+  reinen DB-Funktionen selbst (sonst stünde eine Aktion drin, deren Transaktion hinterher
+  zurückgerollt wurde). Ein Sammel-Abschluss (`print-batch`, z. B. "alle" für hunderte
+  Positionen) erzeugt bewusst EINE Zeile, nicht eine je Position.
 
 ### Geräte
 
