@@ -23,7 +23,7 @@
 		type CartLine,
 		type LineChanges
 	} from '$lib/cart';
-	import { catalog, formatPrepMinutes, isLowStock, type Product } from '$lib/catalog.svelte';
+	import { catalog, formatPrepMinutes, isLowStock, preferredWaitSeconds, type Product } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import { newId } from '$lib/id';
 	import { outbox } from '$lib/outbox/outbox.svelte';
@@ -495,6 +495,7 @@
 				{@const inCartQty = cart
 					.filter((l) => l.productId === product.id)
 					.reduce((sum, l) => sum + l.qty, 0)}
+				{@const prepText = formatPrepMinutes(preferredWaitSeconds(product.estimatedWaitSeconds, product.avgPrepSeconds))}
 				<!-- Der ganze Zeilenbereich ist jetzt EIN Tap-Ziel (hands-on gemeldet,
 				     2026-08-07: "das Antippen zum Hinzufügen zum Warenkorb soll auf
 				     der gesamten Elementbreite funktionieren") -- vorher lag der
@@ -533,8 +534,8 @@
 						     gefragt, nicht erst danach. Nicht Teil des aria-label oben
 						     (bewusst knapp gehalten, siehe dortiger Kommentar) -- rein
 						     visuelle Zusatzinfo. -->
-						{#if catalog.eventSettings.showPrepTimeOnMenu && product.available && formatPrepMinutes(product.avgPrepSeconds)}
-							<span class="subtitle prep-time">{formatPrepMinutes(product.avgPrepSeconds)}</span>
+						{#if catalog.eventSettings.showPrepTimeOnMenu && product.available && prepText}
+							<span class="subtitle prep-time">{prepText}</span>
 						{/if}
 					</span>
 					{#if inCartQty > 0}

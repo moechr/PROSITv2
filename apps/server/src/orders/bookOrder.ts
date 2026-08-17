@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { publishAfterCommit } from '../events/bus.js';
+import { computeStationWaitData, estimateProductWaitSeconds, type StationWaitData } from '../menu/waitEstimate.js';
 import { enqueueEntryTickets } from '../printing/enqueuePrintJob.js';
 
 export interface IncomingOrderLine {
@@ -86,7 +87,18 @@ async function bookLine(
 	 * qty>1 wird unten in mehrere Zeilen aufgeteilt, von denen nur die erste
 	 * die vom Client bekannte ID behält.
 	 */
-	nachtraeglich = false
+	nachtraeglich = false,
+	/**
+	 * Schatten-Modus der vorausschauenden Wartezeit-Schätzung (Ebene 7,
+	 * hands-on gewünscht 2026-08-18: "im hintergrund verifizieren ... der
+	 * kellner sieht die anzeige noch nicht"). Einmal je Bestellung berechnet
+	 * (siehe bookOrder() unten), nicht je Position -- der Warteschlangen-
+	 * stand ändert sich innerhalb einer einzigen Bestellung nicht merklich,
+	 * und es sind sonst N identische Abfragen für dieselbe Antwort. `null`,
+	 * wenn der Aufrufer (der Idempotenz-Kurzschluss oben, oder
+	 * appendOrderLines) keine mitgibt.
+	 */
+	waitData: StationWaitData | null = null
 ): Promise<'gebucht' | 'ausverkauft'> {
 	const savepoint = `line_${savepointIndex}`;
 	await client.query(`savepoint ${savepoint}`);
@@ -114,6 +126,18 @@ async function bookLine(
 		);
 	}
 
+	// Schatten-Modus-Schnappschuss (siehe `waitData`-Parameter oben) -- ein
+	// Ergebnis pro Position (unabhängig von `qty`), da alle Einheiten
+	// unten denselben Warteschlangen-/Tempo-Stand teilen.
+	let predictedWaitSeconds: number | null = null;
+	if (waitData) {
+		const { rows: stationRows } = await client.query<{ station_id: string }>(
+			'select station_id from product_stations where product_id = $1 limit 1',
+			[line.productId]
+		);
+		predictedWaitSeconds = estimateProductWaitSeconds(waitData, stationRows[0]?.station_id ?? null);
+	}
+
 	// Jede bestellte Einheit als eigene Zeile (qty immer 1), nicht eine Zeile
 	// mit qty=N -- hands-on entschieden (2026-08-04), löst die alte
 	// "mehrere gleiche Positionen einzeln abarbeitbar"-Frage an der Wurzel:
@@ -126,8 +150,8 @@ async function bookLine(
 	// (siehe bookOrder unten), nicht pro Einheit.
 	for (let unit = 0; unit < line.qty; unit++) {
 		await client.query(
-			`insert into order_lines (id, order_id, product_id, product_name, unit_price, qty, note, price_override, result, added_at)
-			values ($1, $2, $3, $4, $5, 1, $6, $7, $8, ${nachtraeglich ? 'now()' : 'null'})`,
+			`insert into order_lines (id, order_id, product_id, product_name, unit_price, qty, note, price_override, result, added_at, predicted_wait_seconds)
+			values ($1, $2, $3, $4, $5, 1, $6, $7, $8, ${nachtraeglich ? 'now()' : 'null'}, $9)`,
 			[
 				unit === 0 ? line.id : randomUUID(),
 				orderId,
@@ -136,7 +160,8 @@ async function bookLine(
 				line.price,
 				line.note ?? null,
 				line.priceOverride ?? null,
-				result
+				result,
+				predictedWaitSeconds
 			]
 		);
 	}
@@ -203,9 +228,11 @@ export async function appendOrderLines(
 		)
 	);
 
+	const waitData = await computeStationWaitData(client, order.rows[0].event_id);
+
 	const results: BookedLineResult[] = [];
 	for (const [index, line] of lines.entries()) {
-		const result = await bookLine(client, orderId, line, index, allowOversell, true);
+		const result = await bookLine(client, orderId, line, index, allowOversell, true, waitData);
 		results.push({ lineId: line.id, result });
 	}
 
@@ -271,9 +298,14 @@ export async function bookOrder(client: PoolClient, order: IncomingOrder): Promi
 		[order.id, eventId, order.tableId, order.staffId ?? null, order.waiterName ?? null]
 	);
 
+	// Einmal je Bestellung, nicht je Position (siehe `waitData`-Parameter bei
+	// bookLine) -- derselbe Warteschlangen-/Tempo-Schnappschuss gilt für alle
+	// Positionen dieser einen Bestellung.
+	const waitData = await computeStationWaitData(client, eventId);
+
 	const results: BookedLineResult[] = [];
 	for (const [index, line] of order.lines.entries()) {
-		const result = await bookLine(client, order.id, line, index, allowOversell);
+		const result = await bookLine(client, order.id, line, index, allowOversell, false, waitData);
 		results.push({ lineId: line.id, result });
 	}
 

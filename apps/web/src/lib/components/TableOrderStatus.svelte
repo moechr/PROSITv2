@@ -3,7 +3,7 @@
 	import Spinner from '$lib/components/Spinner.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import { createPendingTracker } from '$lib/pendingActions.svelte';
-	import { catalog, formatPrepMinutes } from '$lib/catalog.svelte';
+	import { catalog, formatPrepMinutes, preferredWaitSeconds } from '$lib/catalog.svelte';
 	import { clockSync } from '$lib/clockSync.svelte';
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import {
@@ -223,16 +223,21 @@
 	let connectionUnstable = $derived(!connectionStatus.online || !connectionStatus.sseConnected);
 
 	/**
-	 * Geschätzte Zubereitungsdauer (Ebene 7, Modell in docs/architecture.md
-	 * skizziert) -- bewusst nur der rohe gleitende Mittelwert je Produkt
-	 * ("dauert normalerweise ~X Min"), keine warteschlangen-bewusste
-	 * Hochrechnung ("noch X Min für dich") -- letzteres ist als Verfeinerung
-	 * explizit zurückgestellt, siehe dortige Notiz. Nur für noch nicht
-	 * fertige Positionen sinnvoll.
+	 * Geschätzte Wartezeit, jetzt vorausschauend (Ebene 7, verfeinert
+	 * 2026-08-18, hands-on angestoßen: "die schätzung der wartezeit sollte
+	 * vorausblickend sein -- wenn artikel immer länger in der abarbeitung
+	 * dauern, dann wird der folgeartikel auch länger dauern"). `line.
+	 * estimatedWaitSeconds` (Server: menu/waitEstimate.ts) kennt die
+	 * TATSÄCHLICHE Warteschlangen-Position dieser Zeile an ihrer Station ×
+	 * deren aktuelles Tempo -- reagiert sofort auf einen wachsenden
+	 * Rückstand. Fällt auf den reinen Produkt-Mittelwert zurück, solange die
+	 * Station noch keine verlässliche Tempo-Angabe hat (`preferredWaitSeconds`).
+	 * Nur für noch nicht fertige Positionen sinnvoll.
 	 */
 	function estimatedPrepText(line: ServerLine): string | null {
 		if (line.status === 'fertig' || line.status === 'serviert' || line.status === 'storniert') return null;
-		return formatPrepMinutes(catalog.productById(line.productId)?.avgPrepSeconds ?? null);
+		const avgPrepSeconds = catalog.productById(line.productId)?.avgPrepSeconds ?? null;
+		return formatPrepMinutes(preferredWaitSeconds(line.estimatedWaitSeconds, avgPrepSeconds));
 	}
 
 	/**

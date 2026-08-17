@@ -217,6 +217,77 @@ describe.skipIf(!process.env.DATABASE_URL)('bookOrder', () => {
 			client.release();
 		}
 	});
+
+	/**
+	 * Schatten-Modus der vorausschauenden Wartezeit-Schätzung (Ebene 7,
+	 * hands-on gewünscht 2026-08-18) -- die eigentliche Berechnung ist bereits
+	 * in menu/waitEstimate.test.ts durchgetestet, hier nur die Verdrahtung:
+	 * landet der beim Buchen berechnete Wert tatsächlich auf der neuen Zeile.
+	 */
+	describe('predicted_wait_seconds (Schatten-Modus)', () => {
+		it('bleibt null ohne zugeordnete Station -- nichts zu schätzen', async () => {
+			const productId = await createProductWithStock(5);
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				const [{ lineId }] = await bookOrder(client, orderFor(productId, 1));
+				await client.query('commit');
+
+				const { rows } = await pool.query<{ predicted_wait_seconds: number | null }>(
+					'select predicted_wait_seconds from order_lines where id = $1',
+					[lineId]
+				);
+				expect(rows[0].predicted_wait_seconds).toBeNull();
+			} finally {
+				client.release();
+			}
+		});
+
+		it('speichert eine Schätzung, sobald die Station ein verlässliches Tempo hat', async () => {
+			const stationId = (
+				await pool.query<{ id: string }>('insert into stations (event_id, name) values ($1, $2) returning id', [
+					eventId,
+					'Testschätzstation'
+				])
+			).rows[0].id;
+			const productId = await createProductWithStock(50);
+			await pool.query('insert into product_stations (product_id, station_id) values ($1, $2)', [productId, stationId]);
+
+			// Tempo etablieren: zwei Fertigmeldungen im Abstand einer Minute.
+			const base = new Date();
+			for (const offsetMs of [0, 60_000]) {
+				const orderId = randomUUID();
+				await pool.query('insert into orders (id, event_id, table_id, created_at) values ($1, $2, $3, $4)', [
+					orderId,
+					eventId,
+					tableId,
+					base
+				]);
+				await pool.query(
+					`insert into order_lines (id, order_id, product_id, product_name, unit_price, qty, status, finished_at)
+					values ($1, $2, $3, 'x', 1, 1, 'fertig', $4)`,
+					[randomUUID(), orderId, productId, new Date(base.getTime() + offsetMs)]
+				);
+			}
+
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				const [{ lineId }] = await bookOrder(client, orderFor(productId, 1));
+				await client.query('commit');
+
+				const { rows } = await pool.query<{ predicted_wait_seconds: number | null }>(
+					'select predicted_wait_seconds from order_lines where id = $1',
+					[lineId]
+				);
+				expect(rows[0].predicted_wait_seconds).not.toBeNull();
+				expect(rows[0].predicted_wait_seconds).toBeGreaterThan(0);
+			} finally {
+				client.release();
+			}
+		});
+	});
+
 	describe('Ersatzartikel: appendOrderLines', () => {
 		/** Legt eine gebuchte Bestellung an und liefert ihre ID. */
 		async function bestellungMit(productId: string): Promise<string> {

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
 import { computeRemainingStock } from '../menu/availability.js';
+import { computeStationWaitData, estimateProductWaitSeconds } from '../menu/waitEstimate.js';
 
 /**
  * Ein deployter Server bedient genau ein laufendes Fest (Ebene 11:
@@ -53,7 +54,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		const eventId = await currentEventId(pool);
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
-		const [products, edges, stations] = await Promise.all([
+		const [products, edges, stations, waitData] = await Promise.all([
 			pool.query<{
 				id: string;
 				name: string;
@@ -75,7 +76,13 @@ export function registerMenuRoutes(app: FastifyInstance) {
 				`select ps.product_id, ps.station_id from product_stations ps
 				 join products p on p.id = ps.product_id where p.event_id = $1`,
 				[eventId]
-			)
+			),
+			// Nur für die Kachel gebraucht (`showPrepTimeOnMenu`), aber billig genug
+			// (zwei kleine Abfragen, siehe waitEstimate.ts), um sie nicht extra per
+			// Schalter abzuschalten -- ein Event ohne Fertigmeldungen liefert einfach
+			// leere Maps, estimateProductWaitSeconds() fällt dann für jedes Produkt
+			// auf `avgPrepSeconds` zurück.
+			computeStationWaitData(pool, eventId)
 		]);
 
 		// Rohe Stückzahl statt nur eines booleschen "verfügbar" — der Kellner soll
@@ -99,6 +106,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 				// Praxis nie vor, da computeRemainingStock für jedes Eingabeprodukt
 				// einen Eintrag setzt.
 				const stock = remaining.get(p.id) ?? null;
+				const stationId = stationByProduct.get(p.id) ?? null;
 				return {
 					id: p.id,
 					name: p.name,
@@ -106,10 +114,14 @@ export function registerMenuRoutes(app: FastifyInstance) {
 					price: Number(p.price),
 					available: stock === null || stock > 0,
 					stock,
-					stationId: stationByProduct.get(p.id) ?? null,
+					stationId,
 					// Ebene 7 "geschätzte Wartezeit pro Gericht" -- null, solange noch
-					// nie eine Position dieses Produkts abgeschlossen wurde.
-					avgPrepSeconds: p.avg_prep_seconds === null ? null : Number(p.avg_prep_seconds)
+					// nie eine Position dieses Produkts abgeschlossen wurde. Bleibt für
+					// den Auswertungsbericht (buildReportSummary.ts) unverändert.
+					avgPrepSeconds: p.avg_prep_seconds === null ? null : Number(p.avg_prep_seconds),
+					// Vorausschauend, siehe waitEstimate.ts -- null ohne Station oder
+					// ohne verlässliches aktuelles Tempo dieser Station.
+					estimatedWaitSeconds: estimateProductWaitSeconds(waitData, stationId)
 				};
 			});
 

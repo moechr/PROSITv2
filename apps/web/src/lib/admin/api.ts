@@ -854,6 +854,18 @@ export interface StockRow {
 	stock: number;
 }
 
+/**
+ * Genauigkeit der vorausschauenden Wartezeit-Schätzung im Schatten-Modus
+ * (Ebene 7, hands-on gewünscht 2026-08-18) -- `null`, solange keine
+ * Position sowohl eine Vorhersage als auch eine Fertigmeldung hat.
+ */
+export interface WaitEstimateAccuracy {
+	sampleSize: number;
+	meanAbsoluteErrorSeconds: number;
+	meanPredictedSeconds: number;
+	meanActualSeconds: number;
+}
+
 export interface ReportSummary {
 	revenue: {
 		total: number;
@@ -865,6 +877,7 @@ export interface ReportSummary {
 	cashierTotals: CashierTotal[];
 	throughput: ThroughputRow[];
 	stock: StockRow[];
+	waitEstimateAccuracy: WaitEstimateAccuracy | null;
 }
 
 export async function fetchReportSummary(): Promise<ReportSummary> {

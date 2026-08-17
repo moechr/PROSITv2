@@ -184,6 +184,39 @@
 	</section>
 
 	<section>
+		<h3>Wartezeit-Vorhersage (Testphase)</h3>
+		<p class="hint">
+			Läuft im Hintergrund mit, ohne an der Kachel/im Status angezeigt zu werden (hands-on gewünscht, 2026-08-18: "im
+			hintergrund verifizieren ... der kellner sieht die anzeige noch nicht"). Vergleicht, was die vorausschauende
+			Schätzung beim Bestellen vorhergesagt hätte, mit der tatsächlichen Dauer bis fertig.
+		</p>
+		{#if !summary.waitEstimateAccuracy}
+			<p class="muted">Noch keine ausgewerteten Positionen (braucht Vorhersage UND Fertigmeldung).</p>
+		{:else}
+			<table>
+				<tbody>
+					<tr>
+						<td>Ausgewertete Positionen</td>
+						<td class="num">{summary.waitEstimateAccuracy.sampleSize}</td>
+					</tr>
+					<tr>
+						<td>⌀ Vorhergesagt</td>
+						<td class="num">{formatDuration(summary.waitEstimateAccuracy.meanPredictedSeconds)}</td>
+					</tr>
+					<tr>
+						<td>⌀ Tatsächlich</td>
+						<td class="num">{formatDuration(summary.waitEstimateAccuracy.meanActualSeconds)}</td>
+					</tr>
+					<tr>
+						<td>⌀ Abweichung</td>
+						<td class="num">{formatDuration(summary.waitEstimateAccuracy.meanAbsoluteErrorSeconds)}</td>
+					</tr>
+				</tbody>
+			</table>
+		{/if}
+	</section>
+
+	<section>
 		<h3>Restmengen</h3>
 		{#if summary.stock.length === 0}
 			<p class="muted">Keine Produkte mit Bestandsführung.</p>

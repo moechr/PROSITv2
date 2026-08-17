@@ -5,6 +5,7 @@ import { commitAndPublish, discardPendingEvents, eventBus } from '../events/bus.
 import { AlreadyServedError, cancelLine, LineNotFoundError } from '../orders/cancelLine.js';
 import { editLine, NotEditableError } from '../orders/editLine.js';
 import { getTableBill, getTableOverview, InvalidSelectionError, payTableLines, TableNotFoundError } from '../orders/payTable.js';
+import { computeStationWaitData } from '../menu/waitEstimate.js';
 import { NotPrintableError, printLine, printLines } from '../orders/printLine.js';
 import { enqueueReprint } from '../printing/enqueuePrintJob.js';
 
@@ -16,6 +17,12 @@ import { enqueueReprint } from '../printing/enqueuePrintJob.js';
  */
 
 const LINE_STATUS = ['offen', 'in_arbeit', 'fertig', 'serviert'] as const;
+
+/** Ein deployter Server bedient genau ein laufendes Fest (siehe routes/menu.ts) -- dieselbe Abfrage, hier nur lokal statt exportiert, um keine Querabhängigkeit zwischen den beiden Routendateien einzuführen. */
+async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string | null> {
+	const { rows } = await pool.query<{ id: string }>('select id from events order by created_at desc limit 1');
+	return rows[0]?.id ?? null;
+}
 
 /**
  * Zeitfenster für "Zuletzt fertig/storniert" an der Station -- begrenzt, wie
@@ -91,7 +98,15 @@ function toEpochMs(value: string): number {
 	return new Date(value).getTime();
 }
 
-function mapRowToLine(row: LineRow) {
+/**
+ * `waitSeconds` kommt separat rein statt aus `row` (siehe `computeStationWaitData`
+ * in menu/waitEstimate.ts): sie braucht den event-weiten Warteschlangenstand
+ * ALLER Stationen, nicht nur der hier gerade abgefragten Zeilen -- eine
+ * einzelne Zeile "kennt" ihre Position in der Schlange nicht aus sich heraus.
+ * `undefined`, wenn der Aufrufer die Berechnung gar nicht mitgibt (Stations-
+ * Ansichten unten -- dort ist keine Wartezeit-Anzeige nötig).
+ */
+function mapRowToLine(row: LineRow, waitSeconds?: number) {
 	return {
 		lineId: row.line_id,
 		productId: row.product_id,
@@ -147,7 +162,12 @@ function mapRowToLine(row: LineRow) {
 		// Direktverkauf/Bon-Verkauf (Ebene 11): Gast wartet live vor Ort, im
 		// Gegensatz zur Tischbestellung, wo die Bedienung später serviert --
 		// der Client hebt diese Positionen hervor/priorisiert sie.
-		isDirektverkauf: row.is_direktverkauf
+		isDirektverkauf: row.is_direktverkauf,
+		// Vorausschauend statt nur der Produkt-Historie (siehe waitEstimate.ts) --
+		// null, wenn der Aufrufer keine Berechnung mitgibt oder die Station (noch)
+		// kein verlässliches aktuelles Tempo hat. Der Client fällt dann auf den
+		// Produkt-Mittelwert zurück (siehe TableOrderStatus.svelte).
+		estimatedWaitSeconds: waitSeconds ?? null
 	};
 }
 
@@ -291,10 +311,14 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		// wartende Position auf (status defaultet auf 'offen'), obwohl nie
 		// etwas dahintersteht — real beobachtet: eine ausverkaufte Pizza wurde
 		// so aus Versehen wie eine echte Position storniert.
-		const { rows } = await pool.query<LineRow>(
-			`${lineSelect} where o.table_id = $1 and ol.result = 'gebucht' order by o.created_at desc`,
-			[params.data.tableId]
-		);
+		const eventId = await currentEventId(pool);
+		const [{ rows }, waitData] = await Promise.all([
+			pool.query<LineRow>(
+				`${lineSelect} where o.table_id = $1 and ol.result = 'gebucht' order by o.created_at desc`,
+				[params.data.tableId]
+			),
+			eventId ? computeStationWaitData(pool, eventId) : Promise.resolve(null)
+		]);
 
 		const byOrder = new Map<string, ReturnType<typeof mapRowToLine>[]>();
 		const orderMeta = new Map<string, { tableId: string; tableLabel: string; waiterName: string | null; createdAt: number }>();
@@ -308,7 +332,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 					createdAt: toEpochMs(row.order_created_at)
 				});
 			}
-			byOrder.get(row.order_id)!.push(mapRowToLine(row));
+			byOrder.get(row.order_id)!.push(mapRowToLine(row, waitData?.lineWaitSecondsById.get(row.line_id)));
 		}
 
 		const orders = [...byOrder.entries()].map(([orderId, lines]) => ({
@@ -337,10 +361,14 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		if (!params.success) return reply.code(400).send({ error: 'invalid_params' });
 
 		const pool = getPool();
-		const { rows } = await pool.query<LineRow>(
-			`${lineSelect} where o.waiter_name = $1 and ol.result = 'gebucht' order by o.created_at desc limit 500`,
-			[params.data.waiterName]
-		);
+		const eventId = await currentEventId(pool);
+		const [{ rows }, waitData] = await Promise.all([
+			pool.query<LineRow>(
+				`${lineSelect} where o.waiter_name = $1 and ol.result = 'gebucht' order by o.created_at desc limit 500`,
+				[params.data.waiterName]
+			),
+			eventId ? computeStationWaitData(pool, eventId) : Promise.resolve(null)
+		]);
 
 		const byOrder = new Map<string, ReturnType<typeof mapRowToLine>[]>();
 		const orderMeta = new Map<string, { tableId: string; tableLabel: string; waiterName: string | null; createdAt: number }>();
@@ -354,7 +382,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 					createdAt: toEpochMs(row.order_created_at)
 				});
 			}
-			byOrder.get(row.order_id)!.push(mapRowToLine(row));
+			byOrder.get(row.order_id)!.push(mapRowToLine(row, waitData?.lineWaitSecondsById.get(row.line_id)));
 		}
 
 		// Erst nach dem Gruppieren auf Bestellungen deckeln (nicht auf Zeilen) —

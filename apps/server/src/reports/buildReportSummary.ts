@@ -52,6 +52,21 @@ export interface StockRow {
 	stock: number;
 }
 
+/**
+ * Genauigkeit der vorausschauenden Wartezeit-Schätzung (Ebene 7, Schatten-
+ * Modus, hands-on gewünscht 2026-08-18: "im hintergrund verifizieren ...
+ * nach dem fest wird dann ausgewertet, wie präzise die anzeige war").
+ * `null`, solange keine einzige Position sowohl eine Vorhersage als auch
+ * eine Fertigmeldung hat -- direkt nach der Migration bzw. bevor überhaupt
+ * etwas fertig wurde.
+ */
+export interface WaitEstimateAccuracy {
+	sampleSize: number;
+	meanAbsoluteErrorSeconds: number;
+	meanPredictedSeconds: number;
+	meanActualSeconds: number;
+}
+
 export interface ReportSummary {
 	revenue: {
 		total: number;
@@ -63,6 +78,7 @@ export interface ReportSummary {
 	cashierTotals: CashierTotal[];
 	throughput: ThroughputRow[];
 	stock: StockRow[];
+	waitEstimateAccuracy: WaitEstimateAccuracy | null;
 }
 
 /** Für Kategorie-/Produktnamen `null`/leer zu "Ohne Kategorie" bzw. "Unbekannt" auflösen, statt eine leere Zeichenkette in der Auswertung stehen zu lassen. */
@@ -71,7 +87,7 @@ function fallback(name: string | null, whenMissing: string): string {
 }
 
 export async function buildReportSummary(pool: Pool, eventId: string): Promise<ReportSummary> {
-	const [revenueByProductRows, outstandingRows, quantityRows, cashierRows, throughputRows, stockRows] = await Promise.all([
+	const [revenueByProductRows, outstandingRows, quantityRows, cashierRows, throughputRows, stockRows, waitAccuracyRows] = await Promise.all([
 		// Tatsächlich kassierter Umsatz: aus payment_lines (bezahlte Menge je
 		// Kassiervorgang), nicht aus order_lines.paid_qty direkt -- payment_lines
 		// ist die granulare Quelle der Wahrheit für "was wurde in DIESEM
@@ -137,6 +153,23 @@ export async function buildReportSummary(pool: Pool, eventId: string): Promise<R
 			 where p.event_id = $1 and not p.is_pseudo and p.stock is not null
 			 order by p.stock asc`,
 			[eventId]
+		),
+		// Schatten-Modus-Auswertung: tatsächliche Dauer aus den längst
+		// vorhandenen Zeitstempeln (finished_at - bestellt), verglichen mit dem
+		// zum Bestellzeitpunkt gespeicherten predicted_wait_seconds (Migration
+		// 0035) -- nur Positionen, die BEIDES haben (Vorhersage UND
+		// Fertigmeldung).
+		pool.query<{ sample_size: string; mae: string | null; mean_predicted: string | null; mean_actual: string | null }>(
+			`select
+				count(*) as sample_size,
+				avg(abs(extract(epoch from (ol.finished_at - coalesce(ol.added_at, o.created_at))) - ol.predicted_wait_seconds)) as mae,
+				avg(ol.predicted_wait_seconds) as mean_predicted,
+				avg(extract(epoch from (ol.finished_at - coalesce(ol.added_at, o.created_at)))) as mean_actual
+			 from order_lines ol
+			 join orders o on o.id = ol.order_id
+			 where o.event_id = $1 and ol.predicted_wait_seconds is not null and ol.finished_at is not null
+			   and ol.status in ('fertig', 'serviert')`,
+			[eventId]
 		)
 	]);
 
@@ -187,6 +220,15 @@ export async function buildReportSummary(pool: Pool, eventId: string): Promise<R
 			productName: r.product_name,
 			categoryName: fallback(r.category_name, 'Ohne Kategorie'),
 			stock: r.stock
-		}))
+		})),
+		waitEstimateAccuracy:
+			Number(waitAccuracyRows.rows[0]?.sample_size ?? 0) === 0
+				? null
+				: {
+						sampleSize: Number(waitAccuracyRows.rows[0].sample_size),
+						meanAbsoluteErrorSeconds: Number(waitAccuracyRows.rows[0].mae),
+						meanPredictedSeconds: Number(waitAccuracyRows.rows[0].mean_predicted),
+						meanActualSeconds: Number(waitAccuracyRows.rows[0].mean_actual)
+					}
 	};
 }

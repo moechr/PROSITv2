@@ -21,8 +21,18 @@ export interface Product {
 	/** null = keine Bestandsführung (unbegrenzt), z. B. Fassbier. */
 	stock: number | null;
 	stationId: string | null;
-	/** Gleitender Mittelwert der Zubereitungsdauer in Sekunden (Ebene 7) -- null, solange noch nie eine Position dieses Produkts abgeschlossen wurde. */
+	/** Gleitender Mittelwert der Zubereitungsdauer in Sekunden (Ebene 7) -- null, solange noch nie eine Position dieses Produkts abgeschlossen wurde. Bleibt der reine Produkt-Mittelwert, siehe `estimatedWaitSeconds` für die vorausschauende Variante. */
 	avgPrepSeconds: number | null;
+	/**
+	 * Vorausschauende Schätzung, WÜRDE man dieses Produkt jetzt bestellen
+	 * (Server: menu/waitEstimate.ts, hands-on angestoßen 2026-08-18) -- reiht
+	 * sich hinter allen an der zuständigen Station gerade offenen Positionen
+	 * ein und multipliziert mit deren aktuellem Tempo. `null` ohne Station
+	 * oder ohne verlässliches aktuelles Tempo (zu wenige jüngste
+	 * Fertigmeldungen) -- dann ist `avgPrepSeconds` die bessere verfügbare
+	 * Schätzung.
+	 */
+	estimatedWaitSeconds: number | null;
 }
 
 /**
@@ -45,10 +55,26 @@ export function isLowStock(product: Pick<Product, 'stock' | 'available'>): boole
  * "dauert normalerweise ~X Min" -- an einer Stelle statt dupliziert (Ebene 7
  * hatte diesen Text bisher nur in TableOrderStatus.svelte). `null` ohne
  * gepflegten Wert: besser gar nichts anzeigen als eine erfundene Zahl.
+ * Nimmt eine reine Sekundenzahl entgegen -- welche Quelle das war (die
+ * vorausschauende Schätzung oder der Produkt-Mittelwert), entscheidet
+ * `preferredWaitSeconds()` VOR diesem Aufruf, nicht die Formatierung selbst.
  */
-export function formatPrepMinutes(avgPrepSeconds: number | null): string | null {
-	if (avgPrepSeconds == null) return null;
-	return `dauert normalerweise ~${Math.max(1, Math.round(avgPrepSeconds / 60))} Min`;
+export function formatPrepMinutes(waitSeconds: number | null): string | null {
+	if (waitSeconds == null) return null;
+	return `dauert normalerweise ~${Math.max(1, Math.round(waitSeconds / 60))} Min`;
+}
+
+/**
+ * Vorausschauende Schätzung bevorzugt, Produkt-Mittelwert als Rückfall
+ * (hands-on angestoßen 2026-08-18: "die schätzung der wartezeit sollte
+ * vorausblickend sein") -- beide kommen letztlich vom selben Server-Endpunkt
+ * (`estimatedWaitSeconds` aus `menu/waitEstimate.ts`), nur eben nicht immer:
+ * eine Station ganz ohne jüngste Fertigmeldungen (Saisonstart, Testbetrieb)
+ * hat noch kein verlässliches aktuelles Tempo, dann ist der reine Mittelwert
+ * die bessere verfügbare Zahl als gar nichts zu zeigen.
+ */
+export function preferredWaitSeconds(estimatedWaitSeconds: number | null | undefined, avgPrepSeconds: number | null): number | null {
+	return estimatedWaitSeconds ?? avgPrepSeconds;
 }
 
 /**
@@ -162,6 +188,8 @@ class Catalog {
 	private attempts = 0;
 	private retryTimer: ReturnType<typeof setTimeout> | null = null;
 	private listenersAttached = false;
+	/** Sammelt mehrere 'orders'-Events innerhalb kurzer Zeit zu EINEM Nachladen -- siehe `scheduleWaitEstimateRefresh()`. */
+	private ordersRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 
 	async init() {
 		if (!browser) return;
@@ -182,6 +210,13 @@ class Catalog {
 			subscribeToEvents(
 				(event) => {
 					if (event.type === 'menu') this.refreshMenu();
+					// Nur bei eingeschaltetem Schalter (Default aus, siehe
+					// showPrepTimeOnMenu) -- die vorausschauende Schätzung an der
+					// Kachel braucht frische Warteschlangen-/Tempo-Daten, aber ein
+					// volles Nachladen bei JEDER Bestellung/Fertigmeldung IRGENDEINER
+					// Station im ganzen Fest wäre unnötige Last auf allen anderen
+					// Geräten, die die Kachel-Anzeige gar nicht eingeschaltet haben.
+					else if (event.type === 'orders' && this.eventSettings.showPrepTimeOnMenu) this.scheduleWaitEstimateRefresh();
 				},
 				/**
 				 * Steht die SSE-Verbindung wieder, ist der Server nachweislich
@@ -294,6 +329,38 @@ class Catalog {
 		} catch {
 			// Verbindung kurz weg/Server nicht erreichbar — kein eigener Retry
 			// nötig, das nächste SSE-Event bzw. der SSE-Reconnect holt es nach.
+		}
+	}
+
+	/**
+	 * Bündelt mehrere 'orders'-Events zu EINEM Nachladen (hands-on angestoßen
+	 * 2026-08-18, siehe `estimatedWaitSeconds` auf `Product`) -- ein Sammel-
+	 * Abschluss ("alle" an einer Ausgabestelle) löst mehrere fast gleichzeitige
+	 * 'orders'-Events aus, jedes einzeln nachzuladen wäre unnötig (dieselbe
+	 * Überlegung wie beim serverseitigen Pendant, siehe orderStatus.ts's
+	 * `status-batch`-Kommentar zu genau diesem Muster). 1,5s statt sofort:
+	 * lang genug, um einen Bündel zusammenzufassen, kurz genug, dass die
+	 * Kachel-Anzeige trotzdem zeitnah wirkt.
+	 */
+	private scheduleWaitEstimateRefresh() {
+		if (this.ordersRefreshTimer) return;
+		this.ordersRefreshTimer = setTimeout(() => {
+			this.ordersRefreshTimer = null;
+			this.refreshProductsOnly();
+		}, 1500);
+	}
+
+	/**
+	 * Leichter als `refreshMenu()`: nur `/menu` neu laden, nicht auch
+	 * Kategorien/Sitzplan/Stationen/Event -- die ändern sich durch eine
+	 * Bestellung/Fertigmeldung nie, nur die in `/menu` mitgelieferte
+	 * `estimatedWaitSeconds` tut das.
+	 */
+	private async refreshProductsOnly() {
+		try {
+			this.products = await fetchWithTimeout(`${apiBase}/menu`).then((r) => r.json() as Promise<{ products: Product[] }>).then((m) => m.products);
+		} catch {
+			// Wie refreshMenu(): kein eigener Retry, das nächste Event holt es nach.
 		}
 	}
 

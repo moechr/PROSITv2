@@ -102,6 +102,10 @@ describe.skipIf(!process.env.DATABASE_URL)('buildReportSummary', () => {
 		expect(summary.throughput).toEqual([{ productId, productName: 'Bier 0,5l', stationName: 'Theke', avgPrepSeconds: 42 }]);
 
 		expect(summary.stock).toEqual([{ productId, productName: 'Bier 0,5l', categoryName: 'Getränke', stock: 10 }]);
+
+		// Keine der beiden Positionen hat eine gespeicherte Vorhersage -- ohne
+		// jede Vergleichsgrundlage ist `null` ehrlicher als eine Kennzahl aus 0 Proben.
+		expect(summary.waitEstimateAccuracy).toBeNull();
 	});
 
 	it('null bei unbekanntem Event liefert leere Auswertung statt eines Fehlers', async () => {
@@ -110,5 +114,38 @@ describe.skipIf(!process.env.DATABASE_URL)('buildReportSummary', () => {
 		expect(summary.revenue.byProduct).toEqual([]);
 		expect(summary.quantities).toEqual([]);
 		expect(summary.cashierTotals).toEqual([]);
+		expect(summary.waitEstimateAccuracy).toBeNull();
+	});
+
+	it('wertet die Genauigkeit der Wartezeit-Vorhersage aus (Schatten-Modus)', async () => {
+		const orderId = '00000000-0000-0000-0000-000000000010';
+		await pool.query(
+			`insert into orders (id, event_id, table_id, waiter_name, created_at)
+			 values ($1, $2, $3, $4, now() - interval '10 minutes')`,
+			[orderId, eventId, tableId, 'Manuel']
+		);
+		// Vorhersage 300s (5 Min), tatsächlich 600s (10 Min) -- bestellt vor 10
+		// Minuten, gerade eben fertig geworden. Abweichung: 300s.
+		const lineExact = '00000000-0000-0000-0000-000000000011';
+		await pool.query(
+			`insert into order_lines (id, order_id, product_id, product_name, unit_price, qty, status, predicted_wait_seconds, finished_at)
+			 values ($1, $2, $3, $4, $5, 1, 'fertig', $6, now())`,
+			[lineExact, orderId, productId, 'Bier 0,5l', 4, 300]
+		);
+		// Eine zweite Position derselben Bestellung ohne Vorhersage (ältere
+		// Zeile vor der Migration) -- darf die Auswertung nicht verfälschen.
+		const lineOhneVorhersage = '00000000-0000-0000-0000-000000000012';
+		await pool.query(
+			`insert into order_lines (id, order_id, product_id, product_name, unit_price, qty, status, finished_at)
+			 values ($1, $2, $3, $4, $5, 1, 'fertig', now())`,
+			[lineOhneVorhersage, orderId, productId, 'Bier 0,5l', 4]
+		);
+
+		const summary = await buildReportSummary(pool, eventId);
+		expect(summary.waitEstimateAccuracy).not.toBeNull();
+		expect(summary.waitEstimateAccuracy!.sampleSize).toBe(1);
+		expect(summary.waitEstimateAccuracy!.meanPredictedSeconds).toBeCloseTo(300, 0);
+		expect(summary.waitEstimateAccuracy!.meanActualSeconds).toBeCloseTo(600, -1);
+		expect(summary.waitEstimateAccuracy!.meanAbsoluteErrorSeconds).toBeCloseTo(300, -1);
 	});
 });

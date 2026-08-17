@@ -49,6 +49,16 @@ export interface ServerLine {
 	 */
 	paidQty?: number;
 	paidAmount?: number;
+	/**
+	 * Vorausschauende Wartezeit-Schätzung dieser konkreten Position (Server:
+	 * menu/waitEstimate.ts) -- Warteschlangen-Position an ihrer Station ×
+	 * deren aktuelles Tempo, reagiert also sofort auf einen wachsenden
+	 * Rückstand statt erst nach dessen Auflösung wie der reine
+	 * Produkt-Mittelwert. `null`/fehlend: Station (noch) ohne verlässliches
+	 * aktuelles Tempo -- Aufrufer fallen dann auf den Produkt-Mittelwert
+	 * (`avgPrepSeconds` aus dem Katalog) zurück.
+	 */
+	estimatedWaitSeconds?: number | null;
 }
 
 export interface ServerOrder {
