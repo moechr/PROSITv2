@@ -35,6 +35,7 @@
 	let allowOversell = $state(false);
 	let prioritizeDirektverkauf = $state(false);
 	let tableEntryMode = $state<'liste' | 'nummer'>('liste');
+	let showPrepTimeOnMenu = $state(false);
 
 	/**
 	 * Alle Werte des Formulars in einer Zeichenkette -- Vergleichsgrundlage für
@@ -55,7 +56,8 @@
 			direktverkaufEnabled,
 			allowOversell,
 			prioritizeDirektverkauf,
-			tableEntryMode
+			tableEntryMode,
+			showPrepTimeOnMenu
 		])
 	);
 	let gespeicherterStand = $state('');
@@ -75,6 +77,7 @@
 			allowOversell = event.allowOversell;
 			prioritizeDirektverkauf = event.prioritizeDirektverkauf;
 			tableEntryMode = event.tableEntryMode;
+			showPrepTimeOnMenu = event.showPrepTimeOnMenu;
 			gespeicherterStand = aktuellerStand;
 			error = null;
 		} catch (err) {
@@ -110,7 +113,8 @@
 			direktverkaufEnabled,
 			allowOversell,
 			prioritizeDirektverkauf,
-			tableEntryMode
+			tableEntryMode,
+			showPrepTimeOnMenu
 		};
 		try {
 			await saveEvent(patch);
@@ -231,6 +235,16 @@
 				In einem Zelt mit vielen durchnummerierten Tischen ist die Nummer schneller getippt als in einer Liste gesucht;
 				bei wenigen, benannten Tischen ist die Liste schneller und verzeihender. Der jeweils andere Weg bleibt immer
 				erreichbar -- die Einstellung entscheidet nur, was beim Öffnen schon offen ist.
+			</p>
+
+			<label class="checkbox-field">
+				<input type="checkbox" bind:checked={showPrepTimeOnMenu} />
+				Geschätzte Zubereitungsdauer an der Artikel-Kachel zeigen
+			</label>
+			<p class="field-hint">
+				Nur bei Artikeln, für die sich schon ein Mittelwert gebildet hat ("dauert normalerweise ~X Min"). Wer danach
+				gefragt wird, wird es beim Bestellen gefragt, nicht erst hinterher -- die Statusansicht zeigt die Schätzung
+				weiterhin unabhängig von dieser Einstellung.
 			</p>
 
 			<label class="checkbox-field">

@@ -3,7 +3,7 @@
 	import Spinner from '$lib/components/Spinner.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import { createPendingTracker } from '$lib/pendingActions.svelte';
-	import { catalog } from '$lib/catalog.svelte';
+	import { catalog, formatPrepMinutes } from '$lib/catalog.svelte';
 	import { clockSync } from '$lib/clockSync.svelte';
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import {
@@ -215,9 +215,7 @@
 	 */
 	function estimatedPrepText(line: ServerLine): string | null {
 		if (line.status === 'fertig' || line.status === 'serviert' || line.status === 'storniert') return null;
-		const seconds = catalog.productById(line.productId)?.avgPrepSeconds;
-		if (seconds == null) return null;
-		return `dauert normalerweise ~${Math.max(1, Math.round(seconds / 60))} Min`;
+		return formatPrepMinutes(catalog.productById(line.productId)?.avgPrepSeconds ?? null);
 	}
 
 	/**

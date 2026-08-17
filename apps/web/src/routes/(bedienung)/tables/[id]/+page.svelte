@@ -23,7 +23,7 @@
 		type CartLine,
 		type LineChanges
 	} from '$lib/cart';
-	import { catalog, isLowStock, type Product } from '$lib/catalog.svelte';
+	import { catalog, formatPrepMinutes, isLowStock, type Product } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import { newId } from '$lib/id';
 	import { outbox } from '$lib/outbox/outbox.svelte';
@@ -526,6 +526,15 @@
 							<span class="subtitle">Aus</span>
 						{:else if isLowStock(product)}
 							<span class="subtitle low-stock">nur noch {product.stock}×</span>
+						{/if}
+						<!-- Optional, Default aus (hands-on vorgemerkt, 2026-08-16: "die
+						     geschätzten wartezeiten optional direkt an den artikel mit
+						     ran") -- wer danach gefragt wird, wird es VOR dem Bestellen
+						     gefragt, nicht erst danach. Nicht Teil des aria-label oben
+						     (bewusst knapp gehalten, siehe dortiger Kommentar) -- rein
+						     visuelle Zusatzinfo. -->
+						{#if catalog.eventSettings.showPrepTimeOnMenu && product.available && formatPrepMinutes(product.avgPrepSeconds)}
+							<span class="subtitle prep-time">{formatPrepMinutes(product.avgPrepSeconds)}</span>
 						{/if}
 					</span>
 					{#if inCartQty > 0}

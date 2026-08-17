@@ -50,11 +50,13 @@ test('Verwaltung Event: die vier globalen Einstellungen speichern und überleben
 	const tip = page.getByLabel('Rückgeld darf als Trinkgeld verbucht werden');
 	const grace = page.getByLabel('Kurze Halte-Pause vor dem Nachrücken');
 	const keepUnprinted = page.getByLabel('Unbedruckte Positionen bleiben sichtbar');
+	const prepTime = page.getByLabel('Geschätzte Zubereitungsdauer an der Artikel-Kachel zeigen');
 
 	await sofort.check();
 	await tip.check();
 	await grace.check();
 	await keepUnprinted.check();
+	await prepTime.check();
 	await page.locator('form').getByRole('button', { name: 'Speichern' }).click();
 	await expect(page.getByText('Gespeichert.')).toBeVisible();
 
@@ -63,12 +65,14 @@ test('Verwaltung Event: die vier globalen Einstellungen speichern und überleben
 	await expect(tip).toBeChecked();
 	await expect(grace).toBeChecked();
 	await expect(keepUnprinted).toBeChecked();
+	await expect(prepTime).toBeChecked();
 
 	// Zurück auf den Standardzustand -- keine Test-Nachlässe in der geteilten Dev-DB.
 	await sofort.uncheck();
 	await tip.uncheck();
 	await grace.uncheck();
 	await keepUnprinted.uncheck();
+	await prepTime.uncheck();
 	await page.locator('form').getByRole('button', { name: 'Speichern' }).click();
 	await expect(page.getByText('Gespeichert.')).toBeVisible();
 
@@ -77,4 +81,5 @@ test('Verwaltung Event: die vier globalen Einstellungen speichern und überleben
 	await expect(tip).not.toBeChecked();
 	await expect(grace).not.toBeChecked();
 	await expect(keepUnprinted).not.toBeChecked();
+	await expect(prepTime).not.toBeChecked();
 });

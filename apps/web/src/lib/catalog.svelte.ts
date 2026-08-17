@@ -42,6 +42,16 @@ export function isLowStock(product: Pick<Product, 'stock' | 'available'>): boole
 }
 
 /**
+ * "dauert normalerweise ~X Min" -- an einer Stelle statt dupliziert (Ebene 7
+ * hatte diesen Text bisher nur in TableOrderStatus.svelte). `null` ohne
+ * gepflegten Wert: besser gar nichts anzeigen als eine erfundene Zahl.
+ */
+export function formatPrepMinutes(avgPrepSeconds: number | null): string | null {
+	if (avgPrepSeconds == null) return null;
+	return `dauert normalerweise ~${Math.max(1, Math.round(avgPrepSeconds / 60))} Min`;
+}
+
+/**
  * Die Tischnummer ist das Primäre (Ebene 11, hands-on gemeldet, 2026-08-08:
  * "Die Tischnummer sollte ... überall das präsente sein. Es kann dann bei
  * Bedarf ein 'Alias' in der Tischverwaltung gesetzt werden ... Basis soll
@@ -107,6 +117,14 @@ export interface EventSettings {
 	posKasseReceiptMode: 'aus' | 'pro_station' | 'einzelbon';
 	/** Nur für den Modus 'einzelbon' relevant -- welcher Drucker den Sammelbon bekommt. Der Modus 'pro_station' nutzt stattdessen die ohnehin vorhandene Zuordnung je Ausgabestelle. */
 	posKassePrintInstanceId: string | null;
+	/**
+	 * Geschätzte Zubereitungsdauer direkt an der Artikel-Kachel beim Bestellen
+	 * (hands-on vorgemerkt, 2026-08-16: "die geschätzten wartezeiten optional
+	 * direkt an den artikel mit ran") -- bisher stand die Schätzung erst
+	 * nachträglich in "Meine Bestellungen". Nur bei Artikeln mit gepflegtem
+	 * `avgPrepSeconds`, Default aus (Rauschen auf einer vollen Speisekarte).
+	 */
+	showPrepTimeOnMenu: boolean;
 }
 
 const DEFAULT_EVENT_SETTINGS: EventSettings = {
@@ -120,7 +138,8 @@ const DEFAULT_EVENT_SETTINGS: EventSettings = {
 	direktverkaufEnabled: false,
 	tableEntryMode: 'liste',
 	posKasseReceiptMode: 'aus',
-	posKassePrintInstanceId: null
+	posKassePrintInstanceId: null,
+	showPrepTimeOnMenu: false
 };
 
 /**
@@ -210,7 +229,8 @@ class Catalog {
 				direktverkaufEnabled: event.direktverkaufEnabled,
 				tableEntryMode: event.tableEntryMode,
 				posKasseReceiptMode: event.posKasseReceiptMode,
-				posKassePrintInstanceId: event.posKassePrintInstanceId
+				posKassePrintInstanceId: event.posKassePrintInstanceId,
+				showPrepTimeOnMenu: event.showPrepTimeOnMenu
 			};
 			this.error = null;
 			this.loaded = true;
@@ -267,7 +287,8 @@ class Catalog {
 				direktverkaufEnabled: event.direktverkaufEnabled,
 				tableEntryMode: event.tableEntryMode,
 				posKasseReceiptMode: event.posKasseReceiptMode,
-				posKassePrintInstanceId: event.posKassePrintInstanceId
+				posKassePrintInstanceId: event.posKassePrintInstanceId,
+				showPrepTimeOnMenu: event.showPrepTimeOnMenu
 			};
 			this.persistCache();
 		} catch {
