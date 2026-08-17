@@ -226,23 +226,20 @@
 	let givenTooLow = $derived(givenAmount !== null && givenAmount < selectedTotal);
 
 	/**
-	 * Optionale Rückfrage vor dem eigentlichen Buchen (Ebene 11, Bassist-
-	 * Vorbild `payment.confirm`, hands-on gemeldet 2026-08-08: "was ist mit
-	 * dem bestätigen vor Barzahlung gemeint? baue es einfach mal ein.") --
-	 * global über die Verwaltung ein-/ausschaltbar (`catalog.eventSettings.
-	 * confirmBeforePayment`), gegen Fehltipps beim schnellen Kassieren.
-	 * PROSIT unterscheidet bewusst nicht zwischen bar/Karte (siehe
-	 * docs/architecture.md, "keine Zahlungsarten-Matrix"), die Rückfrage gilt
-	 * deshalb für jede Zahlung. `window.confirm` explizit qualifiziert, weil
-	 * diese Funktion selbst `confirm` heißt und das globale `confirm()`
-	 * sonst sich selbst statt den Browser-Dialog aufrufen würde.
+	 * Eigenes In-App-Popup statt eines nativen `window.confirm()` (hands-on
+	 * gemeldet, 2026-08-17: "kann das popup ... auch in die app integriert
+	 * werden?") -- ein Browser-Dialog fällt optisch aus dem sonst
+	 * durchgängig eigenen App-Design, lässt sich nicht stylen und blockiert
+	 * synchron. `confirmingPayment` ersetzt den früheren synchronen
+	 * `window.confirm()`-Rückgabewert: `confirm()` bricht bei aktivierter
+	 * Rückfrage jetzt einfach ab und öffnet stattdessen dieses Popup,
+	 * `payAfterConfirm()`/`dismissConfirm()` unten sind seine beiden Antworten.
 	 */
-	async function confirm() {
-		if (!bill || !hasSelection || givenTooLow) return;
-		if (catalog.eventSettings.confirmBeforePayment) {
-			const label = isFullSelection ? 'die Gesamtsumme' : 'den Teilbetrag';
-			if (!window.confirm(`${selectedTotal.toFixed(2)} € (${label}) jetzt als bezahlt markieren?`)) return;
-		}
+	let confirmingPayment = $state(false);
+
+	/** Der eigentliche Buchungsvorgang -- ausgelagert, weil er jetzt von zwei Stellen aus startet: direkt (Rückfrage aus) oder erst nach Bestätigung im Popup (Rückfrage an). */
+	async function bookPayment() {
+		if (!bill) return;
 		const lines = bill.lines
 			.filter((l) => (selected[l.lineId] ?? 0) > 0)
 			.map((l) => ({ lineId: l.lineId, qty: selected[l.lineId] }));
@@ -263,6 +260,34 @@
 			paying = false;
 			slow.stop();
 		}
+	}
+
+	/**
+	 * Optionale Rückfrage vor dem eigentlichen Buchen (Ebene 11, Bassist-
+	 * Vorbild `payment.confirm`, hands-on gemeldet 2026-08-08: "was ist mit
+	 * dem bestätigen vor Barzahlung gemeint? baue es einfach mal ein.") --
+	 * global über die Verwaltung ein-/ausschaltbar (`catalog.eventSettings.
+	 * confirmBeforePayment`), gegen Fehltipps beim schnellen Kassieren.
+	 * PROSIT unterscheidet bewusst nicht zwischen bar/Karte (siehe
+	 * docs/architecture.md, "keine Zahlungsarten-Matrix"), die Rückfrage gilt
+	 * deshalb für jede Zahlung.
+	 */
+	function confirm() {
+		if (!bill || !hasSelection || givenTooLow) return;
+		if (catalog.eventSettings.confirmBeforePayment) {
+			confirmingPayment = true;
+			return;
+		}
+		bookPayment();
+	}
+
+	function payAfterConfirm() {
+		confirmingPayment = false;
+		bookPayment();
+	}
+
+	function dismissConfirm() {
+		confirmingPayment = false;
 	}
 </script>
 
@@ -422,6 +447,21 @@
 			onConfirm={confirmGivenAmount}
 		/>
 		<button class="keypad-close" onclick={() => (keypadOpen = false)}>Schließen</button>
+	</div>
+{/if}
+
+{#if confirmingPayment}
+	<!-- Eigene, höchste Ebene (siehe Script-Kommentar bei `confirmingPayment`)
+	     -- über dem Zifferblock, falls der ausnahmsweise doch noch offen war. -->
+	<div class="backdrop confirm-backdrop" use:scrollLock onclick={dismissConfirm} role="presentation"></div>
+	<div class="confirm-popup" role="alertdialog" aria-modal="true" aria-labelledby="confirm-payment-text">
+		<p id="confirm-payment-text">
+			{selectedTotal.toFixed(2).replace('.', ',')}&nbsp;€ ({isFullSelection ? 'die Gesamtsumme' : 'den Teilbetrag'}) jetzt als bezahlt markieren?
+		</p>
+		<div class="confirm-popup-actions">
+			<button class="confirm-popup-cancel" onclick={dismissConfirm}>Abbrechen</button>
+			<button class="confirm-popup-accept" onclick={payAfterConfirm}>Bezahlt markieren</button>
+		</div>
 	</div>
 {/if}
 
@@ -767,6 +807,64 @@
 	}
 
 	.confirm {
+		border: none;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+	}
+
+	/* Eigenes In-App-Popup statt window.confirm() (siehe Script-Kommentar bei
+	   `confirmingPayment`) -- über allem anderen in diesem Dialog, deshalb ein
+	   höherer z-index als sowohl das Sheet (41) als auch der Zifferblock
+	   (50/51). Zentriert statt eines von unten hochfahrenden Sheets: eine
+	   Ja/Nein-Rückfrage mit einem einzigen Satz braucht keine Bildschirmfläche
+	   auszunutzen, wirkt zentriert eher wie ein bewusster Zwischenschritt. */
+	.confirm-backdrop {
+		z-index: 60;
+	}
+
+	.confirm-popup {
+		position: fixed;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		z-index: 61;
+		width: min(90vw, 24rem);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
+		padding: var(--space-4);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+		box-shadow: 0 4px 24px rgb(0 0 0 / 25%);
+	}
+
+	.confirm-popup p {
+		margin: 0;
+		font-weight: 600;
+		font-size: 1.05rem;
+	}
+
+	.confirm-popup-actions {
+		display: flex;
+		gap: var(--space-2);
+	}
+
+	.confirm-popup-actions button {
+		flex: 1;
+		min-height: var(--tap-min);
+		border-radius: var(--radius);
+		font-weight: 600;
+		font-size: 0.95rem;
+		cursor: pointer;
+	}
+
+	.confirm-popup-cancel {
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+	}
+
+	.confirm-popup-accept {
 		border: none;
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);

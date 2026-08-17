@@ -5,16 +5,14 @@ import { expect, test } from '@playwright/test';
  * Vorbild `payment.confirm`, hands-on gemeldet 2026-08-08: "was ist mit dem
  * bestätigen vor Barzahlung gemeint? baue es einfach mal ein.") -- eine
  * globale Event-Einstellung (`events.confirm_before_payment`), zeigt vor
- * "Als bezahlt markieren" einen nativen `window.confirm()`-Dialog mit dem
- * Betrag. "Tisch 13"/Biergarten, um nicht mit den anderen Zahl-Specs
- * (Tisch 10/11/12) zu kollidieren.
+ * "Als bezahlt markieren" ein eigenes In-App-Popup mit dem Betrag (bis
+ * 2026-08-18 ein natives `window.confirm()`, hands-on gemeldet: "kann das
+ * popup ... auch in die app integriert werden?"). "Tisch 13"/Biergarten, um
+ * nicht mit den anderen Zahl-Specs (Tisch 10/11/12) zu kollidieren.
  *
  * WICHTIG: diese Einstellung ist global (wie Sofortabrechnung) -- ohne
  * expliziten Reset in afterEach würde sie jeden nachfolgenden Zahlvorgang in
- * der gesamten Suite mit einem `window.confirm()` blockieren, den Playwright
- * standardmäßig automatisch ABLEHNT (nicht annimmt!), was den Zahldialog
- * überall sonst hängen ließe -- genau das ist einmal live passiert (siehe
- * Commit-Historie), deshalb hier besonders sorgfältig auf/zu.
+ * der gesamten Suite mit dieser Rückfrage blockieren.
  */
 
 const API_BASE = 'http://localhost:3000';
@@ -55,19 +53,21 @@ test('Zahldialog: Rückfrage vor dem Kassieren -- Abbrechen bucht nichts, Bestä
 	await expect(line).toBeVisible({ timeout: 10000 });
 	await page.locator('.total').click();
 
-	// Abbrechen -- Dialog bleibt offen, nichts wird gebucht.
-	page.once('dialog', (dialog) => dialog.dismiss());
+	// Abbrechen -- Popup geht zu, Zahldialog bleibt offen, nichts wird gebucht.
 	await page.getByRole('button', { name: 'Als bezahlt markieren' }).click();
+	const popup = page.locator('.confirm-popup');
+	await expect(popup).toBeVisible();
+	await expect(popup).toContainText('bezahlt markieren');
+	await popup.getByRole('button', { name: 'Abbrechen' }).click();
+	await expect(popup).not.toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Bezahlen' })).toBeVisible();
 	await expect(line).toBeVisible();
 
-	// Bestätigen -- die Rückfrage zeigt den Betrag, danach wird tatsächlich gebucht.
-	let dialogMessage = '';
-	page.once('dialog', (dialog) => {
-		dialogMessage = dialog.message();
-		dialog.accept();
-	});
+	// Bestätigen -- die Rückfrage zeigt den Betrag (hier: die ganze Rechnung,
+	// ".total" wählte oben alles aus), danach wird tatsächlich gebucht.
 	await page.getByRole('button', { name: 'Als bezahlt markieren' }).click();
+	await expect(popup).toBeVisible();
+	await expect(popup).toContainText('die Gesamtsumme');
+	await popup.getByRole('button', { name: 'Bezahlt markieren' }).click();
 	await expect(page.getByRole('heading', { name: 'Bezahlen' })).not.toBeVisible();
-	expect(dialogMessage).toContain('bezahlt markieren');
 });
