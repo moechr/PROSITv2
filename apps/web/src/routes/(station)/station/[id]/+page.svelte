@@ -251,9 +251,11 @@
 	 *
 	 * Zusätzlich: ein Fehler OHNE Serverantwort (Netz weg, Zeitüberschreitung)
 	 * kommt nicht nur an die Zeile, sondern auch ins Banner oben. Diese
-	 * Ansicht hat bis heute keine echte Verbindungsanzeige (`stale` unten ist
-	 * nur ein Simulationsschalter), ein rein zeilenweiser Hinweis wäre beim
-	 * schnellen Abarbeiten sonst leicht zu übersehen.
+	 * Ansicht hat bis heute keine echte Verbindungsanzeige (der frühere
+	 * "Abriss simulieren"-Schalter war nie mehr als ein reiner
+	 * Optik-Simulator, 2026-08-18 entfernt -- "das reicht in den Tests"), ein
+	 * rein zeilenweiser Hinweis wäre beim schnellen Abarbeiten sonst leicht
+	 * zu übersehen.
 	 */
 	async function handlePrint(lineId: string, scope: PrintScope): Promise<boolean> {
 		try {
@@ -400,13 +402,6 @@
 		}
 	});
 
-	// Veraltet-Warnung: noch simulierbar statt aus einer echten Verbindungs-
-	// Totzeit abgeleitet — SSE liefert inzwischen `orders`/`menu`, aber noch
-	// kein eigenes Lebenszeichen-Event, an dem sich "seit wann kein Kontakt
-	// mehr" robust festmachen ließe (der reine Heartbeat-Kommentar im
-	// EventSource-Stream ist für App-Code nicht sichtbar).
-	let stale = $state(false);
-
 	$effect(() => {
 		const timer = setInterval(() => (now = clockSync.now()), 1000);
 		return () => clearInterval(timer);
@@ -434,7 +429,7 @@
 	let mobileSpalte = $state<'tische' | 'gesamt'>('tische');
 </script>
 
-<div class="station" class:stale class:flash>
+<div class="station" class:flash>
 	<header class="topbar">
 		{#if catalog.loaded && catalog.stations.length > 1}
 			<label class="station-switch">
@@ -462,16 +457,7 @@
 				<button class:active={mode === m.id} onclick={() => setMode(m.id)}>{m.label}</button>
 			{/each}
 		</div>
-		<button class="stale-toggle" onclick={() => (stale = !stale)}>
-			{stale ? 'Verbindung ok' : 'Abriss simulieren'}
-		</button>
 	</header>
-
-	{#if stale}
-		<p class="stale-banner">
-			Keine frischen Daten seit über einer Minute — Anzeige könnte veraltet sein.
-		</p>
-	{/if}
 
 	{#if loadError}
 		<p class="stale-banner">{loadError}</p>
@@ -582,11 +568,6 @@
 	.station {
 		min-height: 100vh;
 		transition: background-color 0.3s;
-	}
-
-	/* Veraltet: dauerhaft rot, solange das Problem besteht. */
-	.station.stale {
-		background: var(--color-crit-bg);
 	}
 
 	/* Neue Bestellung: kurzes Pulsieren in Akzentfarbe, klingt von selbst ab. */
@@ -727,17 +708,6 @@
 	.modeswitch button.active {
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);
-	}
-
-	.stale-toggle {
-		min-height: var(--tap-min);
-		padding: 0 var(--space-3);
-		border-radius: var(--radius);
-		border: 1px dashed var(--color-border);
-		background: transparent;
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
-		cursor: pointer;
 	}
 
 	/* Druckerproblem: soll aus einigen Metern auffallen -- an der Ausgabe
