@@ -230,6 +230,38 @@
 			logLoading = false;
 		}
 	}
+
+	/**
+	 * Transaktionsprotokoll (hands-on nachgefragt, 2026-08-18, siehe
+	 * apps/server/src/logging/actionLog.ts): WER hat WAS getan --
+	 * bestellt/storniert/bearbeitet/fertig gemeldet/bezahlt. Gleiches
+	 * Download-Muster wie das Server-Log oben, eigener Endpunkt/eigene Datei.
+	 */
+	let actionLogLoading = $state(false);
+	let actionLogError = $state<string | null>(null);
+
+	async function downloadActionLog() {
+		actionLogLoading = true;
+		actionLogError = null;
+		try {
+			const res = await fetch(`${apiBase}/action-log`);
+			if (!res.ok) throw new Error(`Log konnte nicht geladen werden (${res.status})`);
+			const blob = await res.blob();
+			const disposition = res.headers.get('Content-Disposition') ?? '';
+			const fallbackStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+			const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-action-log-${fallbackStamp}.log`;
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = filename;
+			a.click();
+			URL.revokeObjectURL(url);
+		} catch (err) {
+			actionLogError = err instanceof Error ? err.message : 'Log konnte nicht geladen werden.';
+		} finally {
+			actionLogLoading = false;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -341,11 +373,26 @@
 </section>
 
 <section>
-	<h2>Debug-Log</h2>
+	<h2>Transaktionsprotokoll</h2>
+	<p class="hint">
+		Wer hat was getan: bestellt, storniert, bearbeitet, fertig gemeldet, nachgedruckt, bezahlt -- mit Zeit, Person
+		und Tisch/Artikel, so weit bekannt. Der erste Blick bei einer Reklamation oder Unstimmigkeit ("wer hat Tisch 7
+		bezahlt?"). Läuft im Hintergrund immer mit, größenbegrenzt (~10 MB).
+	</p>
+	{#if actionLogError}
+		<p class="error">{actionLogError}</p>
+	{/if}
+	<button class="primary" onclick={downloadActionLog} disabled={actionLogLoading}>
+		{actionLogLoading ? 'Wird geladen…' : 'Transaktionsprotokoll herunterladen'}
+	</button>
+</section>
+
+<section>
+	<h2>Server-Debug-Log</h2>
 	<p class="hint">
 		Für den Fall, dass am Fest etwas nicht wie erwartet läuft und niemand vor Ort ins Terminal schauen kann: die
-		letzten Server-Ereignisse (Anfragen, Fehler) als Datei. Läuft im Hintergrund immer mit, größenbegrenzt (~10 MB) --
-		kein Aufwand, den man vorher einschalten müsste.
+		letzten Server-Ereignisse (Anfragen, Fehler) als Datei -- Systemdiagnose, nicht der Ablauf des Betriebs (dafür
+		siehe Transaktionsprotokoll oben). Läuft im Hintergrund immer mit, größenbegrenzt (~10 MB).
 	</p>
 	{#if logError}
 		<p class="error">{logError}</p>

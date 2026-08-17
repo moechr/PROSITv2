@@ -115,6 +115,54 @@ test('Sicherung: Datenbank-Wiederherstellung wird bei bestehender Bestellhistori
 });
 
 /**
+ * Transaktionsprotokoll (hands-on nachgefragt, 2026-08-18, als Reaktion auf
+ * das reine Server-Log: "sollten da nicht eher die transaktionen der
+ * kellner und stationen geloggt werden?") -- siehe
+ * apps/server/src/logging/actionLog.ts. Bestellt hier selbst eine Position
+ * und prüft die LETZTE Zeile des heruntergeladenen Protokolls (nicht nur
+ * "kommt irgendwo vor" -- das Protokoll läuft über die ganze, lange
+ * Testsitzung mit, "Radler 0,5l"/"bestellt" stünden darin ohnehin schon).
+ * Playwright läuft hier mit genau einem Worker (siehe playwright.config.ts),
+ * kein anderer Test kann also dazwischenschreiben.
+ */
+test('Sicherung: Transaktionsprotokoll enthält eine Zeile für eine tatsächlich aufgegebene Bestellung', async ({ page }) => {
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/tables');
+
+	await page.getByRole('button', { name: /Tisch 1(?!\d)/ }).click();
+	await page.waitForURL(/\/tables\/.+/);
+	await page.getByRole('button', { name: 'Radler 0,5l', exact: true }).click();
+	await page.getByRole('button', { name: 'Warenkorb' }).click();
+	await page.getByRole('button', { name: 'Bestellung senden' }).click();
+	await expect(page.getByRole('button', { name: 'Warenkorb' })).not.toHaveText(/[1-9]/, { timeout: 15000 });
+
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/verwaltung');
+	await page.getByRole('link', { name: 'Sicherung' }).click();
+	await page.waitForURL('**/verwaltung/sicherung');
+
+	const downloadPromise = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Transaktionsprotokoll herunterladen' }).click();
+	const download = await downloadPromise;
+	expect(download.suggestedFilename()).toMatch(/^prosit-action-log-.+\.log$/);
+
+	const stream = await download.createReadStream();
+	const chunks: Buffer[] = [];
+	for await (const chunk of stream!) chunks.push(chunk as Buffer);
+	const content = Buffer.concat(chunks).toString('utf-8');
+	const lines = content.trim().split('\n').filter(Boolean);
+	expect(lines.length).toBeGreaterThan(0);
+	expect(lines[lines.length - 1]).toContain('bestellt');
+	expect(lines[lines.length - 1]).toContain('Radler 0,5l');
+});
+
+/**
  * Debug-Log für den Feldbetrieb (hands-on vorgemerkt, 2026-08-17) -- siehe
  * apps/server/src/logging/fileLog.ts. Geprüft wird der Download selbst und
  * dass tatsächlich echte Log-Zeilen drinstehen (nicht nur eine leere

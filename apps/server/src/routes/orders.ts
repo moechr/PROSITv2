@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
 import { commitAndPublish, discardPendingEvents } from '../events/bus.js';
+import { logAction } from '../logging/actionLog.js';
 import { appendOrderLines, bookOrder, UnknownOrderError, UnknownTableError } from '../orders/bookOrder.js';
 
 const orderLineSchema = z.object({
@@ -35,6 +36,25 @@ export function registerOrderRoutes(app: FastifyInstance) {
 			await client.query('begin');
 			const results = await bookOrder(client, parsed.data);
 			await commitAndPublish(client);
+
+			// Nach dem Commit, siehe Kommentar bei logAction() -- der Tisch-Name
+			// ist für ein lesbares Protokoll den einen zusätzlichen (schnellen,
+			// indizierten) Lookup wert, eine rohe UUID hilft niemandem beim
+			// Nachvollziehen.
+			const { rows: tableRows } = await pool.query<{ display_name: string }>(
+				'select display_name from tables where id = $1',
+				[parsed.data.tableId]
+			);
+			const gebucht = results.filter((r) => r.result === 'gebucht').length;
+			const ausverkauft = results.length - gebucht;
+			logAction('bestellt', {
+				staff: parsed.data.waiterName,
+				table: tableRows[0]?.display_name,
+				qty: parsed.data.lines.length,
+				product: parsed.data.lines.length === 1 ? parsed.data.lines[0].name : 'Positionen',
+				detail: ausverkauft > 0 ? `${ausverkauft}× ausverkauft` : undefined
+			});
+
 			return reply.code(201).send({ orderId: parsed.data.id, lines: results });
 		} catch (err) {
 			await client.query('rollback');
@@ -69,6 +89,13 @@ export function registerOrderRoutes(app: FastifyInstance) {
 			await client.query('begin');
 			const results = await appendOrderLines(client, params.data.id, body.data.lines);
 			await commitAndPublish(client);
+
+			logAction('ersatz_angehaengt', {
+				qty: body.data.lines.length,
+				product: body.data.lines.length === 1 ? body.data.lines[0].name : 'Positionen',
+				detail: `an Bestellung ${params.data.id}`
+			});
+
 			return reply.code(201).send({ orderId: params.data.id, lines: results });
 		} catch (err) {
 			await client.query('rollback');

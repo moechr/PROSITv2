@@ -5,6 +5,7 @@ import { commitAndPublish, discardPendingEvents, eventBus } from '../events/bus.
 import { AlreadyServedError, cancelLine, LineNotFoundError } from '../orders/cancelLine.js';
 import { editLine, NotEditableError } from '../orders/editLine.js';
 import { getTableBill, getTableOverview, InvalidSelectionError, payTableLines, TableNotFoundError } from '../orders/payTable.js';
+import { logAction } from '../logging/actionLog.js';
 import { computeStationWaitData } from '../menu/waitEstimate.js';
 import { NotPrintableError, printLine, printLines } from '../orders/printLine.js';
 import { enqueueReprint } from '../printing/enqueuePrintJob.js';
@@ -605,8 +606,8 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
 
 		const pool = getPool();
-		const { rows } = await pool.query<{ product_id: string; status: string }>(
-			'select product_id, status from order_lines where id = $1',
+		const { rows } = await pool.query<{ product_id: string; product_name: string; status: string }>(
+			'select product_id, product_name, status from order_lines where id = $1',
 			[params.data.lineId]
 		);
 		if (rows.length === 0) return reply.code(404).send({ error: 'not_found' });
@@ -630,6 +631,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 					message: 'Für diese Ausgabestelle ist kein Drucker zuständig — in der Verwaltung zuordnen.'
 				});
 			}
+			logAction('nachdruck', { product: rows[0].product_name });
 			eventBus.publish({ type: 'orders' });
 			return reply.send({ lineId: params.data.lineId, enqueued });
 		} catch (err) {
@@ -657,8 +659,19 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
+			// Vor dem Abschluss abfragen, nicht danach -- Name/Menge sollen die
+			// abgeschlossene Position beschreiben, nicht die ggf. abgespaltene
+			// Restzeile (siehe printLine.ts, `scope: 'one'` bei qty > 1).
+			const { rows: infoRows } = await client.query<{ product_name: string; qty: number }>(
+				'select product_name, qty from order_lines where id = $1',
+				[params.data.lineId]
+			);
 			await printLine(client, params.data.lineId, body.data.scope);
 			await commitAndPublish(client);
+			logAction('fertig', {
+				product: infoRows[0]?.product_name,
+				qty: body.data.scope === 'one' ? 1 : infoRows[0]?.qty
+			});
 			return reply.send({ lineId: params.data.lineId });
 		} catch (err) {
 			await client.query('rollback');
@@ -691,6 +704,10 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			await client.query('begin');
 			await printLines(client, body.data.lineIds, body.data.scope);
 			await commitAndPublish(client);
+			// Eine Sammel-Zeile statt einer je Position -- ein "alle"-Abschluss
+			// kann hunderte Positionen umfassen (siehe station-finished-batch.spec.ts),
+			// eine Zeile pro Position würde das Protokoll selbst fluten.
+			logAction('fertig', { qty: body.data.lineIds.length, product: 'Positionen (Sammel-Abschluss)' });
 			return reply.send({ lineIds: body.data.lineIds });
 		} catch (err) {
 			await client.query('rollback');
@@ -712,8 +729,13 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
+			const { rows: infoRows } = await client.query<{ product_name: string; qty: number }>(
+				'select product_name, qty from order_lines where id = $1',
+				[params.data.lineId]
+			);
 			await cancelLine(client, params.data.lineId);
 			await commitAndPublish(client);
+			logAction('storniert', { product: infoRows[0]?.product_name, qty: infoRows[0]?.qty });
 			return reply.send({ lineId: params.data.lineId, status: 'storniert' });
 		} catch (err) {
 			await client.query('rollback');
@@ -750,11 +772,21 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
+			const { rows: infoRows } = await client.query<{ product_name: string }>(
+				'select product_name from order_lines where id = $1',
+				[params.data.lineId]
+			);
 			await editLine(client, params.data.lineId, {
 				note: body.data.note ?? null,
 				priceOverride: body.data.priceOverride ?? null
 			});
 			await commitAndPublish(client);
+			logAction('bearbeitet', {
+				product: infoRows[0]?.product_name,
+				detail: [body.data.note ? 'Anmerkung geändert' : null, body.data.priceOverride != null ? 'Preis geändert' : null]
+					.filter(Boolean)
+					.join(', ') || undefined
+			});
 			return reply.send({ lineId: params.data.lineId });
 		} catch (err) {
 			await client.query('rollback');
@@ -815,6 +847,18 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 				body.data.waiterName ?? null
 			);
 			await commitAndPublish(client);
+
+			const { rows: tableRows } = await pool.query<{ display_name: string }>(
+				'select display_name from tables where id = $1',
+				[params.data.tableId]
+			);
+			logAction('bezahlt', {
+				staff: body.data.waiterName,
+				table: tableRows[0]?.display_name,
+				amount: result.amount,
+				detail: result.tipAmount > 0 ? `davon ${result.tipAmount.toFixed(2)} € Trinkgeld` : undefined
+			});
+
 			return reply.send(result);
 		} catch (err) {
 			await client.query('rollback');

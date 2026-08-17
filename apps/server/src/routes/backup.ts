@@ -11,6 +11,7 @@ import { exportEventConfig } from '../backup/exportEventConfig.js';
 import { importEventConfig, importEventConfigSchema, UnknownReferenceError } from '../backup/importEventConfig.js';
 import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
+import { readCombinedActionLog } from '../logging/actionLog.js';
 import { readCombinedServerLog } from '../logging/fileLog.js';
 
 /** Obergrenze für eine hochgeladene Restore-Datei -- ein Fest-Datenbestand als reines SQL ist dafür großzügig bemessen, ohne dem Server unbegrenzten Speicherverbrauch zu erlauben. */
@@ -216,5 +217,18 @@ export function registerBackupRoutes(app: FastifyInstance) {
 		reply.header('Content-Type', 'text/plain; charset=utf-8');
 		reply.header('Content-Disposition', `attachment; filename="prosit-server-log-${timeStamp}.log"`);
 		return reply.send(readCombinedServerLog());
+	});
+
+	/**
+	 * Transaktionsprotokoll herunterladen (siehe logging/actionLog.ts) --
+	 * gleiches Muster wie /server-log, eigener Endpunkt statt eines
+	 * gemeinsamen mit Filter-Parameter: zwei unabhängige Dateien, zwei
+	 * unabhängige Downloads, kein Grund für einen gemeinsamen Endpunkt.
+	 */
+	app.get('/action-log', async (_request, reply) => {
+		const timeStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+		reply.header('Content-Type', 'text/plain; charset=utf-8');
+		reply.header('Content-Disposition', `attachment; filename="prosit-action-log-${timeStamp}.log"`);
+		return reply.send(readCombinedActionLog());
 	});
 }
