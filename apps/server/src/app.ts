@@ -1,6 +1,8 @@
 import compress from '@fastify/compress';
 import cors from '@fastify/cors';
-import Fastify from 'fastify';
+import Fastify, { type FastifyBaseLogger } from 'fastify';
+import pino from 'pino';
+import { fileLogStream } from './logging/fileLog.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerBackupRoutes } from './routes/backup.js';
 import { registerBroadcastRoutes } from './routes/broadcasts.js';
@@ -24,7 +26,22 @@ import { registerReportRoutes } from './routes/reports.js';
  * Antworten kamen unkomprimiert (2026-08-10 real durchgemessen).
  */
 export async function buildApp() {
-	const app = Fastify({ logger: true });
+	// Zweiter Pino-Stream neben stdout: schreibt dieselben Log-Zeilen
+	// zusätzlich in eine rotierende Datei (siehe logging/fileLog.ts) --
+	// jede bestehende `request.log.info/warn/error(...)`-Stelle im Projekt
+	// landet damit automatisch mit im exportierbaren Logfile, ohne
+	// Aufrufstellen einzeln anzufassen (hands-on vorgemerkt, 2026-08-17:
+	// Debug-Log für den Feldbetrieb, herunterladbar über die Verwaltung).
+	// Cast begründet: Fastifys Typen für `loggerInstance` und Pinos eigener
+	// `Logger`-Typ sind strukturell dasselbe (Fastify nutzt Pino intern
+	// genauso), driften aber generisch auseinander (fehlendes `msgPrefix`
+	// u. ä.) -- ein bekanntes Typen-Reibungsthema zwischen den beiden
+	// Paketen, zur Laufzeit ohne Wirkung.
+	const loggerInstance = pino(
+		{ level: 'info' },
+		pino.multistream([{ stream: process.stdout }, { stream: fileLogStream }])
+	) as unknown as FastifyBaseLogger;
+	const app = Fastify({ loggerInstance });
 
 	// methods explizit, sonst leitet @fastify/cors die Preflight-Antwort aus dem
 	// zuerst registrierten Match ab und lässt PATCH weg — der Browser blockt dann

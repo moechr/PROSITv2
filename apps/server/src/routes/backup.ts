@@ -4,6 +4,7 @@ import { exportEventConfig } from '../backup/exportEventConfig.js';
 import { importEventConfig, importEventConfigSchema, UnknownReferenceError } from '../backup/importEventConfig.js';
 import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
+import { readCombinedServerLog } from '../logging/fileLog.js';
 
 /** Dieselbe "das aktuelle Event"-Konvention wie in menu.ts/orderStatus.ts/printing.ts/admin.ts -- siehe dortige Begründung. */
 async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string | null> {
@@ -135,5 +136,19 @@ export function registerBackupRoutes(app: FastifyInstance) {
 		reply.header('Content-Type', 'application/sql');
 		reply.header('Content-Disposition', `attachment; filename="prosit-db-backup-${timeStamp}.sql"`);
 		return reply.send(dump.child.stdout);
+	});
+
+	/**
+	 * Debug-Log für den Feldbetrieb herunterladen (hands-on vorgemerkt,
+	 * 2026-08-17) -- siehe logging/fileLog.ts für die Begründung (rotierendes
+	 * Logfile neben stdout, zwei Generationen). Liefert beide Generationen
+	 * zusammen, ältere zuerst, damit ein Vorfall kurz nach einer Rotation
+	 * nicht in der Mitte abgeschnitten wird.
+	 */
+	app.get('/server-log', async (_request, reply) => {
+		const timeStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+		reply.header('Content-Type', 'text/plain; charset=utf-8');
+		reply.header('Content-Disposition', `attachment; filename="prosit-server-log-${timeStamp}.log"`);
+		return reply.send(readCombinedServerLog());
 	});
 }

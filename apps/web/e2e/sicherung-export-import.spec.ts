@@ -81,3 +81,36 @@ test('Sicherung: vollständige DB-Sicherung zeigt eine klare Fehlermeldung, wenn
 	await page.getByRole('button', { name: 'Datenbank-Sicherung herunterladen' }).click();
 	await expect(page.getByText(/pg_dump ist auf diesem System nicht installiert/)).toBeVisible({ timeout: 10000 });
 });
+
+/**
+ * Debug-Log für den Feldbetrieb (hands-on vorgemerkt, 2026-08-17) -- siehe
+ * apps/server/src/logging/fileLog.ts. Geprüft wird der Download selbst und
+ * dass tatsächlich echte Log-Zeilen drinstehen (nicht nur eine leere
+ * Datei) -- der Server hat beim Testlauf längst geloggt (jede Anfrage
+ * dieses Tests selbst eingeschlossen).
+ */
+test('Sicherung: Server-Log lädt eine nichtleere Datei mit echten Log-Zeilen', async ({ page }) => {
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/verwaltung');
+
+	await page.getByRole('link', { name: 'Sicherung' }).click();
+	await page.waitForURL('**/verwaltung/sicherung');
+
+	const downloadPromise = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Server-Log herunterladen' }).click();
+	const download = await downloadPromise;
+	expect(download.suggestedFilename()).toMatch(/^prosit-server-log-.+\.log$/);
+
+	const stream = await download.createReadStream();
+	const chunks: Buffer[] = [];
+	for await (const chunk of stream!) chunks.push(chunk as Buffer);
+	const content = Buffer.concat(chunks).toString('utf-8');
+	const lines = content.trim().split('\n').filter(Boolean);
+	expect(lines.length).toBeGreaterThan(0);
+	// Jede Zeile ist eine eigenständige JSON-Log-Zeile (Pino-Format).
+	expect(() => JSON.parse(lines[0])).not.toThrow();
+	expect(() => JSON.parse(lines[lines.length - 1])).not.toThrow();
+});

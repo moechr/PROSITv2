@@ -62,11 +62,12 @@ export const PAGE_HTML = String.raw`<!doctype html>
 		width: 100%; padding: .5rem; font-size: 1rem; color: var(--text);
 		background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
 	}
-	button {
+	button, .actions a {
 		padding: .55rem 1.1rem; font-size: 1rem; font-weight: 600; cursor: pointer;
 		background: var(--accent); color: #fff; border: 0; border-radius: 6px;
+		text-decoration: none; display: inline-block;
 	}
-	button.secondary { background: none; color: var(--accent); border: 1px solid var(--accent); }
+	button.secondary, .actions a.secondary { background: none; color: var(--accent); border: 1px solid var(--accent); }
 	button:disabled { opacity: .5; cursor: default; }
 	.msg { padding: .6rem .8rem; border-radius: 6px; margin-bottom: .8rem; }
 	.msg.err { background: color-mix(in srgb, var(--crit) 15%, transparent); color: var(--crit); }
@@ -154,6 +155,7 @@ export const PAGE_HTML = String.raw`<!doctype html>
 		<button class="secondary" id="btnRemap">Drucker ändern</button>
 		<button class="secondary" id="btnReset">Zurücksetzen</button>
 		<button class="secondary" id="btnSim">Abriss simulieren</button>
+		<a class="secondary" href="/api/log" download>Log herunterladen</a>
 	</div>
 	<div id="remapBox" class="hidden">
 		<p class="hint">Neue Zuordnung wählen — die Kopplung bleibt bestehen, ein Code wird nicht gebraucht.</p>

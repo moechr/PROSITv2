@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { hostname } from 'node:os';
+import { readCombinedAgentLog } from './fileLog.js';
 import { counters, recentEntries, subscribeToLog } from './log.js';
 import { healthSnapshot } from './health.js';
 import { printerHealthSnapshot } from './printerHealth.js';
@@ -100,6 +101,23 @@ async function handle(req: IncomingMessage, res: ServerResponse, options: UiOpti
 			clearInterval(heartbeat);
 			unsubscribe();
 		});
+		return;
+	}
+
+	/**
+	 * Debug-Log herunterladen (hands-on vorgemerkt, 2026-08-17) -- die
+	 * rotierende Datei aus fileLog.ts, nicht nur der In-Memory-Ringpuffer
+	 * der Live-Ansicht (der einen Neustart nicht übersteht).
+	 */
+	if (url.pathname === '/api/log') {
+		const timeStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+		const content = readCombinedAgentLog();
+		res.writeHead(200, {
+			'Content-Type': 'text/plain; charset=utf-8',
+			'Content-Disposition': `attachment; filename="prosit-agent-log-${timeStamp}.log"`,
+			'Content-Length': Buffer.byteLength(content)
+		});
+		res.end(content);
 		return;
 	}
 

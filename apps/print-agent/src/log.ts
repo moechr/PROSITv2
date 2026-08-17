@@ -1,9 +1,15 @@
+import { appendLogLine } from './fileLog.js';
+
 /**
  * Ringpuffer für das Protokoll, das die Oberfläche anzeigt (Vorbild:
  * OrderSprinters Printserver-Fenster mit Log-Panel). Bewusst nur im
  * Arbeitsspeicher und gedeckelt -- der Agent läuft über ein ganzes Fest
  * durch, ein unbegrenzt wachsendes Protokoll wäre ein Speicherleck mit
- * Ansage. Wer dauerhaft mitschreiben will, leitet die Konsolenausgabe um.
+ * Ansage.
+ *
+ * Zusätzlich persistiert jeder Eintrag in eine rotierende Datei
+ * (`fileLog.ts`, hands-on vorgemerkt 2026-08-17) -- der Ringpuffer hier
+ * bleibt für die Live-Ansicht, die Datei überlebt einen Neustart.
  */
 
 export type LogLevel = 'info' | 'print' | 'error';
@@ -29,6 +35,9 @@ export function addLogEntry(level: LogLevel, message: string, printer: string | 
 	entries.push(entry);
 	if (entries.length > MAX_ENTRIES) entries.shift();
 	for (const listener of listeners) listener(entry);
+	// Ohne `detail` (voller Bon-Klartext bei Druckeinträgen) -- das würde die
+	// Logdatei unnötig aufblähen, für die Fehlersuche zählt der Kurztext.
+	appendLogLine(JSON.stringify({ t: new Date(entry.at).toISOString(), level, printer, message }));
 	return entry;
 }
 

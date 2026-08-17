@@ -139,6 +139,40 @@
 			dbBackupLoading = false;
 		}
 	}
+
+	/**
+	 * Debug-Log für den Feldbetrieb (hands-on vorgemerkt, 2026-08-17): kein
+	 * Terminal auf dem Fest, in das man schauen könnte, wenn etwas
+	 * schiefläuft -- siehe apps/server/src/logging/fileLog.ts für die
+	 * Rotation/Begründung. Gleiches Download-Muster wie die DB-Sicherung
+	 * oben (über fetch()+Blob statt eines simplen Links, damit ein Fehler
+	 * sichtbar angezeigt werden kann statt als kaputter Download zu enden).
+	 */
+	let logLoading = $state(false);
+	let logError = $state<string | null>(null);
+
+	async function downloadServerLog() {
+		logLoading = true;
+		logError = null;
+		try {
+			const res = await fetch(`${apiBase}/server-log`);
+			if (!res.ok) throw new Error(`Log konnte nicht geladen werden (${res.status})`);
+			const blob = await res.blob();
+			const disposition = res.headers.get('Content-Disposition') ?? '';
+			const fallbackStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+			const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-server-log-${fallbackStamp}.log`;
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = filename;
+			a.click();
+			URL.revokeObjectURL(url);
+		} catch (err) {
+			logError = err instanceof Error ? err.message : 'Log konnte nicht geladen werden.';
+		} finally {
+			logLoading = false;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -217,6 +251,21 @@
 		<pre>psql "$DATABASE_URL" &lt; prosit-db-backup-JJJJ-MM-TT.sql</pre>
 		<p class="hint">Ersetzt den kompletten Inhalt der Zieldatenbank -- nur auf einer leeren/neuen Datenbank ausführen.</p>
 	</details>
+</section>
+
+<section>
+	<h2>Debug-Log</h2>
+	<p class="hint">
+		Für den Fall, dass am Fest etwas nicht wie erwartet läuft und niemand vor Ort ins Terminal schauen kann: die
+		letzten Server-Ereignisse (Anfragen, Fehler) als Datei. Läuft im Hintergrund immer mit, größenbegrenzt (~10 MB) --
+		kein Aufwand, den man vorher einschalten müsste.
+	</p>
+	{#if logError}
+		<p class="error">{logError}</p>
+	{/if}
+	<button class="primary" onclick={downloadServerLog} disabled={logLoading}>
+		{logLoading ? 'Wird geladen…' : 'Server-Log herunterladen'}
+	</button>
 </section>
 
 <style>
