@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { bearerHeader } from './authHelper';
 
 /**
  * Geschätzte Zubereitungsdauer direkt an der Artikel-Kachel (hands-on
@@ -112,6 +113,7 @@ test('Die Kachel-Schätzung berücksichtigt die aktuelle Warteschlange an der St
 	async function bucheUndSchliesseAb(): Promise<void> {
 		const order = await request
 			.post(`${API_BASE}/orders`, {
+				headers: await bearerHeader(request),
 				data: {
 					id: crypto.randomUUID(),
 					tableId,
@@ -134,6 +136,7 @@ test('Die Kachel-Schätzung berücksichtigt die aktuelle Warteschlange an der St
 
 		// Eine dritte Position bleibt offen -- sie steht jetzt in der Warteschlange.
 		await request.post(`${API_BASE}/orders`, {
+			headers: await bearerHeader(request),
 			data: {
 				id: crypto.randomUUID(),
 				tableId,

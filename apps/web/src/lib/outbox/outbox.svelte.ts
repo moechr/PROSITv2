@@ -1,4 +1,4 @@
-import { submitOrder as realSubmitOrder, type SubmitOrderFn } from '../api';
+import { AuthRequiredError, submitOrder as realSubmitOrder, type SubmitOrderFn } from '../api';
 import { friendlyError } from '../friendlyError';
 import { newId } from '../id';
 import { getAllOrders, putOrder, deleteOrder } from './db';
@@ -98,6 +98,18 @@ export class Outbox {
 				setTimeout(() => this.remove(order.id), 2000);
 			}
 		} catch (err) {
+			if (err instanceof AuthRequiredError) {
+				// Anders als ein Netzfehler: NICHT automatisch erneut versuchen
+				// (Trial-Branch "experiment/token-auth") -- ohne gültiges Token
+				// würde jeder Versuch wieder scheitern, ein endloser Backoff
+				// verschwendet nichts, verwirrt aber nur. Die Bedienung muss sich
+				// bewusst neu anmelden, erst danach lohnt ein erneuter Versuch --
+				// siehe `retryAuthRequired()`, aufgerufen nach erfolgreichem Login.
+				order.state = 'auth_erforderlich';
+				order.lastError = friendlyError(err);
+				await putOrder($state.snapshot(order));
+				return;
+			}
 			order.state = 'wartend';
 			order.attempts += 1;
 			order.lastError = friendlyError(err);
@@ -134,6 +146,16 @@ export class Outbox {
 	retryAllWaiting() {
 		for (const order of this.orders) {
 			if (order.state === 'wartend') this.trySend(order.id);
+		}
+	}
+
+	/** Nach einem erfolgreichen (Neu-)Login: Positionen, die auf eine gültige Anmeldung warteten, jetzt erneut versuchen (Trial-Branch "experiment/token-auth"). */
+	retryAuthRequired() {
+		for (const order of this.orders) {
+			if (order.state === 'auth_erforderlich') {
+				order.state = 'wartend';
+				this.trySend(order.id);
+			}
 		}
 	}
 

@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { bearerHeader } from './authHelper';
 import { thekeOhneAenderungsfenster } from './thekeFenster.js';
 
 const API_BASE = 'http://localhost:3000';
@@ -117,6 +118,7 @@ for (const { name, width, height } of BREITEN) {
 async function bucheDirektverkauf(request: APIRequestContext, produktId: string, produktName: string, preis: number) {
 	const ticket = await request.post(`${API_BASE}/direktverkauf/ticket`).then((r) => r.json());
 	await request.post(`${API_BASE}/orders`, {
+		headers: await bearerHeader(request),
 		data: {
 			id: crypto.randomUUID(),
 			tableId: ticket.tableId,

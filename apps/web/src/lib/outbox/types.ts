@@ -1,4 +1,12 @@
-export type OutboxState = 'entwurf' | 'wartend' | 'uebertragen' | 'bestaetigt' | 'abgelehnt';
+/**
+ * `auth_erforderlich` (Trial-Branch "experiment/token-auth", hands-on
+ * gewünscht 2026-08-18): eine Auth-Ablehnung (401/403) ist etwas anderes als
+ * ein Netzproblem ("wartend") -- darf nicht endlos automatisch erneut
+ * versucht werden (verschwendet nichts, verwirrt aber, wenn es nie klappt),
+ * verwirft die Position aber auch nicht wie "abgelehnt" (ausverkauft). Siehe
+ * outbox.svelte.ts, `trySend()`.
+ */
+export type OutboxState = 'entwurf' | 'wartend' | 'uebertragen' | 'bestaetigt' | 'abgelehnt' | 'auth_erforderlich';
 
 export type LineResult = 'ausstehend' | 'gebucht' | 'ausverkauft';
 

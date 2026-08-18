@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { bearerHeader } from './authHelper';
 
 /**
  * Hands-on gewünscht (2026-08-13): "je nachdem ob der ausverkaufte artikel
@@ -32,6 +33,7 @@ async function bezahlteUndStornierteZeile(request: APIRequestContext): Promise<{
 
 	const lineId = crypto.randomUUID();
 	await request.post(`${API_BASE}/orders`, {
+		headers: await bearerHeader(request),
 		data: {
 			id: crypto.randomUUID(),
 			tableId,

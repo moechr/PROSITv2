@@ -1,4 +1,18 @@
+import { authHeaders } from './auth';
 import type { OrderLine, SubmitResult } from './outbox/types';
+
+/**
+ * Trial-Branch "experiment/token-auth" (hands-on gewünscht 2026-08-18):
+ * `POST /orders` ist die einzige Route, die im Server ein Token verlangt
+ * (siehe apps/server/src/auth/requireAuth.ts) -- markiert eine Antwort ohne
+ * gültige Anmeldung als eigene Fehlerklasse, damit die Outbox sie NICHT wie
+ * ein Netzproblem endlos erneut versucht (siehe outbox.svelte.ts).
+ */
+export class AuthRequiredError extends Error {
+	constructor() {
+		super('Anmeldung erforderlich oder abgelaufen -- bitte erneut anmelden.');
+	}
+}
 
 /**
  * Basis-URL des Servers. Auf dem Handy im Festzelt-WLAN läuft das später über
@@ -49,7 +63,7 @@ export const submitOrder: SubmitOrderFn = async (orderId, lines, options = {}) =
 	const context = options.context;
 	const res = await fetch(`${apiBase}/orders`, {
 		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
+		headers: { 'Content-Type': 'application/json', ...authHeaders() },
 		body: JSON.stringify({
 			id: orderId,
 			tableId: context?.tableId,
@@ -65,6 +79,9 @@ export const submitOrder: SubmitOrderFn = async (orderId, lines, options = {}) =
 		})
 	});
 
+	if (res.status === 401 || res.status === 403) {
+		throw new AuthRequiredError();
+	}
 	if (!res.ok) {
 		throw new Error(`Server hat die Bestellung abgelehnt (${res.status})`);
 	}

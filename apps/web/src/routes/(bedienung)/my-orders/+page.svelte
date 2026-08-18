@@ -29,7 +29,9 @@
 		wartend: 'wird gesendet',
 		uebertragen: 'wird gesendet',
 		bestaetigt: 'bestätigt',
-		abgelehnt: 'teils ausverkauft'
+		abgelehnt: 'teils ausverkauft',
+		// Trial-Branch "experiment/token-auth".
+		auth_erforderlich: 'Anmeldung abgelaufen'
 	};
 
 	const stateVariant: Record<OutboxState, 'ok' | 'warn' | 'crit'> = {
@@ -37,7 +39,8 @@
 		wartend: 'warn',
 		uebertragen: 'warn',
 		bestaetigt: 'ok',
-		abgelehnt: 'crit'
+		abgelehnt: 'crit',
+		auth_erforderlich: 'crit'
 	};
 
 	function waitSeconds(order: OutboxOrder) {
@@ -281,6 +284,15 @@
 					{#if ersatzFehler}
 						<p class="error">{ersatzFehler}</p>
 					{/if}
+				{:else if order.state === 'auth_erforderlich'}
+					<!-- Trial-Branch "experiment/token-auth": kein Netzproblem, die
+					     Anmeldung ist abgelaufen/ungültig. Bleibt sicher in der Outbox
+					     liegen (siehe outbox.svelte.ts) -- kein automatischer Retry,
+					     der ohnehin wieder scheitern würde. -->
+					<p class="rework" role="alert">
+						⚠ Anmeldung abgelaufen — bitte einmal neu anmelden, dann wird diese Bestellung von selbst gesendet.
+					</p>
+					<a class="ersatz" href="/">Neu anmelden</a>
 				{:else}
 					<div class="lines">
 						{#each order.lines as line (line.lineId)}

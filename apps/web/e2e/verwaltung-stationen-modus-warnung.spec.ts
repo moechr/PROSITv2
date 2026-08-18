@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Dialog, type Page } from '@playwright/test';
+import { bearerHeader } from './authHelper';
 
 /**
  * Absicherung vor dem Bon-Modus-Wechsel (hands-on gemeldet, 2026-08-17:
@@ -69,6 +70,7 @@ async function frischerTisch(request: APIRequestContext): Promise<string> {
 /** Bestellt am gegebenen Tisch, ohne über die Bedienoberfläche zu klicken -- die Buchungsroute selbst ist hier nicht der Prüfgegenstand. */
 async function bucheOffenePosition(request: APIRequestContext, tableId: string, productId: string, productName: string) {
 	await request.post(`${API_BASE}/orders`, {
+		headers: await bearerHeader(request),
 		data: {
 			id: crypto.randomUUID(),
 			tableId,

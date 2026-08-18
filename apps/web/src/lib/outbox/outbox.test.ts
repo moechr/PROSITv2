@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SubmitOrderFn } from '../api';
+import { AuthRequiredError, type SubmitOrderFn } from '../api';
 import { submitOrder as mockSubmit, type MockApiOptions } from './mockApi';
 import { Outbox } from './outbox.svelte';
 
@@ -133,6 +133,41 @@ describe('Outbox-Zustandsautomat', () => {
 		await box.dismissLine(orderId, onlyLine.lineId);
 
 		expect(box.orders.find((o) => o.id === orderId)).toBeUndefined();
+	});
+
+	/**
+	 * Trial-Branch "experiment/token-auth": eine Auth-Ablehnung ist etwas
+	 * anderes als ein Netzfehler -- kein automatischer Retry (verschwendet
+	 * nichts, verwirrt aber nur, solange die Anmeldung nicht erneuert wurde),
+	 * aber auch kein "abgelehnt" wie bei ausverkauft (die Position IST
+	 * korrekt, nur die Anmeldung fehlt).
+	 */
+	it('landet bei einer Auth-Ablehnung auf "auth_erforderlich" statt endlos zu retryen', async () => {
+		const box = new Outbox(async () => {
+			throw new AuthRequiredError();
+		});
+		const id = await box.createOrder('t1', 'Tisch 1', line());
+
+		await waitFor(() => box.orders.find((o) => o.id === id)?.state === 'auth_erforderlich');
+
+		// Bleibt so stehen -- kein Backoff-Timer läuft im Hintergrund weiter.
+		await new Promise((r) => setTimeout(r, 200));
+		expect(box.orders.find((o) => o.id === id)?.state).toBe('auth_erforderlich');
+	});
+
+	it('retryAuthRequired() versucht eine wartende Position nach einem erneuten Login erneut', async () => {
+		let calls = 0;
+		const box = new Outbox(async (orderId, lines) => {
+			calls++;
+			if (calls === 1) throw new AuthRequiredError();
+			return mockSubmit(orderId, lines, { failRate: 0, soldOutRate: 0 });
+		});
+		const id = await box.createOrder('t1', 'Tisch 1', line());
+		await waitFor(() => box.orders.find((o) => o.id === id)?.state === 'auth_erforderlich');
+
+		box.retryAuthRequired();
+		await waitFor(() => box.orders.find((o) => o.id === id)?.state === 'bestaetigt');
+		expect(calls).toBe(2);
 	});
 
 	it('ein wiederholter Idempotenz-Key liefert dasselbe Ergebnis statt neu zu buchen', async () => {

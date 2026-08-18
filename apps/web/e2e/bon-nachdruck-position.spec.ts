@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { bearerHeader } from './authHelper';
 
 /**
  * Deckt einen hands-on gemeldeten Punkt ab (2026-08-11): "Was soll ich mit
@@ -53,6 +54,7 @@ test('Nachdruck einer abgeschlossenen Position erzeugt einen neuen Druckauftrag,
 		const orderId = crypto.randomUUID();
 		const lineId = crypto.randomUUID();
 		await request.post(`${API_BASE}/orders`, {
+			headers: await bearerHeader(request),
 			data: {
 				id: orderId,
 				tableId,
@@ -105,6 +107,7 @@ test('Nachdruck sagt klar Bescheid, wenn gar kein Drucker zuständig ist', async
 
 		const lineId = crypto.randomUUID();
 		await request.post(`${API_BASE}/orders`, {
+			headers: await bearerHeader(request),
 			data: {
 				id: crypto.randomUUID(),
 				tableId,

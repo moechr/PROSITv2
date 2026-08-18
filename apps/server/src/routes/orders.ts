@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { requireAuth } from '../auth/requireAuth.js';
 import { getPool } from '../db.js';
 import { commitAndPublish, discardPendingEvents } from '../events/bus.js';
 import { logAction } from '../logging/actionLog.js';
@@ -24,17 +25,27 @@ const orderSchema = z.object({
 });
 
 export function registerOrderRoutes(app: FastifyInstance) {
-	app.post('/orders', async (request, reply) => {
+	/**
+	 * Einzige gate'te Route in diesem Trial (siehe requireAuth.ts) -- die
+	 * aussagekräftigste Stichprobe: hier entsteht die Bestellung, hier lohnt
+	 * sich am meisten, dass "wer" nicht länger ein reiner Client-Claim ist.
+	 * `waiterName` kommt deshalb NICHT mehr aus dem Request-Body, sondern aus
+	 * dem geprüften Token (`request.staffAuth.name`) -- ein manipulierter
+	 * Client könnte sich bisher als beliebige andere Person ausgeben.
+	 */
+	app.post('/orders', { preHandler: requireAuth }, async (request, reply) => {
 		const parsed = orderSchema.safeParse(request.body);
 		if (!parsed.success) {
 			return reply.code(400).send({ error: 'invalid_body', details: parsed.error.flatten() });
 		}
+		const staffAuth = request.staffAuth!; // requireAuth beendet die Anfrage sonst schon vorher
+		const order = { ...parsed.data, waiterName: staffAuth.name, staffId: staffAuth.staffId };
 
 		const pool = getPool();
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
-			const results = await bookOrder(client, parsed.data);
+			const results = await bookOrder(client, order);
 			await commitAndPublish(client);
 
 			// Nach dem Commit, siehe Kommentar bei logAction() -- der Tisch-Name
@@ -43,19 +54,19 @@ export function registerOrderRoutes(app: FastifyInstance) {
 			// Nachvollziehen.
 			const { rows: tableRows } = await pool.query<{ display_name: string }>(
 				'select display_name from tables where id = $1',
-				[parsed.data.tableId]
+				[order.tableId]
 			);
 			const gebucht = results.filter((r) => r.result === 'gebucht').length;
 			const ausverkauft = results.length - gebucht;
 			logAction('bestellt', {
-				staff: parsed.data.waiterName,
+				staff: staffAuth.name,
 				table: tableRows[0]?.display_name,
-				qty: parsed.data.lines.length,
-				product: parsed.data.lines.length === 1 ? parsed.data.lines[0].name : 'Positionen',
+				qty: order.lines.length,
+				product: order.lines.length === 1 ? order.lines[0].name : 'Positionen',
 				detail: ausverkauft > 0 ? `${ausverkauft}× ausverkauft` : undefined
 			});
 
-			return reply.code(201).send({ orderId: parsed.data.id, lines: results });
+			return reply.code(201).send({ orderId: order.id, lines: results });
 		} catch (err) {
 			await client.query('rollback');
 			discardPendingEvents(client);

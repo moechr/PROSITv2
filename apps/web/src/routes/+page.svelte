@@ -3,7 +3,9 @@
 	import { goto } from '$app/navigation';
 	import Button from '$lib/components/Button.svelte';
 	import { fetchStaff, type AdminStaff, type Ansicht } from '$lib/admin/api';
+	import { InvalidPinError, login as loginRequest, OfflineLoginError, PinRequiredError } from '$lib/auth';
 	import { friendlyError } from '$lib/friendlyError';
+	import { outbox } from '$lib/outbox/outbox.svelte';
 	import { session } from '$lib/session.svelte';
 	import { zugriff } from '$lib/zugriff.svelte';
 	import { cacheStaff, loadCachedStaff } from '$lib/staffCache';
@@ -16,15 +18,16 @@
 	 * (siehe verwaltung/personal/+page.svelte), nur der Login-Dropdown selbst
 	 * zog bisher weiterhin aus $lib/data/mock.ts, die jetzt entfällt.
 	 *
-	 * Weiterhin KEIN echtes Login/keine PIN-Prüfung (Projekt-Entscheidung
-	 * "kein Kassen-Login", siehe docs/architecture.md) -- `role` liefert nur
-	 * einen sinnvollen Default für "Ansicht" (nicht: eine Einschränkung, ein
-	 * Kellner kann sich weiterhin bewusst auch als Ausgabestelle/Verwaltung
-	 * einloggen, z. B. um kurz auszuhelfen). Ist noch gar kein Personal
-	 * angelegt (frische Installation, Verwaltung → Personal noch leer),
-	 * fällt die Auswahl auf ein einfaches Freitext-Namensfeld zurück --
-	 * `session.currentUser`/`orders.waiter_name` sind ohnehin nur Freitext,
-	 * kein Login blockiert also den Betrieb, bis jemand Personal anlegt.
+	 * Seit Trial-Branch "experiment/token-auth" (hands-on gewünscht
+	 * 2026-08-18, siehe Auth-Plan-Artefakt "Auth ohne Netzzwang") ECHTES
+	 * Login: revidiert absichtlich die bisherige Projekt-Entscheidung "kein
+	 * Kassen-Login" (siehe docs/architecture.md) als Experiment auf einem
+	 * eigenen Branch. `role` liefert weiterhin nur einen sinnvollen Default
+	 * für "Ansicht", keine Einschränkung -- ein Kellner kann sich bewusst
+	 * auch als Ausgabestelle/Verwaltung einloggen. Ist noch gar kein
+	 * Personal angelegt (frische Installation), fällt die Auswahl auf ein
+	 * Freitext-Namensfeld zurück -- ohne `staffId` gibt es dort nichts, wofür
+	 * sich ein Token ausstellen ließe, `POST /login` wird dann übersprungen.
 	 */
 	type ViewOption = Ansicht;
 
@@ -95,6 +98,8 @@
 
 	function selectPerson(id: string) {
 		userId = id;
+		pin = '';
+		loginError = null;
 		const person = staff.find((s) => s.id === id);
 		if (!person) return;
 		// Startansicht: die zur Rolle passende, sofern erlaubt -- sonst die
@@ -105,9 +110,49 @@
 		view = erlaubt.includes(vorschlag) ? vorschlag : (erlaubt[0] ?? 'bedienung');
 	}
 
-	function login() {
+	/** PIN-Eingabe, nur sichtbar/relevant für Personen mit hinterlegtem PIN (Trial-Branch "experiment/token-auth"). */
+	let pin = $state('');
+	let loginError = $state<string | null>(null);
+	let loggingIn = $state(false);
+
+	async function login() {
 		const person = staff.find((s) => s.id === userId) ?? null;
 		const name = staff.length > 0 ? (person?.name ?? null) : manualName.trim() || null;
+		loginError = null;
+
+		// Echtes Token nur, wenn es überhaupt eine echte Person gibt -- die
+		// Freitext-Anmeldung (kein Personal angelegt) bleibt wie bisher.
+		if (person) {
+			loggingIn = true;
+			try {
+				const result = await loginRequest(person.id, person.pinSet ? pin : undefined);
+				session.token = result.token;
+			} catch (err) {
+				if (err instanceof PinRequiredError || err instanceof InvalidPinError) {
+					loginError = err.message;
+					loggingIn = false;
+					return;
+				}
+				if (err instanceof OfflineLoginError) {
+					// Offline, aber ein zuvor auf diesem Gerät ausgestelltes Token für
+					// GENAU diese Person liegt noch vor -- dann trotzdem weiter (siehe
+					// Auth-Plan: "Ist bereits ein gültiges Token ... lokal vorhanden,
+					// funktioniert die Anmeldung ohne Netz weiter"). Ohne das säße die
+					// Bedienung bei jedem WLAN-Aussetzer schon beim Einloggen fest.
+					if (session.staffId !== person.id || !session.token) {
+						loginError = err.message;
+						loggingIn = false;
+						return;
+					}
+				} else {
+					loginError = friendlyError(err, 'Anmeldung fehlgeschlagen');
+					loggingIn = false;
+					return;
+				}
+			}
+			loggingIn = false;
+		}
+
 		session.currentUser = name;
 		session.staffId = person?.id ?? null;
 		session.allowedViews = person?.allowedViews ?? [];
@@ -115,6 +160,9 @@
 		// Ein Personenwechsel schließt alles, was die vorherige Person
 		// freigeschaltet hatte.
 		zugriff.alleSperren();
+		// Positionen, die auf eine gültige Anmeldung warteten (siehe
+		// outbox.svelte.ts), jetzt erneut versuchen.
+		outbox.retryAuthRequired();
 
 		if (view === 'bedienung') goto('/tables');
 		else if (view === 'kasse') goto('/kasse');
@@ -171,7 +219,27 @@
 		{/if}
 	</label>
 
-	<Button onclick={login} disabled={!canLogin}>Einloggen</Button>
+	{#if gewaehlt?.pinSet}
+		<!-- Trial-Branch "experiment/token-auth": PIN wird jetzt gleich beim
+		     Login geprüft (echtes Token), nicht erst beim Öffnen einer
+		     kritischen Ansicht. -->
+		<label class="field">
+			<span>PIN</span>
+			<input
+				type="password"
+				inputmode="numeric"
+				autocomplete="off"
+				placeholder="PIN eingeben"
+				bind:value={pin}
+			/>
+		</label>
+	{/if}
+
+	{#if loginError}
+		<p class="error">{loginError}</p>
+	{/if}
+
+	<Button onclick={login} disabled={!canLogin || loggingIn}>{loggingIn ? 'Wird geprüft…' : 'Einloggen'}</Button>
 </div>
 
 <style>

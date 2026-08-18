@@ -314,7 +314,9 @@
 		wartend: 'wird gesendet',
 		uebertragen: 'wird gesendet',
 		bestaetigt: 'bestätigt',
-		abgelehnt: 'gerade ausverkauft'
+		abgelehnt: 'gerade ausverkauft',
+		// Trial-Branch "experiment/token-auth".
+		auth_erforderlich: 'Anmeldung abgelaufen'
 	};
 
 	const stateVariant: Record<OutboxState, 'ok' | 'warn' | 'crit'> = {
@@ -322,7 +324,8 @@
 		wartend: 'warn',
 		uebertragen: 'warn',
 		bestaetigt: 'ok',
-		abgelehnt: 'crit'
+		abgelehnt: 'crit',
+		auth_erforderlich: 'crit'
 	};
 </script>
 

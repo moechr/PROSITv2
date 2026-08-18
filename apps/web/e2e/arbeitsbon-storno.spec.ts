@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { bearerHeader } from './authHelper';
 
 /**
  * Deckt den Arbeitsbon-Modus samt Storno-Bon ab (hands-on gewünscht,
@@ -56,6 +57,7 @@ test('Arbeitsbon entsteht beim Bestellen, Storno-Bon beim Stornieren des gedruck
 
 		// NUR bestellen -- nichts abschließen.
 		await request.post(`${API_BASE}/orders`, {
+			headers: await bearerHeader(request),
 			data: {
 				id: crypto.randomUUID(),
 				tableId: await anyTableId(request),
@@ -108,6 +110,7 @@ test('Storno im Änderungsfenster zieht den Bon zurück, statt einen Storno-Bon 
 		const lineId = crypto.randomUUID();
 
 		await request.post(`${API_BASE}/orders`, {
+			headers: await bearerHeader(request),
 			data: {
 				id: crypto.randomUUID(),
 				tableId: await anyTableId(request),
