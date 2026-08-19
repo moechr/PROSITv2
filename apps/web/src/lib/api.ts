@@ -41,6 +41,19 @@ export type SubmitOrderFn = (
 ) => Promise<SubmitResult>;
 
 /**
+ * Ein 4xx auf denselben Request erneut zu schicken ändert nichts -- der
+ * Server hat mit denselben Daten schon einmal entschieden (unbekannter
+ * Tisch, ungültige Daten). Die Outbox (siehe dortiger catch-Block) erkennt
+ * daran, dass Wiederholen sinnlos ist, und wartet stattdessen auf eine
+ * Entscheidung der Bedienung, statt endlos denselben Fehler zu wiederholen
+ * (hands-on gemeldet, 2026-08-19: ein Tisch existierte nach einem
+ * Datenreset nicht mehr, die Outbox versuchte es trotzdem 174-mal). Ein
+ * 5xx/Netzfehler/Timeout bleibt ein normaler `Error` -- da IST ein erneuter
+ * Versuch sinnvoll.
+ */
+export class PermanentSubmitError extends Error {}
+
+/**
  * Ebene 2: id/lines[].lineId sind bereits die vom Client erzeugten
  * Idempotenz-Keys, gehen 1:1 als Primary Keys in die Bestellung ein
  * (siehe apps/server/src/orders/bookOrder.ts) — hier nur noch weiterreichen,
@@ -88,7 +101,9 @@ export const submitOrder: SubmitOrderFn = async (orderId, lines, options = {}) =
 	);
 
 	if (!res.ok) {
-		throw new Error(`Server hat die Bestellung abgelehnt (${res.status})`);
+		const message = `Server hat die Bestellung abgelehnt (${res.status})`;
+		if (res.status >= 400 && res.status < 500) throw new PermanentSubmitError(message);
+		throw new Error(message);
 	}
 
 	const data = (await res.json()) as { orderId: string; lines: { lineId: string; result: 'gebucht' | 'ausverkauft' }[] };

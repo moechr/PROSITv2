@@ -43,6 +43,44 @@ describe('Outbox-Zustandsautomat', () => {
 		expect(box.orders.find((o) => o.id === id)?.state).toBe('abgelehnt');
 	});
 
+	it('wird bei dauerhaftem 4xx fehlgeschlagen und NICHT automatisch wiederholt', async () => {
+		const box = new Outbox(withMockApi({ failRate: 0, soldOutRate: 0, permanentFailRate: 1 }));
+		const id = await box.createOrder('t1', 'Tisch 1', line());
+
+		await waitFor(() => box.orders.find((o) => o.id === id)?.state === 'fehlgeschlagen');
+		const order = box.orders.find((o) => o.id === id);
+		expect(order?.state).toBe('fehlgeschlagen');
+		expect(order?.attempts).toBe(1);
+		expect(order?.lastError).toBeDefined();
+
+		// bleibt fehlgeschlagen, kein automatischer Retry (anders als 'wartend')
+		await new Promise((r) => setTimeout(r, 200));
+		const after = box.orders.find((o) => o.id === id);
+		expect(after?.state).toBe('fehlgeschlagen');
+		expect(after?.attempts).toBe(1);
+	});
+
+	it('retryFailed versucht eine fehlgeschlagene Bestellung erneut', async () => {
+		const box = new Outbox(withMockApi({ failRate: 0, soldOutRate: 0, permanentFailRate: 0 }));
+		const orderId = crypto.randomUUID();
+		box.orders.push({
+			id: orderId,
+			tableId: 't1',
+			tableLabel: 'Tisch 1',
+			waiterName: null,
+			lines: line().map((l) => ({ ...l, result: 'ausstehend' as const })),
+			state: 'fehlgeschlagen',
+			createdAt: Date.now(),
+			attempts: 1,
+			lastError: 'Server hat die Bestellung abgelehnt (404)'
+		});
+
+		await box.retryFailed(orderId);
+
+		await waitFor(() => box.orders.find((o) => o.id === orderId)?.state === 'bestaetigt');
+		expect(box.orders.find((o) => o.id === orderId)?.state).toBe('bestaetigt');
+	});
+
 	it('bleibt bei Netzfehler wartend und erhöht die Versuche', async () => {
 		const box = new Outbox(withMockApi({ failRate: 1, soldOutRate: 0 }));
 		const id = await box.createOrder('t1', 'Tisch 1', line());

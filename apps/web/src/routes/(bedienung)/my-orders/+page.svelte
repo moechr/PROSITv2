@@ -29,7 +29,8 @@
 		wartend: 'wird gesendet',
 		uebertragen: 'wird gesendet',
 		bestaetigt: 'bestätigt',
-		abgelehnt: 'teils ausverkauft'
+		abgelehnt: 'teils ausverkauft',
+		fehlgeschlagen: 'fehlgeschlagen'
 	};
 
 	const stateVariant: Record<OutboxState, 'ok' | 'warn' | 'crit'> = {
@@ -37,7 +38,8 @@
 		wartend: 'warn',
 		uebertragen: 'warn',
 		bestaetigt: 'ok',
-		abgelehnt: 'crit'
+		abgelehnt: 'crit',
+		fehlgeschlagen: 'crit'
 	};
 
 	function waitSeconds(order: OutboxOrder) {
@@ -103,12 +105,18 @@
 	/**
 	 * Sicherheitsabfrage vor jedem Stornieren (hands-on gemeldet, 2026-08-06:
 	 * "das Stornieren soll immer eine Sicherheitsabfrage beinhalten") -- auch
-	 * hier, obwohl serverseitig noch nichts gebucht ist: ein Fehltipp würde
-	 * sonst eine echte, noch nicht gesendete Bestellung ungefragt endgültig
+	 * hier, obwohl serverseitig noch nichts gebucht ist (weder ein noch nicht
+	 * gesendeter Entwurf noch eine dauerhaft abgelehnte Bestellung buchen
+	 * etwas, siehe orders.ts: jeder Fehlerpfad rollt die Transaktion zurück):
+	 * ein Fehltipp würde sonst eine echte Bestellung ungefragt endgültig
 	 * verwerfen.
 	 */
 	function confirmDismiss(order: (typeof needsAction)[number]) {
-		if (confirm('Diese noch nicht gesendete Bestellung wirklich verwerfen?')) outbox.dismiss(order.id);
+		const frage =
+			order.state === 'fehlgeschlagen'
+				? `Diese vom Server abgelehnte Bestellung wirklich verwerfen? (${order.lastError ?? 'unbekannter Fehler'})`
+				: 'Diese noch nicht gesendete Bestellung wirklich verwerfen?';
+		if (confirm(frage)) outbox.dismiss(order.id);
 	}
 
 	/**
@@ -281,6 +289,27 @@
 					{#if ersatzFehler}
 						<p class="error">{ersatzFehler}</p>
 					{/if}
+				{:else if order.state === 'fehlgeschlagen'}
+					<!-- Ganze Bestellung dauerhaft abgelehnt (4xx, z. B. Tisch existiert
+					     nach einem Datenreset nicht mehr) -- anders als "abgelehnt" gibt
+					     es hier keine Positionen zum Ersetzen, nur die Fehlermeldung und
+					     die Wahl zwischen erneut versuchen (falls die Ursache inzwischen
+					     behoben ist) und verwerfen. -->
+					<p class="rework" role="alert">
+						⚠ Vom Server abgelehnt: {order.lastError ?? 'unbekannter Fehler'}
+					</p>
+					<div class="lines">
+						{#each order.lines as line (line.lineId)}
+							<span>
+								{line.qty}× {line.name}
+								{#if line.note}<span class="note">{line.note}</span>{/if}
+							</span>
+						{/each}
+					</div>
+					<div class="retry-actions">
+						<button class="ersatz" onclick={() => outbox.retryFailed(order.id)}>Erneut versuchen</button>
+						<button class="discard" onclick={() => confirmDismiss(order)}>Verwerfen</button>
+					</div>
 				{:else}
 					<div class="lines">
 						{#each order.lines as line (line.lineId)}
@@ -583,5 +612,24 @@
 		font-weight: 600;
 		cursor: pointer;
 		padding: 0;
+	}
+
+	.retry-actions {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		margin-top: var(--space-2);
+	}
+
+	.discard {
+		min-height: 2.2em;
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		background: none;
+		color: var(--color-crit);
+		font-size: 0.82rem;
+		font-weight: 600;
+		cursor: pointer;
 	}
 </style>

@@ -1,3 +1,4 @@
+import { PermanentSubmitError } from '../api';
 import type { OrderLine, SubmitResult } from './types';
 
 /**
@@ -19,6 +20,8 @@ export interface MockApiOptions {
 	failRate?: number;
 	/** Wahrscheinlichkeit pro Zeile, dass sie als "ausverkauft" abgelehnt wird (0..1). */
 	soldOutRate?: number;
+	/** Wahrscheinlichkeit, dass der Request wie ein dauerhaftes 4xx scheitert (0..1). */
+	permanentFailRate?: number;
 }
 
 export async function submitOrder(
@@ -26,7 +29,7 @@ export async function submitOrder(
 	lines: OrderLine[],
 	options: MockApiOptions = {}
 ): Promise<SubmitResult> {
-	const { failRate = 0.25, soldOutRate = 0.15 } = options;
+	const { failRate = 0.25, soldOutRate = 0.15, permanentFailRate = 0 } = options;
 
 	await delay(400 + Math.random() * 900);
 
@@ -35,6 +38,10 @@ export async function submitOrder(
 	const existing = processed.get(orderId);
 	if (existing) {
 		return existing;
+	}
+
+	if (Math.random() < permanentFailRate) {
+		throw new PermanentSubmitError('Server hat die Bestellung abgelehnt (simuliert, 404)');
 	}
 
 	if (Math.random() < failRate) {

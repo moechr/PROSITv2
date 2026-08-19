@@ -314,7 +314,8 @@
 		wartend: 'wird gesendet',
 		uebertragen: 'wird gesendet',
 		bestaetigt: 'bestätigt',
-		abgelehnt: 'gerade ausverkauft'
+		abgelehnt: 'gerade ausverkauft',
+		fehlgeschlagen: 'fehlgeschlagen'
 	};
 
 	const stateVariant: Record<OutboxState, 'ok' | 'warn' | 'crit'> = {
@@ -322,14 +323,23 @@
 		wartend: 'warn',
 		uebertragen: 'warn',
 		bestaetigt: 'ok',
-		abgelehnt: 'crit'
+		abgelehnt: 'crit',
+		fehlgeschlagen: 'crit'
 	};
 </script>
 
 {#if !table}
 	<p class="missing">Tisch nicht gefunden. <a href="/tables">Zurück zu den Tischen</a></p>
 {:else}
-	<header class="topbar">
+	<!-- Sticky: Kopf (wer/wo) bleibt beim Scrollen durch Bestellungen/Gerichte
+	     stehen (hands-on gewünscht, 2026-08-19). Die "Gerade abgeschickt"-Zeile
+	     bleibt bewusst AUSSERHALB dieses Kopfs und damit im scrollenden Bereich
+	     -- sie steht ohnehin schon direkt darunter (siehe deren eigener
+	     Kommentar, 2026-08-13), ein zusätzlicher fester Block würde bei
+	     mehreren offenen Bestellungen unnötig viel Bildschirmfläche dauerhaft
+	     belegen. -->
+	<div class="sticky-head">
+		<header class="topbar">
 		<MessagesButton />
 		<button class="back" onclick={() => goto('/tables')} aria-label="Zurück">&#8617;</button>
 		<button
@@ -410,6 +420,7 @@
 		<span class="room">{table.roomLabel}</span>
 		<span class="table-name">{table.displayName}</span>
 	</h1>
+	</div>
 
 	<!-- Direkt unter dem Tischnamen statt unter der langen Artikelliste
 	     (hands-on gemeldet, 2026-08-13: "das gerade abgeschickt feld
@@ -428,8 +439,16 @@
 						<StatusChip variant={stateVariant[order.state]} label={stateLabel[order.state]} />
 						{#if order.state === 'abgelehnt'}
 							<button class="dismiss" onclick={() => outbox.dismiss(order.id)}>Entfernen</button>
+						{:else if order.state === 'fehlgeschlagen'}
+							<span class="sold-out-actions">
+								<button class="ersatz-inline" onclick={() => outbox.retryFailed(order.id)}>Erneut versuchen</button>
+								<button class="dismiss" onclick={() => outbox.dismiss(order.id)}>Verwerfen</button>
+							</span>
 						{/if}
 					</div>
+					{#if order.state === 'fehlgeschlagen' && order.lastError}
+						<p class="order-error">{order.lastError}</p>
+					{/if}
 					{#each order.lines as line (line.lineId)}
 						<div class="order-line">
 							<span>
@@ -649,6 +668,13 @@
 <style>
 	.missing {
 		padding: var(--space-4);
+	}
+
+	.sticky-head {
+		position: sticky;
+		top: 0;
+		z-index: 5;
+		background: var(--color-bg);
 	}
 
 	.topbar {
@@ -937,6 +963,12 @@
 		color: var(--color-crit);
 		font-weight: 600;
 		cursor: pointer;
+	}
+
+	.order-error {
+		margin: 0 0 var(--space-2);
+		font-size: 0.82rem;
+		color: var(--color-crit);
 	}
 
 	.sold-out-actions {

@@ -1,4 +1,13 @@
-export type OutboxState = 'entwurf' | 'wartend' | 'uebertragen' | 'bestaetigt' | 'abgelehnt';
+/**
+ * 'fehlgeschlagen' (Migration/Ebene 1, hands-on gemeldet 2026-08-19): der
+ * Server hat die GANZE Bestellung dauerhaft abgelehnt (z. B. unbekannter
+ * Tisch nach einem Datenreset, ungültige Daten) -- anders als 'abgelehnt'
+ * (einzelne Position ausverkauft, Ersatz/ersatzlos möglich) gibt es hier
+ * nichts Halb-Gebuchtes zu retten, nur die Wahl zwischen erneut versuchen
+ * (falls sich die Ursache erledigt hat) und verwerfen. Wird NIE automatisch
+ * wiederholt, siehe outbox.svelte.ts.
+ */
+export type OutboxState = 'entwurf' | 'wartend' | 'uebertragen' | 'bestaetigt' | 'abgelehnt' | 'fehlgeschlagen';
 
 export type LineResult = 'ausstehend' | 'gebucht' | 'ausverkauft';
 

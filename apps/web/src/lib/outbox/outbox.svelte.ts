@@ -1,4 +1,4 @@
-import { submitOrder as realSubmitOrder, type SubmitOrderFn } from '../api';
+import { PermanentSubmitError, submitOrder as realSubmitOrder, type SubmitOrderFn } from '../api';
 import { friendlyError } from '../friendlyError';
 import { newId } from '../id';
 import { getAllOrders, putOrder, deleteOrder } from './db';
@@ -6,11 +6,15 @@ import type { OrderLine, OutboxOrder } from './types';
 
 /**
  * Zustandsautomat exakt nach Ebene 1 der Architektur:
- * Entwurf -> Wartend -> Uebertragen -> (Bestaetigt | Abgelehnt | zurück zu Wartend bei Netzfehler)
+ * Entwurf -> Wartend -> Uebertragen -> (Bestaetigt | Abgelehnt | Fehlgeschlagen | zurück zu Wartend bei Netzfehler)
  *
  * "Wartend" ist ein Netzproblem und wird automatisch erneut versucht (Backoff).
- * "Abgelehnt" ist eine Server-Entscheidung (ausverkauft) und wird NIE automatisch
- * wiederholt — der Kellner muss die Position bewusst bestätigen/entfernen.
+ * "Abgelehnt" ist eine Server-Entscheidung zu einzelnen Positionen (ausverkauft)
+ * und wird NIE automatisch wiederholt — der Kellner muss die Position bewusst
+ * bestätigen/entfernen. "Fehlgeschlagen" ist eine Server-Entscheidung zur GANZEN
+ * Bestellung (4xx, z. B. unbekannter Tisch) und wird aus demselben Grund NIE
+ * automatisch wiederholt — anders als bei "Abgelehnt" gibt es hier nichts
+ * Halb-Gebuchtes, nur "erneut versuchen" oder "verwerfen".
  */
 
 const BACKOFF_BASE_MS = 1500;
@@ -98,15 +102,37 @@ export class Outbox {
 				setTimeout(() => this.remove(order.id), 2000);
 			}
 		} catch (err) {
-			order.state = 'wartend';
 			order.attempts += 1;
 			order.lastError = friendlyError(err);
+			if (err instanceof PermanentSubmitError) {
+				// Derselbe Request würde beim nächsten Versuch wieder genau denselben
+				// 4xx bekommen -- Wiederholen ist sinnlos, siehe PermanentSubmitError.
+				order.state = 'fehlgeschlagen';
+				await putOrder($state.snapshot(order));
+				return;
+			}
+			order.state = 'wartend';
 			await putOrder($state.snapshot(order));
 			this.scheduleRetry(order.id, order.attempts);
 		}
 	}
 
-	/** Kellner bestätigt eine `abgelehnt`-Bestellung ganz -> entfernen, kein Retry. */
+	/**
+	 * Bedienung will es nach einem dauerhaften Fehlschlag (`fehlgeschlagen`)
+	 * doch noch einmal versuchen -- z. B. weil die Ursache inzwischen behoben
+	 * ist (Tisch neu angelegt, Speisekarte korrigiert). `trySend` selbst
+	 * verlangt `state === 'wartend'`, deshalb hier explizit zurücksetzen statt
+	 * nur erneut aufzurufen.
+	 */
+	async retryFailed(orderId: string) {
+		const order = this.orders.find((o) => o.id === orderId);
+		if (!order || order.state !== 'fehlgeschlagen') return;
+		order.state = 'wartend';
+		await putOrder($state.snapshot(order));
+		this.trySend(orderId);
+	}
+
+	/** Kellner bestätigt eine `abgelehnt`-Bestellung ganz oder verwirft eine `fehlgeschlagen`e -> entfernen, kein Retry. */
 	async dismiss(orderId: string) {
 		await this.remove(orderId);
 	}
