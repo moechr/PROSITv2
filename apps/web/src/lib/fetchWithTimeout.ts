@@ -9,11 +9,12 @@
  * die Bedienung, es erneut zu versuchen. Genau dieser Fall wurde per
  * Stresstest-Protokoll gefunden (siehe apps/web/stress/README.md).
  *
- * Bewusst NUR für direkte, synchrone API-Aufrufe gedacht (siehe
- * `orderstate/api.ts`) -- das eigentliche Bestellen läuft über die Outbox
- * (`submitOrder` in `$lib/api.ts`) und hat dort schon ein eigenes, bewusst
- * unbegrenztes Retry-Verhalten (Ebene 1); ein hartes Timeout dort würde dem
- * widersprechen, siehe Kommentar in `api.ts`.
+ * Auch `submitOrder` (`$lib/api.ts`, der Outbox-Versand) läuft inzwischen
+ * darüber, mit einem längeren Timeout als dem Default -- siehe Kommentar
+ * dort: ohne Timeout blieb ein Versuch auf einer Verbindung, die lautlos
+ * hängen bleibt statt zu fehlern, auf unbestimmte Zeit stecken, und die
+ * Outbox plant einen erneuten Versuch nur im catch-Block, der dann nie kam
+ * (hands-on gemeldet, 2026-08-19).
  *
  * 8s Default (statt z. B. 5s oder 12s) -- lang genug, eine kurze, sich von
  * selbst lösende WLAN-Delle auf einem belebten Fest-WLAN zu überstehen,

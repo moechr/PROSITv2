@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from './fetchWithTimeout';
 import type { OrderLine, SubmitResult } from './outbox/types';
 
 /**
@@ -43,27 +44,48 @@ export type SubmitOrderFn = (
  * Ebene 2: id/lines[].lineId sind bereits die vom Client erzeugten
  * Idempotenz-Keys, gehen 1:1 als Primary Keys in die Bestellung ein
  * (siehe apps/server/src/orders/bookOrder.ts) — hier nur noch weiterreichen,
- * nicht neu erzeugen.
+ * nicht neu erzeugen. Ein Wiederholungsversuch mit derselben ID bucht daher
+ * serverseitig nicht doppelt, sondern liefert nur das gespeicherte Ergebnis
+ * von damals zurück.
+ *
+ * `fetchWithTimeout` statt eines nackten `fetch()` (hands-on gemeldet,
+ * 2026-08-19: eine Bestellung hing auf einem alten Handy mit wackligem WLAN
+ * über 20 Minuten als "wird gesendet" fest, obwohl sie am Server längst
+ * gebucht war). Grund: Die Outbox (outbox.svelte.ts) plant einen erneuten
+ * Versuch NUR im catch-Block von `trySend()` -- ein `fetch()` ohne Timeout,
+ * dessen TCP-Verbindung auf einer instabilen Verbindung lautlos hängen
+ * bleibt (kein Fehler, keine Antwort), löst diesen catch-Block nie aus. Das
+ * "bewusst unbegrenzte Retry-Verhalten" der Outbox (Ebene 1) meint eine
+ * unbegrenzte ANZAHL an Versuchen, nicht eine unbegrenzte Dauer je Versuch --
+ * ohne Timeout bricht genau diese Annahme: ein einziger hängender Versuch
+ * verhindert für immer, dass es überhaupt zu einem nächsten kommt. Länger als
+ * der 8s-Standard (der für einfache Lese-Anfragen gedacht ist, siehe dortiger
+ * Kommentar), damit eine Bestellung mit vielen Positionen auf langsamer
+ * Verbindung nicht unnötig vorzeitig abbricht.
  */
 export const submitOrder: SubmitOrderFn = async (orderId, lines, options = {}) => {
 	const context = options.context;
-	const res = await fetch(`${apiBase}/orders`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({
-			id: orderId,
-			tableId: context?.tableId,
-			waiterName: context?.waiterName ?? null,
-			lines: lines.map((line) => ({
-				id: line.lineId,
-				productId: line.productId,
-				name: line.name,
-				price: line.price,
-				qty: line.qty,
-				note: line.note ?? null
-			}))
-		})
-	});
+	const res = await fetchWithTimeout(
+		`${apiBase}/orders`,
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				id: orderId,
+				tableId: context?.tableId,
+				waiterName: context?.waiterName ?? null,
+				lines: lines.map((line) => ({
+					id: line.lineId,
+					productId: line.productId,
+					name: line.name,
+					price: line.price,
+					qty: line.qty,
+					note: line.note ?? null
+				}))
+			})
+		},
+		20000
+	);
 
 	if (!res.ok) {
 		throw new Error(`Server hat die Bestellung abgelehnt (${res.status})`);
