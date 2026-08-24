@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { fetchDevices, type AdminDevice } from '$lib/admin/api';
+	import Loading from '$lib/components/Loading.svelte';
 	import { deviceId, deviceName, setDeviceName } from '$lib/deviceId';
 	import { friendlyError } from '$lib/friendlyError';
 	import { startPolling } from '$lib/poll';
@@ -125,7 +126,7 @@
 		{/each}
 	</ul>
 {:else}
-	<p class="empty">Lädt…</p>
+	<Loading />
 {/if}
 
 <section class="eigenes-geraet">

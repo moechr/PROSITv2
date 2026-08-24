@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
-	import MessagesButton from '$lib/components/MessagesButton.svelte';
+	import Loading from '$lib/components/Loading.svelte';
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { fetchTableOverview, POLL_INTERVAL_MS, type TableOverview } from '$lib/orderstate/api';
@@ -78,7 +79,12 @@
 </script>
 
 <header class="topbar">
-	<MessagesButton />
+	<!-- Menü-Icon + Verbindungsnotch direkt in der Topbar statt fest
+	     schwebend darüber (hands-on gewünscht, 2026-08-25: "bei der
+	     bestellungsansicht soll das hamburgermenü/online anzeiger in die
+	     topbar rein um platz zu sparen") -- der frühere Nachrichten-Knopf
+	     entfällt, "Nachrichten" steht im selben Menü dahinter. -->
+	<AppMenuButton inline />
 	<h1>Tische</h1>
 </header>
 
@@ -141,7 +147,7 @@
 			<button onclick={() => catalog.retryNow()}>Erneut versuchen</button>
 		</div>
 	{:else if !catalog.loaded}
-		<p class="empty">Lädt…</p>
+		<Loading />
 	{:else if activeRoom}
 		{#each activeRoom.tables as table (table.id)}
 			{@const openTotal = overview[table.id]?.openTotal ?? 0}

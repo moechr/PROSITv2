@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import ErsatzSheet from '$lib/components/ErsatzSheet.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import TableOrderStatus from '$lib/components/TableOrderStatus.svelte';
@@ -196,6 +197,7 @@
 </script>
 
 <header class="topbar">
+	<AppMenuButton inline />
 	<h1>Meine Bestellungen</h1>
 </header>
 
@@ -362,6 +364,9 @@
 
 <style>
 	.topbar {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
 		padding: var(--space-4);
 	}
 

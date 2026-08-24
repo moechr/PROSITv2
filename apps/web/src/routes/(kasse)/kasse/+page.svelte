@@ -408,7 +408,11 @@
 		   schmaler als 24rem wird. */
 		grid-template-columns: 1fr minmax(24rem, 30rem);
 		align-items: start;
-		min-height: 100vh;
+		/* `(kasse)/+layout.svelte` reserviert oben `--chrome-height` für das
+		   fest positionierte Menü-Icon (padding-top auf `.page-offset`) --
+		   ohne den Abzug hier wäre diese Ansicht `--chrome-height` höher als
+		   der Viewport. */
+		min-height: calc(100vh - var(--chrome-height));
 	}
 
 	@media (max-width: 800px) {
@@ -539,13 +543,17 @@
 	/* Feste, immer sichtbare Bon-Spalte -- kein eigener Bildschirm-Schritt
 	   mehr, der das Produktraster ersetzt (Ebene 11, hands-on gemeldet,
 	   2026-08-09). `sticky` statt `position: fixed`, damit sie beim Scrollen
-	   des (potenziell langen) Produktrasters mitläuft, ohne mit dem
-	   Settings-FAB aus (kasse)/+layout.svelte zu kollidieren. */
+	   des (potenziell langen) Produktrasters mitläuft. `top: 0` bleibt
+	   unverändert richtig: `(kasse)/+layout.svelte` reserviert oben schon
+	   `--chrome-height` für das fest positionierte Menü-Icon
+	   (AppMenuButton.svelte), diese sticky-Spalte klebt also am oberen Rand
+	   ihres bereits versetzten Scroll-Containers, ohne mit dem Icon zu
+	   kollidieren. Gleicher Abzug bei der Höhe wie bei `.kasse-layout` oben. */
 	.ticket {
 		position: sticky;
 		top: 0;
 		align-self: start;
-		height: 100vh;
+		height: calc(100vh - var(--chrome-height));
 		overflow-y: auto;
 		display: flex;
 		flex-direction: column;

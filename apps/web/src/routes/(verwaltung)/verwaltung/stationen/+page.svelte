@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Loading from '$lib/components/Loading.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import {
 		createStation,
@@ -197,7 +198,7 @@
 	{/if}
 
 	{#if loading}
-		<p class="muted">Lädt…</p>
+		<Loading />
 	{:else}
 		<ul class="station-list">
 			{#each stations as station (station.id)}

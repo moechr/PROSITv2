@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { downloadOrdersCsv, fetchReportSummary, type ReportSummary } from '$lib/admin/api';
+	import GridCubeSpinner from '$lib/components/GridCubeSpinner.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import { LOW_STOCK_THRESHOLD } from '$lib/catalog.svelte';
 
@@ -74,7 +75,13 @@
 <section class="head-section">
 	<div class="head-row">
 		<h2>Auswertung</h2>
-		<button class="reload" onclick={load} disabled={loading}>{loading ? 'Lädt…' : 'Neu laden'}</button>
+		<button class="reload" onclick={load} disabled={loading}>
+			{#if loading}
+				<GridCubeSpinner /> Lädt…
+			{:else}
+				Neu laden
+			{/if}
+		</button>
 	</div>
 	<p class="hint">
 		Auf Abruf berechnet, kein Live-Update -- Stand vom letzten Laden.
@@ -299,6 +306,10 @@
 
 	.reload {
 		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-2);
 		min-height: var(--tap-min);
 		padding: 0 var(--space-4);
 		border-radius: var(--radius-sm);

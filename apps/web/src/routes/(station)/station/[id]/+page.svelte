@@ -2,6 +2,7 @@
 	import { get } from 'svelte/store';
 	import { page } from '$app/stores';
 	import { goto, replaceState } from '$app/navigation';
+	import GridCubeSpinner from '$lib/components/GridCubeSpinner.svelte';
 	import StationOpenOrders from '$lib/components/StationOpenOrders.svelte';
 	import StationSummary from '$lib/components/StationSummary.svelte';
 	import { catalog } from '$lib/catalog.svelte';
@@ -450,7 +451,13 @@
 		{:else if supervision}
 			<h1>Alle Stationen <span class="supervision-tag">Supervision</span></h1>
 		{:else}
-			<h1>{catalog.loaded ? catalog.stationLabel(stationId) : 'Lädt…'}</h1>
+			<h1>
+				{#if catalog.loaded}
+					{catalog.stationLabel(stationId)}
+				{:else}
+					<GridCubeSpinner /> Lädt…
+				{/if}
+			</h1>
 		{/if}
 		<div class="modeswitch">
 			{#each modes as m (m.id)}
@@ -566,7 +573,11 @@
 
 <style>
 	.station {
-		min-height: 100vh;
+		/* `(station)/+layout.svelte` reserviert oben `--chrome-height` für das
+		   fest positionierte Menü-Icon (padding-top auf `.page-offset`) --
+		   ohne den Abzug hier wäre diese Ansicht `--chrome-height` höher als
+		   der Viewport, sichtbar als permanenter Rest-Scroll. */
+		min-height: calc(100vh - var(--chrome-height));
 		transition: background-color 0.3s;
 	}
 
@@ -835,7 +846,11 @@
 		}
 
 		.station {
-			height: 100vh;
+			/* Gleicher Abzug wie oben (mobile Variante) -- hier zusätzlich mit
+			   `overflow: hidden` kombiniert, ohne den Abzug wäre der
+			   überschüssige Rest nicht nur sichtbarer Scroll, sondern
+			   abgeschnittener, unerreichbarer Inhalt. */
+			height: calc(100vh - var(--chrome-height));
 			display: flex;
 			flex-direction: column;
 			overflow: hidden;

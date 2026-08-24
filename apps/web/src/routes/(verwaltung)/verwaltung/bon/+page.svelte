@@ -1,5 +1,6 @@
 <script lang="ts">
 	import BonBlockEditor from '$lib/components/BonBlockEditor.svelte';
+	import Loading from '$lib/components/Loading.svelte';
 	import SpeicherLeiste from '$lib/components/SpeicherLeiste.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import {
@@ -130,7 +131,7 @@
 {/if}
 
 {#if loading}
-	<p class="muted">Lädt…</p>
+	<Loading />
 {:else}
 	<div class="layout">
 		<form class="fields" onsubmit={(e) => (e.preventDefault(), save())}>
@@ -272,10 +273,6 @@
 		font-weight: 400;
 	}
 
-
-	.muted {
-		color: var(--color-text-muted);
-	}
 
 	.error {
 		color: var(--color-crit);

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { catalog, type Table } from '$lib/catalog.svelte';
+	import Loading from '$lib/components/Loading.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import { bulkCreateTables, createRoom, createTable, deleteRoom, deleteTable, renameRoom, updateTable } from '$lib/admin/api';
 
@@ -252,7 +253,7 @@
 	{/if}
 
 	{#if !catalog.loaded}
-		<p class="muted">Lädt…</p>
+		<Loading />
 	{:else}
 		<div class="create-forms">
 			<form class="create-form" onsubmit={(e) => (e.preventDefault(), addRoom())}>

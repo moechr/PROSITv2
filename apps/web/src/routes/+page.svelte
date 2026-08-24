@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Button from '$lib/components/Button.svelte';
+	import Loading from '$lib/components/Loading.svelte';
 	import { fetchStaff, type AdminStaff, type Ansicht } from '$lib/admin/api';
 	import { friendlyError } from '$lib/friendlyError';
 	import { session } from '$lib/session.svelte';
@@ -138,7 +139,7 @@
 	<label class="field">
 		<span>Personal</span>
 		{#if loading}
-			<p class="muted">Lädt…</p>
+			<Loading />
 		{:else if staff.length > 0}
 			<select value={userId} onchange={(e) => selectPerson(e.currentTarget.value)}>
 				{#each staff as person (person.id)}
@@ -209,13 +210,6 @@
 		color: var(--color-text-muted);
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
-	}
-
-	.muted {
-		margin: 0;
-		text-transform: none;
-		letter-spacing: normal;
-		font-weight: 400;
 	}
 
 	.hint {

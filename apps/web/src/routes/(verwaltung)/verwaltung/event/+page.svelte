@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { friendlyError } from '$lib/friendlyError';
+	import Loading from '$lib/components/Loading.svelte';
 	import SpeicherLeiste from '$lib/components/SpeicherLeiste.svelte';
 	import { fetchEvent, saveEvent, type AdminEvent } from '$lib/admin/api';
 
@@ -144,119 +145,149 @@
 	{/if}
 
 	{#if loading}
-		<p class="muted">Lädt…</p>
+		<Loading />
 	{:else}
 		<form class="event-form" onsubmit={(e) => (e.preventDefault(), save())}>
 			<label class="field">
 				Name
 				<input type="text" bind:value={name} required />
 			</label>
-			<label class="checkbox-field">
-				<input type="checkbox" bind:checked={sofortabrechnungEnabled} />
-				Sofortabrechnung
-			</label>
-			<p class="field-hint">
-				Gilt für alle Tische: Zahldialog poppt nach jeder gesendeten Bestellung automatisch auf, statt nur manuell aus dem
-				Tisch-Status heraus.
-			</p>
 
-			<label class="checkbox-field">
-				<input type="checkbox" bind:checked={tipAsChangeEnabled} />
-				Rückgeld darf als Trinkgeld verbucht werden
-			</label>
-			<p class="field-hint">Blendet im Zahldialog die Option "Gast lässt das Rückgeld als Trinkgeld da" ein.</p>
+			<!-- 2-spaltiges Grid ab 900px (gleiches Muster wie bon/+page.svelte)
+			     statt einer einzigen langen Kette -- auf einem breiten
+			     Desktop-Bildschirm blieb sonst der Großteil der Fläche neben
+			     dieser Liste ungenutzt (hands-on gemeldet, 2026-08-24). Jeder
+			     Schalter samt Erklärtext steckt in einer eigenen `.toggle`-Karte,
+			     das macht die Liste bei zwei Spalten weiterhin klar
+			     scannbar statt einer durchlaufenden Wand aus Text. -->
+			<div class="toggle-grid">
+				<div class="toggle">
+					<label class="checkbox-field">
+						<input type="checkbox" bind:checked={sofortabrechnungEnabled} />
+						Sofortabrechnung
+					</label>
+					<p class="field-hint">
+						Gilt für alle Tische: Zahldialog poppt nach jeder gesendeten Bestellung automatisch auf, statt nur manuell aus dem
+						Tisch-Status heraus.
+					</p>
+				</div>
 
-			<label class="checkbox-field">
-				<input type="checkbox" bind:checked={confirmBeforePayment} />
-				Bestätigung vor dem Kassieren
-			</label>
-			<p class="field-hint">
-				Zeigt vor "Als bezahlt markieren" eine kurze Rückfrage mit dem Betrag -- gegen Fehltipps beim schnellen Kassieren.
-			</p>
+				<div class="toggle">
+					<label class="checkbox-field">
+						<input type="checkbox" bind:checked={tipAsChangeEnabled} />
+						Rückgeld darf als Trinkgeld verbucht werden
+					</label>
+					<p class="field-hint">Blendet im Zahldialog die Option "Gast lässt das Rückgeld als Trinkgeld da" ein.</p>
+				</div>
 
-			<label class="checkbox-field">
-				<input type="checkbox" bind:checked={graceHoldEnabled} />
-				Kurze Halte-Pause vor dem Nachrücken
-			</label>
-			<p class="field-hint">
-				Testweise -- verzögert, dass eine abgeschlossene Position in "Offene Bestellungen" sofort verschwindet, gegen
-				Fehltipps beim schnellen Abarbeiten.
-			</p>
+				<div class="toggle">
+					<label class="checkbox-field">
+						<input type="checkbox" bind:checked={confirmBeforePayment} />
+						Bestätigung vor dem Kassieren
+					</label>
+					<p class="field-hint">
+						Zeigt vor "Als bezahlt markieren" eine kurze Rückfrage mit dem Betrag -- gegen Fehltipps beim schnellen Kassieren.
+					</p>
+				</div>
 
-			<label class="checkbox-field">
-				<input type="checkbox" bind:checked={keepUnprintedVisible} />
-				Unbedruckte Positionen bleiben sichtbar
-			</label>
-			<p class="field-hint">
-				Eine abgeschlossene Position bleibt in „Offene Bestellungen" stehen, bis ihr Bon <strong>bestätigt gedruckt</strong>
-				ist. Kommt keiner — Drucker aus, keiner zugeordnet, Auftrag zu alt —, steht sie weiterhin da, mit dem Grund und
-				einem Knopf zum Nachdrucken. Ohne diese Einstellung verschwindet sie sofort, und niemand merkt es, wenn kein Papier
-				kam.
-			</p>
-			<p class="field-hint">
-				Voraussetzung ist, dass wirklich gedruckt wird: ohne angeschlossenen Drucker wird die Liste nie leer.
-			</p>
+				<div class="toggle">
+					<label class="checkbox-field">
+						<input type="checkbox" bind:checked={graceHoldEnabled} />
+						Kurze Halte-Pause vor dem Nachrücken
+					</label>
+					<p class="field-hint">
+						Testweise -- verzögert, dass eine abgeschlossene Position in "Offene Bestellungen" sofort verschwindet, gegen
+						Fehltipps beim schnellen Abarbeiten.
+					</p>
+				</div>
 
-			<label class="checkbox-field">
-				<input type="checkbox" bind:checked={direktverkaufEnabled} />
-				Direktverkauf (Bon-Verkauf)
-			</label>
-			<p class="field-hint">
-				Blendet in der Bedienung eine eigene Kasse ein: Artikel wählen, sofort kassieren, Bon mit Nummer drucken -- der
-				Gast holt sich die Ware damit an der zuständigen Ausgabestelle ab, ohne dass dort Geld fließt.
-			</p>
+				<div class="toggle">
+					<label class="checkbox-field">
+						<input type="checkbox" bind:checked={keepUnprintedVisible} />
+						Unbedruckte Positionen bleiben sichtbar
+					</label>
+					<p class="field-hint">
+						Eine abgeschlossene Position bleibt in „Offene Bestellungen" stehen, bis ihr Bon <strong>bestätigt gedruckt</strong>
+						ist. Kommt keiner — Drucker aus, keiner zugeordnet, Auftrag zu alt —, steht sie weiterhin da, mit dem Grund und
+						einem Knopf zum Nachdrucken. Ohne diese Einstellung verschwindet sie sofort, und niemand merkt es, wenn kein Papier
+						kam.
+					</p>
+					<p class="field-hint">
+						Voraussetzung ist, dass wirklich gedruckt wird: ohne angeschlossenen Drucker wird die Liste nie leer.
+					</p>
+				</div>
 
-			<label class="checkbox-field">
-				<input type="checkbox" bind:checked={prioritizeDirektverkauf} />
-				Direktverkäufe zuerst abarbeiten
-			</label>
-			<p class="field-hint">
-				Beim Direktverkauf steht der Gast vor der Ausgabe und wartet, während eine Tischbestellung erst noch ausgetragen
-				wird. Mit dieser Einstellung nimmt „1×" in „Insgesamt herzustellen" innerhalb einer Position zuerst die
-				Direktverkäufe, danach wie gewohnt nach Eingang. Aus bedeutet: streng nach Eingang, egal woher.
-			</p>
+				<div class="toggle">
+					<label class="checkbox-field">
+						<input type="checkbox" bind:checked={direktverkaufEnabled} />
+						Direktverkauf (Bon-Verkauf)
+					</label>
+					<p class="field-hint">
+						Blendet in der Bedienung eine eigene Kasse ein: Artikel wählen, sofort kassieren, Bon mit Nummer drucken -- der
+						Gast holt sich die Ware damit an der zuständigen Ausgabestelle ab, ohne dass dort Geld fließt.
+					</p>
+				</div>
 
-			<!-- Bewusst kein Ja/Nein-Haken, sondern zwei benannte Wege (hands-on
-			     gewünscht, 2026-08-13): beide sind gleichwertig, welcher der
-			     schnellere ist, hängt am Aufbau. Ein Haken "Zahlenfeld an"
-			     würde einen davon zur Ausnahme erklären. -->
-			<span class="checkbox-field">Tischauswahl öffnet mit</span>
-			<div class="radio-row">
-				<label class="radio-field">
-					<input type="radio" value="liste" bind:group={tableEntryMode} />
-					Tischliste
-				</label>
-				<label class="radio-field">
-					<input type="radio" value="nummer" bind:group={tableEntryMode} />
-					Zahlenfeld
-				</label>
+				<div class="toggle">
+					<label class="checkbox-field">
+						<input type="checkbox" bind:checked={prioritizeDirektverkauf} />
+						Direktverkäufe zuerst abarbeiten
+					</label>
+					<p class="field-hint">
+						Beim Direktverkauf steht der Gast vor der Ausgabe und wartet, während eine Tischbestellung erst noch ausgetragen
+						wird. Mit dieser Einstellung nimmt „1×" in „Insgesamt herzustellen" innerhalb einer Position zuerst die
+						Direktverkäufe, danach wie gewohnt nach Eingang. Aus bedeutet: streng nach Eingang, egal woher.
+					</p>
+				</div>
+
+				<div class="toggle">
+					<!-- Bewusst kein Ja/Nein-Haken, sondern zwei benannte Wege (hands-on
+					     gewünscht, 2026-08-13): beide sind gleichwertig, welcher der
+					     schnellere ist, hängt am Aufbau. Ein Haken "Zahlenfeld an"
+					     würde einen davon zur Ausnahme erklären. -->
+					<span class="checkbox-field">Tischauswahl öffnet mit</span>
+					<div class="radio-row">
+						<label class="radio-field">
+							<input type="radio" value="liste" bind:group={tableEntryMode} />
+							Tischliste
+						</label>
+						<label class="radio-field">
+							<input type="radio" value="nummer" bind:group={tableEntryMode} />
+							Zahlenfeld
+						</label>
+					</div>
+					<p class="field-hint">
+						In einem Zelt mit vielen durchnummerierten Tischen ist die Nummer schneller getippt als in einer Liste gesucht;
+						bei wenigen, benannten Tischen ist die Liste schneller und verzeihender. Der jeweils andere Weg bleibt immer
+						erreichbar -- die Einstellung entscheidet nur, was beim Öffnen schon offen ist.
+					</p>
+				</div>
+
+				<div class="toggle">
+					<label class="checkbox-field">
+						<input type="checkbox" bind:checked={showPrepTimeOnMenu} />
+						Geschätzte Zubereitungsdauer an der Artikel-Kachel zeigen
+					</label>
+					<p class="field-hint">
+						Nur bei Artikeln, für die sich schon ein Mittelwert gebildet hat ("dauert normalerweise ~X Min"). Wer danach
+						gefragt wird, wird es beim Bestellen gefragt, nicht erst hinterher -- die Statusansicht zeigt die Schätzung
+						weiterhin unabhängig von dieser Einstellung.
+					</p>
+				</div>
+
+				<div class="toggle">
+					<label class="checkbox-field">
+						<input type="checkbox" bind:checked={allowOversell} />
+						Ausverkauftes trotzdem bestellbar
+					</label>
+					<p class="field-hint">
+						Der gezählte Bestand stimmt selten genau: jemand holt eine Kiste, ohne sie zu buchen, oder der Anfangsbestand war
+						geschätzt. Mit dieser Einstellung wird trotzdem gebucht, statt die Position als ausverkauft abzulehnen. Der
+						Bestand läuft dabei ins Minus -- „−3“ heißt dann „drei mehr verkauft als gezählt“ und ist genau der Hinweis, den
+						die Nachzählung braucht.
+					</p>
+				</div>
 			</div>
-			<p class="field-hint">
-				In einem Zelt mit vielen durchnummerierten Tischen ist die Nummer schneller getippt als in einer Liste gesucht;
-				bei wenigen, benannten Tischen ist die Liste schneller und verzeihender. Der jeweils andere Weg bleibt immer
-				erreichbar -- die Einstellung entscheidet nur, was beim Öffnen schon offen ist.
-			</p>
-
-			<label class="checkbox-field">
-				<input type="checkbox" bind:checked={showPrepTimeOnMenu} />
-				Geschätzte Zubereitungsdauer an der Artikel-Kachel zeigen
-			</label>
-			<p class="field-hint">
-				Nur bei Artikeln, für die sich schon ein Mittelwert gebildet hat ("dauert normalerweise ~X Min"). Wer danach
-				gefragt wird, wird es beim Bestellen gefragt, nicht erst hinterher -- die Statusansicht zeigt die Schätzung
-				weiterhin unabhängig von dieser Einstellung.
-			</p>
-
-			<label class="checkbox-field">
-				<input type="checkbox" bind:checked={allowOversell} />
-				Ausverkauftes trotzdem bestellbar
-			</label>
-			<p class="field-hint">
-				Der gezählte Bestand stimmt selten genau: jemand holt eine Kiste, ohne sie zu buchen, oder der Anfangsbestand war
-				geschätzt. Mit dieser Einstellung wird trotzdem gebucht, statt die Position als ausverkauft abzulehnen. Der
-				Bestand läuft dabei ins Minus -- „−3“ heißt dann „drei mehr verkauft als gezählt“ und ist genau der Hinweis, den
-				die Nachzählung braucht.
-			</p>
 
 			<!-- Bleibt an der gewohnten Stelle (und für Enter im Formular); der
 			     mitlaufende Knopf steckt in der Leiste unten. -->
@@ -297,10 +328,6 @@
 		color: var(--color-text-muted);
 	}
 
-	.muted {
-		color: var(--color-text-muted);
-	}
-
 	.error {
 		color: var(--color-crit);
 		font-weight: 600;
@@ -309,8 +336,7 @@
 	.event-form {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
-		max-width: 24rem;
+		gap: var(--space-4);
 	}
 
 	.field {
@@ -320,6 +346,10 @@
 		font-size: 0.85rem;
 		font-weight: 600;
 		color: var(--color-text-muted);
+		/* Nur das Namensfeld bleibt schmal -- die Breitenbegrenzung stand
+		   früher am ganzen `.event-form` und quetschte damit auch das
+		   Schalter-Grid darunter auf dieselbe schmale Spalte. */
+		max-width: 24rem;
 	}
 
 	.field input {
@@ -329,6 +359,34 @@
 		border: 1px solid var(--color-border);
 		font: inherit;
 		color: var(--color-text);
+	}
+
+	/* Ein-/zweispaltig je nach Platz (identisches Muster wie bon/+page.svelte
+	   -- dort schon gegen dasselbe Problem einer zu schmalen Desktop-Spalte
+	   eingeführt). */
+	.toggle-grid {
+		display: grid;
+		grid-template-columns: 1fr;
+		gap: var(--space-4);
+	}
+
+	@media (min-width: 900px) {
+		.toggle-grid {
+			grid-template-columns: 1fr 1fr;
+		}
+	}
+
+	/* Jeder Schalter als eigene kleine Karte statt loser Zeilen -- bei zwei
+	   Spalten sonst schwer auseinanderzuhalten, welcher Erklärtext zu
+	   welchem Haken gehört. */
+	.toggle {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		padding: var(--space-3);
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
 	}
 
 	.checkbox-field {
@@ -350,7 +408,6 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2) var(--space-4);
-		margin-top: calc(var(--space-2) * -1);
 	}
 
 	.radio-field {
@@ -367,7 +424,7 @@
 	}
 
 	.field-hint {
-		margin: calc(var(--space-1) * -1) 0 0;
+		margin: 0;
 		font-size: 0.8rem;
 		color: var(--color-text-muted);
 	}

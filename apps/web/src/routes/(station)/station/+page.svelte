@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import ListRow from '$lib/components/ListRow.svelte';
+	import Loading from '$lib/components/Loading.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { SUPERVISION_STATION_ID } from '$lib/orderstate/api';
 
@@ -28,7 +29,7 @@
 			<button onclick={() => goto('/')}>Zurück zur Anmeldung</button>
 		</div>
 	{:else if !catalog.loaded}
-		<p class="empty">Lädt…</p>
+		<Loading />
 	{:else if catalog.stations.length === 0}
 		<p class="empty">Keine Ausgabestellen konfiguriert.</p>
 	{:else}

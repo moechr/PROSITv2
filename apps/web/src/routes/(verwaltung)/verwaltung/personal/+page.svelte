@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Loading from '$lib/components/Loading.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import {
 		createStaff,
@@ -177,7 +178,7 @@
 	{/if}
 
 	{#if loading}
-		<p class="muted">Lädt…</p>
+		<Loading />
 	{:else}
 		<ul class="staff-list">
 			{#each staff as person (person.id)}

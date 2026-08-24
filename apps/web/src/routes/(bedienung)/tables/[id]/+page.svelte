@@ -2,11 +2,11 @@
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
 	import { browser } from '$app/environment';
+	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
 	import ErsatzSheet from '$lib/components/ErsatzSheet.svelte';
 	import LineEditor from '$lib/components/LineEditor.svelte';
-	import MessagesButton from '$lib/components/MessagesButton.svelte';
 	import PaymentDialog from '$lib/components/PaymentDialog.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import TableOrderStatus from '$lib/components/TableOrderStatus.svelte';
@@ -340,7 +340,13 @@
 	     belegen. -->
 	<div class="sticky-head">
 		<header class="topbar">
-		<MessagesButton />
+		<!-- Menü-Icon + Verbindungsnotch direkt in der Topbar statt fest
+		     schwebend darüber (hands-on gewünscht, 2026-08-25: "bei der
+		     bestellungsansicht soll das hamburgermenü/online anzeiger in die
+		     topbar rein um platz zu sparen") -- der frühere
+		     Nachrichten-Knopf entfällt, "Nachrichten" steht im selben Menü
+		     dahinter. -->
+		<AppMenuButton inline />
 		<button class="back" onclick={() => goto('/tables')} aria-label="Zurück">&#8617;</button>
 		<button
 			class="icon-toggle status-toggle"

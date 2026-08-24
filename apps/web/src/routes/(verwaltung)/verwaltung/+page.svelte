@@ -2,6 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { clockSync } from '$lib/clockSync.svelte';
+	import Loading from '$lib/components/Loading.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import {
 		ackPrintJob,
@@ -376,7 +377,7 @@
 	{/if}
 
 	{#if loading}
-		<p class="muted">Lädt…</p>
+		<Loading />
 	{:else}
 		<ul class="instance-list">
 			{#each instances as instance (instance.id)}
@@ -469,7 +470,7 @@
 								<p class="error">{queueError}</p>
 							{/if}
 							{#if queueLoading}
-								<p class="muted">Lädt…</p>
+								<Loading />
 							{:else if queueJobs.length === 0}
 								<p class="muted">Nichts in der Warteschlange.</p>
 							{:else}
@@ -567,7 +568,7 @@
 <section>
 	<h2>Zuordnung je Ausgabestelle</h2>
 	{#if !catalog.loaded}
-		<p class="muted">Lädt…</p>
+		<Loading />
 	{:else}
 		{#if unassignedStations.length > 0}
 			<!-- Nur wenn es überhaupt Drucker gibt: ohne angelegte Instanz ist
@@ -619,7 +620,7 @@
 		{/if}
 
 		{#if !posEvent}
-			<p class="muted">Lädt…</p>
+			<Loading />
 		{:else}
 			<div class="pos-kasse-settings">
 				<label class="pos-field">

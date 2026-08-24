@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { fetchProductsAdmin, updateProduct, type AdminProduct } from '$lib/admin/api';
+	import Loading from '$lib/components/Loading.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 
@@ -124,7 +125,7 @@
 	</div>
 
 	{#if loading}
-		<p class="muted">Lädt…</p>
+		<Loading />
 	{:else if products.length === 0}
 		<p class="muted">Keine bestellbaren Produkte vorhanden.</p>
 	{:else}

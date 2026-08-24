@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Loading from '$lib/components/Loading.svelte';
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
 	import ProductEditor from '$lib/components/admin/ProductEditor.svelte';
 	import {
@@ -430,7 +431,7 @@
 	{/if}
 
 	{#if loading}
-		<p class="muted">Lädt…</p>
+		<Loading />
 	{:else if orderableProducts.length === 0}
 		<p class="muted">Noch keine Produkte angelegt.</p>
 	{:else}
