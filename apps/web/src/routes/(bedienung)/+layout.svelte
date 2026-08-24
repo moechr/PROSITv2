@@ -74,8 +74,8 @@
 	}
 
 	/* Sichtbare Trennung zwischen den beiden Menü-Tabs. Das frühere dritte
-	   Element (Einstellungs-Icon) sitzt jetzt fest oben links
-	   (AppMenuButton.svelte, hands-on gemeldet 2026-08-24) statt hier im
+	   Element (Einstellungs-Icon) sitzt jetzt in der Topbar jeder Seite
+	   (AppMenuButton.svelte, hands-on gemeldet 2026-08-24/25) statt hier im
 	   Bottom-Nav -- es "sprang" sonst zwischen den Ansichten. */
 	.bottom-nav a + a {
 		border-left: 1px solid var(--color-border);

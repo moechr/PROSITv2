@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import BanknoteSuggestions from '$lib/components/BanknoteSuggestions.svelte';
 	import LineEditor from '$lib/components/LineEditor.svelte';
 	import MessagesButton from '$lib/components/MessagesButton.svelte';
@@ -237,6 +238,7 @@
 <div class="kasse-layout">
 	<section class="products">
 		<header class="topbar">
+			<AppMenuButton />
 			<MessagesButton />
 			<button class="back" onclick={() => goto('/tables')} aria-label="Zurück">&#8617;</button>
 			<h1>POS-Kasse</h1>
@@ -408,11 +410,7 @@
 		   schmaler als 24rem wird. */
 		grid-template-columns: 1fr minmax(24rem, 30rem);
 		align-items: start;
-		/* `(kasse)/+layout.svelte` reserviert oben `--chrome-height` für das
-		   fest positionierte Menü-Icon (padding-top auf `.page-offset`) --
-		   ohne den Abzug hier wäre diese Ansicht `--chrome-height` höher als
-		   der Viewport. */
-		min-height: calc(100vh - var(--chrome-height));
+		min-height: 100vh;
 	}
 
 	@media (max-width: 800px) {
@@ -543,17 +541,12 @@
 	/* Feste, immer sichtbare Bon-Spalte -- kein eigener Bildschirm-Schritt
 	   mehr, der das Produktraster ersetzt (Ebene 11, hands-on gemeldet,
 	   2026-08-09). `sticky` statt `position: fixed`, damit sie beim Scrollen
-	   des (potenziell langen) Produktrasters mitläuft. `top: 0` bleibt
-	   unverändert richtig: `(kasse)/+layout.svelte` reserviert oben schon
-	   `--chrome-height` für das fest positionierte Menü-Icon
-	   (AppMenuButton.svelte), diese sticky-Spalte klebt also am oberen Rand
-	   ihres bereits versetzten Scroll-Containers, ohne mit dem Icon zu
-	   kollidieren. Gleicher Abzug bei der Höhe wie bei `.kasse-layout` oben. */
+	   des (potenziell langen) Produktrasters mitläuft. */
 	.ticket {
 		position: sticky;
 		top: 0;
 		align-self: start;
-		height: calc(100vh - var(--chrome-height));
+		height: 100vh;
 		overflow-y: auto;
 		display: flex;
 		flex-direction: column;

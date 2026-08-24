@@ -84,7 +84,7 @@
 	     bestellungsansicht soll das hamburgermenü/online anzeiger in die
 	     topbar rein um platz zu sparen") -- der frühere Nachrichten-Knopf
 	     entfällt, "Nachrichten" steht im selben Menü dahinter. -->
-	<AppMenuButton inline />
+	<AppMenuButton />
 	<h1>Tische</h1>
 </header>
 

@@ -7,9 +7,10 @@
 
 	// Vereinheitlicht mit (bedienung)/(station)/(kasse): dasselbe Menü-Icon
 	// (AppMenuButton.svelte) öffnet überall dasselbe SettingsSheet
-	// (Ansichtswechsel, Einstellungen, Abmelden) -- jetzt fest oben links,
-	// nicht mehr hier im Kopfbereich verankert (hands-on gemeldet,
-	// 2026-08-24: "das hamburger menü springt in den einzelnen ansichten").
+	// (Ansichtswechsel, Einstellungen, Abmelden). Sitzt seit 2026-08-25
+	// direkt in dieser Topbar, nicht mehr fest schwebend (hands-on
+	// gewünscht: "das hamburgermenü kann eigentlich immer in die topbar -
+	// nicht nur in der bestellansicht").
 
 	// Reihenfolge nach Häufigkeit während des Fests: Speisekarte (Bestand
 	// live nachjustieren) zuerst, "einmalig vor dem Fest eingerichtet und
@@ -49,11 +50,10 @@
 	];
 </script>
 
-<AppMenuButton />
-
 <AnsichtSperre view="verwaltung" titel="Verwaltung">
 	<div class="shell">
 		<header class="topbar">
+			<AppMenuButton />
 			<h1>Verwaltung</h1>
 		</header>
 
@@ -76,13 +76,12 @@
 <style>
 	.shell {
 		min-height: 100vh;
-		/* Reserviert Platz für das fest positionierte Menü-Icon oben links
-		   (AppMenuButton.svelte) -- vorher stand hier stattdessen "Verwaltung"
-		   direkt unter dem Icon. */
-		padding-top: var(--chrome-height);
 	}
 
 	.topbar {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
 		padding: var(--space-4);
 	}
 

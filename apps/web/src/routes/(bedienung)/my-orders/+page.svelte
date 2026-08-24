@@ -197,7 +197,7 @@
 </script>
 
 <header class="topbar">
-	<AppMenuButton inline />
+	<AppMenuButton />
 	<h1>Meine Bestellungen</h1>
 </header>
 

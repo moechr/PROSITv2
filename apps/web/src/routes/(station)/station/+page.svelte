@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import ListRow from '$lib/components/ListRow.svelte';
 	import Loading from '$lib/components/Loading.svelte';
 	import { catalog } from '$lib/catalog.svelte';
@@ -16,6 +17,7 @@
 </script>
 
 <header class="topbar">
+	<AppMenuButton />
 	<h1>Ausgabestelle wählen</h1>
 </header>
 
@@ -46,6 +48,9 @@
 
 <style>
 	.topbar {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
 		padding: var(--space-4);
 	}
 

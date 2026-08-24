@@ -346,7 +346,7 @@
 		     topbar rein um platz zu sparen") -- der frühere
 		     Nachrichten-Knopf entfällt, "Nachrichten" steht im selben Menü
 		     dahinter. -->
-		<AppMenuButton inline />
+		<AppMenuButton />
 		<button class="back" onclick={() => goto('/tables')} aria-label="Zurück">&#8617;</button>
 		<button
 			class="icon-toggle status-toggle"

@@ -2,6 +2,7 @@
 	import { get } from 'svelte/store';
 	import { page } from '$app/stores';
 	import { goto, replaceState } from '$app/navigation';
+	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import GridCubeSpinner from '$lib/components/GridCubeSpinner.svelte';
 	import StationOpenOrders from '$lib/components/StationOpenOrders.svelte';
 	import StationSummary from '$lib/components/StationSummary.svelte';
@@ -432,33 +433,36 @@
 
 <div class="station" class:flash>
 	<header class="topbar">
-		{#if catalog.loaded && catalog.stations.length > 1}
-			<label class="station-switch">
-				<span class="sr-only">Ausgabestelle wechseln</span>
-				<select value={stationId} onchange={switchStation}>
-					{#each catalog.stations as s (s.id)}
-						<option value={s.id}>{s.name}</option>
-					{/each}
-					<!-- Supervision (Ebene 11, hands-on gemeldet, 2026-08-08): alle
-					     Stationen kombiniert, direkt aus dem Umschalter erreichbar wie
-					     jede echte Station. -->
-					<option value={SUPERVISION_STATION_ID}>Alle Stationen (Supervision)</option>
-				</select>
-				<svg class="chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-					<path d="m6 9 6 6 6-6" />
-				</svg>
-			</label>
-		{:else if supervision}
-			<h1>Alle Stationen <span class="supervision-tag">Supervision</span></h1>
-		{:else}
-			<h1>
-				{#if catalog.loaded}
-					{catalog.stationLabel(stationId)}
-				{:else}
-					<GridCubeSpinner /> Lädt…
-				{/if}
-			</h1>
-		{/if}
+		<div class="title-group">
+			<AppMenuButton />
+			{#if catalog.loaded && catalog.stations.length > 1}
+				<label class="station-switch">
+					<span class="sr-only">Ausgabestelle wechseln</span>
+					<select value={stationId} onchange={switchStation}>
+						{#each catalog.stations as s (s.id)}
+							<option value={s.id}>{s.name}</option>
+						{/each}
+						<!-- Supervision (Ebene 11, hands-on gemeldet, 2026-08-08): alle
+						     Stationen kombiniert, direkt aus dem Umschalter erreichbar wie
+						     jede echte Station. -->
+						<option value={SUPERVISION_STATION_ID}>Alle Stationen (Supervision)</option>
+					</select>
+					<svg class="chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="m6 9 6 6 6-6" />
+					</svg>
+				</label>
+			{:else if supervision}
+				<h1>Alle Stationen <span class="supervision-tag">Supervision</span></h1>
+			{:else}
+				<h1>
+					{#if catalog.loaded}
+						{catalog.stationLabel(stationId)}
+					{:else}
+						<GridCubeSpinner /> Lädt…
+					{/if}
+				</h1>
+			{/if}
+		</div>
 		<div class="modeswitch">
 			{#each modes as m (m.id)}
 				<button class:active={mode === m.id} onclick={() => setMode(m.id)}>{m.label}</button>
@@ -573,11 +577,7 @@
 
 <style>
 	.station {
-		/* `(station)/+layout.svelte` reserviert oben `--chrome-height` für das
-		   fest positionierte Menü-Icon (padding-top auf `.page-offset`) --
-		   ohne den Abzug hier wäre diese Ansicht `--chrome-height` höher als
-		   der Viewport, sichtbar als permanenter Rest-Scroll. */
-		min-height: calc(100vh - var(--chrome-height));
+		min-height: 100vh;
 		transition: background-color 0.3s;
 	}
 
@@ -611,6 +611,17 @@
 		flex-wrap: wrap;
 		gap: var(--space-3);
 		padding: var(--space-4);
+	}
+
+	/* Menü-Icon und Titel/Umschalter gehören zusammen an den linken Rand --
+	   ohne eigenen Wrapper würde `justify-content: space-between` auf der
+	   Topbar sie stattdessen als eigene, auseinandergezogene Blöcke
+	   behandeln (Menü ganz links, Titel in der Mitte, Modus-Umschalter
+	   rechts). */
+	.title-group {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
 	}
 
 	h1 {
@@ -846,11 +857,7 @@
 		}
 
 		.station {
-			/* Gleicher Abzug wie oben (mobile Variante) -- hier zusätzlich mit
-			   `overflow: hidden` kombiniert, ohne den Abzug wäre der
-			   überschüssige Rest nicht nur sichtbarer Scroll, sondern
-			   abgeschnittener, unerreichbarer Inhalt. */
-			height: calc(100vh - var(--chrome-height));
+			height: 100vh;
 			display: flex;
 			flex-direction: column;
 			overflow: hidden;

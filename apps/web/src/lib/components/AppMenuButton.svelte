@@ -4,28 +4,18 @@
 	import SettingsSheet from './SettingsSheet.svelte';
 
 	/**
-	 * Fest oben links, in JEDER Ansicht an derselben Stelle (hands-on
-	 * gemeldet, 2026-08-24: "das hamburger menü springt in den einzelnen
-	 * ansichten. das ist störend. Könnten wir es auf immer oben links
-	 * festlegen?") -- vorher: eigener Button je Layout an vier
-	 * verschiedenen Stellen (Bottom-Nav in der Bedienung, oben rechts in
-	 * Station/Kasse, im Kopfbereich der Verwaltung). Jetzt EIN gemeinsames
-	 * Bauteil, von allen vier `(bedienung|station|kasse|verwaltung)/
-	 * +layout.svelte` eingebunden -- jede dieser Ansichten reserviert dafür
-	 * oben `var(--chrome-height)` Platz (tokens.css), damit die fest
-	 * positionierte Leiste nichts verdeckt (u. a. gab es in
-	 * `tables/[id]/+page.svelte` bereits einen "Zurück"-Knopf genau an
-	 * dieser Stelle).
-	 *
-	 * `inline` (hands-on gewünscht, 2026-08-25: "bei der bestellungsansicht
-	 * soll das hamburgermenü/online anzeiger in die topbar rein um platz zu
-	 * sparen"): (bedienung) reserviert dafür keinen eigenen
-	 * `--chrome-height`-Platz mehr, sondern reiht diese Komponente direkt in
-	 * die eigene Topbar jeder Seite ein (Tische/Meine Bestellungen/
-	 * Tisch-Detail) -- spart die sonst ungenutzte Zeile darüber. Station/
-	 * Kasse/Verwaltung bleiben beim fest positionierten Standardfall.
+	 * Menü-Icon + Verbindungsnotch, überall an derselben Stelle: ganz vorn
+	 * (links) in der Topbar jeder Seite (hands-on gemeldet, 2026-08-24:
+	 * "das hamburger menü springt in den einzelnen ansichten. das ist
+	 * störend" -- erst fest oben links schwebend gelöst, dann 2026-08-25
+	 * zunächst nur für die Bestellansicht, direkt danach für alle Ansichten:
+	 * "das hamburgermenü kann eigentlich immer in die topbar - nicht nur in
+	 * der bestellansicht"). Reiht sich normal in die jeweils umgebende
+	 * Topbar ein (`display:flex`, kein `position:fixed` mehr) --
+	 * jede der vier `(bedienung|station|kasse|verwaltung)`-Ansichten bindet
+	 * diese Komponente als erstes Element ihrer eigenen Topbar ein, keine
+	 * separate Platzreservierung mehr nötig.
 	 */
-	let { inline = false }: { inline?: boolean } = $props();
 	let settingsOpen = $state(false);
 
 	/**
@@ -40,7 +30,7 @@
 	let online = $derived(connectionStatus.online && connectionStatus.sseConnected);
 </script>
 
-<div class="app-chrome" class:inline>
+<div class="app-chrome">
 	<button class="menu-btn" onclick={() => (settingsOpen = true)} aria-label="Menü">
 		<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			<path d="M4 6h16" />
@@ -69,20 +59,10 @@
 
 <style>
 	.app-chrome {
-		position: fixed;
-		top: var(--space-3);
-		left: var(--space-3);
-		z-index: 30;
 		display: flex;
 		align-items: center;
-		gap: var(--space-2);
-	}
-
-	/* Reiht sich stattdessen in die Topbar der aufrufenden Seite ein, statt
-	   frei zu schweben -- kein eigener `--chrome-height`-Platz nötig. */
-	.app-chrome.inline {
-		position: static;
 		flex-shrink: 0;
+		gap: var(--space-2);
 	}
 
 	.menu-btn {
