@@ -6,6 +6,7 @@ import { fileLogStream } from './logging/fileLog.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerBackupRoutes } from './routes/backup.js';
 import { registerBroadcastRoutes } from './routes/broadcasts.js';
+import { registerDemoRoutes } from './routes/demo.js';
 import { registerDirektverkaufRoutes } from './routes/direktverkauf.js';
 import { registerEventRoutes } from './routes/events.js';
 import { registerMenuRoutes } from './routes/menu.js';
@@ -94,6 +95,11 @@ export async function buildApp() {
 	registerBackupRoutes(app);
 	registerReportRoutes(app);
 	registerDirektverkaufRoutes(app);
+
+	// Nur auf einer Demo-/Vorführinstanz registriert (siehe routes/demo.ts) --
+	// auf einer echten Festival-Instanz existiert /demo/reset strukturell
+	// gar nicht, statt nur zur Laufzeit verboten zu sein.
+	if (process.env.DEMO_MODE === 'true') registerDemoRoutes(app);
 
 	return app;
 }

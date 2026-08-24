@@ -1,8 +1,16 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { apiBase } from '$lib/api';
 	import { catalog } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
-	import { fetchEventConfigExport, importEventConfig, type EventConfigExport, type ImportSummary } from '$lib/admin/api';
+	import {
+		fetchEvent,
+		fetchEventConfigExport,
+		importEventConfig,
+		resetDemoData,
+		type EventConfigExport,
+		type ImportSummary
+	} from '$lib/admin/api';
 
 	/**
 	 * Sicherung: Export/Import der kompletten Event-Konfiguration als
@@ -262,11 +270,79 @@
 			actionLogLoading = false;
 		}
 	}
+
+	/**
+	 * "Demodaten füllen" (Ebene 12, hands-on gewünscht 2026-08-24, siehe
+	 * apps/server/src/routes/demo.ts) -- löst den früheren nächtlichen
+	 * automatischen Reset aus `infra/demo-deploy.sh` ab, der einer noch
+	 * lokal wartenden Bestellung mitten in der Nacht den Tisch unter den
+	 * Füßen wegziehen konnte. Nur sichtbar auf einer Instanz mit
+	 * `DEMO_MODE=true` (`AdminEvent.demoModeEnabled`) -- auf einer echten
+	 * Festival-Instanz existiert `/demo/reset` serverseitig gar nicht erst,
+	 * dieser Abschnitt bliebe dort also ohnehin nur eine tote Schaltfläche;
+	 * separat per `fetchEvent()` geladen statt über `catalog.eventSettings`,
+	 * das dieses reine Deployment-Flag nicht an jedes Gerät im Saal
+	 * mitschleppen muss.
+	 */
+	let demoModeEnabled = $state(false);
+	let demoResetting = $state(false);
+	let demoResetError = $state<string | null>(null);
+	let demoResetResult = $state<string | null>(null);
+
+	onMount(async () => {
+		try {
+			const event = await fetchEvent();
+			demoModeEnabled = event.demoModeEnabled;
+		} catch {
+			// Kein Blocker für die restliche Seite -- der Knopf bleibt dann
+			// einfach ausgeblendet, alle anderen Abschnitte funktionieren
+			// unabhängig davon.
+		}
+	});
+
+	async function runDemoReset() {
+		if (!confirm('Das ERSETZT das komplette Demo-Fest (Speisekarte, Räume/Tische, Personal, Bestellhistorie) mit einem frischen Datensatz. Das kann nicht rückgängig gemacht werden. Fortfahren?')) {
+			return;
+		}
+		demoResetting = true;
+		demoResetError = null;
+		demoResetResult = null;
+		try {
+			const { summary } = await resetDemoData();
+			demoResetResult = summary;
+			await catalog.refreshCatalog();
+		} catch (err) {
+			demoResetError = friendlyError(err, 'Demodaten konnten nicht zurückgesetzt werden');
+		} finally {
+			demoResetting = false;
+		}
+	}
 </script>
 
 <svelte:head>
 	<title>Verwaltung · Sicherung</title>
 </svelte:head>
+
+{#if demoModeEnabled}
+	<section>
+		<h2>Demodaten füllen</h2>
+		<p class="hint warn">
+			Nur auf dieser Vorführinstanz sichtbar (DEMO_MODE). Ersetzt das komplette „Demo-Fest“ -- Speisekarte, Räume/Tische,
+			Personal, Bestellhistorie -- mit einem frischen Datensatz. Läuft nicht mehr automatisch nachts (früher
+			`infra/demo-deploy.sh`, abgeschafft: eine noch lokal wartende Bestellung verlor sonst mitten in der Nacht ihren
+			Tisch), sondern nur noch bewusst hier ausgelöst.
+		</p>
+		{#if demoResetError}
+			<p class="error">{demoResetError}</p>
+		{/if}
+		{#if demoResetResult}
+			<p class="result">{demoResetResult}</p>
+		{/if}
+		<button class="primary danger" onclick={runDemoReset} disabled={demoResetting}>
+			{demoResetting ? 'Wird zurückgesetzt…' : 'Demodaten füllen (ersetzt alles)'}
+		</button>
+	</section>
+{/if}
 
 <section>
 	<h2>Konfiguration exportieren</h2>

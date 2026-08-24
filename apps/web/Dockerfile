@@ -14,6 +14,16 @@ FROM node:20-alpine AS build
 WORKDIR /app
 ARG VITE_API_BASE_URL
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+# Gleiches Muster wie VITE_API_BASE_URL oben, gleicher Grund: der Build-Kontext
+# hier ist auf apps/web beschränkt (docker-compose.demo.yml), das Repo-`.git`
+# liegt außerhalb und ist innerhalb des Builds grundsätzlich nicht sichtbar --
+# egal, was in .dockerignore steht. `infra/demo-deploy.sh` ermittelt den SHA
+# deshalb VOR dem Build (voller Repo-Zugriff dort) und reicht ihn hier durch.
+# Ohne gesetztes ARG fällt vite.config.ts auf einen lokalen `git rev-parse`
+# zurück (im Container ohnehin wirkungslos mangels .git), zuletzt auf die
+# bisherige zeitbasierte Kennung.
+ARG GIT_SHA
+ENV GIT_SHA=${GIT_SHA}
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .

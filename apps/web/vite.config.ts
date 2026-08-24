@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 import { SvelteKitPWA } from '@vite-pwa/sveltekit';
@@ -7,8 +8,38 @@ import { SvelteKitPWA } from '@vite-pwa/sveltekit';
  * Eintrag keinen Inhalts-Hash im Namen -- ohne wechselnde Revision hielte ein
  * Gerät die Shell des ersten Builds für immer fest und lüde nach einem Update
  * Asset-Adressen, die es nicht mehr gibt.
+ *
+ * Bewusst UNABHÄNGIG von der sichtbaren Build-Kennung unten (auch wenn beide
+ * früher denselben Wert teilten): diese hier ist reine Workbox-Interna zum
+ * Cache-Busting, die Anzeige unten ist für Menschen. Zwei verschiedene
+ * Zwecke, die zufällig denselben Rohwert nutzten -- getrennt seit 2026-08-24,
+ * damit ein künftiger Eingriff an der Anzeige nicht versehentlich das
+ * Precaching mit ändert.
  */
 const shellRevision = Date.now().toString(36);
+
+/**
+ * Git-Commit dieses Builds, wenn ermittelbar -- sonst lässt sich am Gerät nie
+ * beantworten, welcher tatsächliche Code-Stand läuft, nur wie alt der Build
+ * ungefähr ist (hands-on hinterfragt, 2026-08-24: "warum wird beim stand der
+ * app nicht der verwendete release/commit mit angezeigt?"). Zwei Wege, weil
+ * ein Docker-Build-Kontext (`apps/web/Dockerfile`) das Repo-`.git`-Verzeichnis
+ * grundsätzlich nicht sieht, egal was in `.dockerignore` steht -- der SHA
+ * kommt dort stattdessen von AUSSEN rein (`infra/demo-deploy.sh` ermittelt
+ * ihn, reicht ihn als `--build-arg GIT_SHA` durch). Für einen lokalen/
+ * nativen Build (kein Docker) bleibt der direkte `git rev-parse`-Aufruf hier
+ * als Fallback -- schlägt nur fehl, wenn gar kein Git-Repo vorhanden ist
+ * (z. B. ein exportiertes Quell-Archiv ohne `.git`), dann bleibt nur noch die
+ * Zeitangabe.
+ */
+function gitSha(): string | null {
+	if (process.env.GIT_SHA) return process.env.GIT_SHA;
+	try {
+		return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+	} catch {
+		return null;
+	}
+}
 
 /**
  * Sichtbare Kennung dieses Builds (hands-on gewünscht, 2026-08-13: "ggfs.
@@ -16,11 +47,13 @@ const shellRevision = Date.now().toString(36);
  * sich am Gerät nicht beantworten, ob der neue Stand überhaupt angekommen ist
  * -- man sieht nur, dass etwas anders aussieht oder eben nicht.
  *
- * Zeitpunkt statt Zähler: er sagt zusätzlich, WIE alt der Stand ist, und
- * braucht keine gepflegte Versionsdatei, die im Zweifel niemand hochzählt.
+ * Zeitpunkt zusätzlich zum Commit: er sagt, WIE alt der Stand ist, ohne dass
+ * man den SHA erst nachschlagen müsste. Fällt der Commit mangels Git-Repo
+ * aus, bleibt wenigstens die bisherige `shellRevision` als grobe Kennung --
+ * besser als gar keine zweite Angabe.
  */
 const buildZeit = new Date();
-const buildKennung = `${buildZeit.toISOString().slice(0, 16).replace('T', ' ')} · ${shellRevision}`;
+const buildKennung = `${buildZeit.toISOString().slice(0, 16).replace('T', ' ')} · ${gitSha() ?? shellRevision}`;
 
 export default defineConfig({
 	define: {

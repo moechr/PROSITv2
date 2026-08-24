@@ -55,6 +55,11 @@ services:
     environment:
       DATABASE_URL: postgres://prosit:${DEMO_POSTGRES_PASSWORD}@postgres:5432/prosit
       PORT: 3000
+      # Schaltet routes/demo.ts frei ("Demodaten füllen" in der Verwaltung →
+      # Sicherung) -- NUR auf dieser Demo-Instanz gesetzt. Auf einer echten
+      # Festival-Instanz fehlt diese Zeile, der Endpunkt existiert dort
+      # deshalb strukturell gar nicht (siehe app.ts/routes/demo.ts).
+      DEMO_MODE: 'true'
     depends_on:
       postgres:
         condition: service_healthy
@@ -71,6 +76,12 @@ services:
         # nur den host-seitig veröffentlichten Port, ohne Portangabe würde
         # der Client sonst (falsch) Port 443 annehmen.
         VITE_API_BASE_URL: https://${DEMO_DOMAIN}:${DEMO_HTTPS_PORT:-8444}/api
+        # Von infra/demo-deploy.sh VOR dem Build ermittelt (`git rev-parse`,
+        # voller Repo-Zugriff dort) und hier nur durchgereicht -- der
+        # Build-Kontext ist auf apps/web beschränkt, sieht `.git` also nie
+        # (siehe Dockerfile-Kommentar). Ohne .env.demo-Eintrag leer, dann
+        # fällt vite.config.ts auf die bisherige zeitbasierte Kennung zurück.
+        GIT_SHA: ${GIT_SHA:-}
     restart: unless-stopped
     environment:
       PORT: 5183

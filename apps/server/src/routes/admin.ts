@@ -305,7 +305,12 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			tableEntryMode: event.table_entry_mode,
 			posKasseReceiptMode: event.pos_kasse_receipt_mode,
 			posKassePrintInstanceId: event.pos_kasse_print_instance_id,
-			showPrepTimeOnMenu: event.show_prep_time_on_menu
+			showPrepTimeOnMenu: event.show_prep_time_on_menu,
+			// Kein DB-Feld, keine Verwaltungs-Einstellung -- reine Server-Umgebungsvariable
+			// (siehe routes/demo.ts), deshalb hier nur ausgelesen statt in der obigen
+			// Query mitgeführt. Der Client braucht sie nur, um zu wissen, ob der
+			// "Demodaten füllen"-Knopf in der Sicherung-Seite überhaupt einen Sinn hat.
+			demoModeEnabled: process.env.DEMO_MODE === 'true'
 		});
 	});
 

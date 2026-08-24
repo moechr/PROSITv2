@@ -1,11 +1,18 @@
 #!/bin/sh
-# Nächtlicher Demo-Deploy + Datensatz-Reset (Ebene 12, siehe
-# docs/architecture.md) -- kombiniert in einem Job: erst den aktuellen
-# master-Stand ausrollen, danach garantiert einen sauberen Demo-Datensatz
-# ("Demo-Fest", getrennt vom lokalen Dev-/Produktivbetrieb). Als Synology
+# Nächtlicher Demo-Deploy (Ebene 12, siehe docs/architecture.md) -- rollt
+# ausschließlich Code aus (aktueller master-Stand). Als Synology
 # DSM-Aufgabenplaner-Skript gedacht (Systemsteuerung -> Aufgabenplaner ->
 # Erstellen -> Geplante Aufgabe -> Benutzerdefiniertes Skript), läuft aber
 # überall, wo `docker`/`docker compose`/`git` verfügbar sind.
+#
+# Fasst den Demo-Datensatz NICHT MEHR an (bis 2026-08-24 lief hier zusätzlich
+# `npm run seed`, jede Nacht um 03:00 Uhr) -- ein echter Vorfall zeigte, dass
+# das einer zu diesem Zeitpunkt noch lokal in der Outbox wartenden Bestellung
+# den Tisch unter den Füßen wegzog (der bestand danach nicht mehr, 404
+# "unknown_table"). Der Reset ist jetzt ein bewusster, manueller Schritt in
+# der Verwaltung ("Demodaten füllen", siehe apps/server/src/routes/demo.ts,
+# nur mit DEMO_MODE=true erreichbar) -- wer vor Ort ist, entscheidet, nicht
+# mehr eine Uhrzeit.
 #
 # Erwartet:
 #   - Dieses Repo ist bereits einmal geklont, REPO_DIR zeigt darauf.
@@ -13,8 +20,8 @@
 #     echten Werten gefüllt) -- NICHT eingecheckt, siehe .gitignore.
 #   - `docker compose` (v2 Plugin-Syntax) ist installiert.
 #
-# `set -e`: bricht bei jedem Fehlschlag sofort ab, statt z. B. mit einem
-# alten Code-Stand trotzdem den Datensatz zu resetten oder umgekehrt.
+# `set -e`: bricht bei jedem Fehlschlag sofort ab, statt z. B. mit einem nur
+# halb aktualisierten Code-Stand weiterzumachen.
 set -e
 
 REPO_DIR="${REPO_DIR:-/volume1/docker/prosit}"
@@ -27,6 +34,15 @@ echo "[demo-deploy] $(date -Iseconds) -- hole aktuellen master-Stand"
 git fetch origin master
 git reset --hard origin/master
 
+# Für die sichtbare Build-Kennung in der App (apps/web/vite.config.ts,
+# hands-on hinterfragt 2026-08-24: "warum wird beim stand der app nicht der
+# verwendete release/commit mit angezeigt?") -- der Docker-Build-Kontext von
+# web sieht `.git` nicht (auf apps/web beschränkt), deshalb hier VOR dem
+# Build ermittelt und per --build-arg durchgereicht (docker-compose.demo.yml
+# liest GIT_SHA aus der Umgebung).
+export GIT_SHA="$(git rev-parse --short HEAD)"
+echo "[demo-deploy] $(date -Iseconds) -- Commit ${GIT_SHA}"
+
 echo "[demo-deploy] $(date -Iseconds) -- baue Images neu und starte Stack"
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d --build --remove-orphans
 
@@ -37,9 +53,5 @@ docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T postgres \
 echo "[demo-deploy] $(date -Iseconds) -- Migrationen"
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T server \
 	npm run migrate
-
-echo "[demo-deploy] $(date -Iseconds) -- Demo-Datensatz zurücksetzen (Demo-Fest)"
-docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T \
-	-e SEED_EVENT_NAME=Demo-Fest server npm run seed
 
 echo "[demo-deploy] $(date -Iseconds) -- fertig"

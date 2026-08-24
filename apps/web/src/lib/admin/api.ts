@@ -654,6 +654,15 @@ export interface AdminEvent {
 	posKassePrintInstanceId: string | null;
 	/** Geschätzte Zubereitungsdauer direkt an der Artikel-Kachel in der Bestellansicht (Migration 0034). Default aus. */
 	showPrepTimeOnMenu: boolean;
+	/**
+	 * Reine Server-Umgebungsvariable (`DEMO_MODE`, siehe routes/demo.ts),
+	 * kein DB-Feld und keine Verwaltungs-Einstellung -- deshalb hier
+	 * read-only mitgeliefert statt im PATCH-Formular editierbar. Steuert nur,
+	 * ob "Demodaten füllen" (Sicherung-Seite) überhaupt angezeigt wird; auf
+	 * einer echten Festival-Instanz ist der zugehörige Endpunkt strukturell
+	 * gar nicht registriert, dieses Flag hier ist nur die Anzeige-Seite davon.
+	 */
+	demoModeEnabled: boolean;
 }
 
 /**
@@ -678,6 +687,17 @@ export async function saveEvent(input: Omit<AdminEvent, 'id'>): Promise<void> {
 		}),
 		'Event konnte nicht gespeichert werden'
 	);
+}
+
+/**
+ * "Demodaten füllen" (Ebene 12, siehe routes/demo.ts) -- nur aufrufbar, wenn
+ * `AdminEvent.demoModeEnabled` das erlaubt (Sicherung-Seite blendet den
+ * Knopf sonst aus). Löscht/ersetzt das komplette "Demo-Fest"-Event, deshalb
+ * mit demselben deutlichen Bestätigungsdialog wie der DB-Restore.
+ */
+export async function resetDemoData(): Promise<{ summary: string }> {
+	const res = await ok(await fetch(`${apiBase}/demo/reset`, { method: 'POST' }), 'Demodaten konnten nicht zurückgesetzt werden');
+	return res.json();
 }
 
 /**
