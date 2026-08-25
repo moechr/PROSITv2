@@ -98,14 +98,23 @@
 	<h2>Menü</h2>
 	<p class="user">Angemeldet als <strong>{session.currentUser ?? '–'}</strong></p>
 
-	<div class="field">
-		<span>Ansicht wechseln</span>
-		<div class="view-switch">
-			{#each views as view (view.href)}
-				<a href={view.href} class:active={isActiveView(view.href)} onclick={onClose}>{view.label}</a>
-			{/each}
+	{#if views.length > 1}
+		<!-- Bleibt komplett weg, wenn nach der `session.darf()`-Filterung nur
+		     noch EINE Ansicht übrig ist (hands-on gemeldet, 2026-08-26: "wenn
+		     ein user nur eine bestimmte ansicht freigeschalten hat, dann ist
+		     der button im hamburger menü überflüssig ... wenn er eh nur das
+		     sehen kann"): der einzige Link würde ohnehin nur auf die Seite
+		     zeigen, auf der man schon steht -- kein echter Umschalter mehr,
+		     nur toter Platz im Menü. -->
+		<div class="field">
+			<span>Ansicht wechseln</span>
+			<div class="view-switch">
+				{#each views as view (view.href)}
+					<a href={view.href} class:active={isActiveView(view.href)} onclick={onClose}>{view.label}</a>
+				{/each}
+			</div>
 		</div>
-	</div>
+	{/if}
 
 	<button class="messages-entry" onclick={() => (broadcastOpen = true)}>
 		<span>Nachrichten</span>
