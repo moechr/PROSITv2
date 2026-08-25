@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
+	import type { Ansicht } from '$lib/admin/api';
 	import { catalog } from '$lib/catalog.svelte';
 	import { scrollLock } from '$lib/scrollLock';
 	import { session } from '$lib/session.svelte';
@@ -57,13 +58,27 @@
 	 * werden] ... den 'Kasse' button hierfür zu verwenden finde ich
 	 * ungünstig"). `$derived` statt der bisherigen festen Liste, weil die
 	 * Sichtbarkeit jetzt vom Event-Setting abhängt.
+	 *
+	 * Zusätzlich nach `session.darf()` gefiltert (hands-on gewünscht,
+	 * 2026-08-25: "wäre es nicht eine bessere idee, wenn einem user eine
+	 * ansicht komplett entzogen wird wenn er diese nicht sehen darf
+	 * anstelle einer Meldung?") -- eine Ansicht, für die keine Freigabe
+	 * besteht, taucht hier gar nicht erst als Option auf, statt sie
+	 * anzubieten und danach mit dem "Kein Zugriff"-Sperrbildschirm
+	 * (AnsichtSperre.svelte) abzuweisen. Der Sperrbildschirm bleibt als
+	 * Riegel bestehen -- er greift jetzt nur noch bei einer direkt
+	 * eingegebenen/alten URL, nicht mehr im normalen Klickweg.
 	 */
-	let views = $derived<{ href: string; label: string }[]>([
-		{ href: '/tables', label: 'Bestellung' },
-		{ href: '/station', label: 'Ausgabe' },
-		...(catalog.eventSettings.direktverkaufEnabled ? [{ href: '/kasse', label: 'POS-Kasse' }] : []),
-		{ href: '/verwaltung', label: 'Verwaltung' }
-	]);
+	let views = $derived<{ href: string; label: string; ansicht: Ansicht }[]>(
+		[
+			{ href: '/tables', label: 'Bestellung', ansicht: 'bedienung' as const },
+			{ href: '/station', label: 'Ausgabe', ansicht: 'station' as const },
+			...(catalog.eventSettings.direktverkaufEnabled
+				? [{ href: '/kasse', label: 'POS-Kasse', ansicht: 'kasse' as const }]
+				: []),
+			{ href: '/verwaltung', label: 'Verwaltung', ansicht: 'verwaltung' as const }
+		].filter((v) => session.darf(v.ansicht))
+	);
 
 	function isActiveView(href: string) {
 		return $page.url.pathname.startsWith(href);

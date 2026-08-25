@@ -214,27 +214,31 @@
 						</form>
 					{:else}
 						<div class="staff-row">
-							<span class="name">{person.name}</span>
-							{#if person.allowedViews.length === 0}
-								<span class="gesperrt">gesperrt</span>
-							{:else}
-								<span class="views-tags">
-									{#each ansichten.filter((a) => person.allowedViews.includes(a.id)) as a (a.id)}
-										<span class="role-tag">{a.label}</span>
-									{/each}
+							<div class="staff-head">
+								<span class="name">{person.name}</span>
+								<div class="row-actions">
+									<button class="icon-btn" onclick={() => startEdit(person)} aria-label="{person.name} bearbeiten">✎</button>
+									<button
+										class="icon-btn"
+										onclick={() => ((pinFuer = person.id), (pinWert = ''))}
+										aria-label="PIN für {person.name} setzen">PIN</button
+									>
+									<button class="icon-btn remove" onclick={() => removeStaff(person)} aria-label="{person.name} löschen">✕</button>
+								</div>
+							</div>
+							<div class="staff-meta">
+								{#if person.allowedViews.length === 0}
+									<span class="gesperrt">gesperrt</span>
+								{:else}
+									<span class="views-tags">
+										{#each ansichten.filter((a) => person.allowedViews.includes(a.id)) as a (a.id)}
+											<span class="role-tag">{a.label}</span>
+										{/each}
+									</span>
+								{/if}
+								<span class="pin-status" class:gesetzt={person.pinSet}>
+									{person.pinSet ? 'PIN gesetzt' : 'kein PIN'}
 								</span>
-							{/if}
-							<span class="pin-status" class:gesetzt={person.pinSet}>
-								{person.pinSet ? 'PIN gesetzt' : 'kein PIN'}
-							</span>
-							<div class="row-actions">
-								<button class="icon-btn" onclick={() => startEdit(person)} aria-label="{person.name} bearbeiten">✎</button>
-								<button
-									class="icon-btn"
-									onclick={() => ((pinFuer = person.id), (pinWert = ''))}
-									aria-label="PIN für {person.name} setzen">PIN</button
-								>
-								<button class="icon-btn remove" onclick={() => removeStaff(person)} aria-label="{person.name} löschen">✕</button>
 							</div>
 						</div>
 
@@ -333,27 +337,41 @@
 		border-radius: var(--radius-sm);
 	}
 
+	/* Zwei feste Zeilen statt einer einzigen, frei umbrechenden Reihe --
+	   Name+Aktionen und Badges+PIN-Status brachen vorher je nach Namens-/
+	   Freigabenlänge an unvorhersehbar unterschiedlichen Stellen um, mit
+	   teils sehr großen Lücken dazwischen (hands-on gemeldet mit
+	   Screenshot, 2026-08-25: "die konfig der Personal ansicht schaut noch
+	   sehr komisch aus"). Jetzt: Zeile 1 ist immer Name+Aktionen (wie ein
+	   Listen-Titel), Zeile 2 ist immer Badges+PIN-Status (wie Metadaten) --
+	   für sich genommen darf jede der beiden frei umbrechen, ohne dass das
+	   Ergebnis von Karte zu Karte unterschiedlich aussieht. */
 	.staff-row {
 		display: flex;
-		/* Umbruch statt Quetschen: Mit allen vier Freigaben drückten die
-		   Etiketten den Namen auf 0 px Breite -- er war schlicht weg (gemeldet
-		   mit Screenshot, 2026-08-16, gemessen: 0 px Box bei 58 px Inhalt).
-		   Dieselbe Falle wie in der Ausgabeansicht: `flex: 1` mit
-		   `min-width: 0` darf bis auf nichts schrumpfen. */
-		flex-wrap: wrap;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	.staff-head {
+		display: flex;
 		align-items: center;
-		gap: var(--space-3);
+		gap: var(--space-2);
 	}
 
 	.name {
 		font-weight: 600;
-		/* Der Name ist der Anker der Zeile -- er behält seinen Platz, alles
-		   andere weicht in die nächste Zeile aus. */
-		flex: 1 1 8rem;
-		min-width: 6rem;
+		flex: 1;
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	.staff-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
 	}
 
 	.role-tag {
@@ -366,6 +384,11 @@
 		flex-shrink: 0;
 	}
 
+	.views-tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1);
+	}
 
 	.row-actions {
 		display: flex;

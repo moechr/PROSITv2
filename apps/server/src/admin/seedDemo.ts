@@ -21,6 +21,14 @@ import type { Pool } from 'pg';
 export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ eventId: string; summary: string }> {
 	await pool.query('delete from events where name = $1', [eventName]);
 
+	// Sofortabrechnung, Bestätigung vor dem Kassieren und die Halte-Pause
+	// beim Nachrücken kommen NICHT explizit hier rein, sondern über den
+	// Spalten-Default aus Migration 0036 (true seit 2026-08-25, hands-on
+	// gewünscht: "für demo und verwaltung default die abrechnung direkt
+	// öffnen, die sicherheitsabfrage bei der abrechnung aktiv und das
+	// nachrücken bei der ausgabe aktivieren") -- eine Zeile ohne diese drei
+	// Spalten in der insert-Liste übernimmt automatisch den DB-Default,
+	// keine Duplizierung der drei Werte hier nötig.
 	const {
 		rows: [event]
 	} = await pool.query<{ id: string }>('insert into events (name) values ($1) returning id', [eventName]);

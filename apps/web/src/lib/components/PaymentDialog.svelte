@@ -30,6 +30,9 @@
 	 */
 	let { tableId, onClose, onPaid }: { tableId: string; onClose: () => void; onPaid: () => void } = $props();
 
+	/** Für die Kopfzeile (hands-on gewünscht, 2026-08-25: "Bei der rechnung auch oben anzeigen um welchen tisch es sich handelt"). */
+	let tableInfo = $derived(catalog.tableById(tableId));
+
 	let bill = $state<TableBill | null>(null);
 	/** Ausgewählte Menge je Zeile, die jetzt kassiert werden soll. */
 	let selected = $state<Record<string, number>>({});
@@ -165,18 +168,17 @@
 	let hasSelection = $derived(selectedTotal > 0);
 
 	/**
-	 * Ein Tap auf die Summenzeile wählt alles aus (schnellster Weg zur ganzen
-	 * Rechnung) -- kein Abwählen mehr, sobald schon alles ausgewählt ist
-	 * (hands-on gemeldet, 2026-08-08: "nach der Maximalauswahl [soll] nicht
-	 * auf abgewählt gesprungen werden, sondern einfach bei max stehen
-	 * bleiben") -- dasselbe Verhalten wie einzelne Positionen bereits hatten
-	 * (`incrementGroup` tut bei erreichtem Maximum ebenfalls einfach nichts
-	 * mehr). Reduzieren bleibt weiterhin über die einzelnen Minus-Buttons
-	 * pro Position möglich.
+	 * Ein Tap auf die Summenzeile wählt alles aus, ein weiterer Tap wählt
+	 * wieder alles ab (hands-on gewünscht, 2026-08-25: "es ermöglichen, alle
+	 * artikel wieder auf einmal abwählbar zu machen") -- revidiert die
+	 * ursprüngliche Einschränkung vom 2026-08-08 ("nach der Maximalauswahl
+	 * nicht auf abgewählt gesprungen werden"), die sich in der Praxis als zu
+	 * starr erwies: eine versehentliche Komplettauswahl ließ sich bisher nur
+	 * Position für Position wieder rückgängig machen.
 	 */
 	function toggleAll() {
-		if (!bill || isFullSelection) return;
-		selected = Object.fromEntries(bill.lines.map((l) => [l.lineId, l.openQty]));
+		if (!bill) return;
+		selected = Object.fromEntries(bill.lines.map((l) => [l.lineId, isFullSelection ? 0 : l.openQty]));
 	}
 
 	let givenAmount = $derived.by(() => {
@@ -273,7 +275,7 @@
 	 * deshalb für jede Zahlung.
 	 */
 	function confirm() {
-		if (!bill || !hasSelection || givenTooLow) return;
+		if (!bill || !hasSelection || givenTooLow || error) return;
 		if (catalog.eventSettings.confirmBeforePayment) {
 			confirmingPayment = true;
 			return;
@@ -300,7 +302,12 @@
 	     immer sichtbar, unabhängig davon, wie lang die Positionsliste
 	     darunter ist. -->
 	<header class="dialog-header">
-		<h2>Bezahlen</h2>
+		<div class="header-title">
+			<h2>Bezahlen</h2>
+			{#if tableInfo}
+				<p class="table-label">{tableInfo.roomLabel} · {tableInfo.table.displayName}</p>
+			{/if}
+		</div>
 		<button class="close-x" onclick={onClose} aria-label="Schließen">
 			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<path d="M6 6l12 12M18 6L6 18" />
@@ -310,9 +317,16 @@
 
 	<div class="scroll-area scroll-shadows">
 		{#if loading}
-			<p class="hint">Lade Rechnung …</p>
+			<p class="hint"><Spinner size={15} /> Lade Rechnung …</p>
 		{:else if error}
-			<p class="error">{error}</p>
+			<!-- Kein "vertrau der letzten bekannten Rechnung" -- die Buchung
+			     unten bleibt gesperrt, solange dieser Fehler steht (siehe
+			     `disabled` am Bestätigen-Button): abgerechnet werden darf nur,
+			     was der Server gerade wirklich bestätigt hat (hands-on
+			     gewünscht, 2026-08-25: "es sollte ja nur abgerechnet werden,
+			     wenn man online ist und dies auch vom server bestätigt werden
+			     kann"). -->
+			<p class="error">{error} — Abrechnen ist pausiert, bis die Rechnung wieder erfolgreich geladen werden konnte.</p>
 		{/if}
 
 		{#if bill}
@@ -366,8 +380,8 @@
 	     nie aus dem Blick gerät. -->
 	{#if bill && bill.lines.length > 0}
 		<div class="footer">
-			<button class="total" onclick={toggleAll} disabled={isFullSelection}>
-				<span>{isFullSelection ? 'Alles ausgewählt' : hasSelection ? 'Teilbetrag · alles auswählen' : 'Alles auswählen'}</span>
+			<button class="total" onclick={toggleAll}>
+				<span>{isFullSelection ? 'Alles ausgewählt · abwählen' : hasSelection ? 'Teilbetrag · alles auswählen' : 'Alles auswählen'}</span>
 				<span>{selectedTotal.toFixed(2)}&nbsp;€</span>
 			</button>
 
@@ -415,7 +429,7 @@
 	     Kopfbereich (Kreuz), keine doppelte Aktion mehr für dieselbe Sache. -->
 	{#if bill && bill.lines.length > 0}
 		<div class="actions">
-			<button class="confirm" onclick={confirm} disabled={paying || !hasSelection || givenTooLow}>
+			<button class="confirm" onclick={confirm} disabled={paying || !hasSelection || givenTooLow || !!error}>
 				{#if paying}
 					<Spinner size={15} />
 					{slow.value ? 'Wird gebucht … dauert länger als gewöhnlich' : 'Wird gebucht …'}
@@ -498,6 +512,24 @@
 		gap: var(--space-3);
 		padding: var(--space-5) var(--space-4) var(--space-3);
 		border-bottom: 1px solid var(--color-border);
+	}
+
+	.header-title {
+		min-width: 0;
+	}
+
+	/* Welcher Tisch das ist, bleibt beim Scrollen der Positionsliste sichtbar
+	   (hands-on gewünscht, 2026-08-25) -- an zwei Tischen fast gleichzeitig
+	   kassiert, sonst nicht mehr auf den ersten Blick zu unterscheiden,
+	   welcher Dialog gerade offen ist. */
+	.table-label {
+		margin: 0.2em 0 0;
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.close-x {
@@ -660,14 +692,6 @@
 		font-weight: 700;
 		font-size: 1.3rem;
 		cursor: pointer;
-	}
-
-	/* Bereits alles ausgewählt -- der Tap tut jetzt nichts mehr (siehe
-	   `toggleAll`), sichtbar als deaktiviert statt weiter wie ein aktiver
-	   Button auszusehen. */
-	.total:disabled {
-		opacity: 0.7;
-		cursor: default;
 	}
 
 	.total span:first-child {

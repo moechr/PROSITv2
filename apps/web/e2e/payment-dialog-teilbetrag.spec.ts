@@ -129,14 +129,17 @@ test('Zahldialog: Teilbetrag antippen, Trinkgeld eintragen, in zwei Runden ferti
 	await expect(page.getByLabel('Erhaltenen Betrag eingeben')).not.toContainText('5,00');
 
 	// Summenzeile antippen wählt den Rest komplett aus -> "Alles ausgewählt"-
-	// Beschriftung (kein Abwählen mehr möglich, hands-on gemeldet,
-	// 2026-08-08: "nach der Maximalauswahl ... einfach bei max stehen
-	// bleiben"), ganzer Restbetrag.
+	// Beschriftung, ganzer Restbetrag. Erneutes Antippen wählt wieder alles ab
+	// (hands-on gewünscht, 2026-08-25: "alle artikel wieder auf einmal
+	// abwählbar zu machen" -- revidiert die frühere Einschränkung vom
+	// 2026-08-08, "nach der Maximalauswahl ... einfach bei max stehen
+	// bleiben"), deshalb bleibt der Button jetzt weiterhin aktiv statt sich
+	// zu deaktivieren.
 	await page.locator('.total').click();
 	await expect(line).toContainText('2×');
 	await expect(page.locator('.total')).toContainText('Alles ausgewählt');
 	await expect(page.locator('.total')).toContainText('6.00');
-	await expect(page.locator('.total')).toBeDisabled();
+	await expect(page.locator('.total')).toBeEnabled();
 
 	await page.getByRole('button', { name: 'Als bezahlt markieren' }).click();
 	await expect(page.getByRole('heading', { name: 'Bezahlen' })).not.toBeVisible();
