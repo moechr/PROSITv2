@@ -347,12 +347,20 @@
 									{/if}
 								</span>
 								<span class="qty-name">
-									{#if count > 0 && count < group.totalOpenQty}
-										{count}/{group.totalOpenQty}×
-									{:else}
-										{group.totalOpenQty}×
-									{/if}
-									{group.name}
+									<span class="qty-name-line">
+										{#if count > 0 && count < group.totalOpenQty}
+											{count}/{group.totalOpenQty}×
+										{:else}
+											{group.totalOpenQty}×
+										{/if}
+										{group.name}
+									</span>
+									<!-- Einzelpreis zusätzlich zur Summe (hands-on gewünscht,
+									     2026-08-25: "bei der rechnungansicht muss unbedingt auch
+									     der einzelpreis noch beim artikel angezeigt werden") --
+									     bei größeren Mengen war bisher nur die Summe zu sehen,
+									     der Preis pro Stück nirgends nachprüfbar. -->
+									<span class="unit-price">à {group.unitPrice.toFixed(2)}&nbsp;€</span>
 								</span>
 								<span class="amount">
 									{(count > 0 ? count * group.unitPrice : group.totalOpenQty * group.unitPrice).toFixed(2)}&nbsp;€
@@ -524,7 +532,7 @@
 	   welcher Dialog gerade offen ist. */
 	.table-label {
 		margin: 0.2em 0 0;
-		font-size: 0.85rem;
+		font-size: 0.9rem;
 		font-weight: 600;
 		color: var(--color-text-muted);
 		overflow: hidden;
@@ -561,16 +569,17 @@
 
 	h2 {
 		margin: 0;
-		font-size: 1.2rem;
+		font-size: 1.3rem;
 	}
 
 	.hint {
 		color: var(--color-text-muted);
+		font-size: 1.05rem;
 	}
 
 	.tap-hint {
 		margin: 0 0 var(--space-2);
-		font-size: 0.8rem;
+		font-size: 0.85rem;
 		color: var(--color-text-muted);
 	}
 
@@ -610,7 +619,7 @@
 		border: 1px solid var(--color-border);
 		background: var(--color-surface);
 		color: var(--color-text-muted);
-		font-size: 0.95rem;
+		font-size: 1.05rem;
 		text-align: left;
 		cursor: pointer;
 	}
@@ -644,6 +653,17 @@
 
 	.qty-name {
 		flex: 1;
+		display: flex;
+		flex-direction: column;
+		/* `gap` statt Absatz-Rand -- die Zeilenhöhe soll sich nicht ändern,
+		   nur weil jetzt zwei Zeilen statt einer drinstehen. */
+		gap: 0.1em;
+	}
+
+	.unit-price {
+		font-size: 0.85rem;
+		font-weight: 400;
+		color: var(--color-text-muted);
 	}
 
 	.amount {
@@ -655,7 +675,7 @@
 	   (auch unausgewählt, s. Template), nur die Betonung ändert sich. */
 	.line.selected .amount {
 		color: var(--color-accent);
-		font-size: 1.05rem;
+		font-size: 1.15rem;
 	}
 
 	.line-minus {
@@ -690,12 +710,12 @@
 		background: var(--color-accent-soft);
 		color: var(--color-text);
 		font-weight: 700;
-		font-size: 1.3rem;
+		font-size: 1.4rem;
 		cursor: pointer;
 	}
 
 	.total span:first-child {
-		font-size: 0.85rem;
+		font-size: 0.9rem;
 		font-weight: 600;
 		color: var(--color-text-muted);
 	}
@@ -713,7 +733,7 @@
 		min-height: var(--tap-min);
 		display: flex;
 		align-items: center;
-		font-size: 1.05rem;
+		font-size: 1.15rem;
 		font-weight: 700;
 		color: var(--color-text);
 		text-align: left;
@@ -754,7 +774,7 @@
 	.keypad-total {
 		margin: 0;
 		text-align: center;
-		font-size: 1.1rem;
+		font-size: 1.2rem;
 		font-weight: 700;
 		color: var(--color-text-muted);
 	}
@@ -766,7 +786,7 @@
 		background: var(--color-surface);
 		color: var(--color-text);
 		font-weight: 600;
-		font-size: 0.95rem;
+		font-size: 1.05rem;
 		cursor: pointer;
 	}
 
@@ -797,7 +817,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		font-size: 0.85rem;
+		font-size: 0.9rem;
 		color: var(--color-text-muted);
 		cursor: pointer;
 	}
@@ -820,7 +840,7 @@
 		min-height: var(--tap-min);
 		border-radius: var(--radius);
 		font-weight: 600;
-		font-size: 0.95rem;
+		font-size: 1.05rem;
 		cursor: pointer;
 		padding: 0 var(--space-2);
 	}
@@ -865,7 +885,7 @@
 	.confirm-popup p {
 		margin: 0;
 		font-weight: 600;
-		font-size: 1.05rem;
+		font-size: 1.15rem;
 	}
 
 	.confirm-popup-actions {
@@ -878,7 +898,7 @@
 		min-height: var(--tap-min);
 		border-radius: var(--radius);
 		font-weight: 600;
-		font-size: 0.95rem;
+		font-size: 1.05rem;
 		cursor: pointer;
 	}
 
