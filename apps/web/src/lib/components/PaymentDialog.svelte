@@ -5,6 +5,7 @@
 	import Spinner from '$lib/components/Spinner.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
+	import { outbox } from '$lib/outbox/outbox.svelte';
 	import { fetchTableBill, payTable, type TableBill } from '$lib/orderstate/api';
 	import { createSlowFlag } from '$lib/pendingActions.svelte';
 	import { scrollLock } from '$lib/scrollLock';
@@ -115,6 +116,54 @@
 			if (event.type === 'orders' && !paying) load();
 		})
 	);
+
+	/**
+	 * Wird das Gerät ausgerechnet beim Abschicken offline (oder ist es das
+	 * schon), landet die gerade erst gesendete Bestellung erstmal nur in der
+	 * Outbox -- der Server weiß noch nichts davon, `fetchTableBill()` oben
+	 * kennt die Positionen also nicht. Bei Sofortabrechnung poppt der Dialog
+	 * dann auf eine leere/unvollständige Rechnung, ohne dass ersichtlich ist,
+	 * warum (hands-on gemeldet, 2026-08-26: "sieht man keine positionen zum
+	 * abrechnen weil die noch nicht gebucht sind").
+	 *
+	 * Zwei Ansätze zusammen (bewusst gewählt, siehe Session-Notiz): (1) den
+	 * Zustand erklären statt ihn stumm/verwirrend zu lassen, (2) die lokal
+	 * schon bekannten Positionen trotzdem anzeigen -- nur eben nicht
+	 * auswählbar, bis der Server sie wirklich gebucht hat. Nur `wartend`/
+	 * `uebertragen` zählen als "noch unterwegs": eine `abgelehnt`e
+	 * Bestellung hat ihre gebuchten Zeilen schon in der echten Rechnung (nur
+	 * die ausverkauften Reste brauchen den Ersatz-Weg über SoldOutAlert/
+	 * Meine-Bestellungen, nicht diesen hier), eine `fehlgeschlagen`e wird
+	 * NIE von selbst ankommen (braucht den bewussten "erneut versuchen"
+	 * dort) -- beide hier als "kommt gleich" anzuzeigen wäre falsch.
+	 *
+	 * Reagiert von selbst auf `outbox.orders` (eigener reaktiver Zustand,
+	 * unabhängig von `load()`/dem SSE-Effekt oben) -- sobald die Bestellung
+	 * tatsächlich sendet, verschwindet sie hier automatisch UND taucht (über
+	 * das reale "orders"-Event) in der echten Rechnung auf.
+	 */
+	let pendingOutboxOrders = $derived(
+		outbox.orders.filter((o) => o.tableId === tableId && (o.state === 'wartend' || o.state === 'uebertragen'))
+	);
+
+	interface PendingLine {
+		key: string;
+		name: string;
+		qty: number;
+		unitPrice: number;
+	}
+	let pendingLines = $derived.by((): PendingLine[] => {
+		const byKey = new Map<string, PendingLine>();
+		for (const order of pendingOutboxOrders) {
+			for (const line of order.lines) {
+				const key = `${line.name}__${line.price}`;
+				const existing = byKey.get(key);
+				if (existing) existing.qty += line.qty;
+				else byKey.set(key, { key, name: line.name, qty: line.qty, unitPrice: line.price });
+			}
+		}
+		return [...byKey.values()];
+	});
 
 	/**
 	 * Gleiche Artikel (Name + Preis) zu einer Zeile zusammengefasst -- welche
@@ -365,9 +414,33 @@
 			<p class="error">{error} — Abrechnen ist pausiert, bis die Rechnung wieder erfolgreich geladen werden konnte.</p>
 		{/if}
 
+		{#if pendingLines.length > 0}
+			<!-- Ansatz 1 (erklären) + Ansatz 2 (trotzdem anzeigen) zusammen,
+			     siehe Kommentar bei `pendingOutboxOrders` oben. Bewusst
+			     AUSSERHALB von `{#if bill}`: gerade der Fall, in dem der allererste
+			     `fetchTableBill()` mangels Netz fehlschlägt (`bill` bleibt `null`),
+			     ist der eigentlich gemeldete -- diese lokal schon bekannten
+			     Positionen kommen unabhängig von jedem Netzwerk-Ergebnis direkt
+			     aus der Outbox. Kein `.line-tap`-Button wie unten -- diese Zeilen
+			     sind nicht antippbar, es gibt (noch) nichts zum Auswählen. -->
+			<div class="pending-block">
+				<p class="pending-hint"><Spinner size={13} /> Diese Bestellung ist noch nicht angekommen — sobald sie gebucht ist, kannst du sie hier abrechnen.</p>
+				<ul class="pending-lines">
+					{#each pendingLines as line (line.key)}
+						<li>
+							<span>{line.qty}× {line.name}</span>
+							<span class="pending-tag">wird gesendet</span>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+
 		{#if bill}
 			{#if bill.lines.length === 0}
-				<p class="hint">Keine offenen, unbezahlten Positionen an diesem Tisch.</p>
+				{#if pendingLines.length === 0}
+					<p class="hint">Keine offenen, unbezahlten Positionen an diesem Tisch.</p>
+				{/if}
 			{:else}
 				<p class="tap-hint">Position antippen, um sie zur Abrechnung hinzuzufügen.</p>
 				<ul class="lines">
@@ -633,6 +706,55 @@
 		margin: 0 0 var(--space-2);
 		font-size: 0.85rem;
 		color: var(--color-text-muted);
+	}
+
+	/* Noch nicht beim Server angekommene Positionen (Outbox), siehe
+	   Kommentar bei `pendingOutboxOrders` -- deutlich zurückhaltender als
+	   die echte, abrechenbare Liste darunter (kein Rahmen/keine Fläche wie
+	   `.line-tap`), damit auf den ersten Blick klar ist: hier ist nichts zu
+	   tun, nur abzuwarten. */
+	.pending-block {
+		margin: 0 0 var(--space-4);
+		padding: var(--space-3);
+		border: 1px dashed var(--color-border);
+		border-radius: var(--radius-sm);
+	}
+
+	.pending-hint {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin: 0 0 var(--space-2);
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+	}
+
+	.pending-lines {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+
+	.pending-lines li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		font-size: 0.9rem;
+		color: var(--color-text-muted);
+	}
+
+	.pending-tag {
+		flex-shrink: 0;
+		font-size: 0.72rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.03em;
+		color: var(--color-warn);
 	}
 
 	.error {
