@@ -201,13 +201,20 @@ gleichzeitig das letzte Stück bestellen: Eine gewinnt (`gebucht`), die andere b
 
 Ist `allow_oversell` gesetzt, wird trotzdem gebucht — für Feste, die lieber nachliefern als absagen.
 
-**Was die Bedienung sieht:** In „Meine Bestellungen" wird die betroffene Position deutlich
-hervorgehoben, mit Handlungsaufforderung. Möglich sind:
+**Was die Bedienung sieht:** Direkt im Moment der Ablehnung poppt ein Popup auf
+(`SoldOutAlert.svelte`, app-weit im `(bedienung)`-Layout eingehängt, unabhängig davon, wo die
+Bedienung gerade ist) -- eine aktive Unterbrechung ergänzend zur passiven Hervorhebung in „Meine
+Bestellungen", die weiterhin steht, bis eine Entscheidung fällt. Drei Wege je betroffener Position:
 
-- **Einzelne Position stornieren** — der Rest der Bestellung bleibt.
-- **Ersatzartikel buchen** — landet über `POST /orders/:id/lines` in **derselben** Bestellung.
-- Wurde bereits bezahlt, wird der **Rückerstattungsbetrag** angezeigt (`refundAck.ts`), damit an der
-  Kasse nicht gerechnet werden muss.
+- **Ersatz wählen** — direkt aus dem Popup, landet über `POST /orders/:id/lines` in **derselben**
+  Bestellung.
+- **Ersatzlos, erledigt** — `outbox.dismiss()`, entfernt die Position endgültig.
+- **Später entscheiden** — schließt nur das Popup (rein lokaler Zustand, nicht persistiert); die
+  Bestellung bleibt unverändert in „Meine Bestellungen" stehen. Bewusst nicht „OK" benannt, siehe
+  Kommentar in `SoldOutAlert.svelte`.
+
+Wurde die Position bereits bezahlt, wird zusätzlich der **Rückerstattungsbetrag** angezeigt
+(`refundAck.ts`), damit an der Kasse nicht gerechnet werden muss.
 
 ## 7. Ausgabestellen
 
@@ -425,18 +432,24 @@ den Dateinamen verfolgt. Sie laufen beim Serverstart. Jede trägt oben in Prosa,
 
 Global, in `events`, gesetzt unter Verwaltung → Event:
 
-| Schalter | Wirkung |
-|---|---|
-| Sofortabrechnung | Bestellen und Kassieren in einem Schritt |
-| Rückgeld als Trinkgeld | Zusätzliche Option im Zahldialog |
-| Kurze Halte-Pause vor dem Nachrücken | Abgehakte Zeile verschwindet nicht sofort |
-| Unbedruckte Positionen bleiben sichtbar | Fertig, aber noch nicht gedruckt bleibt im Blick |
-| Bestätigen vor dem Kassieren | Rückfrage vor der Zahlung |
-| Direktverkauf | Verkauf ohne Tisch |
-| Direktverkauf bevorzugen | Solche Positionen zuerst in der Ausgabe |
-| Überverkauf erlauben | Buchen trotz zu geringem Bestand |
-| Tischauswahl öffnet mit | Zahlenfeld oder Scroll-Liste |
-| Geschätzte Zubereitungsdauer an der Kachel zeigen | „dauert normalerweise ~X Min" schon beim Bestellen, nicht erst im Status (Default aus) |
+| Schalter | Wirkung | Default (neues Event) |
+|---|---|---|
+| Sofortabrechnung | Bestellen und Kassieren in einem Schritt | an |
+| Rückgeld als Trinkgeld | Zusätzliche Option im Zahldialog | aus |
+| Kurze Halte-Pause vor dem Nachrücken | Abgehakte Zeile verschwindet nicht sofort | an |
+| Unbedruckte Positionen bleiben sichtbar | Fertig, aber noch nicht gedruckt bleibt im Blick | aus |
+| Bestätigen vor dem Kassieren | Rückfrage vor der Zahlung | an |
+| Direktverkauf | Verkauf ohne Tisch | aus |
+| Direktverkauf bevorzugen | Solche Positionen zuerst in der Ausgabe | aus |
+| Überverkauf erlauben | Buchen trotz zu geringem Bestand | aus |
+| Tischauswahl öffnet mit | Zahlenfeld oder Scroll-Liste | Liste |
+| Geschätzte Zubereitungsdauer an der Kachel zeigen | „dauert normalerweise ~X Min" schon beim Bestellen, nicht erst im Status | aus |
+
+Die drei "an"-Defaults kommen seit Migration 0036 (2026-08-25) als Spalten-Default von `events`,
+nicht aus dem Anwendungscode -- ein `insert into events (name) values (...)` ohne diese drei Spalten
+übernimmt sie automatisch. Wirkt **nur auf künftig neu angelegte Events** (Demo-Reseed über
+`routes/demo.ts`, oder ein neues echtes Event), bewusst kein rückwirkendes `update` auf schon
+bestehende Zeilen.
 
 Der frühere globale **Verwaltungs-PIN** stand ebenfalls hier — mit Migration 0031 durch die
 personenbezogene Zugriffssteuerung ersetzt, siehe Abschnitt 3.

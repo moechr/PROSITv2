@@ -139,15 +139,22 @@ filterst du zusätzlich auf einen einzelnen Tisch.
 
 ## 4. Wenn ein Artikel ausverkauft ist
 
-Eine ausverkaufte Position wird in *Meine Bestellungen* **deutlich hervorgehoben**. Der Rest der
-Bestellung ist davon nicht betroffen und läuft ganz normal weiter — es ist nie die ganze Bestellung
-verloren, immer nur die eine Position.
+Sobald der Server eine Position ablehnt, poppt ein **Popup „Leider ausverkauft"** auf — direkt im
+Moment der Ablehnung, egal wo du gerade bist. Der Gedanke dahinter: In diesem Moment stehst du meist
+noch beim Gast und kannst ihn sofort fragen, statt es erst später in „Meine Bestellungen"
+nachzuholen.
 
-Du hast zwei Möglichkeiten:
+Je betroffener Position stehen dir drei Wege offen:
 
-- **Position stornieren** — der Gast bekommt sie nicht, alles andere bleibt.
-- **Ersatzartikel buchen** — du wählst etwas anderes. Der Ersatz landet in **derselben** Bestellung,
-  gehört also weiterhin zu diesem Vorgang und läuft zusammen mit dem Rest zur Ausgabe.
+- **Ersatz wählen** — direkt aus dem Popup heraus ein anderes Produkt aussuchen. Der Ersatz landet in
+  **derselben** Bestellung und läuft mit dem Rest zusammen zur Ausgabe.
+- **Ersatzlos, erledigt** — der Gast bekommt die Position nicht, der Fall ist damit abgeschlossen.
+- **Später entscheiden** — schiebt die Entscheidung auf. Bewusst **nicht** „OK": Es ist ja nichts in
+  Ordnung. Die Bestellung bleibt mit Warnung in **Meine Bestellungen** stehen, bis du dich
+  entscheidest.
+
+Der Rest der Bestellung ist von alldem nicht betroffen und läuft ganz normal weiter — es ist nie die
+ganze Bestellung verloren, immer nur die eine Position.
 
 **War die Position schon bezahlt**, zeigt PROSIT dir den **Betrag, der zurückzuerstatten ist** —
 damit an der Kasse niemand rechnen muss.
@@ -249,6 +256,11 @@ bekommt nur ihre Positionen) oder ein einzelner Bon über die ganze Bestellung.
 Die Verwaltung ist der Einrichtungsbereich. Ist ein **PIN** gesetzt, fragt sie bei jedem frischen
 Seitenaufruf danach.
 
+Auf jeder Seite mit einem Speichern-Knopf erscheint bei jeder Änderung unten eine Leiste
+**„Ungespeicherte Änderungen"**, sobald etwas vom gespeicherten Stand abweicht — samt Speichern-Knopf,
+egal von welcher Scrollposition aus. Versuchst du wegzunavigieren oder das Fenster zu schließen,
+fragt PROSIT extra nach, statt die Änderung stillschweigend zu verwerfen.
+
 ### Speisekarte
 
 ![Speisekarte in der Verwaltung](bilder/14-speisekarte-verwaltung.png)
@@ -294,6 +306,27 @@ verschlüsselt (etwa eine Internetadresse). Der Strichcode kann nur Ziffern, Gro
 beschreiben den Drucker, nicht das Layout, und bestimmen unter anderem die Länge der Trennlinien.
 
 Änderungen wirken erst nach **Speichern**. Die Vorschau zeigt sie schon vorher.
+
+### Event
+
+Hier stehen die Schalter, die vorher in Abschnitt 6/7 nur als „je nach Einstellung" erwähnt wurden —
+sie gelten **event-weit**, für alle Tische/Geräte gleichzeitig, nicht mehr pro Gerät oder Tisch:
+
+| Einstellung | Wirkung |
+|---|---|
+| Sofortabrechnung | Zahldialog poppt nach jeder gesendeten Bestellung automatisch auf. |
+| Rückgeld darf als Trinkgeld verbucht werden | Blendet im Zahldialog die Option „Gast lässt das Rückgeld als Trinkgeld da" ein. |
+| Bestätigung vor dem Kassieren | Rückfrage mit dem Betrag vor „Als bezahlt markieren" — gegen Fehltipps. |
+| Kurze Halte-Pause vor dem Nachrücken | Verzögert, dass eine abgeschlossene Position in „Offene Bestellungen" (Ausgabe) sofort verschwindet. |
+| Unbedruckte Positionen bleiben sichtbar | Eine Position bleibt sichtbar, bis ihr Bon bestätigt gedruckt ist — sonst verschwindet sie sofort, egal ob wirklich Papier kam. |
+| Direktverkauf (Bon-Verkauf) | Blendet die POS-Kasse in der Bedienung ein. |
+| Direktverkäufe zuerst abarbeiten | Direktverkäufe gehen an der Ausgabe vor Tischbestellungen, bei sonst gleichem Eingang. |
+| Tischauswahl öffnet mit | Tischliste oder Zahlenfeld als Standard — der jeweils andere Weg bleibt erreichbar. |
+| Geschätzte Zubereitungsdauer zeigen | Blendet an der Artikel-Kachel eine grobe Wartezeit ein, wo genug Erfahrungswerte vorliegen. |
+| Ausverkauftes trotzdem bestellbar | Bucht trotz zu geringem Bestand — der Bestand läuft dann ins Negative als Hinweis für die Nachzählung. |
+
+Ein neu angelegtes Event startet mit Sofortabrechnung, Bestätigung vor dem Kassieren und der
+Halte-Pause **bereits eingeschaltet** — die übrigen Schalter bleiben aus, bis du sie bewusst setzt.
 
 ### Drucker
 
