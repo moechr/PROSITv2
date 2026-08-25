@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { broadcast } from '$lib/broadcast.svelte';
-	import { connectionStatus } from '$lib/connectionStatus.svelte';
+	import ConnectionNotch from './ConnectionNotch.svelte';
 	import SettingsSheet from './SettingsSheet.svelte';
 
 	/**
@@ -17,17 +17,6 @@
 	 * separate Platzreservierung mehr nötig.
 	 */
 	let settingsOpen = $state(false);
-
-	/**
-	 * Mini-Notch für die Serververbindung (hands-on gewünscht, 2026-08-24) --
-	 * dasselbe robuste Signal wie in ConnectionBanner.svelte: der SSE-Kanal
-	 * ist die echte, eigene Verbindung zum Server und erkennt "WLAN da,
-	 * Server tot" zuverlässig (anders als `navigator.onLine` allein, das auf
-	 * iOS dafür praktisch nie greift). `connectionStatus` läuft bereits
-	 * global (init() im Root-Layout), hier nur gelesen, keine eigene
-	 * Zustandsführung.
-	 */
-	let online = $derived(connectionStatus.online && connectionStatus.sseConnected);
 </script>
 
 <div class="app-chrome">
@@ -41,16 +30,7 @@
 			<span class="unread-dot"></span>
 		{/if}
 	</button>
-	<!-- Farbe allein ist im Sonnenlicht am Zelt nicht immer verlässlich zu
-	     unterscheiden (gleiche Überlegung wie in ConnectionBanner.svelte) --
-	     deshalb zusätzlich per title/aria-label benannt. -->
-	<span
-		class="status-notch"
-		class:online
-		role="status"
-		aria-label={online ? 'Verbindung zum Server: online' : 'Verbindung zum Server: offline'}
-		title={online ? 'Verbindung zum Server steht' : 'Keine Verbindung zum Server'}
-	></span>
+	<ConnectionNotch />
 </div>
 
 {#if settingsOpen}
@@ -92,18 +72,5 @@
 		height: 0.55em;
 		border-radius: 999px;
 		background: var(--color-warn);
-	}
-
-	.status-notch {
-		width: 0.7rem;
-		height: 0.7rem;
-		border-radius: 999px;
-		background: var(--color-crit);
-		box-shadow: 0 0 0 2px var(--color-surface);
-		flex-shrink: 0;
-	}
-
-	.status-notch.online {
-		background: var(--color-ok);
 	}
 </style>

@@ -1,8 +1,10 @@
 <script lang="ts">
 	import BanknoteSuggestions from '$lib/components/BanknoteSuggestions.svelte';
+	import ConnectionNotch from '$lib/components/ConnectionNotch.svelte';
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
 	import Spinner from '$lib/components/Spinner.svelte';
 	import { catalog } from '$lib/catalog.svelte';
+	import { friendlyError } from '$lib/friendlyError';
 	import { fetchTableBill, payTable, type TableBill } from '$lib/orderstate/api';
 	import { createSlowFlag } from '$lib/pendingActions.svelte';
 	import { scrollLock } from '$lib/scrollLock';
@@ -76,13 +78,26 @@
 			const fresh = await fetchTableBill(tableId);
 			if (seq !== loadSeq) return; // inzwischen überholt
 			bill = fresh;
-			// Standard: nichts vorausgewählt -- s. Kommentar oben.
-			selected = Object.fromEntries(fresh.lines.map((l) => [l.lineId, 0]));
-			givenText = '';
-			keepAsTip = false;
+			// Bestehende Auswahl je Zeile übernehmen statt sie bei jedem
+			// Nachladen zu nullen (echter Bug, gefunden 2026-08-25 beim
+			// hands-on-Test von Sofortabrechnung: ein SSE-getriebenes
+			// Nachladen -- s. Kommentar oben, "v. a. bei Sofortabrechnung
+			// direkt nach dem Senden" -- konnte eine gerade erst getroffene
+			// Auswahl kommentarlos wieder auf 0 zurücksetzen, mitten im
+			// Antippen). `Math.min` kappt nur, falls die offene Menge
+			// zwischenzeitlich geschrumpft ist (z. B. woanders schon
+			// teilbezahlt). Für den allerersten Aufruf ist `selected` noch
+			// leer, jede Zeile fällt also weiterhin auf 0 zurück --
+			// "nichts vorausgewählt" bleibt damit für den Erstaufruf
+			// unverändert. `givenText`/`keepAsTip` bleiben aus demselben
+			// Grund unangetastet; ihr bewusster Reset für die "nächste
+			// Runde" nach einer Teilzahlung sitzt jetzt in bookPayment().
+			selected = Object.fromEntries(
+				fresh.lines.map((l) => [l.lineId, Math.min(selected[l.lineId] ?? 0, l.openQty)])
+			);
 		} catch (err) {
 			if (seq !== loadSeq) return;
-			error = err instanceof Error ? err.message : 'Rechnung konnte nicht geladen werden.';
+			error = friendlyError(err, 'Rechnung konnte nicht geladen werden.');
 		} finally {
 			if (seq === loadSeq) loading = false;
 		}
@@ -164,6 +179,9 @@
 	let selectedTotal = $derived(
 		bill ? bill.lines.reduce((sum, l) => sum + (selected[l.lineId] ?? 0) * l.unitPrice, 0) : 0
 	);
+
+	/** Für die Rückfrage vor dem Kassieren (hands-on gewünscht, 2026-08-25: "hier nochmals unterhalb klein auflisten, welche artikel nun abgerechnet werden") -- dieselben Gruppen wie die Positionsliste oben, nur auf das gerade Ausgewählte reduziert. */
+	let selectedGroups = $derived(groups.filter((g) => groupSelectedCount(g) > 0));
 	let isFullSelection = $derived(bill ? bill.lines.every((l) => (selected[l.lineId] ?? 0) === l.openQty) : false);
 	let hasSelection = $derived(selectedTotal > 0);
 
@@ -251,13 +269,21 @@
 		try {
 			await payTable(tableId, lines, keepAsTip ? difference : 0, session.currentUser);
 			onPaid();
+			// Bewusster Reset für die "nächste Runde" (siehe load()-Kommentar --
+			// dort wird die Auswahl seit 2026-08-25 sonst über jeden Nachladevorgang
+			// hinweg erhalten). Nach einer erfolgreichen (Teil-)Zahlung soll
+			// dagegen wirklich bei 0 begonnen werden, nicht die gerade abgebuchte
+			// Menge/den eingegebenen Betrag der vorigen Runde weiterschleppen.
+			selected = {};
+			givenText = '';
+			keepAsTip = false;
 			await load();
 			// Alles bezahlt -> wie im Vorbild automatisch zurück zum Sitzplan
 			// (hier: Dialog schließen). Zahlt nur ein Gast seinen Teil, bleibt der
 			// Dialog für die nächste Runde offen (Rest ist noch da).
 			if (!bill || bill.lines.length === 0) onClose();
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Bezahlen fehlgeschlagen.';
+			error = friendlyError(err, 'Bezahlen fehlgeschlagen.');
 		} finally {
 			paying = false;
 			slow.stop();
@@ -308,11 +334,21 @@
 				<p class="table-label">{tableInfo.roomLabel} · {tableInfo.table.displayName}</p>
 			{/if}
 		</div>
-		<button class="close-x" onclick={onClose} aria-label="Schließen">
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-				<path d="M6 6l12 12M18 6L6 18" />
-			</svg>
-		</button>
+		<div class="header-actions">
+			<!-- Verbindungssignal auch hier nötig (hands-on gewünscht,
+			     2026-08-25): dieses Sheet ist blickdicht und deckt den
+			     globalen Verbindungs-Hinweisstreifen (ConnectionBanner.svelte,
+			     Root-Layout) komplett ab -- ohne eigenes Signal hier sah die
+			     Bedienung im Fehlerfall nur eine unerklärte "Failed to
+			     fetch"-Meldung, ohne zu wissen, DASS das Gerät gerade offline
+			     ist. -->
+			<ConnectionNotch />
+			<button class="close-x" onclick={onClose} aria-label="Schließen">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</div>
 	</header>
 
 	<div class="scroll-area scroll-shadows">
@@ -480,6 +516,11 @@
 		<p id="confirm-payment-text">
 			{selectedTotal.toFixed(2).replace('.', ',')}&nbsp;€ ({isFullSelection ? 'die Gesamtsumme' : 'den Teilbetrag'}) jetzt als bezahlt markieren?
 		</p>
+		<ul class="confirm-popup-lines">
+			{#each selectedGroups as group (group.key)}
+				<li>{groupSelectedCount(group)}× {group.name}</li>
+			{/each}
+		</ul>
 		<div class="confirm-popup-actions">
 			<button class="confirm-popup-cancel" onclick={dismissConfirm}>Abbrechen</button>
 			<button class="confirm-popup-accept" onclick={payAfterConfirm}>Bezahlt markieren</button>
@@ -524,6 +565,17 @@
 
 	.header-title {
 		min-width: 0;
+	}
+
+	/* Notch + Schließen-Kreuz als eine gemeinsame rechte Gruppe -- sonst
+	   würde `.dialog-header`s `justify-content: space-between` die Notch
+	   als drittes Element in die Mitte schieben statt sie neben dem Kreuz
+	   zu halten. */
+	.header-actions {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		flex-shrink: 0;
 	}
 
 	/* Welcher Tisch das ist, bleibt beim Scrollen der Positionsliste sichtbar
@@ -891,6 +943,21 @@
 		margin: 0;
 		font-weight: 600;
 		font-size: 1.15rem;
+	}
+
+	/* Klein aufgelistet, WAS genau abgerechnet wird (hands-on gewünscht,
+	   2026-08-25) -- die Rückfrage selbst nennt nur die Summe, bei mehreren
+	   unterschiedlichen Positionen war daraus bisher nicht ersichtlich,
+	   welche das konkret sind. */
+	.confirm-popup-lines {
+		margin: calc(var(--space-3) * -1) 0 0;
+		padding: 0;
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 0.2em;
+		font-size: 0.85rem;
+		color: var(--color-text-muted);
 	}
 
 	.confirm-popup-actions {
