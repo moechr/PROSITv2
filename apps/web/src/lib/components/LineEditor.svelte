@@ -180,8 +180,11 @@
 		position: fixed;
 		left: 0;
 		right: 0;
-		bottom: var(--tap-min);
-		max-height: calc(90vh - var(--tap-min));
+		/* Muss auf der jetzt um --safe-bottom höheren Bottom-Nav aufsitzen
+		   ((bedienung)/+layout.svelte), sonst Lücke/Überlappung auf einem
+		   iPhone mit Home-Indicator-Streifen. */
+		bottom: calc(var(--tap-min) + var(--safe-bottom));
+		max-height: calc(90vh - var(--tap-min) - var(--safe-bottom));
 		overflow-y: auto;
 		/* Hintergrund kommt von .scroll-shadows (tokens.css). */
 		border-radius: var(--radius) var(--radius) 0 0;

@@ -122,6 +122,9 @@
 		flex-direction: column;
 		max-height: 85vh;
 		padding: var(--space-4);
+		/* Sonst hinter dem Home-Indicator-Streifen eines iPhones versteckt
+		   (hands-on gemeldet, 2026-08-25). */
+		padding-bottom: calc(var(--space-4) + var(--safe-bottom));
 		gap: var(--space-3);
 		background: var(--color-surface);
 		border-top-left-radius: var(--radius-lg);

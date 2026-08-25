@@ -180,6 +180,10 @@
 		max-width: 24rem;
 		margin: 0 auto;
 		padding: var(--space-6) var(--space-4);
+		/* Kein Menü-Icon hier, aber derselbe Rand-Effekt: ohne den Zuschlag
+		   könnte der Titel auf einem iPhone unter Kerbe/Dynamic Island
+		   anfangen (hands-on gemeldet, 2026-08-25). */
+		padding-top: calc(var(--space-6) + var(--safe-top));
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);

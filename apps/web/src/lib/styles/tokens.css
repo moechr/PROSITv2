@@ -33,6 +33,18 @@
 	--space-4: 1rem;
 	--space-5: 1.5rem;
 	--space-6: 2rem;
+
+	/* Aussparung für abgerundete Ecken/Notch/Home-Indicator-Streifen (hands-on
+	   gemeldet, 2026-08-25: "das iphone hat ein display mit runden ecken...
+	   unten wird manchmal text beschnitten"). Braucht `viewport-fit=cover` in
+	   app.html, sonst liefern die `env()`-Werte überall 0px. Der Fallback
+	   `0px` greift auf jedem Gerät ohne Aussparung (die meisten Android-Geräte,
+	   Desktop) -- dort ändert sich dadurch nichts.
+	   Nur oben/unten: links/rechts betrifft in der Praxis nur den Quer-Modus
+	   eines eingekerbten Geräts, den diese App nicht vorsieht (Portrait-Sperre
+	   in app.html/+layout.svelte). */
+	--safe-top: env(safe-area-inset-top, 0px);
+	--safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 /* Dunkles Farbschema gilt in zwei Fällen: automatisch nach OS-Einstellung

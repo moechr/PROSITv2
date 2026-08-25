@@ -688,6 +688,13 @@
 		align-items: center;
 		gap: var(--space-3);
 		padding: var(--space-4);
+		/* Menü-Icon sitzt hier drin (AppMenuButton) -- ohne den Zuschlag
+		   liefe es auf einem iPhone unter Kerbe/Dynamic Island (hands-on
+		   gemeldet, 2026-08-25, Fix betrifft den ganzen App-Rand, nicht nur
+		   unten). Wirkt hier dauerhaft: `.sticky-head` (siehe unten) hält
+		   diese Topbar bei `top: 0`, sie steht also nach jedem
+		   Zurückscrollen wieder exakt an der Bildschirmkante. */
+		padding-top: calc(var(--space-4) + var(--safe-top));
 	}
 
 	/* Raum als kleine Nebeninfo vor dem Tischnamen. Beide bekommen die volle
@@ -1018,8 +1025,12 @@
 		position: fixed;
 		left: 0;
 		right: 0;
-		bottom: var(--tap-min);
-		max-height: calc(80vh - var(--tap-min));
+		/* Muss exakt auf der jetzt um --safe-bottom höheren Bottom-Nav
+		   aufsitzen ((bedienung)/+layout.svelte), sonst entsteht auf einem
+		   Gerät mit Home-Indicator-Streifen entweder eine Lücke oder eine
+		   Überlappung. */
+		bottom: calc(var(--tap-min) + var(--safe-bottom));
+		max-height: calc(80vh - var(--tap-min) - var(--safe-bottom));
 		overflow-y: auto;
 		/* Hintergrund kommt von .scroll-shadows (tokens.css) -- eigene
 		   background-Deklaration hier würde die Scroll-Schatten-Verläufe

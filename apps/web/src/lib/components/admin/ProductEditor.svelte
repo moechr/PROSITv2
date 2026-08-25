@@ -284,6 +284,11 @@
 		overflow-y: auto;
 		background: var(--color-surface);
 		padding: var(--space-5) var(--space-4);
+		/* Volle Bildschirmhöhe (top:0/bottom:0) -- oben/unten zusätzlich um
+		   die Aussparung ergänzen, sonst schneidet die Statusleiste/der
+		   Home-Indicator-Streifen eines iPhones in den Inhalt. */
+		padding-top: calc(var(--space-5) + var(--safe-top));
+		padding-bottom: calc(var(--space-5) + var(--safe-bottom));
 		z-index: 41;
 	}
 

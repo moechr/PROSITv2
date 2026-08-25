@@ -52,6 +52,11 @@
 		align-items: center;
 		gap: var(--space-3);
 		padding: var(--space-4);
+		/* Menü-Icon sitzt hier drin (AppMenuButton) -- ohne den Zuschlag
+		   liefe es auf einem iPhone unter Kerbe/Dynamic Island (hands-on
+		   gemeldet, 2026-08-25, Fix betrifft den ganzen App-Rand, nicht nur
+		   unten). */
+		padding-top: calc(var(--space-4) + var(--safe-top));
 	}
 
 	h1 {

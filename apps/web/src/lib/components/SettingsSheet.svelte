@@ -181,6 +181,9 @@
 		/* Hintergrund kommt von .scroll-shadows (tokens.css). */
 		border-radius: var(--radius) var(--radius) 0 0;
 		padding: var(--space-5) var(--space-4);
+		/* "Abmelden"/"Schließen" sitzen sonst hinter dem Home-Indicator-
+		   Streifen eines iPhones (hands-on gemeldet, 2026-08-25). */
+		padding-bottom: calc(var(--space-5) + var(--safe-bottom));
 		box-shadow: 0 -4px 20px rgb(0 0 0 / 15%);
 		z-index: 41;
 	}

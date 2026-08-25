@@ -766,6 +766,7 @@
 		flex-direction: column;
 		gap: var(--space-3);
 		padding: var(--space-4);
+		padding-bottom: calc(var(--space-4) + var(--safe-bottom));
 		background: var(--color-surface);
 		border-radius: var(--radius) var(--radius) 0 0;
 		box-shadow: 0 -4px 20px rgb(0 0 0 / 15%);
@@ -833,6 +834,10 @@
 		display: flex;
 		gap: var(--space-2);
 		padding: 0 var(--space-4) var(--space-4);
+		/* `.sheet` ist `inset: 0`, dieser Button sitzt also am echten unteren
+		   Bildschirmrand -- ohne diesen Zuschlag läuft "Als bezahlt
+		   markieren" hinter den Home-Indicator-Streifen eines iPhones. */
+		padding-bottom: calc(var(--space-4) + var(--safe-bottom));
 	}
 
 	.actions button {

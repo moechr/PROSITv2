@@ -62,7 +62,10 @@
 <style>
 	.toast-wrap {
 		position: fixed;
-		top: var(--space-3);
+		/* Zusätzlich zur Aussparung oben (Statusleiste/Dynamic Island), nicht
+		   ersetzend -- sonst klebt der Toast auf einem iPhone direkt unter
+		   der Kerbe statt mit dem gewohnten Abstand. */
+		top: calc(var(--space-3) + var(--safe-top));
 		left: var(--space-3);
 		right: var(--space-3);
 		z-index: 70;

@@ -44,7 +44,10 @@
 
 	.content {
 		flex: 1;
-		padding-bottom: calc(var(--tap-min) + var(--space-4));
+		/* Muss um denselben Betrag wachsen, um den die Leiste unten durch
+		   --safe-bottom höher wird -- sonst verschwindet der letzte Inhalt
+		   genau in dem neu entstandenen Zwischenraum. */
+		padding-bottom: calc(var(--tap-min) + var(--space-4) + var(--safe-bottom));
 	}
 
 	.bottom-nav {
@@ -55,6 +58,12 @@
 		display: flex;
 		background: var(--color-surface);
 		border-top: 1px solid var(--color-border);
+		/* Wächst um die Aussparung unten (Home-Indicator-Streifen), statt die
+		   Beschriftung "Tische"/"Meine Bestellungen" darunter zu verstecken
+		   (hands-on gemeldet, 2026-08-25: "unten wird manchmal text
+		   beschnitten"). Der Hintergrund reicht damit bis in die Aussparung,
+		   kein sichtbarer Schnitt/Spalt am unteren Rand. */
+		padding-bottom: var(--safe-bottom);
 	}
 
 	.bottom-nav a {

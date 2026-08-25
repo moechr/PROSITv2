@@ -108,6 +108,9 @@
 		background: var(--color-surface);
 		border-radius: var(--radius) var(--radius) 0 0;
 		padding: var(--space-4);
+		/* Sonst hinter dem Home-Indicator-Streifen eines iPhones versteckt
+		   (hands-on gemeldet, 2026-08-25). */
+		padding-bottom: calc(var(--space-4) + var(--safe-bottom));
 		box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.2);
 	}
 

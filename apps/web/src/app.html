@@ -2,8 +2,20 @@
 <html lang="de">
 	<head>
 		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=0" />
+		<!-- `viewport-fit=cover` ist Voraussetzung für die `env(safe-area-inset-*)`-
+		     CSS-Variablen (siehe tokens.css) -- ohne dieses Flag liefern sie
+		     überall 0px, selbst wenn die Seite längst bis in die abgerundeten
+		     Ecken/den Home-Indicator-Streifen eines iPhones hineinläuft (hands-on
+		     gemeldet, 2026-08-25: "unten wird manchmal text beschnitten"). -->
+		<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=0, viewport-fit=cover" />
 		<meta name="theme-color" content="#0f5c4f" />
+		<!-- iOS ignoriert das `display: fullscreen` aus dem Manifest -- ohne
+		     dieses Tag liefe eine vom Homescreen gestartete PWA dort trotzdem mit
+		     Safaris eigener Adressleiste. `black-translucent` lässt den Inhalt
+		     zusätzlich unter die Statusleiste laufen (Voraussetzung für ein
+		     wirklich randloses Layout, ergänzt viewport-fit=cover oben). -->
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 		<!-- Statisch statt dynamisch über <svelte:head> injiziert: diese App
 		     rendert bewusst ohne SSR (siehe routes/+layout.ts), der SvelteKit-
 		     Head-Platzhalter unten bekommt beim ersten Response also nie mehr
