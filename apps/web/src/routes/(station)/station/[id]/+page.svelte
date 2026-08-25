@@ -627,6 +627,15 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
+		/* Ohne das hier greift `.station-switch`s eigenes `min-width: 0`
+		   nicht: Ein Flex-Item schrumpft nie unter die Inhaltsbreite seiner
+		   KINDER, solange nicht JEDE Ebene der Kette selbst `min-width: 0`
+		   setzt -- sonst bestimmt weiterhin der längste Stationsname (übers
+		   native <select>) die Breite dieser ganzen Gruppe und schiebt die
+		   Seite seitlich raus (Regression gefunden 2026-08-26, e2e
+		   `ausgabe-mobil.spec.ts` schlug wieder fehl: 581px auf einem
+		   390-px-Gerät -- derselbe 2026-08-05 schon einmal behobene Fall). */
+		min-width: 0;
 	}
 
 	h1 {

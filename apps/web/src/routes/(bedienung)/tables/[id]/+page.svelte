@@ -265,6 +265,19 @@
 		await outbox.createOrder(table.id, `${table.roomLabel} - ${table.displayName}`, lines, session.currentUser);
 		cart = [];
 		cartOpen = false;
+		// Die "Gerade abgeschickt"-Bestätigung sitzt zwar absichtlich weit oben
+		// im Dokument (s. Kommentar bei `.orders` unten), das allein reicht
+		// aber nicht: War die Bedienung beim Senden weiter unten in einer
+		// langen Artikelliste gescrollt (durch die vielen Artikel inzwischen
+		// eher die Regel als die Ausnahme), bleibt sie dort stehen -- die
+		// Bestätigung landet trotzdem außerhalb des Bildschirms (Regression
+		// gefunden 2026-08-26 beim erneuten Verifizieren des ursprünglich
+		// 2026-08-13 gemeldeten Falls, jetzt mit e2e-Test abgesichert statt
+		// nur durch die DOM-Reihenfolge anzunehmen).
+		// Kein `behavior: 'smooth'` -- die Bestätigung muss SOFORT vollständig
+		// im Bild stehen, nicht erst nach einer noch laufenden Scroll-Animation
+		// (genau darauf lief der e2e-Test zuerst noch auf, gemessen).
+		window.scrollTo(0, 0);
 		// Sofortabrechnung (Ebene 1, seit Ebene 11 eine globale Event-Einstellung
 		// statt eines Tisch-Flags): derselbe Zahldialog, den es sonst nur manuell
 		// aus der Statusansicht gibt, poppt hier automatisch auf, bevor die
