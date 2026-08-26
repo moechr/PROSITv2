@@ -147,7 +147,10 @@
 			<button onclick={() => catalog.retryNow()}>Erneut versuchen</button>
 		</div>
 	{:else if !catalog.loaded}
-		<Loading />
+		<!-- `inset`: `.list` hat selbst kein seitliches Padding, jede Zeile
+		     bringt ihres mit (siehe `.table-row`/`.empty`) -- ohne den
+		     Schalter klebte der Ladehinweis als einziges Element am Rand. -->
+		<Loading inset />
 	{:else if activeRoom}
 		{#each activeRoom.tables as table (table.id)}
 			{@const openTotal = overview[table.id]?.openTotal ?? 0}

@@ -552,6 +552,7 @@ Containerisiert, als Gegenstück zum Demo-Stack — `infra/docker-compose.ha.yml
 | `infra/Caddyfile.ha` | Reverse-Proxy je Knoten, eine Datei für beide (Knoten steckt nur in den Env-Variablen) |
 | `infra/ha/primary-init.sh` | Legt Replikationsrolle + `pg_hba`-Eintrag auf dem Primary an |
 | `infra/ha/standby-entrypoint.sh` | Baut den Standby beim ersten Start per `pg_basebackup` als Basiskopie auf |
+| `infra/ha-setup.sh` | **Einstiegspunkt** — startet beide Knoten, migriert, legt beim ersten Mal Demodaten an und prüft, dass beide antworten |
 | `infra/ha-failover.sh` | Befördert Knoten B zum Primary |
 | `infra/ha-rebuild-standby.sh` | Baut den alten Primary danach als neuen Standby wieder auf |
 | `infra/ha-drill.sh` | **Failover-Übung** — spielt den ganzen Weg durch und belegt jeden Schritt |
@@ -565,6 +566,11 @@ Postgres 17 ist ab Werk replikationsbereit (`wal_level=replica`, `max_wal_sender
 **Dabei gefundener echter Fehler (behoben):** Der Druck-Spooler lief bedingungslos und holte Jobs **ohne Sperre**. Auf dem Standby hätte das jeden Bon endlos doppelt gedruckt: Die Jobs liest er von der Replik (gelingt), die Bytes gehen per TCP an den echten Drucker (gelingt ebenfalls — ein Socket weiß nichts von Read-only), und erst das abschließende `update` scheitert. Alle 15 Sekunden aufs Neue. Zwei Ebenen dagegen: `PROSIT_STANDBY=true` lässt den Spooler auf dem Standby ganz aus (`apps/server/src/index.ts`, vom Failover-Skript beim Befördern entfernt), und `deliver()` in `spooler.ts` sichert jeden Job zusätzlich per `for update skip locked` — das greift auch bei zwei sich überlappenden Prozessen auf **derselben** beschreibbaren Datenbank.
 
 **Noch offen — der automatische Auslöser:** `keepalived` (VRRP) für die virtuelle IP, sobald echte zweite Hardware existiert. VRRP braucht Host-Networking und `NET_ADMIN` auf echten Linux-Hosts, ließe sich auf dem jetzigen Entwicklungsrechner also nur ungetestet hinschreiben. Es entsteht dadurch kein Wegwerf-Code: keepalived ruft dann genau `ha-failover.sh` auf, statt dass ein Mensch es tut. **Split-Brain (2 Knoten)** bleibt dabei die offene Frage — Herzschlag über eine eigene Verbindung (nicht das Gäste-WLAN) und ein Reachability-Check gegen eine dritte bekannte Adresse (z. B. Access Point) vor der Übernahme; ein dritter Zeugen-Knoten wäre die wasserdichte Variante.
+
+**Zwei Stolperfallen, beide real aufgelaufen (2026-08-27):**
+
+1. **Ein blankes `docker compose … up -d` reicht nicht.** Es startet alle acht Container, hinterlässt aber eine leere Datenbank ohne Migrationen. Die Weboberfläche lädt dann (HTTP 200), aber jeder API-Aufruf antwortet 500 und die App steht mit „Offline"/„Lädt…" da — es sieht nach einem Netzproblem aus, ist aber nur eine leere Datenbank. Deshalb immer über `infra/ha-setup.sh` starten (idempotent, kann jederzeit erneut laufen).
+2. **Die virtuelle Adresse braucht einen Namen, keine nackte IP.** Weder Browser noch curl senden für eine IP-Adresse SNI — Caddy findet den Site-Block dann nicht und der TLS-Handshake scheitert, bevor irgendetwas ausgeliefert wird. Für die VIP gehört also ein DNS-Eintrag (oder ein `hosts`-Eintrag) davor; lokal tut es `localhost`.
 
 ### Runbook: Server ausgefallen — was tun
 

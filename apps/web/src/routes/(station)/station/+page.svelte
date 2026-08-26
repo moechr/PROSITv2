@@ -31,7 +31,9 @@
 			<button onclick={() => goto('/')}>Zurück zur Anmeldung</button>
 		</div>
 	{:else if !catalog.loaded}
-		<Loading />
+		<!-- `inset` wie in der Tischliste: `.list` rückt nicht selbst ein,
+		     das macht jede Zeile für sich (siehe `.empty` unten). -->
+		<Loading inset />
 	{:else if catalog.stations.length === 0}
 		<p class="empty">Keine Ausgabestellen konfiguriert.</p>
 	{:else}
