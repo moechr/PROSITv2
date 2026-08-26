@@ -5,7 +5,6 @@
 	import { catalog } from '$lib/catalog.svelte';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import {
-		frischStorniert,
 		offeneRueckerstattungen,
 		offeneZubereitung,
 		unbezahlteZeilen,
@@ -45,10 +44,17 @@
 	let rueckerstattungCount = $derived(
 		offeneRueckerstattungen(waiterHistory.orders, waiterHistory.erledigteRueckerstattungen)
 	);
-	let storniertCount = $derived(frischStorniert(waiterHistory.orders));
 	let inArbeitCount = $derived(offeneZubereitung(waiterHistory.orders));
+	// "Kürzlich storniert" (×) ist hier bewusst NICHT mehr dabei (hands-on
+	// gemeldet, 2026-08-27: "das kürzlich storniert x ist übertrieben und
+	// versteht der laie so nicht"). Es war das einzige Zeichen ohne
+	// Handlungsauftrag -- ein abstraktes × erklärt sich nicht von selbst, und
+	// eine Stornierung ist bereits erledigt, wenn sie hier auftaucht. Genau
+	// dafür ist dieser Knopf aber da: zeigen, was noch ZU TUN ist. Die offene
+	// Rückerstattung (↩) deckt den einen Storno-Fall ab, bei dem wirklich
+	// etwas zu tun ist -- nämlich Geld zurückzugeben.
 	let irgendeinIcon = $derived(
-		waitingCount > 0 || unbezahltCount > 0 || rueckerstattungCount > 0 || storniertCount > 0 || inArbeitCount > 0
+		waitingCount > 0 || unbezahltCount > 0 || rueckerstattungCount > 0 || inArbeitCount > 0
 	);
 </script>
 
@@ -88,16 +94,6 @@
 							class="icon icon-crit"
 							title="{rueckerstattungCount} offene Rückerstattung{rueckerstattungCount === 1 ? '' : 'en'} -- bereits bezahlt, aber storniert"
 						>↩</span>
-					{/if}
-					{#if storniertCount > 0}
-						<!-- Eigenes ×-Symbol statt nochmal ↩ (das steht jetzt für die
-						     Rückerstattung) -- rein informativ, deshalb "warn" statt
-						     "crit" und ohne Abhak-Zwang (siehe frischStorniert). -->
-						<span class="icon icon-warn" title="{storniertCount} Position{storniertCount === 1 ? '' : 'en'} kürzlich storniert">
-							<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
-								<path d="M6 6l12 12M18 6L6 18" />
-							</svg>
-						</span>
 					{/if}
 					{#if inArbeitCount > 0}
 						<!-- Uhr als eigenes SVG statt Text/Emoji (hands-on gemeldet,
@@ -233,19 +229,13 @@
 		color: white;
 	}
 
-	/* € (unbezahlt trotz Sofortabrechnung) und ↩ (kürzlich storniert) --
-	   beide serverseitig bestätigte Zustände, die die Bedienung nicht selbst
-	   ausgelöst hat und die sonst leicht untergehen. */
+	/* € (unbezahlt trotz Sofortabrechnung) und ↩ (offene Rückerstattung) --
+	   beide bedeuten offenes Geld in die eine oder andere Richtung und
+	   verlangen eine Handlung, deshalb die kräftige Warnfarbe. */
 	.icon-crit {
 		background: var(--color-crit-bg);
 		color: var(--color-crit);
 		border: 1px solid var(--color-crit);
-	}
-
-	.icon-warn {
-		background: var(--color-warn-bg);
-		color: var(--color-warn);
-		border: 1px solid var(--color-warn);
 	}
 
 	/* Rein informativ (noch in Zubereitung) -- bewusst zurückhaltend, keine

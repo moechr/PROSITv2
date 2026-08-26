@@ -87,9 +87,9 @@ class WaiterHistory {
 export const waiterHistory = new WaiterHistory();
 
 /**
- * Vier Sichten auf denselben Verlauf, an EINER Stelle statt in Layout UND
- * Seite dupliziert. Drei davon (Zubereitung/unbezahlt/frisch storniert)
- * verschwinden von selbst, sobald sich der Zustand ändert -- brauchen keinen
+ * Drei Sichten auf denselben Verlauf, an EINER Stelle statt in Layout UND
+ * Seite dupliziert. Zwei davon (Zubereitung/unbezahlt) verschwinden von
+ * selbst, sobald sich der Zustand ändert -- brauchen keinen
  * eigenen Abhak-Mechanismus. `offeneRueckerstattungen` ist die Ausnahme: eine
  * bezahlte, aber stornierte Position bleibt eine offene Aufgabe, bis jemand
  * das Geld tatsächlich zurückgegeben UND das hier bewusst abgehakt hat
@@ -122,28 +122,18 @@ export function unbezahlteZeilen(orders: ServerOrder[]): number {
 	);
 }
 
-/** Wie lange eine Stornierung noch als "frisch" zählt (siehe `stornierteZeilen`). */
-const STORNO_FRISCH_MS = 20 * 60 * 1000;
-
-/**
- * Kürzlich storniert (hands-on genannt: "artikel storniert worden") --
- * bewusst mit Zeitfenster über `cancelledAt` statt jede Stornierung in den
- * letzten 50 Bestellungen mitzuzählen: eine Stornierung braucht -- anders
- * als eine offene Rückerstattung -- keine bewusste Handlung der Bedienung,
- * nur kurzzeitige Aufmerksamkeit ("wurde das gerade eben abgeräumt?"). Ohne
- * Zeitfenster bliebe das Icon über die ganze restliche Schicht stehen, auch
- * wenn längst nichts mehr zu tun ist -- reiner Dauerlärm statt eines
- * Hinweises. Braucht deshalb (anders als `offeneRueckgaben` in
- * my-orders/+page.svelte für die BEZAHLTE Rückerstattung) keinen eigenen
- * Abhak-Mechanismus: es verschwindet von selbst.
+/*
+ * `frischStorniert()` gab es hier bis 2026-08-27 -- ein × am Bottom-Nav-Knopf
+ * für Positionen, die kürzlich storniert wurden. Entfernt, hands-on gemeldet:
+ * "das kürzlich storniert x ist übertrieben und versteht der laie so nicht".
+ *
+ * Der Einwand trifft zu: Es war das einzige Zeichen ohne Handlungsauftrag --
+ * eine Stornierung IST bereits erledigt, wenn sie dort auftaucht. Genau dafür
+ * ist der Knopf aber da (siehe oben: "wenn er noch was zu tun hat"). Ein
+ * abstraktes × erklärt sich zudem nicht von selbst. Der eine Storno-Fall mit
+ * echtem Handlungsbedarf -- bezahlt und storniert, Geld muss zurück -- steckt
+ * unverändert in `offeneRueckerstattungen()` unten.
  */
-export function frischStorniert(orders: ServerOrder[]): number {
-	const grenze = Date.now() - STORNO_FRISCH_MS;
-	return orders.reduce(
-		(sum, o) => sum + o.lines.filter((l) => l.status === 'storniert' && (l.cancelledAt ?? 0) >= grenze).length,
-		0
-	);
-}
 
 /**
  * Storniert, aber schon bezahlt -- der Rückgabebetrag ist noch nicht als

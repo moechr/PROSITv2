@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { frischStorniert, offeneRueckerstattungen, offeneZubereitung, unbezahlteZeilen } from './waiterHistory.svelte';
+import { offeneRueckerstattungen, offeneZubereitung, unbezahlteZeilen } from './waiterHistory.svelte';
 import type { ServerLine, ServerOrder } from './orderstate/orderStatus';
 
 function line(overrides: Partial<ServerLine> = {}): ServerLine {
@@ -63,22 +63,9 @@ describe('unbezahlteZeilen', () => {
 	});
 });
 
-describe('frischStorniert', () => {
-	it('zählt eine gerade eben stornierte Zeile', () => {
-		const orders = [order([line({ status: 'storniert', cancelledAt: Date.now() })])];
-		expect(frischStorniert(orders)).toBe(1);
-	});
-
-	it('zählt eine vor über 20 Minuten stornierte Zeile nicht mehr', () => {
-		const orders = [order([line({ status: 'storniert', cancelledAt: Date.now() - 21 * 60 * 1000 })])];
-		expect(frischStorniert(orders)).toBe(0);
-	});
-
-	it('ignoriert nicht-stornierte Zeilen unabhängig von cancelledAt', () => {
-		const orders = [order([line({ status: 'fertig', cancelledAt: Date.now() })])];
-		expect(frischStorniert(orders)).toBe(0);
-	});
-});
+// Die Tests zu `frischStorniert` standen hier bis 2026-08-27 -- die Funktion
+// selbst ist entfernt (hands-on: "das kürzlich storniert x ist übertrieben und
+// versteht der laie so nicht"), Begründung siehe waiterHistory.svelte.ts.
 
 describe('offeneRueckerstattungen', () => {
 	it('zählt eine stornierte, bereits bezahlte, nicht abgehakte Position', () => {

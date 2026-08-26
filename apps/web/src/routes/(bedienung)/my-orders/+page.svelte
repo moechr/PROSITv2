@@ -163,6 +163,52 @@
 	let rueckgabeSumme = $derived(offeneRueckgaben.reduce((summe, { line }) => summe + (line.paidAmount ?? 0), 0));
 
 	/**
+	 * Tische aus dem eigenen Verlauf, an denen noch Geld offen ist -- mit
+	 * Direktweg in den Zahldialog (hands-on gewünscht, 2026-08-27:
+	 * "praktisch wäre es noch aus meine bestellungen auch direkt zur
+	 * abrechnung eines tisches zu gelangen, wenn posten noch offen sind").
+	 *
+	 * Bisher führte der Weg immer über Tischliste -> richtigen Tisch suchen ->
+	 * Bezahlen. Wer hier gerade sieht, dass an Tisch 7 noch etwas offen ist,
+	 * musste ihn danach in der Liste wiederfinden.
+	 *
+	 * Der offene Betrag wird aus den EIGENEN Bestellungen gerechnet, nicht aus
+	 * `fetchTableOverview()` (das kennt den ganzen Tisch, auch fremde
+	 * Positionen). Das passt zu dieser Seite -- sie heißt "Meine Bestellungen"
+	 * -- und braucht keinen zusätzlichen Abruf. Der Zahldialog selbst zeigt
+	 * anschließend ohnehin die vollständige Tischrechnung; die Zahl hier ist
+	 * der Anlass hinzugehen, nicht die Abrechnung selbst.
+	 *
+	 * Stornierte Zeilen zählen nicht mit (die schuldet niemand mehr), und
+	 * `paidQty` wird abgezogen, damit eine bereits teilbezahlte Position nur
+	 * mit ihrem Rest erscheint -- dieselbe Rechnung wie serverseitig in
+	 * `getTableOverview()`.
+	 */
+	interface OffenerTisch {
+		tableId: string;
+		tableLabel: string;
+		betrag: number;
+	}
+	let tischeMitOffenemBetrag = $derived.by((): OffenerTisch[] => {
+		const proTisch = new Map<string, OffenerTisch>();
+		for (const order of history) {
+			for (const line of order.lines) {
+				if (line.status === 'storniert') continue;
+				const offeneMenge = line.qty - (line.paidQty ?? 0);
+				if (offeneMenge <= 0) continue;
+				const eintrag = proTisch.get(order.tableId) ?? {
+					tableId: order.tableId,
+					tableLabel: order.tableLabel,
+					betrag: 0
+				};
+				eintrag.betrag += offeneMenge * line.price;
+				proTisch.set(order.tableId, eintrag);
+			}
+		}
+		return [...proTisch.values()].sort((a, b) => a.tableLabel.localeCompare(b.tableLabel, 'de'));
+	});
+
+	/**
 	 * Einzelne, bereits gebuchte Position derselben Bestellung stornieren --
 	 * für den Fall, dass der Gast nach "ausverkauft" auch den Rest nicht mehr
 	 * will. War sie schon bezahlt, steht der Rückgabebetrag in der Abfrage:
@@ -206,6 +252,28 @@
 					<button onclick={() => waiterHistory.markiereRueckerstattungErledigt(line.lineId)}>
 						zurückgegeben
 					</button>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
+
+<!-- Direktweg in den Zahldialog des jeweiligen Tisches (hands-on gewünscht,
+     2026-08-27) -- ohne diesen Abschnitt führte der Weg von hier immer über
+     die Tischliste und das Wiederfinden des richtigen Tisches. `?pay=1` ist
+     der schon vorhandene Einstieg auf der Tischseite (siehe dortiges
+     `searchParams.get('pay')`), kein neuer Mechanismus. -->
+{#if tischeMitOffenemBetrag.length > 0}
+	<section class="offene-tische">
+		<h2>Noch offen — direkt abrechnen</h2>
+		<ul>
+			{#each tischeMitOffenemBetrag as tisch (tisch.tableId)}
+				<li>
+					<a class="tisch-abrechnen" href="/tables/{tisch.tableId}?pay=1">
+						<span class="tisch-name">{tisch.tableLabel}</span>
+						<span class="tisch-betrag">{tisch.betrag.toFixed(2)} €</span>
+						<span class="tisch-cta">Abrechnen</span>
+					</a>
 				</li>
 			{/each}
 		</ul>
@@ -470,6 +538,70 @@
 
 	/* Deutlich, nicht dezent: hier hat jemand keine Ware bekommen, und
 	   niemand außer dieser Zeile erinnert später daran. */
+	/* Offene Tische mit Direktweg zum Abrechnen -- bewusst ZURÜCKHALTENDER
+	   als der Rückerstattungs-Kasten darüber (kein Rot, kein role="alert"):
+	   Ein offener Tisch ist der Normalfall einer Schicht, keine Warnung. Es
+	   ist eine Abkürzung, kein Alarm. */
+	.offene-tische {
+		margin: var(--space-3) var(--space-4) 0;
+	}
+
+	.offene-tische h2 {
+		margin: 0 0 var(--space-2);
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+	}
+
+	.offene-tische ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	.tisch-abrechnen {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-height: var(--tap-min);
+		padding: var(--space-2) var(--space-3);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		background: var(--color-surface);
+		color: var(--color-text);
+		text-decoration: none;
+	}
+
+	.tisch-name {
+		flex: 1;
+		min-width: 0;
+		font-weight: 600;
+	}
+
+	.tisch-betrag {
+		flex-shrink: 0;
+		font-variant-numeric: tabular-nums;
+		font-weight: 700;
+	}
+
+	/* Sieht aus wie ein Knopf, ist aber Teil des Links -- die ganze Zeile ist
+	   das Tap-Ziel (gleiche Überlegung wie bei der Tischliste: "die
+	   tischauswahl soll dennoch auf der ganzen breite klickbar bleiben"). */
+	.tisch-cta {
+		flex-shrink: 0;
+		padding: 0.35em 0.8em;
+		border-radius: var(--radius-sm);
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font-size: 0.85rem;
+		font-weight: 700;
+	}
+
 	.refunds {
 		margin: var(--space-3) var(--space-4) 0;
 		padding: var(--space-3);
