@@ -252,8 +252,47 @@
 	// soll. Der Sendestatus (wird gesendet → bestätigt/ausverkauft) läuft
 	// stattdessen unaufdringlich im Hintergrund in "Gerade abgeschickt" weiter,
 	// sichtbar sobald der Warenkorb zu ist.
+	/**
+	 * Läuft gerade ein Absenden? Verhindert, dass ein zweiter Tipp dieselbe
+	 * Bestellung ein zweites Mal aufgibt (hands-on gemeldet mit Screenshot,
+	 * 2026-08-27: "wenn ich offline die bestellung absende wird diese nun
+	 * mehrfach als wird gesendet angezeigt" -- zwei identische Blöcke in
+	 * "Gerade abgeschickt").
+	 *
+	 * Der bisherige Wächter `cart.length === 0` reichte dafür NICHT: `cart`
+	 * wird erst nach dem `await outbox.createOrder(...)` geleert, und dieses
+	 * await schreibt nach IndexedDB -- eine Lücke von einigen Millisekunden,
+	 * in der der Warenkorb noch gefüllt und der Knopf noch aktiv ist. Ein
+	 * Doppeltipp (auf einem Handy im Trubel eher Regel als Ausnahme, erst
+	 * recht wenn das Gerät kurz nicht reagiert) legte in dieser Lücke eine
+	 * zweite, identische Bestellung an. Nachgestellt und bestätigt: zwei
+	 * Klicks ohne Wartezeit dazwischen -> zwei Einträge in der Outbox.
+	 *
+	 * Nur offline fällt das auf (die Einträge bleiben als "wird gesendet"
+	 * stehen) -- online wären es zwei echte, gebuchte Bestellungen, und der
+	 * Gast zahlte doppelt. Die Idempotenz der Outbox greift hier NICHT: Sie
+	 * schützt davor, dass DIESELBE Bestellung doppelt gebucht wird, aber hier
+	 * entstehen zwei Bestellungen mit je eigener, frisch erzeugter ID.
+	 *
+	 * Bewusst ein synchron VOR dem ersten `await` gesetztes Flag statt einer
+	 * Entschärfung über `cart`: JavaScript ist einsträngig, damit ist die
+	 * Lücke wirklich zu -- der zweite Klick-Handler läuft garantiert erst,
+	 * nachdem der erste `sending = true` gesetzt hat.
+	 */
+	let sending = $state(false);
+
 	async function sendOrder() {
-		if (!table || cart.length === 0) return;
+		if (sending || !table || cart.length === 0) return;
+		sending = true;
+		try {
+			await sendOrderInner();
+		} finally {
+			sending = false;
+		}
+	}
+
+	async function sendOrderInner() {
+		if (!table) return;
 		const lines = cart.map((l) => ({
 			lineId: newId(),
 			productId: l.productId,
@@ -679,7 +718,13 @@
 					<span>{cartTotal.toFixed(2)}&nbsp;€</span>
 				</div>
 			{/if}
-			<Button disabled={cart.length === 0} onclick={sendOrder}>Bestellung senden</Button>
+			<!-- `sending` sperrt den Knopf schon während des Absendens, nicht erst
+			     wenn der Warenkorb leer ist -- siehe Kommentar bei `sending`. -->
+			<!-- `sending` sperrt den Knopf schon während des Absendens, nicht erst
+			     wenn der Warenkorb leer ist -- siehe Kommentar bei `sending`. -->
+			<Button disabled={cart.length === 0 || sending} onclick={sendOrder}>
+				{sending ? 'Wird gesendet …' : 'Bestellung senden'}
+			</Button>
 		</div>
 	{/if}
 {/if}
