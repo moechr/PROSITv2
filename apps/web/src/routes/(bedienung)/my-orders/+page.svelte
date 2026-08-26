@@ -7,14 +7,10 @@
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import { bucheErsatz } from '$lib/ersatz';
-	import { erledigteRueckerstattungen, markiereRueckerstattungErledigt } from '$lib/refundAck';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxOrder, OutboxState } from '$lib/outbox/types';
-	import { cancelLine, editLine, fetchWaiterOrders, POLL_INTERVAL_MS } from '$lib/orderstate/api';
-	import type { ServerOrder } from '$lib/orderstate/orderStatus';
-	import { startPolling } from '$lib/poll';
-	import { session } from '$lib/session.svelte';
-	import { subscribeToEvents } from '$lib/sse';
+	import { cancelLine, editLine } from '$lib/orderstate/api';
+	import { waiterHistory } from '$lib/waiterHistory.svelte';
 
 	let sorted = $derived([...outbox.orders].sort((a, b) => a.createdAt - b.createdAt));
 
@@ -49,10 +45,13 @@
 
 	// Server-gestützter Verlauf (Ebene 1, lange offener Punkt): übersteht
 	// Reload/Geräte-/App-Wechsel, anders als die rein lokale, transiente
-	// Outbox oben. SSE treibt die Aktualisierung, Poll bleibt Fallback —
-	// gleiches Muster wie tables/[id] und station/[id].
-	let history = $state<ServerOrder[]>([]);
-	let historyError = $state<string | null>(null);
+	// Outbox oben. Kommt jetzt aus dem geteilten `waiterHistory`-Modul
+	// (Ebene 11, hands-on 2026-08-26: die Status-Icons am "Meine
+	// Bestellungen"-Button im Root-Layout brauchen dieselben Daten) --
+	// SSE/Poll laufen dort EINMAL für die ganze Bedienung-Ansicht, nicht
+	// hier nochmal separat dupliziert.
+	let history = $derived(waiterHistory.orders);
+	let historyError = $derived(waiterHistory.error);
 
 	// Ersetzt den früheren Status-Umschalter auf der Tischseite (Ebene 1):
 	// "Status pro Tisch" ist hier jetzt ein Filter statt einer eigenen
@@ -68,38 +67,21 @@
 		tableFilter === 'alle' ? history : history.filter((o) => o.tableId === tableFilter)
 	);
 
-	async function reloadHistory() {
-		if (!session.currentUser) return;
-		try {
-			history = await fetchWaiterOrders(session.currentUser);
-			historyError = null;
-		} catch (err) {
-			historyError = friendlyError(err, 'Verlauf konnte nicht geladen werden');
-		}
-	}
-
-	$effect(() => startPolling(reloadHistory, POLL_INTERVAL_MS));
-	$effect(() =>
-		subscribeToEvents((event) => {
-			if (event.type === 'orders') reloadHistory();
-		})
-	);
-
 	async function cancelOrderLine(lineId: string) {
 		try {
 			await cancelLine(lineId);
-			await reloadHistory();
+			await waiterHistory.reload();
 		} catch (err) {
-			historyError = friendlyError(err, 'Stornieren fehlgeschlagen');
+			waiterHistory.error = friendlyError(err, 'Stornieren fehlgeschlagen');
 		}
 	}
 
 	async function editOrderLine(lineId: string, edit: { note: string | null; priceOverride: number | null }) {
 		try {
 			await editLine(lineId, edit);
-			await reloadHistory();
+			await waiterHistory.reload();
 		} catch (err) {
-			historyError = friendlyError(err, 'Bearbeiten fehlgeschlagen');
+			waiterHistory.error = friendlyError(err, 'Bearbeiten fehlgeschlagen');
 		}
 	}
 
@@ -150,7 +132,7 @@
 		if (ergebnis.ok) {
 			ersatzGebucht = { lineId: line.lineId, name: ergebnis.produktName };
 			ersatzFuer = null;
-			await reloadHistory();
+			await waiterHistory.reload();
 			return;
 		}
 		ersatzFehler =
@@ -163,13 +145,20 @@
 	 * Offene Rückgaben: storniert, aber schon bezahlt (hands-on gewünscht,
 	 * 2026-08-13). Ohne diese Liste fällt niemandem auf, dass Geld beim
 	 * Verein liegt, das dem Gast gehört -- der Storno selbst passiert oft
-	 * Minuten später und woanders als die Zahlung.
+	 * Minuten später und woanders als die Zahlung. Das Abhaken selbst lebt
+	 * jetzt im geteilten `waiterHistory`-Modul (Ebene 11, 2026-08-26) statt
+	 * in lokalem `$state` hier -- der Bottom-Nav-Button warnt darüber
+	 * ebenfalls und muss sofort mitbekommen, wenn hier etwas abgehakt wird.
 	 */
-	let erledigt = $state(erledigteRueckerstattungen());
 	let offeneRueckgaben = $derived(
 		history
 			.flatMap((o) => o.lines.map((l) => ({ line: l, tableLabel: o.tableLabel })))
-			.filter(({ line }) => line.status === 'storniert' && (line.paidAmount ?? 0) > 0 && !erledigt.has(line.lineId))
+			.filter(
+				({ line }) =>
+					line.status === 'storniert' &&
+					(line.paidAmount ?? 0) > 0 &&
+					!waiterHistory.erledigteRueckerstattungen.has(line.lineId)
+			)
 	);
 	let rueckgabeSumme = $derived(offeneRueckgaben.reduce((summe, { line }) => summe + (line.paidAmount ?? 0), 0));
 
@@ -189,7 +178,7 @@
 		if (!confirm(frage)) return;
 		try {
 			await cancelLine(lineId);
-			await reloadHistory();
+			await waiterHistory.reload();
 		} catch (err) {
 			ersatzFehler = friendlyError(err, 'Stornieren fehlgeschlagen');
 		}
@@ -214,7 +203,7 @@
 				<li>
 					<span class="refund-line">{tableLabel} · {line.qty}× {line.name}</span>
 					<span class="refund-amount">{(line.paidAmount ?? 0).toFixed(2)} €</span>
-					<button onclick={() => (erledigt = markiereRueckerstattungErledigt(line.lineId))}>
+					<button onclick={() => waiterHistory.markiereRueckerstattungErledigt(line.lineId)}>
 						zurückgegeben
 					</button>
 				</li>
