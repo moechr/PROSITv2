@@ -10,8 +10,37 @@
 	import StockSheet from '$lib/components/StockSheet.svelte';
 	import BroadcastSheet from './BroadcastSheet.svelte';
 	import { BUILD_KENNUNG } from '$lib/appUpdate';
+	import { apiBase } from '$lib/api';
 
 	let { onClose }: { onClose: () => void } = $props();
+
+	/**
+	 * Mit welchem Server spricht dieses Gerät gerade? (hands-on gewünscht,
+	 * 2026-08-27: "im hamburger menü gerne auch anzeigen von welchem server
+	 * man gerade läuft. Im bereich vom stand dieser app")
+	 *
+	 * Wichtig geworden mit Ebene 10 (Redundanz): Nach einem Failover läuft
+	 * derselbe Client gegen einen ANDEREN Knoten, und beim Nachsehen vor Ort
+	 * ("warum sieht das Handy da drüben was anderes?") ist genau das die erste
+	 * Frage. Auch ohne Redundanz nützlich: Im Zelt stehen Geräte, die auf die
+	 * LAN-IP zeigen, neben solchen auf dem Domainnamen -- und ein Handy, das
+	 * versehentlich noch am Demo- oder Dev-Stand hängt, verrät sich hier
+	 * sofort, statt durch widersprüchliche Zahlen.
+	 *
+	 * Nur Host (+ Port), nicht die volle URL mit `/api`-Pfad: Das Schema
+	 * interessiert vor Ort niemanden, der Rest ist genau die Information, die
+	 * man vorlesen oder mit einem anderen Gerät vergleichen will. `URL` kann
+	 * bei einem ungewöhnlichen Wert werfen -- dann lieber den Rohwert zeigen
+	 * als hier eine Ausnahme zu riskieren, dieses Menü ist auch der Weg zum
+	 * Abmelden.
+	 */
+	let serverAdresse = $derived.by(() => {
+		try {
+			return new URL(apiBase, window.location.origin).host;
+		} catch {
+			return apiBase;
+		}
+	});
 
 	/** Backlog: Broadcast-Chat/Inbox (Ebene 11) -- eigene, über diesem Sheet liegende Ebene, gleiches Prinzip wie der Zahldialog/Zahlenblock in PaymentDialog.svelte. */
 	let broadcastOpen = $state(false);
@@ -151,6 +180,10 @@
 	<div class="field">
 		<span>Stand dieser App</span>
 		<p class="build">{BUILD_KENNUNG}</p>
+		<p class="build server-line">
+			<span class="build-label">Server:</span>
+			{serverAdresse}
+		</p>
 	</div>
 
 	<button class="logout" onclick={logout}>
@@ -219,6 +252,18 @@
 		font-size: 0.8rem;
 		color: var(--color-text-muted);
 		user-select: text;
+	}
+
+	/* Adresse kann lang werden (Domain + Port) -- darf das Sheet nicht
+	   seitlich aufreißen, deshalb umbrechen statt überlaufen. */
+	.server-line {
+		margin-top: calc(-1 * var(--space-1));
+		word-break: break-all;
+	}
+
+	.build-label {
+		font-family: inherit;
+		opacity: 0.75;
 	}
 
 

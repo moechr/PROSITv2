@@ -152,18 +152,48 @@
 		qty: number;
 		unitPrice: number;
 	}
-	let pendingLines = $derived.by((): PendingLine[] => {
-		const byKey = new Map<string, PendingLine>();
-		for (const order of pendingOutboxOrders) {
+	interface PendingOrder {
+		id: string;
+		uhrzeit: string;
+		summe: number;
+		lines: PendingLine[];
+	}
+
+	/**
+	 * Je wartender Bestellung ein eigener Block -- NICHT alles zu einer Liste
+	 * verschmolzen (hands-on gemeldet, 2026-08-27: "wenn eine bestellung nicht
+	 * rausgeht und der spinner bei der abrechnung kommt, dann liste die
+	 * bestellungen auch einzeln auf. sonst ist das verwirrend").
+	 *
+	 * Vorher wurden alle wartenden Bestellungen dieses Tisches über
+	 * `name + preis` zusammengezählt. Bei zwei hängenden Bestellungen mit je
+	 * einem Bier stand da "2x Bier 0,5l" -- eine Menge, die es so nie gab, und
+	 * die man auch nirgends wiederfindet. Genau das war verwirrend: Beim
+	 * Nachfassen ("was hängt denn jetzt?") will die Bedienung die Bestellungen
+	 * sehen, die sie aufgegeben hat, nicht eine Summe daraus.
+	 *
+	 * Innerhalb EINER Bestellung wird weiterhin zusammengefasst -- da ist
+	 * "3x Bier" tatsächlich das, was bestellt wurde, und entspricht der
+	 * Gruppierung der echten Rechnung unten.
+	 */
+	let pendingOrders = $derived.by((): PendingOrder[] =>
+		pendingOutboxOrders.map((order) => {
+			const byKey = new Map<string, PendingLine>();
 			for (const line of order.lines) {
 				const key = `${line.name}__${line.price}`;
 				const existing = byKey.get(key);
 				if (existing) existing.qty += line.qty;
 				else byKey.set(key, { key, name: line.name, qty: line.qty, unitPrice: line.price });
 			}
-		}
-		return [...byKey.values()];
-	});
+			const lines = [...byKey.values()];
+			return {
+				id: order.id,
+				uhrzeit: new Date(order.createdAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }),
+				summe: lines.reduce((s, l) => s + l.qty * l.unitPrice, 0),
+				lines
+			};
+		})
+	);
 
 	/**
 	 * Gleiche Artikel (Name + Preis) zu einer Zeile zusammengefasst -- welche
@@ -414,7 +444,7 @@
 			<p class="error">{error} — Abrechnen ist pausiert, bis die Rechnung wieder erfolgreich geladen werden konnte.</p>
 		{/if}
 
-		{#if pendingLines.length > 0}
+		{#if pendingOrders.length > 0}
 			<!-- Ansatz 1 (erklären) + Ansatz 2 (trotzdem anzeigen) zusammen,
 			     siehe Kommentar bei `pendingOutboxOrders` oben. Bewusst
 			     AUSSERHALB von `{#if bill}`: gerade der Fall, in dem der allererste
@@ -422,23 +452,40 @@
 			     ist der eigentlich gemeldete -- diese lokal schon bekannten
 			     Positionen kommen unabhängig von jedem Netzwerk-Ergebnis direkt
 			     aus der Outbox. Kein `.line-tap`-Button wie unten -- diese Zeilen
-			     sind nicht antippbar, es gibt (noch) nichts zum Auswählen. -->
+			     sind nicht antippbar, es gibt (noch) nichts zum Auswählen.
+
+			     Je Bestellung ein eigener Kasten mit Uhrzeit und Summe, statt
+			     einer verschmolzenen Liste (siehe `pendingOrders` oben). -->
 			<div class="pending-block">
-				<p class="pending-hint"><Spinner size={13} /> Diese Bestellung ist noch nicht angekommen — sobald sie gebucht ist, kannst du sie hier abrechnen.</p>
-				<ul class="pending-lines">
-					{#each pendingLines as line (line.key)}
-						<li>
-							<span>{line.qty}× {line.name}</span>
+				<p class="pending-hint">
+					<Spinner size={13} />
+					{pendingOrders.length === 1
+						? 'Diese Bestellung ist noch nicht angekommen — sobald sie gebucht ist, kannst du sie hier abrechnen.'
+						: `${pendingOrders.length} Bestellungen sind noch nicht angekommen — sobald sie gebucht sind, kannst du sie hier abrechnen.`}
+				</p>
+				{#each pendingOrders as order (order.id)}
+					<div class="pending-order">
+						<div class="pending-order-head">
+							<span class="pending-order-time">{order.uhrzeit} Uhr</span>
 							<span class="pending-tag">wird gesendet</span>
-						</li>
-					{/each}
-				</ul>
+						</div>
+						<ul class="pending-lines">
+							{#each order.lines as line (line.key)}
+								<li>
+									<span>{line.qty}× {line.name}</span>
+									<span class="pending-line-sum">{(line.qty * line.unitPrice).toFixed(2)} €</span>
+								</li>
+							{/each}
+						</ul>
+						<div class="pending-order-sum">Summe {order.summe.toFixed(2)} €</div>
+					</div>
+				{/each}
 			</div>
 		{/if}
 
 		{#if bill}
 			{#if bill.lines.length === 0}
-				{#if pendingLines.length === 0}
+				{#if pendingOrders.length === 0}
 					<p class="hint">Keine offenen, unbezahlten Positionen an diesem Tisch.</p>
 				{/if}
 			{:else}
@@ -722,11 +769,54 @@
 
 	.pending-hint {
 		display: flex;
-		align-items: center;
+		/* Oben ausrichten, nicht mittig: Der Text läuft auf einem Handy über
+		   zwei bis drei Zeilen, ein mittig sitzender Spinner stünde dann
+		   irgendwo neben der zweiten Zeile statt am Satzanfang. */
+		align-items: flex-start;
 		gap: var(--space-2);
 		margin: 0 0 var(--space-2);
 		font-size: 0.85rem;
 		font-weight: 600;
+		color: var(--color-text-muted);
+	}
+
+	.pending-hint :global(.spinner) {
+		/* Auf die Höhe der ersten Textzeile setzen. */
+		margin-top: 0.15em;
+		flex-shrink: 0;
+	}
+
+	/* Ein eigener, sichtbar abgegrenzter Kasten je wartender Bestellung --
+	   damit auf einen Blick zählbar ist, WIE VIELE Bestellungen hängen und
+	   welche Artikel zu welcher gehören (siehe `pendingOrders` im Skript). */
+	.pending-order {
+		margin-top: var(--space-2);
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg);
+	}
+
+	.pending-order-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		margin-bottom: var(--space-1);
+	}
+
+	.pending-order-time {
+		font-size: 0.8rem;
+		font-weight: 700;
+		color: var(--color-text-muted);
+	}
+
+	.pending-order-sum {
+		margin-top: var(--space-1);
+		padding-top: var(--space-1);
+		border-top: 1px solid var(--color-border);
+		text-align: right;
+		font-size: 0.82rem;
+		font-weight: 700;
 		color: var(--color-text-muted);
 	}
 
@@ -746,6 +836,11 @@
 		gap: var(--space-2);
 		font-size: 0.9rem;
 		color: var(--color-text-muted);
+	}
+
+	.pending-line-sum {
+		flex-shrink: 0;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.pending-tag {
