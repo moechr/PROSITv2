@@ -25,3 +25,10 @@ infra/caddy.exe
 # Stresstest-Laufprotokolle (apps/web/stress/) -- lokale Analyse-Artefakte
 # einer einzelnen Sitzung, kein Quellcode.
 apps/web/stress/logs/
+
+# Automatische Datensicherungen (Ebene 11, siehe
+# apps/server/src/backup/scheduledBackup.ts). Der Standardpfad des HA-Stacks
+# liegt in infra/ -- echte pg_dump-Stände mit vollständigem Datenbestand
+# (Namen, Bestellungen, Zahlungen) gehören unter keinen Umständen ins Repo.
+infra/backups-*/
+*.sql.part

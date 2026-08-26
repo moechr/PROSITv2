@@ -942,3 +942,37 @@ export async function fetchDevices(): Promise<AdminDevice[]> {
 	const data = (await res.json()) as { devices: AdminDevice[] };
 	return data.devices;
 }
+
+/**
+ * Zustand der automatischen Datensicherung (Ebene 11, Server:
+ * backup/scheduledBackup.ts).
+ *
+ * Wird in der Verwaltung angezeigt, weil eine still fehlschlagende Sicherung
+ * schlimmer ist als gar keine -- sie wiegt in Sicherheit, und man merkt es
+ * genau dann, wenn man sie braucht.
+ */
+export interface BackupStatus {
+	enabled: boolean;
+	directory: string | null;
+	intervalMinutes: number;
+	keep: number;
+	lastSuccessAt: number | null;
+	lastFile: string | null;
+	lastSizeBytes: number | null;
+	lastErrorAt: number | null;
+	lastError: string | null;
+}
+
+export async function fetchBackupStatus(): Promise<BackupStatus> {
+	const res = await ok(await fetchWithTimeout(`${apiBase}/backup-status`), 'Sicherungs-Status konnte nicht geladen werden');
+	return (await res.json()) as BackupStatus;
+}
+
+/** Sicherung sofort auslösen -- der Handgriff, mit dem man beim Aufbau EINMAL prüft, ob der Pfad überhaupt beschreibbar ist. */
+export async function triggerBackupNow(): Promise<BackupStatus> {
+	const res = await ok(
+		await fetchWithTimeout(`${apiBase}/backup-now`, { method: 'POST' }, 30000),
+		'Sicherung konnte nicht ausgelöst werden'
+	);
+	return (await res.json()) as BackupStatus;
+}

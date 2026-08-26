@@ -1,4 +1,5 @@
 import { buildApp } from './app.js';
+import { startScheduledBackup } from './backup/scheduledBackup.js';
 import { getPool } from './db.js';
 import { startSpooler } from './printing/spooler.js';
 
@@ -29,6 +30,20 @@ if (process.env.PROSIT_STANDBY === 'true') {
 	app.log.info('PROSIT_STANDBY=true -- Druck-Spooler bleibt aus (Standby-Knoten, siehe Ebene 10).');
 } else {
 	startSpooler(getPool());
+	// Automatische Datensicherung (siehe backup/scheduledBackup.ts) -- aus
+	// denselben zwei Gründen hier statt in `buildApp()`: eigener Timer und
+	// echte Schreibvorgänge auf der Platte.
+	//
+	// Ebenfalls nur auf dem aktiven Knoten. Ein `pg_dump` gegen eine
+	// Read-only-Replik funktioniert zwar, aber zwei Knoten, die in dasselbe
+	// Verzeichnis sichern, erzeugen doppelte Stände und rotieren sich
+	// gegenseitig weg. Nach einem Failover übernimmt der neue aktive Knoten
+	// die Sicherung automatisch mit -- `ha-failover.sh` entfernt
+	// PROSIT_STANDBY und startet den Dienst neu.
+	startScheduledBackup(process.env.DATABASE_URL, {
+		info: (msg) => app.log.info(msg),
+		error: (msg) => app.log.error(msg)
+	});
 }
 
 // '::' statt '0.0.0.0' -- Dual-Stack (Node/libuv löscht IPV6_V6ONLY beim Binden

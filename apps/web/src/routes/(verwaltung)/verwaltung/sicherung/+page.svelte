@@ -4,10 +4,13 @@
 	import { catalog } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import {
+		fetchBackupStatus,
 		fetchEvent,
 		fetchEventConfigExport,
 		importEventConfig,
 		resetDemoData,
+		triggerBackupNow,
+		type BackupStatus,
 		type EventConfigExport,
 		type ImportSummary
 	} from '$lib/admin/api';
@@ -317,6 +320,46 @@
 			demoResetting = false;
 		}
 	}
+
+	/**
+	 * Zustand der automatischen Sicherung (Server:
+	 * backup/scheduledBackup.ts). `null` = noch nicht geladen.
+	 *
+	 * Bewusst nur beim Öffnen der Seite geholt, kein Poll: Der Status ändert
+	 * sich im Stundentakt, nicht im Sekundentakt -- ein Dauerabruf wäre genau
+	 * die Art unnötiger Last, die diese App sonst überall vermeidet (siehe
+	 * sse.ts/poll.ts). Nach "Jetzt sichern" wird er ohnehin direkt aus der
+	 * Antwort aktualisiert.
+	 */
+	let backupStatus = $state<BackupStatus | null>(null);
+	let backupNowLoading = $state(false);
+	let backupNowError = $state<string | null>(null);
+
+	onMount(async () => {
+		try {
+			backupStatus = await fetchBackupStatus();
+		} catch {
+			// Ältere Server kennen den Endpunkt nicht -- dann bleibt der
+			// Abschnitt einfach im Ladezustand, statt die ganze Seite mit einem
+			// Fehler zu behängen, der mit den übrigen Sicherungswegen nichts zu
+			// tun hat.
+		}
+	});
+
+	async function backupJetzt() {
+		backupNowLoading = true;
+		backupNowError = null;
+		try {
+			backupStatus = await triggerBackupNow();
+			// Auch ein erfolgreich abgesetzter Aufruf kann eine fehlgeschlagene
+			// Sicherung melden (Pfad nicht beschreibbar, pg_dump fehlt) -- das
+			// steht dann in `backupStatus.lastError` und wird oben angezeigt.
+		} catch (err) {
+			backupNowError = friendlyError(err, 'Sicherung konnte nicht ausgelöst werden');
+		} finally {
+			backupNowLoading = false;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -392,6 +435,54 @@
 			Import abgeschlossen: {importResult.categories} Kategorien, {importResult.products} Produkte, {importResult.rooms}
 			Räume, {importResult.tables} Tische, {importResult.stations} Stationen, {importResult.staff} Personen.
 		</p>
+	{/if}
+</section>
+
+<!-- Ganz vor die manuellen Wege: Wer hier hereinschaut, will als Erstes
+     wissen, ob die Sicherung überhaupt läuft. Eine still fehlschlagende
+     Sicherung ist schlimmer als gar keine -- sie wiegt in Sicherheit, und man
+     merkt es genau dann, wenn man sie braucht. Deshalb steht der Fehlerfall
+     hier genauso deutlich wie der Erfolg. -->
+<section>
+	<h2>Automatische Sicherung</h2>
+	{#if backupStatus === null}
+		<p class="hint">Status wird geladen…</p>
+	{:else if !backupStatus.enabled}
+		<p class="hint">
+			Nicht eingeschaltet. Der Server sichert nur automatisch, wenn beim Start ein Zielverzeichnis
+			gesetzt ist (<code>BACKUP_DIR</code>) -- am besten ein externer Datenträger, damit die Stände
+			einen Ausfall dieses Rechners überleben.
+		</p>
+	{:else}
+		{#if backupStatus.lastError}
+			<p class="error" role="alert">
+				Letzte Sicherung FEHLGESCHLAGEN{backupStatus.lastErrorAt
+					? ` (${new Date(backupStatus.lastErrorAt).toLocaleString('de-DE')})`
+					: ''}: {backupStatus.lastError}
+			</p>
+		{:else if backupStatus.lastSuccessAt}
+			<p class="backup-ok">
+				✓ Zuletzt gesichert: {new Date(backupStatus.lastSuccessAt).toLocaleString('de-DE')}
+				{#if backupStatus.lastSizeBytes}
+					· {Math.round(backupStatus.lastSizeBytes / 1024)} KB
+				{/if}
+			</p>
+		{:else}
+			<p class="hint">Eingeschaltet, aber noch keine Sicherung gelaufen.</p>
+		{/if}
+		<p class="hint">
+			Ziel: <code>{backupStatus.directory}</code> · alle {backupStatus.intervalMinutes} Minuten ·
+			{backupStatus.keep} Stände werden aufgehoben
+			{#if backupStatus.lastFile}
+				<br />Letzte Datei: <code>{backupStatus.lastFile}</code>
+			{/if}
+		</p>
+		{#if backupNowError}
+			<p class="error">{backupNowError}</p>
+		{/if}
+		<button class="secondary" onclick={backupJetzt} disabled={backupNowLoading}>
+			{backupNowLoading ? 'Wird gesichert…' : 'Jetzt sichern'}
+		</button>
 	{/if}
 </section>
 
@@ -501,6 +592,15 @@
 
 	.error {
 		color: var(--color-crit);
+		font-weight: 600;
+	}
+
+	/* Bewusst genauso deutlich wie `.error` daneben, nur in Grün: Auf einen
+	   Blick erkennbar, ob die automatische Sicherung läuft -- das ist der
+	   einzige Grund, warum dieser Abschnitt existiert. */
+	.backup-ok {
+		margin: 0 0 var(--space-2);
+		color: var(--color-ok, var(--color-accent));
 		font-weight: 600;
 	}
 

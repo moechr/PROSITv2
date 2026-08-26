@@ -8,6 +8,7 @@ import {
 	restoreDatabaseDump
 } from '../backup/databaseRestore.js';
 import { exportEventConfig } from '../backup/exportEventConfig.js';
+import { getBackupStatus, runBackupOnce } from '../backup/scheduledBackup.js';
 import { importEventConfig, importEventConfigSchema, UnknownReferenceError } from '../backup/importEventConfig.js';
 import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
@@ -230,5 +231,40 @@ export function registerBackupRoutes(app: FastifyInstance) {
 		reply.header('Content-Type', 'text/plain; charset=utf-8');
 		reply.header('Content-Disposition', `attachment; filename="prosit-action-log-${timeStamp}.log"`);
 		return reply.send(readCombinedActionLog());
+	});
+
+	/**
+	 * Zustand der automatischen Sicherung (siehe backup/scheduledBackup.ts).
+	 *
+	 * Der Endpunkt ist kein Beiwerk, sondern der Kern der Sache: Eine
+	 * Sicherung, die still im Hintergrund fehlschlägt, ist schlimmer als
+	 * gar keine -- sie wiegt in Sicherheit, und man merkt es genau dann,
+	 * wenn man sie braucht. Deshalb steht Erfolg UND Fehler sichtbar in der
+	 * Verwaltung, nicht nur im Serverlog.
+	 */
+	app.get('/backup-status', async (_request, reply) => {
+		return reply.send(getBackupStatus());
+	});
+
+	/**
+	 * Sicherung sofort auslösen -- für "funktioniert das überhaupt?" ohne bis
+	 * zum nächsten Intervall zu warten. Genau der Handgriff, den man beim
+	 * Aufbau EINMAL macht, statt am Festtag zu hoffen.
+	 */
+	app.post('/backup-now', async (request, reply) => {
+		const status = getBackupStatus();
+		if (!status.enabled) {
+			return reply
+				.code(400)
+				.send({ error: 'backup_disabled', message: 'Automatische Sicherung ist nicht eingeschaltet (BACKUP_DIR fehlt).' });
+		}
+		const databaseUrl = process.env.DATABASE_URL;
+		if (!databaseUrl) return reply.code(500).send({ error: 'no_database_url', message: 'DATABASE_URL ist nicht gesetzt.' });
+
+		await runBackupOnce(databaseUrl, {
+			info: (msg) => request.log.info(msg),
+			error: (msg) => request.log.error(msg)
+		});
+		return reply.send(getBackupStatus());
 	});
 }

@@ -50,8 +50,20 @@ services:
     environment:
       DATABASE_URL: postgres://prosit:${HA_POSTGRES_PASSWORD}@postgres-a:5432/prosit
       PORT: 3000
+      # Automatische Datensicherung (Ebene 11, siehe
+      # apps/server/src/backup/scheduledBackup.ts). Ohne BACKUP_DIR passiert
+      # nichts -- der Pfad zeigt hier auf ein gemountetes Verzeichnis des
+      # Hosts (HA_BACKUP_DIR, z. B. ein USB-Stick), damit die Sicherungen
+      # einen Verlust des Containers ÜBERLEBEN. Ein Docker-Volume wäre dafür
+      # untauglich: Es liegt auf derselben Maschine, deren Ausfall der Grund
+      # für die Sicherung ist.
+      BACKUP_DIR: /backups
+      BACKUP_INTERVAL_MINUTES: ${HA_BACKUP_INTERVAL_MINUTES:-60}
+      BACKUP_KEEP: ${HA_BACKUP_KEEP:-48}
     ports:
       - '${HA_A_API_PORT:-3001}:3000'
+    volumes:
+      - ${HA_BACKUP_DIR:-./backups-a}:/backups
     depends_on:
       postgres-a:
         condition: service_healthy

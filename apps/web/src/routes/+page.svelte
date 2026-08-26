@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Button from '$lib/components/Button.svelte';
+	import ConnectionNotch from '$lib/components/ConnectionNotch.svelte';
 	import Loading from '$lib/components/Loading.svelte';
 	import { fetchStaff, type AdminStaff, type Ansicht } from '$lib/admin/api';
 	import { friendlyError } from '$lib/friendlyError';
@@ -132,6 +133,19 @@
 	<h1>PROSIT</h1>
 	<p class="subtitle">Bestellsystem für Vereinsfeste</p>
 
+	<!-- Verbindungsstatus schon HIER, vor der Anmeldung (hands-on gewünscht,
+	     2026-08-27: "beim login screen auch den online/offline status
+	     ergänzen"). Bis jetzt tauchte er erst nach dem Einloggen auf, in der
+	     Topbar jeder Ansicht -- ausgerechnet auf dem Bildschirm, auf dem am
+	     ehesten etwas nicht stimmt, fehlte er also: Ohne Verbindung bleibt die
+	     Personalliste leer oder veraltet, und ohne diesen Hinweis sieht das
+	     aus wie ein Fehler der App statt wie ein Netzproblem.
+	     Dieselbe Komponente wie überall sonst (ConnectionNotch.svelte), damit
+	     es genau ein Verständnis von "online" gibt. -->
+	<div class="connection">
+		<ConnectionNotch />
+	</div>
+
 	{#if loadError}
 		<p class="error">{loadError}</p>
 	{/if}
@@ -197,6 +211,15 @@
 	.subtitle {
 		margin: 0;
 		color: var(--color-text-muted);
+	}
+
+	/* Eigene Zeile unter dem Untertitel statt in eine Kopfzeile gedrängt --
+	   diese Seite hat als einzige keine Topbar. Linksbündig wie alles andere
+	   darunter, damit der Blick beim Lesen nicht springt. */
+	.connection {
+		display: flex;
+		align-items: center;
+		margin-top: var(--space-1);
 	}
 
 	.error {

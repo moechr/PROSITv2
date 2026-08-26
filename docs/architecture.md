@@ -513,7 +513,32 @@ Kein zusätzlicher Multi-Tenancy-Bedarf (eine Demo-Instanz reicht), keine echte 
 
 Der letzte Fall ist genau das Symptom, das diesen Punkt ausgelöst hat: eine über die Zeit gewachsene Station spart am meisten — bestätigt, dass Kompression allein das unbegrenzte Wachstum von `open-lines` schon deutlich abfedert. Ob zusätzlich noch die eigentliche Antwortgröße (z. B. serverseitiges Zeit-/Mengen-Limit auf die Historie) reduziert werden sollte, bleibt eine offene, niedrig priorisierte Nachfrage — mit der jetzigen Kompression kein akuter Bedarf mehr.
 
-**Backlog, gemeldet (2026-08-03) — einfache Backup-Strategie für das komplette System:** Ein Weg, um im schlimmsten Fall (Server-/Hardware-Totalausfall am Veranstaltungstag) schnell auf einem Ersatzgerät weiterarbeiten zu können — Datenbank **und** alle Konfigurationen (Event-Profil aus Ebene 11, sobald vorhanden; bis dahin zumindest die Postgres-Migrationen/Seed-Daten, `.env`/Caddy-/DNS-Konfiguration) regelmäßig auf einen externen Stick oder in einen Cloud-Speicher sichern. Noch nicht entschieden: Automatisch per Cronjob (z. B. `pg_dump` + Konfig-Ordner packen) oder manueller Schritt in der Vorab-Einrichtung (Ebene 11)? Stick, Cloud, oder beides parallel? Bezieht sich auf **Wiederherstellung nach Datenverlust**, ergänzt aber nicht ersetzt die Redundanz aus Ebene 10 (die deckt einen laufenden Ausfall *während* des Fests ab, kein Backup an sich — ein zerstörter Primärknoten repliziert seinen Datenverlust sonst ungebremst auf den Standby).
+### Automatische Datensicherung — gebaut (2026-08-27)
+
+Gemeldet 2026-08-03 als Backlog („einfache Backup-Strategie für das komplette System"), jetzt umgesetzt: `apps/server/src/backup/scheduledBackup.ts`.
+
+**Im Serverprozess, per Intervall** — nicht als externer Cronjob und nicht nur von Hand:
+
+- Ein externer Cronjob wäre ein zweiter Ort, an dem etwas eingerichtet und vergessen werden kann, und müsste `pg_dump`, Zugangsdaten und Zielpfad ein zweites Mal kennen. Auf Synology/Windows/Linux sähe die Einrichtung jedes Mal anders aus.
+- Der bestehende manuelle Weg (Verwaltung → Sicherung → herunterladen) setzt voraus, dass jemand daran denkt. Genau das passiert am Festtag nicht — und der Ausfall kommt unangekündigt.
+- Kein neues Paket: ein `setInterval`, dasselbe Muster wie der Sicherheits-Tick des Druck-Spoolers.
+
+**Standardmäßig aus.** Ohne `BACKUP_DIR` passiert nichts — ein Backup, das ungefragt irgendwohin schreibt, füllt eine Platte, die niemand im Blick hat, und wiegt in Sicherheit. Konfiguration: `BACKUP_DIR` (Zielverzeichnis), `BACKUP_INTERVAL_MINUTES` (Standard 60), `BACKUP_KEEP` (Standard 48 = zwei Tage stündlich).
+
+**Der eigentliche Punkt ist die Sichtbarkeit.** Eine still fehlschlagende Sicherung ist schlimmer als gar keine. Deshalb: `GET /backup-status` liefert letzten Erfolg, Dateiname, Größe **und** den letzten Fehler im Klartext; die Verwaltung → Sicherung zeigt das ganz oben, mit `POST /backup-now` als „funktioniert das überhaupt?"-Handgriff für den Aufbautag.
+
+Zwei Details, die im Ernstfall zählen:
+
+- **Atomar geschrieben** (`.part` → `rename`). Ein Absturz oder eine volle Platte mitten im Schreiben hinterlässt sonst eine halbe Datei, die aussieht wie eine gültige Sicherung — genau die greift man später, und merkt erst beim Wiederherstellen, dass sie abgeschnitten ist.
+- **Auf den Exit-Code von `pg_dump` gewartet**, nicht nur aufs Stream-Ende: `pg_dump` kann mitten im Lauf scheitern und trotzdem schon Daten geschrieben haben.
+
+**Nur auf dem aktiven Knoten** (`PROSIT_STANDBY` bleibt außen vor, Ebene 10) — zwei Knoten, die in dasselbe Verzeichnis sichern, erzeugen doppelte Stände und rotieren sich gegenseitig weg. Nach einem Failover übernimmt der neue aktive Knoten automatisch mit.
+
+**Zielverzeichnis gehört auf einen externen Datenträger** (USB-Stick, Netzlaufwerk), nicht in ein Docker-Volume: Das läge auf derselben Maschine, deren Ausfall der Grund für die Sicherung ist. In `infra/docker-compose.ha.yml` als Host-Mount vorgesehen (`HA_BACKUP_DIR`).
+
+**Nicht abgedeckt, bewusst:** `.env`, Caddy-Konfiguration, Compose-Dateien. Das sind Bereitstellungs-Artefakte des jeweiligen Rechners, kein Anwendungszustand — sie liegen im Repo bzw. beim Betreiber. Das Event-Profil (Speisekarte, Tische, Personal, Bon-Layout) steckt in der Datenbank und ist damit vollständig mitgesichert.
+
+Ergänzt die Redundanz aus Ebene 10, ersetzt sie nicht: Die deckt einen laufenden Ausfall *während* des Fests ab, ist aber kein Backup — ein zerstörter Primärknoten repliziert seinen Datenverlust ungebremst auf den Standby.
 
 ## Ebene 10 · Redundanz
 
