@@ -540,9 +540,38 @@ flowchart TB
   B -->|"Ausfall erkannt: VIP übernehmen + Postgres befördern"| VIP
 ```
 
-Bausteine: `keepalived` (VRRP) für die virtuelle IP, Postgres-Streaming-Replikation, ein kleines Promote-Skript. Failover ist für Clients ununterscheidbar von einem kurzen WLAN-Aussetzer — Outbox und SSE-Reconnect fangen das ohne neue Client-Logik ab.
+Bausteine: Postgres-Streaming-Replikation, ein Promote-Skript, und (als späterer Schritt, siehe unten) `keepalived` (VRRP) für die virtuelle IP. Failover ist für Clients ununterscheidbar von einem kurzen WLAN-Aussetzer — Outbox und SSE-Reconnect fangen das ohne neue Client-Logik ab.
 
-**Split-Brain (2 Knoten):** Herzschlag über eigene Verbindung (nicht das Gäste-WLAN), Reachability-Check gegen eine dritte bekannte Adresse (z.B. Access Point) vor der Übernahme. Ein dritter Zeugen-Knoten wäre die wasserdichte Variante, kein Muss.
+### Gebaut und nachweislich geprüft (2026-08-26)
+
+Containerisiert, als Gegenstück zum Demo-Stack — `infra/docker-compose.ha.yml` beschreibt beide Knoten, `infra/.env.ha.example` die nötigen Werte:
+
+| Datei | Zweck |
+| --- | --- |
+| `infra/docker-compose.ha.yml` | Beide Knoten (Postgres + Server + Web + Caddy je Knoten) |
+| `infra/Caddyfile.ha` | Reverse-Proxy je Knoten, eine Datei für beide (Knoten steckt nur in den Env-Variablen) |
+| `infra/ha/primary-init.sh` | Legt Replikationsrolle + `pg_hba`-Eintrag auf dem Primary an |
+| `infra/ha/standby-entrypoint.sh` | Baut den Standby beim ersten Start per `pg_basebackup` als Basiskopie auf |
+| `infra/ha-failover.sh` | Befördert Knoten B zum Primary |
+| `infra/ha-rebuild-standby.sh` | Baut den alten Primary danach als neuen Standby wieder auf |
+| `infra/ha-drill.sh` | **Failover-Übung** — spielt den ganzen Weg durch und belegt jeden Schritt |
+
+Postgres 17 ist ab Werk replikationsbereit (`wal_level=replica`, `max_wal_senders=10`, `hot_standby=on` — am laufenden Container nachgesehen, nicht angenommen); nötig sind daher nur die Replikationsrolle und ein **Replikations-Slot**. Der Slot ist nicht optional: Ohne ihn verwirft der Primary WAL-Segmente, die ein kurz getrennter Standby noch braucht — der käme danach nie wieder in Tritt und müsste komplett neu aufgebaut werden.
+
+**Ausgelöst wird bewusst von Hand, nicht automatisch.** Bei zwei Knoten kann eine automatische Erkennung nicht sicher zwischen „der andere ist tot" und „ich sehe den anderen gerade nicht" unterscheiden. Rät sie falsch, schreiben beide weiter und die Datenbestände laufen auseinander — genau der Datenverlust, gegen den diese Architektur gebaut ist. Der Preis ist gering: Die Outbox (Ebene 1) hält Bestellungen auf den Geräten fest, **Bestellen läuft während des Failovers durchgehend weiter**; nur Kassieren und frische Zahlen pausieren für die zwei Minuten. `ha-failover.sh` stoppt deshalb **zuerst** den alten Primary und befördert erst danach — es kann keine zwei Schreiber geben, wenn einer nachweislich aus ist, bevor der andere einer wird.
+
+**Nachweis statt Vermutung:** `infra/ha-drill.sh` gibt eine Bestellung über die echte HTTP-API auf Knoten A auf, belegt ihre Ankunft auf B, lässt A ausfallen, befördert B und prüft, dass die Bestellung noch da ist **und** der neue Primary selbst wieder schreibt. Läuft komplett auf einem Rechner, in ~50 Sekunden, mit 9 einzeln ausgewiesenen Prüfungen. Eine Redundanz, die man nie ausgelöst hat, ist eine Vermutung — und zwar eine, die man sonst ausgerechnet dann prüft, wenn das Fest läuft.
+
+**Dabei gefundener echter Fehler (behoben):** Der Druck-Spooler lief bedingungslos und holte Jobs **ohne Sperre**. Auf dem Standby hätte das jeden Bon endlos doppelt gedruckt: Die Jobs liest er von der Replik (gelingt), die Bytes gehen per TCP an den echten Drucker (gelingt ebenfalls — ein Socket weiß nichts von Read-only), und erst das abschließende `update` scheitert. Alle 15 Sekunden aufs Neue. Zwei Ebenen dagegen: `PROSIT_STANDBY=true` lässt den Spooler auf dem Standby ganz aus (`apps/server/src/index.ts`, vom Failover-Skript beim Befördern entfernt), und `deliver()` in `spooler.ts` sichert jeden Job zusätzlich per `for update skip locked` — das greift auch bei zwei sich überlappenden Prozessen auf **derselben** beschreibbaren Datenbank.
+
+**Noch offen — der automatische Auslöser:** `keepalived` (VRRP) für die virtuelle IP, sobald echte zweite Hardware existiert. VRRP braucht Host-Networking und `NET_ADMIN` auf echten Linux-Hosts, ließe sich auf dem jetzigen Entwicklungsrechner also nur ungetestet hinschreiben. Es entsteht dadurch kein Wegwerf-Code: keepalived ruft dann genau `ha-failover.sh` auf, statt dass ein Mensch es tut. **Split-Brain (2 Knoten)** bleibt dabei die offene Frage — Herzschlag über eine eigene Verbindung (nicht das Gäste-WLAN) und ein Reachability-Check gegen eine dritte bekannte Adresse (z. B. Access Point) vor der Übernahme; ein dritter Zeugen-Knoten wäre die wasserdichte Variante.
+
+### Runbook: Server ausgefallen — was tun
+
+1. **Erst hinsehen.** Ist Knoten A wirklich tot (kein Strom, kein Ping, Bildschirm schwarz) oder nur kurz überlastet? Bei „nur langsam" nichts tun — die Geräte bestellen über die Outbox ohnehin weiter.
+2. **Failover auslösen:** `sh infra/ha-failover.sh` — stoppt A, wartet bis B alle WAL verarbeitet hat, befördert B, schaltet dort den Drucker-Spooler ein.
+3. **Virtuelle IP umziehen** (bis keepalived existiert, von Hand auf Knoten B setzen).
+4. **A NICHT einfach wieder einschalten.** Nach der Beförderung haben beide eine eigene Zeitlinie; ein mitlaufendes A erzeugt zwei auseinanderlaufende Datenbestände. Stattdessen als neuen Standby aufbauen: `sh infra/ha-rebuild-standby.sh --ja-wirklich`.
 
 **Netzwerk-Redundanz — Cloud-Relay: verworfen (2026-08-15).** Geplant war ein selbst betriebener Relay-Server (z.B. via `frp`), zu dem der lokale Server *ausgehend* tunnelt, damit Bedienungen außerhalb der WLAN-Reichweite weiterarbeiten können; aktiviert über den „Hybrid-Modus" am Event. Gebaut wurde davon nie etwas außer dem Schalter — und der ist mit Migration 0030 wieder entfallen.
 
@@ -604,7 +633,7 @@ Screenshots, HAR-Netzwerkmitschnitte und das komplette Benutzerhandbuch eines ve
 | Zwei Kellner bestellen gleichzeitig das letzte Stück | Server entscheidet atomar: einer `gebucht`, einer `ausverkauft` |
 | Eine Position ist ausverkauft, der Gast steht noch da | Ersatzartikel wird **derselben** Bestellung zugeordnet (`POST /orders/:id/lines`, Migration 0027), oder die Position wird ersatzlos erledigt — beides aus dem Meldungsdialog heraus und später erneut aus „Meine Bestellungen" |
 | Eine bereits bezahlte Position wird storniert | Rückgabebetrag steht in der Abfrage und danach dauerhaft an der Position; „Meine Bestellungen" führt offene Rückgaben mit Summe, abhakbar (gerätelokal, siehe `refundAck.ts`) |
-| Server-Hardware fällt komplett aus | Standby übernimmt VIP + Postgres-Rolle in Sekunden, für Geräte wie ein WLAN-Aussetzer |
+| Server-Hardware fällt komplett aus | `sh infra/ha-failover.sh` befördert den Standby (bewusst von Hand, siehe Ebene 10). Bestellen läuft über die Outbox durchgehend weiter, Kassieren pausiert für ~2 Minuten. Per `infra/ha-drill.sh` nachgestellt und belegt, kein Datenverlust |
 | Kellner außerhalb der WLAN-Reichweite | Bestellungen laufen in die Outbox und gehen bei Rückkehr von allein raus; Bestände sind solange veraltet, Kassieren geht nicht. Kein Cloud-Relay — siehe Ebene 10 |
 
 ## Tech-Stack

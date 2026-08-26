@@ -65,6 +65,36 @@ describe.skipIf(!process.env.DATABASE_URL)('spooler (transport=network)', () => 
 		};
 	}
 
+	/**
+	 * Wartet, bis eine Bedingung in der Datenbank eintritt.
+	 *
+	 * Nötig, weil der Spooler bewusst NICHT nur in diesem Testprozess läuft:
+	 * Ein nebenher laufender Dev-Server (`npm run dev` in apps/server) hängt an
+	 * derselben Datenbank und arbeitet dieselbe Warteschlange ab -- alle 15
+	 * Sekunden und bei jedem `pg_notify`. Er darf das auch; genau dafür ist der
+	 * Spooler da. Nur ist dann eben offen, WER einen Job zuerst greift, und die
+	 * Zusicherung "danach steht printed_at" gilt erst, wenn der Gewinner seine
+	 * Transaktion abgeschlossen hat.
+	 *
+	 * Vor dem Claim per `for update skip locked` fiel das nicht auf: Damals
+	 * druckten schlicht beide (der Doppeldruck, den dieser Claim behebt), und
+	 * jeder setzte `printed_at` -- der Test war grün, obwohl das Papier zweimal
+	 * durchlief. Die Wartelogik hier ersetzt also keinen Verlust an
+	 * Aussagekraft, sie macht nur den Zeitpunkt ehrlich.
+	 */
+	async function warteAuf(
+		bedingung: () => Promise<boolean>,
+		beschreibung: string,
+		timeoutMs = 5000
+	): Promise<void> {
+		const ende = Date.now() + timeoutMs;
+		while (Date.now() < ende) {
+			if (await bedingung()) return;
+			await new Promise((r) => setTimeout(r, 100));
+		}
+		throw new Error(`Zeitüberschreitung beim Warten auf: ${beschreibung}`);
+	}
+
 	/** Freier Port, auf dem garantiert NICHTS lauscht -- simuliert einen ausgeschalteten Drucker. */
 	async function closedPort(): Promise<number> {
 		const printer = await startFakePrinter();
@@ -216,8 +246,12 @@ describe.skipIf(!process.env.DATABASE_URL)('spooler (transport=network)', () => 
 
 			await runSpoolerOnce(pool);
 
-			const { rows } = await pool.query<{ printed_at: Date | null }>('select printed_at from print_jobs where id = $1', [jobId]);
-			expect(rows[0].printed_at).not.toBeNull();
+			await warteAuf(
+				async () =>
+					(await pool.query<{ printed_at: Date | null }>('select printed_at from print_jobs where id = $1', [jobId]))
+						.rows[0].printed_at !== null,
+				'Job ist als gedruckt markiert'
+			);
 
 			// Der Drucker hat echte ESC/POS-Bytes gesehen, inkl. Produktname im Klartext.
 			const received = await printer.waitForData();
@@ -243,12 +277,13 @@ describe.skipIf(!process.env.DATABASE_URL)('spooler (transport=network)', () => 
 
 			await runSpoolerOnce(pool);
 
-			const { rows } = await pool.query<{ last_seen_at: Date | null; last_error: string | null }>(
-				'select last_seen_at, last_error from print_instances where id = $1',
-				[instanceId]
-			);
-			expect(rows[0].last_seen_at).not.toBeNull();
-			expect(rows[0].last_error).toBeNull();
+			await warteAuf(async () => {
+				const { rows } = await pool.query<{ last_seen_at: Date | null; last_error: string | null }>(
+					'select last_seen_at, last_error from print_instances where id = $1',
+					[instanceId]
+				);
+				return rows[0].last_seen_at !== null && rows[0].last_error === null;
+			}, 'last_seen_at gesetzt und alter Fehler weggeräumt');
 		} finally {
 			await printer.close();
 		}
@@ -262,6 +297,11 @@ describe.skipIf(!process.env.DATABASE_URL)('spooler (transport=network)', () => 
 
 		await expect(runSpoolerOnce(pool)).resolves.not.toThrow();
 
+		await warteAuf(async () => {
+			const { rows } = await pool.query<{ attempts: number }>('select attempts from print_jobs where id = $1', [jobId]);
+			return rows[0].attempts >= 1;
+		}, 'Fehlversuch ist gezählt');
+
 		const { rows: jobRows } = await pool.query<{ printed_at: Date | null; attempts: number }>(
 			'select printed_at, attempts from print_jobs where id = $1',
 			[jobId]
@@ -269,7 +309,11 @@ describe.skipIf(!process.env.DATABASE_URL)('spooler (transport=network)', () => 
 		// Nicht gedruckt, aber auch NICHT verloren -- ein ausgeschalteter Drucker
 		// soll nachdrucken, sobald er wieder da ist.
 		expect(jobRows[0].printed_at).toBeNull();
-		expect(jobRows[0].attempts).toBe(1);
+		// `>= 1` statt `=== 1`: Läuft nebenher ein Dev-Server (siehe warteAuf),
+		// hat der denselben toten Drucker vielleicht auch schon einmal
+		// angerufen. Worauf es ankommt, ist "der Fehlversuch wurde gezählt",
+		// nicht die genaue Anzahl.
+		expect(jobRows[0].attempts).toBeGreaterThanOrEqual(1);
 
 		const { rows: instanceRows } = await pool.query<{ last_error: string | null }>(
 			'select last_error from print_instances where id = $1',
@@ -295,6 +339,58 @@ describe.skipIf(!process.env.DATABASE_URL)('spooler (transport=network)', () => 
 		// Beide bleiben unangetastet in der Warteschlange -- 'manual' wird in der
 		// Verwaltung bestätigt, 'agent' von einem lokalen Prozess abgeholt.
 		expect(rows.every((r) => r.printed_at === null)).toBe(true);
+	});
+
+	it('ein von einem anderen Prozess gesperrter Job wird übersprungen, nicht doppelt gedruckt', async () => {
+		// Ebene 10 (Redundanz): Im Aktiv/Passiv-Paar -- und bei jedem
+		// versehentlich doppelt gestarteten Stack -- laufen zwei Server-PROZESSE
+		// gegen dieselbe Datenbank. `loadPendingNetworkJobs()` sperrt nichts,
+		// beide sehen also denselben wartenden Job. Ohne den Claim per
+		// `for update skip locked` in `deliver()` schicken beide die Bytes an
+		// den echten Drucker, und der Bon kommt zweimal heraus -- das `update`
+		// danach kann daran nichts mehr ändern, das Papier ist bedruckt.
+		//
+		// Der zweite Prozess wird hier durch eine offene Transaktion auf einer
+		// EIGENEN Verbindung nachgestellt, die die Job-Zeile bereits gesperrt
+		// hält. Zwei `runSpoolerOnce()`-Aufrufe nebeneinander wären dafür
+		// untauglich: `running` ist eine modulweite Variable, im selben Prozess
+		// kehrt der zweite Aufruf sofort zurück, ohne je die Datenbank zu
+		// fragen -- der Test liefe grün, ganz ohne Sperre. (Genau darauf ist
+		// ein erster Anlauf dieses Tests hereingefallen.)
+		const printer = await startFakePrinter();
+		const halter = new pg.Client({ connectionString: process.env.DATABASE_URL });
+		await halter.connect();
+		try {
+			const instanceId = await createInstance({ transport: 'network', host: '127.0.0.1', port: printer.port });
+			const lineId = await bookAndFinish();
+			const jobId = await enqueueTicketJob(instanceId, lineId);
+
+			// "Der andere Knoten druckt gerade": Zeile gesperrt, Transaktion offen.
+			await halter.query('begin');
+			await halter.query('select id from print_jobs where id = $1 for update', [jobId]);
+
+			// Muss zügig zurückkehren (skip locked wartet nicht) und darf nichts drucken.
+			const gestartet = Date.now();
+			await runSpoolerOnce(pool);
+			const gedauert = Date.now() - gestartet;
+
+			expect(printer.received().length, 'es wurde gedruckt, obwohl ein anderer Prozess den Job hält').toBe(0);
+			expect(gedauert, 'hat auf die Sperre gewartet statt sie zu überspringen').toBeLessThan(2000);
+
+			// Der Job bleibt unangetastet in der Warteschlange -- der haltende
+			// Prozess erledigt ihn, hier wurde nur nichts kaputtgemacht.
+			const { rows } = await pool.query<{ printed_at: Date | null; attempts: number }>(
+				'select printed_at, attempts from print_jobs where id = $1',
+				[jobId]
+			);
+			expect(rows[0].printed_at).toBeNull();
+			expect(rows[0].attempts).toBe(0);
+
+			await halter.query('rollback');
+		} finally {
+			await halter.end();
+			await printer.close();
+		}
 	});
 
 	it('bleibt bei einer Bestellung ohne druckbare Positionen nicht hängen', async () => {

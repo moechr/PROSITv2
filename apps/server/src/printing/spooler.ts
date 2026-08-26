@@ -148,37 +148,97 @@ async function loadPendingNetworkJobs(pool: pg.Pool): Promise<PendingJob[]> {
 	return rows;
 }
 
+/**
+ * Liefert EINEN Job aus -- und zwar unter einer Zeilensperre, die über den
+ * TCP-Schreibvorgang zum Drucker hinweg gehalten wird.
+ *
+ * **Warum die Sperre (Ebene 10, Redundanz):** `loadPendingNetworkJobs()` oben
+ * ist ein reiner Select ohne Sperre. Läuft ein zweiter Server-Prozess gegen
+ * DIESELBE Datenbank (Aktiv/Passiv-Paar, ein versehentlich doppelt
+ * gestarteter Stack, zwei sich beim Neustart überlappende Prozesse), sehen
+ * beide denselben wartenden Job, und beide schicken die Bytes an den echten
+ * Drucker -- der Bon kommt doppelt heraus. Das `update` danach würde das
+ * nicht mehr verhindern: Papier ist zu dem Zeitpunkt längst bedruckt.
+ *
+ * `for update skip locked` löst genau das: Wer die Zeile zuerst sperrt, druckt;
+ * jeder andere bekommt keine Zeile zurück und überspringt den Job
+ * stillschweigend, statt zu warten (`skip locked`) -- ein zweiter Prozess soll
+ * nicht 5 Sekunden an einem stummen Drucker hängen, nur um dann festzustellen,
+ * dass der Job schon erledigt ist.
+ *
+ * Die Bedingung wird beim Sperren **erneut** geprüft (`deliverableCondition`):
+ * zwischen dem Batch-Select und dem Claim kann der Job längst gedruckt oder
+ * verfallen sein.
+ *
+ * Bewusst eine Transaktion **pro Job** statt einer über den ganzen 50er-Batch:
+ * Ein stummer Drucker kostet bis zu `SOCKET_TIMEOUT_MS` (5s) pro Job -- über
+ * einen vollen Batch gesperrt wären das bis zu 250 Sekunden, in denen der
+ * zweite Knoten gar nichts täte.
+ *
+ * Bricht der Prozess mitten im Senden ab, rollt die Transaktion zurück und der
+ * Job wird später erneut versucht -- "mindestens einmal", wie bisher schon
+ * (siehe den Kommentar zu `sendToNetworkPrinter`s offener Verbindung).
+ */
 async function deliver(pool: pg.Pool, job: PendingJob): Promise<void> {
-	const settings = await loadBonSettings(pool, job.event_id);
-	const ops = await renderJob(pool, job, settings);
-	if (!ops) {
-		// Bestellung/Position gibt es nicht mehr -- Job stillschweigend
-		// abhaken statt ihn ewig erneut zu versuchen.
-		await pool.query('update print_jobs set printed_at = now() where id = $1', [job.id]);
-		return;
-	}
-
+	const client = await pool.connect();
 	try {
-		await sendToNetworkPrinter(job.host, job.port, buildEscPosBytes(ops, settings.asciiOnly));
-	} catch (err) {
-		await pool.query(
-			`update print_jobs set attempts = attempts + 1, last_attempt_at = now() where id = $1`,
+		await client.query('begin');
+
+		const { rows: claimed } = await client.query<{ id: string }>(
+			`select id from print_jobs
+			where id = $1 and ${deliverableCondition('')}
+			for update skip locked`,
 			[job.id]
 		);
-		await pool.query(`update print_instances set last_error = $2, last_error_at = now() where id = $1`, [
-			job.print_instance_id,
-			(err as Error).message
-		]);
-		return;
-	}
+		if (claimed.length === 0) {
+			// Ein anderer Prozess hat den Job (oder er ist inzwischen gedruckt/
+			// verfallen) -- nichts zu tun, und vor allem nichts zu drucken.
+			await client.query('rollback');
+			return;
+		}
 
-	await pool.query('update print_jobs set printed_at = now(), last_attempt_at = now() where id = $1', [job.id]);
-	// Erfolg löscht den letzten Fehler -- sonst bliebe in der Verwaltung ein
-	// alter Fehlertext stehen, obwohl der Drucker längst wieder läuft.
-	await pool.query(
-		'update print_instances set last_seen_at = now(), last_error = null, last_error_at = null where id = $1',
-		[job.print_instance_id]
-	);
+		const settings = await loadBonSettings(client, job.event_id);
+		const ops = await renderJob(client, job, settings);
+		if (!ops) {
+			// Bestellung/Position gibt es nicht mehr -- Job stillschweigend
+			// abhaken statt ihn ewig erneut zu versuchen.
+			await client.query('update print_jobs set printed_at = now() where id = $1', [job.id]);
+			await client.query('commit');
+			return;
+		}
+
+		try {
+			await sendToNetworkPrinter(job.host, job.port, buildEscPosBytes(ops, settings.asciiOnly));
+		} catch (err) {
+			await client.query(
+				`update print_jobs set attempts = attempts + 1, last_attempt_at = now() where id = $1`,
+				[job.id]
+			);
+			await client.query(`update print_instances set last_error = $2, last_error_at = now() where id = $1`, [
+				job.print_instance_id,
+				(err as Error).message
+			]);
+			// Der Fehlversuch selbst MUSS bestehen bleiben (attempts/last_error
+			// steuern den Backoff und die Anzeige in der Verwaltung) -- deshalb
+			// commit, nicht rollback.
+			await client.query('commit');
+			return;
+		}
+
+		await client.query('update print_jobs set printed_at = now(), last_attempt_at = now() where id = $1', [job.id]);
+		// Erfolg löscht den letzten Fehler -- sonst bliebe in der Verwaltung ein
+		// alter Fehlertext stehen, obwohl der Drucker längst wieder läuft.
+		await client.query(
+			'update print_instances set last_seen_at = now(), last_error = null, last_error_at = null where id = $1',
+			[job.print_instance_id]
+		);
+		await client.query('commit');
+	} catch (err) {
+		await client.query('rollback').catch(() => {});
+		throw err;
+	} finally {
+		client.release();
+	}
 }
 
 /**

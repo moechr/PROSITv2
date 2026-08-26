@@ -10,7 +10,26 @@ const port = Number(process.env.PORT ?? 3000);
 // nebenwirkungsfrei bleiben, damit Tests eine App-Instanz bauen können, ohne
 // dass im Hintergrund gedruckt wird (siehe Kommentar dort). Holt beim Start
 // auch die Jobs nach, die vor einem Neustart liegen geblieben sind.
-startSpooler(getPool());
+//
+// Auf dem Standby-Knoten (Ebene 10, Aktiv/Passiv-Paar) bleibt er aus. Sonst
+// passiert Folgendes: Die Postgres-Replik ist zwar schreibgeschützt, aber der
+// Spooler LIEST seine Jobs nur (das gelingt) und schickt die Bytes dann an den
+// echten Drucker (das gelingt auch -- ein TCP-Socket weiß nichts von
+// Read-only) -- erst das abschließende `update print_jobs` scheitert. Der Bon
+// wäre also längst doppelt gedruckt, alle 15 Sekunden aufs Neue.
+//
+// Der Claim per `for update skip locked` in spooler.ts deckt denselben Fall
+// zusätzlich ab, sobald beide Knoten auf DERSELBEN (beschreibbaren) Datenbank
+// arbeiten; gegen eine Read-only-Replik greift er nicht, weil dort schon das
+// Sperren scheitert -- deshalb beide Schutzmaßnahmen, nicht nur eine.
+//
+// `infra/ha-failover.sh` entfernt diese Variable beim Befördern und startet
+// den Dienst neu. Gleiches Muster wie DEMO_MODE (siehe app.ts/routes/demo.ts).
+if (process.env.PROSIT_STANDBY === 'true') {
+	app.log.info('PROSIT_STANDBY=true -- Druck-Spooler bleibt aus (Standby-Knoten, siehe Ebene 10).');
+} else {
+	startSpooler(getPool());
+}
 
 // '::' statt '0.0.0.0' -- Dual-Stack (Node/libuv löscht IPV6_V6ONLY beim Binden
 // auf '::' auch unter Windows, sofern nicht explizit `ipv6Only: true` gesetzt

@@ -1,0 +1,182 @@
+# Aktiv/Passiv-Paar (Ebene 10, Redundanz -- siehe docs/architecture.md).
+#
+# Zwei vollständige Knoten: A ist der aktive Server, B der heiße Standby mit
+# einer laufend per WAL-Streaming nachgezogenen Kopie der Datenbank. Fällt A
+# aus, befördert `infra/ha-failover.sh` B zum neuen Primary.
+#
+# **Beide Knoten in EINER Datei/EINEM Compose-Projekt** -- das ist die
+# Entwicklungs- und Übungsform: So lässt sich der komplette Failover auf einem
+# einzigen Rechner nachstellen und beweisen (`infra/ha-drill.sh`), lange bevor
+# die zweite Maschine existiert. Auf echter Hardware wird dieselbe Datei je
+# einmal pro Knoten deployt (dort mit nur einem der beiden Service-Sätze) --
+# die Ports sind deshalb über .env.ha konfigurierbar statt fest.
+#
+# Anders als der Demo-Stack (docker-compose.demo.yml) ist das hier KEINE
+# Vorführinstanz: kein DEMO_MODE, kein `synchronous_commit=off` (auf dem
+# Produktivsystem zählt die volle Durability-Garantie -- siehe die ausführliche
+# Begründung dort).
+#
+# Start: `docker compose -f infra/docker-compose.ha.yml --env-file infra/.env.ha up -d --build`
+# Übung: `sh infra/ha-drill.sh`
+services:
+  # ---------------------------------------------------------------- Knoten A
+  postgres-a:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: prosit
+      POSTGRES_PASSWORD: ${HA_POSTGRES_PASSWORD}
+      POSTGRES_DB: prosit
+      # Von primary-init.sh gebraucht (läuft einmalig beim ersten Start).
+      HA_REPL_USER: ${HA_REPL_USER}
+      HA_REPL_PASSWORD: ${HA_REPL_PASSWORD}
+    ports:
+      - '${HA_A_PG_PORT:-5441}:5432'
+    volumes:
+      - prosit-ha-a-postgres-data:/var/lib/postgresql/data
+      # Legt Replikationsrolle + pg_hba-Eintrag an. Postgres 17 bringt alles
+      # andere (wal_level/max_wal_senders/hot_standby) schon ab Werk mit.
+      - ./ha/primary-init.sh:/docker-entrypoint-initdb.d/10-ha-primary.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U prosit -d prosit']
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  server-a:
+    build:
+      context: ../apps/server
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://prosit:${HA_POSTGRES_PASSWORD}@postgres-a:5432/prosit
+      PORT: 3000
+    ports:
+      - '${HA_A_API_PORT:-3001}:3000'
+    depends_on:
+      postgres-a:
+        condition: service_healthy
+
+  web-a:
+    build:
+      context: ../apps/web
+      args:
+        # Zeigt auf die VIRTUELLE IP, nicht auf Knoten A -- das ist der Kern
+        # der Sache: Der gebaute Client kennt nur eine Adresse, und die
+        # überlebt den Failover. Zeigte er auf den Knoten selbst, müsste nach
+        # jedem Failover jedes Gerät neu geladen werden.
+        VITE_API_BASE_URL: https://${HA_VIP}:${HA_A_HTTPS_PORT:-8451}/api
+        GIT_SHA: ${GIT_SHA:-}
+    restart: unless-stopped
+    environment:
+      PORT: 5183
+
+  caddy-a:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      HA_SITE_ADDRESS: ${HA_VIP}
+      HA_SERVER_HOST: server-a
+      HA_WEB_HOST: web-a
+    ports:
+      - '${HA_A_HTTPS_PORT:-8451}:443'
+    volumes:
+      - ./Caddyfile.ha:/etc/caddy/Caddyfile:ro
+      - prosit-ha-a-caddy-data:/data
+      - prosit-ha-a-caddy-config:/config
+    depends_on:
+      - server-a
+      - web-a
+
+  # ---------------------------------------------------------------- Knoten B
+  postgres-b:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    # Eigener Entrypoint: Ein Standby entsteht als Basiskopie des Primaries
+    # (pg_basebackup), nicht per initdb -- siehe ha/standby-entrypoint.sh.
+    entrypoint: ['/usr/local/bin/ha-standby-entrypoint.sh']
+    user: postgres
+    environment:
+      POSTGRES_USER: prosit
+      POSTGRES_PASSWORD: ${HA_POSTGRES_PASSWORD}
+      POSTGRES_DB: prosit
+      PGDATA: /var/lib/postgresql/data
+      HA_PRIMARY_HOST: postgres-a
+      HA_REPL_USER: ${HA_REPL_USER}
+      HA_REPL_PASSWORD: ${HA_REPL_PASSWORD}
+      HA_REPL_SLOT: ${HA_REPL_SLOT:-prosit_standby}
+    ports:
+      - '${HA_B_PG_PORT:-5442}:5432'
+    volumes:
+      - prosit-ha-b-postgres-data:/var/lib/postgresql/data
+      - ./ha/standby-entrypoint.sh:/usr/local/bin/ha-standby-entrypoint.sh:ro
+    depends_on:
+      postgres-a:
+        condition: service_healthy
+    healthcheck:
+      # `pg_isready` meldet auf einem Standby ebenfalls "accepting
+      # connections" -- lesend ist er ja verfügbar (hot_standby).
+      test: ['CMD-SHELL', 'pg_isready -U prosit -d prosit']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  server-b:
+    build:
+      context: ../apps/server
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://prosit:${HA_POSTGRES_PASSWORD}@postgres-b:5432/prosit
+      PORT: 3000
+      # DER entscheidende Unterschied zu server-a. Ohne diesen Schalter würde
+      # der Spooler hier dieselben Bons ein zweites Mal an die echten Drucker
+      # schicken: Seine Jobs liest er von der Replik (gelingt), die Bytes gehen
+      # per TCP raus (gelingt ebenfalls -- ein Socket weiß nichts von
+      # Read-only), und erst das abschließende `update` scheitert. Alle 15
+      # Sekunden aufs Neue. Siehe apps/server/src/index.ts.
+      #
+      # Über eine Variable statt fest 'true', damit `ha-failover.sh` beim
+      # Befördern einfach `HA_B_STANDBY=false docker compose up -d server-b`
+      # aufrufen kann. (`docker compose up` kennt kein `-e` zum Überschreiben
+      # einzelner Variablen -- das ist `docker compose run`. Beim ersten
+      # Durchlauf der Failover-Übung genau so aufgelaufen.)
+      PROSIT_STANDBY: ${HA_B_STANDBY:-true}
+    ports:
+      - '${HA_B_API_PORT:-3002}:3000'
+    depends_on:
+      postgres-b:
+        condition: service_healthy
+
+  web-b:
+    build:
+      context: ../apps/web
+      args:
+        VITE_API_BASE_URL: https://${HA_VIP}:${HA_B_HTTPS_PORT:-8452}/api
+        GIT_SHA: ${GIT_SHA:-}
+    restart: unless-stopped
+    environment:
+      PORT: 5183
+
+  caddy-b:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      HA_SITE_ADDRESS: ${HA_VIP}
+      HA_SERVER_HOST: server-b
+      HA_WEB_HOST: web-b
+    ports:
+      - '${HA_B_HTTPS_PORT:-8452}:443'
+    volumes:
+      - ./Caddyfile.ha:/etc/caddy/Caddyfile:ro
+      - prosit-ha-b-caddy-data:/data
+      - prosit-ha-b-caddy-config:/config
+    depends_on:
+      - server-b
+      - web-b
+
+volumes:
+  prosit-ha-a-postgres-data:
+  prosit-ha-a-caddy-data:
+  prosit-ha-a-caddy-config:
+  prosit-ha-b-postgres-data:
+  prosit-ha-b-caddy-data:
+  prosit-ha-b-caddy-config:
