@@ -1,0 +1,93 @@
+# Werkbank (Ebene 11, siehe docs/architecture.md und apps/zentrale/README.md).
+#
+# Eine vollständige PROSIT-Instanz auf dem **Einrichtungs-Notebook**. Hier
+# stellst du in Ruhe das nächste Fest zusammen -- Speisekarte, Räume und
+# Tische, Personal, Ausgabestellen, Bon-Layout, Drucker und ihre Zuordnung,
+# Geräte-Rollen -- und ziehst daraus anschließend mit `apps/zentrale` das
+# Festprofil, um es auf den Festserver auszurollen.
+#
+# **Warum eine echte Instanz und kein eigener Konfigurations-Editor:** Die
+# Verwaltung IST bereits der detaillierte Editor, mit Ungespeichert-Leiste,
+# Bon-Vorschau, Zuordnungs-Warnungen und Plausibilitätsprüfungen. Ein
+# nachgebauter Editor im Zentralen-Werkzeug hinkte ab dem ersten Tag
+# hinterher: Jedes neue Feld müsste an zwei Stellen gepflegt werden -- genau
+# die Dopplung, die in diesem Projekt schon einmal als echter Fehler
+# aufgeschlagen ist (die vergessene `isMixable`-Spalte im Export).
+#
+# Nebennutzen: Die Werkbank ist zugleich ein vollwertiges Ersatzsystem, falls
+# am Festtag der eigentliche Server ausfällt.
+#
+# Unterschiede zum Demo-Stack (docker-compose.demo.yml): kein DEMO_MODE (das
+# hier ist keine Vorführinstanz), kein `synchronous_commit=off` und **kein
+# Caddy**. Letzteres, weil die Werkbank nur von diesem Notebook aus benutzt
+# wird: `localhost` gilt im Browser ohne TLS als sicherer Kontext, die
+# HTTPS-Pflicht aus Ebene 9 greift also nicht. Sobald ein anderes Gerät
+# darauf zugreifen soll, ist das der falsche Stack -- dann gehört ein
+# richtiger Server her.
+#
+# Start:
+#   docker compose -f infra/docker-compose.werkbank.yml up -d --build
+#   docker compose -f infra/docker-compose.werkbank.yml exec server npm run migrate
+#
+# Danach: Verwaltung unter http://localhost:5190 öffnen. Ein fabrikfrisches
+# System hat noch kein Event -- entweder ein vorhandenes Festprofil einspielen
+# (das legt eines an) oder in der Verwaltung → Sicherung die Demodaten füllen
+# und daraus den eigenen Aufbau entwickeln.
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: prosit
+      POSTGRES_PASSWORD: ${WERKBANK_POSTGRES_PASSWORD:-werkbank}
+      POSTGRES_DB: prosit
+    ports:
+      # Eigene Ports, damit die Werkbank neben der lokalen Dev-Postgres
+      # (docker-compose.yml im Projekt-Root) und dem HA-Paar laufen kann.
+      - '${WERKBANK_PG_PORT:-5450}:5432'
+    volumes:
+      - prosit-werkbank-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U prosit -d prosit']
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  server:
+    build:
+      context: ../apps/server
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://prosit:${WERKBANK_POSTGRES_PASSWORD:-werkbank}@postgres:5432/prosit
+      PORT: 3000
+      # Ohne eigenes Geheimnis startet der Server nicht (auth/token.ts). Auf
+      # der Werkbank darf es ein fester Standardwert sein: Sie steht nicht im
+      # Festnetz, und ihre Tokens gelten nur für sie selbst -- der Festserver
+      # hat sein eigenes Geheimnis, ein hier ausgestelltes Token ist dort
+      # wertlos.
+      AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:-werkbank-nur-lokal}
+      # Absichtlich ohne DEMO_MODE: Diese Instanz baut echte Konfiguration
+      # auf, die anschließend ausgerollt wird.
+    ports:
+      - '${WERKBANK_API_PORT:-3010}:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ../apps/web
+      args:
+        # Direkt auf den Server, ohne Reverse Proxy -- siehe Kopfkommentar.
+        VITE_API_BASE_URL: http://localhost:${WERKBANK_API_PORT:-3010}
+        GIT_SHA: ${GIT_SHA:-}
+    restart: unless-stopped
+    environment:
+      PORT: 5183
+    ports:
+      - '${WERKBANK_WEB_PORT:-5190}:5183'
+    depends_on:
+      - server
+
+volumes:
+  prosit-werkbank-postgres-data:

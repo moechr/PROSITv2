@@ -45,11 +45,17 @@ wird bei jedem Blick frisch geholt.
 
 ## Die Werkbank
 
-Zum Vorbereiten läuft auf dem Notebook am besten eine **eigene PROSIT-Instanz** (per
-`docker compose`, gleiches Muster wie `infra/docker-compose.demo.yml`). Dort stellst du in
-Ruhe das nächste Fest zusammen, ziehst daraus das Profil und rollst es aus. Drucker lassen
-sich dort ohne angeschlossene Hardware anlegen — Name, Anbindung, Adresse und Zuordnung
-sind reine Daten.
+Zum Vorbereiten läuft auf dem Notebook eine **eigene PROSIT-Instanz**:
+
+```
+docker compose -f infra/docker-compose.werkbank.yml up -d --build
+docker compose -f infra/docker-compose.werkbank.yml exec server npm run migrate
+# Verwaltung: http://localhost:5190   API: http://localhost:3010
+```
+
+Dort stellst du in Ruhe das nächste Fest zusammen, ziehst daraus das Profil und rollst es
+aus. Drucker lassen sich dort ohne angeschlossene Hardware anlegen — Name, Anbindung,
+Adresse und Zuordnung sind reine Daten.
 
 Nebennutzen: Die Werkbank ist zugleich ein vollwertiges Ersatzsystem, falls am Festtag der
 eigentliche Server ausfällt.
@@ -97,3 +103,6 @@ Die Gegenprobe gegen echte Server ersetzt das nicht und wurde eigens gefahren
 leeren Knoten ausgerollt. Dort kamen 117 Produkte, 4 Personen, die Stations-Drucker-
 Zuordnung und **dieselben Drucker-UUIDs** an — Letzteres ist der Punkt, an dem ein
 gekoppelter Druck-Agent nach dem Umzug ohne Neukopplung weiterarbeitet.
+
+Ebenso gefahren: Werkbank-Stack hochgezogen, migriert und über dieses Werkzeug bespielt
+(4 Personen, 121 Produkte).
