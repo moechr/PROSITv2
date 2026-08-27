@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addUnit, applyLineChanges, cartCount, cartTotal, removeLine, type CartLine } from './cart';
+import { addMixedUnit, addUnit, applyLineChanges, cartCount, cartTotal, removeLine, type CartLine } from './cart';
 
 const bier = { id: 'p-bier', name: 'Bier', price: 3.8 };
 const radler = { id: 'p-radler', name: 'Radler', price: 3.5 };
@@ -159,5 +159,78 @@ describe('Warenkorb', () => {
 		const special = afterAdd.find((l) => l.note === 'ohne Eis');
 		expect(plain?.qty).toBe(2);
 		expect(special?.qty).toBe(1);
+	});
+});
+
+/**
+ * Zusammengestellte Getränke (Migration 0037, hands-on gewünscht 2026-08-27).
+ *
+ * Der Schwerpunkt liegt auf dem Verschmelzen: Die Zusammenstellung gehört zur
+ * Identität einer Zeile, und genau dort wäre ein Fehler am teuersten -- zwei
+ * Cocktails würden zu einem, und eine Zusammenstellung wäre lautlos weg.
+ */
+describe('zusammengestellte Getränke', () => {
+	const cocktail = { id: 'p-cocktail', name: 'Cocktail', price: 6.5 };
+	const wodka = { ingredientId: 'z-wodka', name: 'Wodka', qty: 1 };
+	const maracuja = { ingredientId: 'z-maracuja', name: 'Maracuja', qty: 1 };
+
+	it('legt eine Zeile mit den gewählten Zutaten an', () => {
+		const cart = addMixedUnit([], cocktail, [wodka, maracuja]);
+		expect(cart).toHaveLength(1);
+		expect(cart[0].components).toEqual([wodka, maracuja]);
+		expect(cart[0].qty).toBe(1);
+	});
+
+	it('fasst zwei GLEICHE Zusammenstellungen zu einer Zeile zusammen', () => {
+		let cart = addMixedUnit([], cocktail, [wodka, maracuja]);
+		cart = addMixedUnit(cart, cocktail, [wodka, maracuja]);
+		expect(cart).toHaveLength(1);
+		expect(cart[0].qty).toBe(2);
+	});
+
+	it('erkennt dieselbe Auswahl auch in anderer Reihenfolge als gleich', () => {
+		let cart = addMixedUnit([], cocktail, [wodka, maracuja]);
+		cart = addMixedUnit(cart, cocktail, [maracuja, wodka]);
+		expect(cart, 'Reihenfolge der Zutaten darf keine zweite Zeile erzeugen').toHaveLength(1);
+		expect(cart[0].qty).toBe(2);
+	});
+
+	it('hält zwei VERSCHIEDENE Zusammenstellungen als eigene Zeilen auseinander', () => {
+		let cart = addMixedUnit([], cocktail, [wodka, maracuja]);
+		cart = addMixedUnit(cart, cocktail, [wodka]);
+		expect(cart, 'unterschiedliche Cocktails wurden verschmolzen').toHaveLength(2);
+	});
+
+	it('unterscheidet nach Menge je Zutat -- doppelter Wodka ist ein anderes Getränk', () => {
+		let cart = addMixedUnit([], cocktail, [wodka]);
+		cart = addMixedUnit(cart, cocktail, [{ ...wodka, qty: 2 }]);
+		expect(cart).toHaveLength(2);
+	});
+
+	it('behält die Zutaten, wenn eine Einheit mit eigenem Sonderwunsch abgespalten wird', () => {
+		let cart = addMixedUnit([], cocktail, [wodka, maracuja]);
+		cart = addMixedUnit(cart, cocktail, [wodka, maracuja]);
+		const lineId = cart[0].lineId;
+
+		cart = applyLineChanges(cart, lineId, { qty: 2, note: 'wenig Eis', priceOverride: null }, 'one');
+
+		expect(cart).toHaveLength(2);
+		for (const line of cart) {
+			expect(line.components, 'abgespaltene Einheit verlor ihre Zutaten').toEqual([wodka, maracuja]);
+		}
+	});
+
+	it('verschmilzt eine zurückgenommene Änderung wieder zu einer Zeile', () => {
+		let cart = addMixedUnit([], cocktail, [wodka]);
+		cart = addMixedUnit(cart, cocktail, [wodka]);
+		const lineId = cart[0].lineId;
+		// Aufspalten ...
+		cart = applyLineChanges(cart, lineId, { qty: 2, note: 'ohne Eis', priceOverride: null }, 'one');
+		expect(cart).toHaveLength(2);
+		// ... und den Sonderwunsch wieder zurücknehmen.
+		const gesplittet = cart.find((l) => l.note === 'ohne Eis')!;
+		cart = applyLineChanges(cart, gesplittet.lineId, { qty: 1, note: '', priceOverride: null }, 'all');
+		expect(cart, 'identische Zeilen blieben getrennt').toHaveLength(1);
+		expect(cart[0].qty).toBe(2);
 	});
 });

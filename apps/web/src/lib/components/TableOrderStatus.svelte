@@ -15,10 +15,13 @@
 		statusLabel,
 		statusVariant,
 		formatWaitTime,
+		formatComponents,
+		mixKey,
 		waitMinutes,
 		type ServerLine,
 		type ServerOrder
 	} from '$lib/orderstate/orderStatus';
+	import GroupCancelSheet from '$lib/components/GroupCancelSheet.svelte';
 	import { session } from '$lib/session.svelte';
 
 	let {
@@ -174,7 +177,10 @@
 		const groups: LineGroup[] = [];
 		const byKey = new Map<string, LineGroup>();
 		for (const line of lines) {
-			const key = `${line.productId}|${line.note ?? ''}|${line.status}`;
+			// Zusammenstellung MUSS in den Schlüssel (Migration 0037) -- sonst
+			// fallen zwei verschieden gemischte Cocktails zu einer Zeile
+			// zusammen und eine der Zusammenstellungen ist nicht mehr zu sehen.
+			const key = `${line.productId}|${line.note ?? ''}|${line.status}|${mixKey(line.components)}`;
 			let group = byKey.get(key);
 			if (!group) {
 				group = { key, lines: [], qty: 0 };
@@ -201,6 +207,34 @@
 	 * gleiches Verhalten. Der deutlichere Ausklapp-Pfeil (`.chevron-badge`
 	 * weiter unten) ist der Ausgleich dafür, dass die Einzelpositionen jetzt
 	 * nicht mehr sofort sichtbar sind. */
+	/**
+	 * Gruppe, für die gerade die Storno-Auswahl offen ist (hands-on gewünscht,
+	 * 2026-08-27) -- `null`, solange das Sheet zu ist. Bisher ging Stornieren
+	 * nur je Einzelposition, also erst aufklappen und dann jede Einheit
+	 * einzeln bestätigen.
+	 */
+	let cancelGroup = $state<{ name: string; lines: ServerLine[] } | null>(null);
+
+	/**
+	 * Aus einer Gruppe heraus stornierbare Einheiten. Gleiche Bedingung wie
+	 * der Storno-Knopf an der Einzelzeile -- was dort nicht geht, darf hier
+	 * nicht über einen anderen Weg doch gehen.
+	 */
+	function stornierbare(lines: ServerLine[]): ServerLine[] {
+		return lines.filter((l) => l.status !== 'serviert' && l.status !== 'storniert');
+	}
+
+	async function gruppeStornieren(lineIds: string[]) {
+		cancelGroup = null;
+		// Nacheinander statt parallel: Jeder Aufruf zieht serverseitig Bestand
+		// zurück und schreibt ins Transaktionsprotokoll; parallel abgesetzt
+		// liefen sie auf demselben Tisch gegeneinander. Bei den hier üblichen
+		// zwei bis vier Einheiten ist der Unterschied ohnehin nicht spürbar.
+		for (const lineId of lineIds) {
+			await onCancel(lineId);
+		}
+	}
+
 	let expandedGroups = $state(new Set<string>());
 	function toggleGroup(key: string) {
 		const next = new Set(expandedGroups);
@@ -417,6 +451,9 @@
 			<div class="line-main">
 				<span class="qty-name">{line.qty}× {line.name}</span>
 				<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
+				{#if line.components && line.components.length > 0}
+					<span class="zutaten">{formatComponents(line.components)}</span>
+				{/if}
 				{#if line.note}
 					<span class="note">{line.note}</span>
 				{/if}
@@ -559,6 +596,13 @@
 						     nichts. Jetzt ist die ganze `.line`/`.group-row` selbst ein
 						     `<button>`, StatusChip (reines `<span>`, keine eigene
 						     Interaktion) darf darin verschachtelt sein. -->
+						<!-- Zwei GESCHWISTER-Buttons statt eines verschachtelten: Der
+						     Storno-Knopf darf nicht IM Ausklapp-Button liegen
+						     (verschachtelte Buttons sind ungültiges HTML und auf dem
+						     Handy nicht sauber treffbar) -- gleiche Lösung wie in der
+						     Tischliste, wo Zeile und Bezahlen-Chip nebeneinander
+						     liegen. -->
+						<div class="group-wrap">
 						<button
 							class="line group-row"
 							class:done={first.status === 'fertig' || first.status === 'serviert'}
@@ -594,6 +638,15 @@
 								</span>
 							</span>
 						</button>
+						{#if stornierbare(group.lines).length > 0}
+							<button
+								class="group-cancel"
+								onclick={() => (cancelGroup = { name: first.name, lines: stornierbare(group.lines) })}
+							>
+								stornieren
+							</button>
+						{/if}
+						</div>
 						{#if expanded}
 							<div class="group-details">
 								{#each group.lines as line (line.lineId)}
@@ -606,6 +659,15 @@
 			</section>
 		{/each}
 	</div>
+{/if}
+
+{#if cancelGroup}
+	<GroupCancelSheet
+		name={cancelGroup.name}
+		lines={cancelGroup.lines}
+		onConfirm={gruppeStornieren}
+		onClose={() => (cancelGroup = null)}
+	/>
 {/if}
 
 {#if editingLine}
@@ -768,6 +830,15 @@
 		color: var(--color-text-muted);
 	}
 
+	/* Zutaten eines gemischten Getränks (Migration 0037) -- bewusst NICHT
+	   kursiv wie der Sonderwunsch daneben: Das ist keine Randnotiz, sondern
+	   das, woraus das Getränk besteht. */
+	.zutaten {
+		font-size: 0.82rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+	}
+
 	.meta {
 		font-size: 0.8rem;
 		color: var(--color-text-muted);
@@ -898,6 +969,34 @@
 	   Gruppen in "Meine Bestellungen" standardmäßig eingeklappt sind (siehe
 	   `groupsCollapsedByDefault`) und der Pfeil dort der einzige Hinweis auf
 	   "hier steckt mehr drin" ist. */
+	/* Ausklapp-Zeile und Storno-Knopf nebeneinander (siehe Markup) -- der
+	   Storno bleibt schmal am Rand, damit die Zeile selbst das große Tap-Ziel
+	   fürs Ausklappen bleibt. */
+	.group-wrap {
+		display: flex;
+		align-items: stretch;
+		gap: var(--space-2);
+	}
+
+	.group-wrap .group-row {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.group-cancel {
+		flex-shrink: 0;
+		align-self: center;
+		padding: 0.4em 0.7em;
+		border: 1px solid var(--color-crit);
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-crit);
+		font: inherit;
+		font-size: 0.82rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
 	.chevron-badge {
 		flex-shrink: 0;
 		display: inline-flex;

@@ -12,6 +12,12 @@ export type Queryable = Pick<PoolClient, 'query'>;
 
 export interface TicketData {
 	productName: string;
+	/**
+	 * Zusammenstellung eines gemischten Getränks (Migration 0037) -- leer bei
+	 * jedem normalen Produkt. Erscheint unter dem Artikelnamen, siehe
+	 * `artikelMitZutaten()` unten.
+	 */
+	components?: { name: string; qty: number }[];
 	note: string | null;
 	unitPrice: number;
 	tableLabel: string;
@@ -125,8 +131,21 @@ export async function loadTicketData(client: Queryable, orderLineId: string): Pr
 	);
 	const row = rows[0];
 	if (!row) return null;
+
+	// Zutaten getrennt nachladen statt per Join: Der Join oben liefert genau
+	// eine Zeile, ein zusätzlicher 1:n-Join würde ihn vervielfachen und alle
+	// übrigen Felder mit. Die Abfrage trifft nur die wenigen Zeilen, die
+	// überhaupt Zutaten haben.
+	const { rows: zutaten } = await client.query<{ name: string; qty: number }>(
+		`select zutat.name, olc.qty from order_line_components olc
+		 join products zutat on zutat.id = olc.ingredient_id
+		 where olc.order_line_id = $1 order by zutat.name`,
+		[orderLineId]
+	);
+
 	return {
 		productName: row.product_name,
+		components: zutaten,
 		note: row.note,
 		unitPrice: Number(row.unit_price),
 		tableLabel: row.table_label,
@@ -232,7 +251,7 @@ export function renderTicket(data: TicketData, settings: BonSettings, storno = f
 
 	const daten: BlockDaten = {
 		tisch: data.tableLabel,
-		artikel: data.productName,
+		artikel: artikelMitZutaten(data),
 		anmerkung: data.note ? `Anmerkung: ${data.note}` : null,
 		preis: `${data.unitPrice.toFixed(2)} EUR`,
 		// Kennung und Bedienung stehen zusammen auf einer Zeile -- so sah der
@@ -259,4 +278,22 @@ export function renderTicket(data: TicketData, settings: BonSettings, storno = f
 
 	ops.push({ type: 'feed', lines: 3 }, { type: 'cut' });
 	return ops;
+}
+
+
+/**
+ * Artikelname, bei einem zusammengestellten Getränk um seine Zutaten ergänzt
+ * (Migration 0037).
+ *
+ * Bewusst IM Artikel-Baustein statt als eigener Baustein: Jedes gespeicherte
+ * Bon-Layout enthält "Artikel", aber kein bestehendes Layout kennt einen neuen
+ * Baustein -- die Zutaten wären auf allen schon eingerichteten Druckern still
+ * verschwunden, und ausgerechnet der Ausschank braucht sie. Ein Zeilenumbruch im Text
+ * ist für den Drucker ein normaler Zeilenvorschub (siehe escpos.ts), die
+ * Auszeichnung des Bausteins (Größe/fett) gilt damit für alle Zeilen.
+ */
+export function artikelMitZutaten(data: Pick<TicketData, 'productName' | 'components'>): string {
+	const zutaten = data.components ?? [];
+	if (zutaten.length === 0) return data.productName;
+	return [data.productName, ...zutaten.map((z) => `  + ${z.qty > 1 ? `${z.qty}x ` : ''}${z.name}`)].join('\n');
 }

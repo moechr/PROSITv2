@@ -33,6 +33,21 @@ export interface Product {
 	 * Schätzung.
 	 */
 	estimatedWaitSeconds: number | null;
+	/**
+	 * Zusammenstellbares Getränk (Migration 0037, hands-on gewünscht
+	 * 2026-08-27) -- die Bedienung wählt die Zutaten beim Bestellen selbst,
+	 * statt ein festes Rezept zu bekommen. Preis bleibt der Produktpreis.
+	 */
+	isMixable?: boolean;
+	/** Erlaubte Zutaten, nur bei `isMixable` gesetzt. Restmenge kommt mit, damit eine leere Flasche schon in der Auswahl sichtbar ist. */
+	choices?: MixChoice[];
+}
+
+export interface MixChoice {
+	id: string;
+	name: string;
+	available: boolean;
+	stock: number | null;
 }
 
 /**

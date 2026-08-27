@@ -4,6 +4,13 @@ import { publishAfterCommit } from '../events/bus.js';
 import { computeStationWaitData, estimateProductWaitSeconds, type StationWaitData } from '../menu/waitEstimate.js';
 import { enqueueEntryTickets } from '../printing/enqueuePrintJob.js';
 
+/** Eine vom Bediener gewählte Zutat eines zusammengestellten Getränks (Migration 0037). */
+export interface IncomingLineComponent {
+	ingredientId: string;
+	/** "doppelter Wodka" ist bei gemischten Schnäpsen der Normalfall, nicht die Ausnahme. */
+	qty: number;
+}
+
 export interface IncomingOrderLine {
 	id: string;
 	productId: string;
@@ -12,6 +19,12 @@ export interface IncomingOrderLine {
 	qty: number;
 	note?: string | null;
 	priceOverride?: number | null;
+	/**
+	 * Nur bei `products.is_mixable` gesetzt (Migration 0037): was die
+	 * Bedienung für diese Position zusammengestellt hat. Bestimmt dann den
+	 * Bestandsabzug ANSTELLE des festen Rezepts -- siehe `bookLine`.
+	 */
+	components?: IncomingLineComponent[] | null;
 }
 
 export interface IncomingOrder {
@@ -103,7 +116,34 @@ async function bookLine(
 	const savepoint = `line_${savepointIndex}`;
 	await client.query(`savepoint ${savepoint}`);
 
-	const leafIds = await resolveLeafIngredientIds(client, line.productId);
+	/**
+	 * Zusammengestelltes Getränk (Migration 0037): Der Bestand hängt an dem,
+	 * was die Bedienung TATSÄCHLICH gewählt hat, nicht an einem festen Rezept
+	 * -- ein Cocktail hat keines. Jede gewählte Zutat wird über dieselbe
+	 * Blatt-Auflösung geschickt wie sonst das Rezept, damit auch eine Zutat,
+	 * die selbst ein Kombiprodukt ist, korrekt bis auf ihre bestandsgeführten
+	 * Blätter herunterbricht.
+	 *
+	 * `mengeJeBlatt` statt einer reinen ID-Liste: Zwei gewählte Zutaten
+	 * können auf dasselbe Blatt zeigen (z. B. "Wodka" und "doppelter Wodka"),
+	 * und "2× Wodka" muss dann auch zweimal abziehen. Die alte Fassung zog
+	 * über `id = any(...)` pauschal einmal je Blatt ab -- für ein festes
+	 * Rezept richtig, für eine freie Zusammenstellung falsch.
+	 */
+	const komponenten = line.components ?? [];
+	const mengeJeBlatt = new Map<string, number>();
+	if (komponenten.length > 0) {
+		for (const komponente of komponenten) {
+			for (const blattId of await resolveLeafIngredientIds(client, komponente.ingredientId)) {
+				mengeJeBlatt.set(blattId, (mengeJeBlatt.get(blattId) ?? 0) + komponente.qty);
+			}
+		}
+	} else {
+		for (const blattId of await resolveLeafIngredientIds(client, line.productId)) {
+			mengeJeBlatt.set(blattId, (mengeJeBlatt.get(blattId) ?? 0) + 1);
+		}
+	}
+	const leafIds = [...mengeJeBlatt.keys()];
 	const locked = await client.query<{ id: string; stock: number | null }>(
 		'select id, stock from products where id = any($1::uuid[]) for update',
 		[leafIds]
@@ -112,7 +152,9 @@ async function bookLine(
 	// "-3" sagt ehrlich "drei mehr verkauft als gezählt" und ist ein
 	// brauchbarer Hinweis für die Nachzählung. Geklemmt wäre die Information
 	// weg.
-	const insufficient = !allowOversell && locked.rows.some((r) => r.stock !== null && r.stock < line.qty);
+	const insufficient =
+		!allowOversell &&
+		locked.rows.some((r) => r.stock !== null && r.stock < line.qty * (mengeJeBlatt.get(r.id) ?? 1));
 
 	let result: 'gebucht' | 'ausverkauft';
 	if (insufficient) {
@@ -120,9 +162,14 @@ async function bookLine(
 		await client.query(`rollback to savepoint ${savepoint}`);
 	} else {
 		result = 'gebucht';
+		// Je Blatt mit seiner eigenen Menge abziehen (siehe `mengeJeBlatt`) --
+		// `unnest` paart IDs und Mengen in einem einzigen Statement, statt je
+		// Zutat eine eigene Abfrage abzusetzen.
 		await client.query(
-			'update products set stock = stock - $2 where id = any($1::uuid[]) and stock is not null',
-			[leafIds, line.qty]
+			`update products p set stock = p.stock - (v.faktor * $3)
+			 from (select unnest($1::uuid[]) as id, unnest($2::int[]) as faktor) v
+			 where p.id = v.id and p.stock is not null`,
+			[leafIds, leafIds.map((id) => mengeJeBlatt.get(id) ?? 1), line.qty]
 		);
 	}
 
@@ -149,11 +196,12 @@ async function bookLine(
 	// berichtet weiterhin nur ein Ergebnis pro ursprünglicher Warenkorb-Zeile
 	// (siehe bookOrder unten), nicht pro Einheit.
 	for (let unit = 0; unit < line.qty; unit++) {
+		const zeilenId = unit === 0 ? line.id : randomUUID();
 		await client.query(
 			`insert into order_lines (id, order_id, product_id, product_name, unit_price, qty, note, price_override, result, added_at, predicted_wait_seconds)
 			values ($1, $2, $3, $4, $5, 1, $6, $7, $8, ${nachtraeglich ? 'now()' : 'null'}, $9)`,
 			[
-				unit === 0 ? line.id : randomUUID(),
+				zeilenId,
 				orderId,
 				line.productId,
 				line.name,
@@ -164,6 +212,18 @@ async function bookLine(
 				predictedWaitSeconds
 			]
 		);
+
+		// Zusammenstellung an JEDE Einheit hängen (Migration 0037), nicht nur
+		// an die erste: Jede Einheit ist eine eigenständige Position mit
+		// eigenem Bon und eigenem Status -- der Ausschank muss an jeder
+		// einzelnen sehen, was hineingehört.
+		for (const komponente of komponenten) {
+			await client.query(
+				`insert into order_line_components (order_line_id, ingredient_id, qty) values ($1, $2, $3)
+				 on conflict (order_line_id, ingredient_id) do update set qty = order_line_components.qty + excluded.qty`,
+				[zeilenId, komponente.ingredientId, komponente.qty]
+			);
+		}
 	}
 
 	return result;

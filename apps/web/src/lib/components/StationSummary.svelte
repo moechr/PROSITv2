@@ -3,7 +3,14 @@
 	import { fade, slide } from 'svelte/transition';
 	import { flip } from 'svelte/animate';
 	import type { PrintScope, StationLine } from '$lib/orderstate/api';
-	import { formatWaitTime, shortLineId, waitVariant, type LineStatus } from '$lib/orderstate/orderStatus';
+	import {
+		formatComponents,
+		formatWaitTime,
+		mixKey,
+		shortLineId,
+		waitVariant,
+		type LineStatus
+	} from '$lib/orderstate/orderStatus';
 	import { createPendingTracker } from '$lib/pendingActions.svelte';
 	import Spinner from '$lib/components/Spinner.svelte';
 	import { computeGraceDisplay } from '$lib/graceHold';
@@ -229,6 +236,8 @@
 		key: string;
 		name: string;
 		note?: string;
+		/** Zutaten eines gemischten Getränks (Migration 0037) -- der Ausschank muss sehen, was hinein soll. */
+		components?: { id: string; name: string; qty: number }[];
 		lines: StationLine[];
 		qty: number;
 		oldestOrderedAt: number;
@@ -248,14 +257,33 @@
 	}
 
 	function groupByProduct(entries: StationLine[]): ProductGroup[] {
-		const byProduct = new Map<string, { key: string; name: string; note?: string; lines: StationLine[] }>();
+		const byProduct = new Map<
+			string,
+			{
+				key: string;
+				name: string;
+				note?: string;
+				/** Zutaten eines gemischten Getränks (Migration 0037) -- der Ausschank muss sehen, was hinein soll. */
+				components?: { id: string; name: string; qty: number }[];
+				lines: StationLine[];
+			}
+		>();
 		for (const entry of entries) {
 			// Sonderwünsche bewusst als eigene Zeile: "3× Pommes" und
 			// "1× Pommes ohne Salz" sind in der Küche zwei verschiedene Aufgaben.
-			const key = `${entry.line.productId}|${entry.line.note ?? ''}`;
+			// Wie im Bestellstatus: Die Zusammenstellung gehört in den Schlüssel
+			// (Migration 0037), sonst verschmelzen zwei verschiedene Cocktails.
+			const key = `${entry.line.productId}|${entry.line.note ?? ''}|${mixKey(entry.line.components)}`;
 			const existing = byProduct.get(key);
 			if (existing) existing.lines.push(entry);
-			else byProduct.set(key, { key, name: entry.line.name, note: entry.line.note, lines: [entry] });
+			else
+				byProduct.set(key, {
+					key,
+					name: entry.line.name,
+					note: entry.line.note,
+					components: entry.line.components,
+					lines: [entry]
+				});
 		}
 		return [...byProduct.values()].map((group) => {
 			// Reihenfolge INNERHALB einer Produktgruppe -- sie entscheidet, welche
@@ -843,7 +871,7 @@
 											<span class="station-badge">{catalog.stationLabel(group.lines[0].line.stationId)}</span>
 										{/if}
 										{group.name}
-										{#if group.note}<span class="note">{group.note}</span>{/if}
+										{#if group.components && group.components.length > 0}<span class="zutaten">{formatComponents(group.components)}</span>{/if}{#if group.note}<span class="note">{group.note}</span>{/if}
 										{#if group.direktverkaufQty > 0}
 											<!-- Nach Produkt gruppiert verschwinden Direktverkäufe sonst
 											     zwischen den Tischbestellungen (hands-on gemeldet,
@@ -915,7 +943,7 @@
 										<span class="station-badge">{catalog.stationLabel(group.lines[0].line.stationId)}</span>
 									{/if}
 									{group.name}
-									{#if group.note}<span class="note">{group.note}</span>{/if}
+									{#if group.components && group.components.length > 0}<span class="zutaten">{formatComponents(group.components)}</span>{/if}{#if group.note}<span class="note">{group.note}</span>{/if}
 									<!-- Auch in der Kiosk-Ansicht: dort steht niemand mit dem Finger
 									     drauf, aber wartende Gäste sind gerade da die Information,
 									     die von Weitem sichtbar sein muss. -->
@@ -1862,6 +1890,16 @@
 		font-style: italic;
 		font-weight: 400;
 		color: var(--color-text-muted);
+	}
+
+	/* Zutaten eines gemischten Getränks (Migration 0037). Bewusst NICHT kursiv
+	   und etwas kräftiger als der Sonderwunsch: Für den Ausschank ist das die
+	   eigentliche Arbeitsanweisung, keine Randbemerkung. */
+	.zutaten {
+		display: block;
+		font-size: 0.82rem;
+		font-weight: 600;
+		color: var(--color-text);
 	}
 
 	/* "als Nächstes": bewusst zurückhaltend -- die Gruppenzeile darüber bleibt

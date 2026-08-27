@@ -19,6 +19,21 @@ import type { Pool } from 'pg';
  * der Wahrheit für "was steht im Demo-/Dev-Datensatz" gibt.
  */
 export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ eventId: string; summary: string }> {
+	// Bestellungen ZUERST, dann das Event (Migration 0037). Grund: Ein Event
+	// hat zwei unabhängige Kinderstränge -- `products` und `orders`. Beim
+	// Aufräumen über das Event allein steht die Reihenfolge nicht fest, und
+	// `order_line_components.ingredient_id` ist bewusst `on delete restrict`
+	// (eine Zutat, die in einer gebuchten Bestellung steckt, darf nicht unter
+	// der Historie weggelöscht werden -- gleiche Linie wie
+	// `order_lines.product_id`). Trifft Postgres zuerst auf die Produkte,
+	// blockiert genau diese Sicherung das Löschen. Die Bestellungen vorab
+	// wegzuräumen löst die Verweise auf (orders -> order_lines ->
+	// order_line_components hängen alle an `on delete cascade`) und macht die
+	// Reihenfolge unabhängig von der Laune des Planers.
+	await pool.query(
+		'delete from orders where event_id in (select id from events where name = $1)',
+		[eventName]
+	);
 	await pool.query('delete from events where name = $1', [eventName]);
 
 	// Sofortabrechnung, Bestätigung vor dem Kassieren und die Halte-Pause

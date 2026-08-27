@@ -47,6 +47,13 @@ export interface ServerLine {
 	 * niemandem auf (hands-on gewünscht, 2026-08-13). Fehlen die Felder
 	 * (ältere gecachte Antwort), wird "nichts bezahlt" angenommen.
 	 */
+	/**
+	 * Zusammenstellung eines gemischten Getränks (Migration 0037) -- fehlt bei
+	 * jedem normalen Produkt. Gehört zur Identität der Position: Zwei
+	 * unterschiedlich gemischte Cocktails desselben Produkts dürfen beim
+	 * Gruppieren NICHT zusammenfallen (siehe `mixKey()` unten).
+	 */
+	components?: { id: string; name: string; qty: number }[];
 	paidQty?: number;
 	paidAmount?: number;
 	/**
@@ -179,4 +186,27 @@ export function overallStatus(lines: ServerLine[]): LineStatus {
  */
 export function compareOrdersByNewest(a: ServerOrder, b: ServerOrder): number {
 	return b.createdAt - a.createdAt;
+}
+
+
+/**
+ * Vergleichbare Kurzform der Zusammenstellung (Migration 0037) -- nach Zutat
+ * sortiert, damit dieselbe Auswahl in anderer Reihenfolge als gleich gilt.
+ * Wird überall dort in den Gruppierungsschlüssel gehängt, wo Positionen
+ * zusammengefasst werden (Bestellstatus, Stationsansicht): Ohne das würden
+ * zwei verschieden gemischte Cocktails zu einer Zeile verschmelzen, und der
+ * Ausschank sähe nur noch eine der beiden Zusammenstellungen.
+ */
+export function mixKey(components?: { id: string; qty: number }[]): string {
+	if (!components || components.length === 0) return '';
+	return [...components]
+		.map((c) => `${c.id}:${c.qty}`)
+		.sort()
+		.join('+');
+}
+
+/** "2x Wodka, Maracuja" -- eine Zeile Klartext für Anzeige und Bon. */
+export function formatComponents(components?: { name: string; qty: number }[]): string {
+	if (!components || components.length === 0) return '';
+	return components.map((c) => (c.qty > 1 ? `${c.qty}× ${c.name}` : c.name)).join(', ');
 }

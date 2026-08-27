@@ -110,6 +110,12 @@ export interface AdminProduct {
 	price: number;
 	stock: number | null;
 	isPseudo: boolean;
+	/**
+	 * Zusammenstellbares Getränk (Migration 0037): `ingredientIds` ist dann
+	 * die AUSWAHLLISTE für die Bedienung statt eines festen Rezepts -- siehe
+	 * Migration für die vollständige Abgrenzung.
+	 */
+	isMixable: boolean;
 	stationId: string | null;
 	ingredientIds: string[];
 }

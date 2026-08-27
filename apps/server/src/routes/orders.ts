@@ -12,7 +12,20 @@ const orderLineSchema = z.object({
 	price: z.number().nonnegative(),
 	qty: z.number().int().positive(),
 	note: z.string().nullish(),
-	priceOverride: z.number().nonnegative().nullish()
+	priceOverride: z.number().nonnegative().nullish(),
+	/**
+	 * Zusammengestelltes Getränk (Migration 0037) -- die vom Bediener
+	 * gewählten Zutaten. Fehlt bzw. leer bei jedem normalen Produkt; dann
+	 * gilt weiterhin das feste Rezept (siehe bookOrder.ts).
+	 *
+	 * Obergrenze bewusst gesetzt: Ein Cocktail hat eine Handvoll Zutaten,
+	 * keine hundert -- ohne Grenze wäre das eine offene Tür, über die sich
+	 * mit einer einzigen Bestellung beliebig viele Datensätze anlegen ließen.
+	 */
+	components: z
+		.array(z.object({ ingredientId: z.string().uuid(), qty: z.number().int().positive().max(99) }))
+		.max(30)
+		.nullish()
 });
 
 const orderSchema = z.object({

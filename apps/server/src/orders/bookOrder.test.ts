@@ -69,6 +69,9 @@ describe.skipIf(!process.env.DATABASE_URL)('bookOrder', () => {
 	});
 
 	afterAll(async () => {
+		// Bestellungen zuerst -- siehe seedDemo.ts für die Begründung
+		// (order_line_components.ingredient_id ist `restrict`).
+		await pool.query('delete from orders where event_id = $1', [eventId]);
 		await pool.query('delete from events where id = $1', [eventId]);
 		await pool.end();
 	});
@@ -407,6 +410,147 @@ describe.skipIf(!process.env.DATABASE_URL)('bookOrder', () => {
 			} finally {
 				client.release();
 			}
+		});
+	});
+	/**
+	 * Zusammengestellte Getränke (Migration 0037, hands-on gewünscht
+	 * 2026-08-27). Der heikle Teil ist der Bestand: Anders als beim festen
+	 * Rezept zieht hier ab, was die Bedienung GEWÄHLT hat -- und zwar mit der
+	 * jeweiligen Menge. Eine frühere Fassung zog über `id = any(...)` pauschal
+	 * einmal je Zutat ab; "2x Wodka" hätte damit nur eine Flasche belastet und
+	 * der Bestand wäre über den Abend systematisch zu hoch geblieben.
+	 */
+	describe('zusammengestellte Getränke', () => {
+		async function mixProdukt(): Promise<{ id: string; zutatId: string }> {
+			const zutatId = (
+				await pool.query<{ id: string }>(
+					'insert into products (event_id, name, price, stock, is_pseudo) values ($1, $2, 0, 10, true) returning id',
+					[eventId, `Mix-Zutat ${randomUUID()}`]
+				)
+			).rows[0].id;
+			const id = (
+				await pool.query<{ id: string }>(
+					'insert into products (event_id, name, price, is_mixable) values ($1, $2, 7, true) returning id',
+					[eventId, `Mixgetränk ${randomUUID()}`]
+				)
+			).rows[0].id;
+			await pool.query('insert into product_ingredients (product_id, ingredient_id) values ($1, $2)', [id, zutatId]);
+			return { id, zutatId };
+		}
+
+		/** bookOrder erwartet einen Client INNERHALB einer Transaktion (Savepoints) -- gleiche Klammer wie die Tests oben. */
+		async function buche(order: IncomingOrder) {
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				const result = await bookOrder(client, order);
+				await client.query('commit');
+				return result;
+			} finally {
+				client.release();
+			}
+		}
+
+		async function bestand(id: string): Promise<number> {
+			const { rows } = await pool.query<{ stock: number }>('select stock from products where id = $1', [id]);
+			return rows[0].stock;
+		}
+
+		it('zieht jede gewählte Zutat mit IHRER Menge ab, nicht pauschal einmal', async () => {
+			const { id, zutatId } = await mixProdukt();
+			await buche({
+				id: randomUUID(),
+				tableId,
+				lines: [
+					{
+						id: randomUUID(),
+						productId: id,
+						name: 'Mixgetränk',
+						price: 7,
+						qty: 1,
+						components: [{ ingredientId: zutatId, qty: 3 }]
+					}
+				]
+			});
+			expect(await bestand(zutatId), '3x gewählt muss 3 abziehen').toBe(7);
+		});
+
+		it('multipliziert Zutatenmenge mit der Bestellmenge', async () => {
+			const { id, zutatId } = await mixProdukt();
+			await buche({
+				id: randomUUID(),
+				tableId,
+				lines: [
+					{
+						id: randomUUID(),
+						productId: id,
+						name: 'Mixgetränk',
+						price: 7,
+						qty: 2,
+						components: [{ ingredientId: zutatId, qty: 2 }]
+					}
+				]
+			});
+			expect(await bestand(zutatId), '2 Getränke à 2x Zutat = 4').toBe(6);
+		});
+
+		it('speichert die Zusammenstellung an JEDER Einheit, nicht nur an der ersten', async () => {
+			const { id, zutatId } = await mixProdukt();
+			const orderId = randomUUID();
+			await buche({
+				id: orderId,
+				tableId,
+				lines: [
+					{
+						id: randomUUID(),
+						productId: id,
+						name: 'Mixgetränk',
+						price: 7,
+						qty: 3,
+						components: [{ ingredientId: zutatId, qty: 1 }]
+					}
+				]
+			});
+			const { rows } = await pool.query<{ count: string }>(
+				`select count(*) from order_line_components olc
+				 join order_lines ol on ol.id = olc.order_line_id
+				 where ol.order_id = $1`,
+				[orderId]
+			);
+			expect(Number(rows[0].count), 'jede der 3 Einheiten braucht ihre Zutaten').toBe(3);
+		});
+
+		it('meldet ausverkauft, wenn die gewählte Menge den Bestand übersteigt', async () => {
+			const { id, zutatId } = await mixProdukt();
+			await pool.query('update products set stock = 2 where id = $1', [zutatId]);
+			const ergebnis = await buche({
+				id: randomUUID(),
+				tableId,
+				lines: [
+					{
+						id: randomUUID(),
+						productId: id,
+						name: 'Mixgetränk',
+						price: 7,
+						qty: 1,
+						components: [{ ingredientId: zutatId, qty: 5 }]
+					}
+				]
+			});
+			expect(ergebnis[0].result).toBe('ausverkauft');
+			expect(await bestand(zutatId), 'abgelehnte Zeile darf nichts abziehen').toBe(2);
+		});
+
+		it('lässt ein normales Produkt unverändert -- ohne components gilt weiter das feste Rezept', async () => {
+			await pool.query('update products set stock = 5 where id = $1', [ingredientAId]);
+			await pool.query('update products set stock = 5 where id = $1', [ingredientBId]);
+			await buche({
+				id: randomUUID(),
+				tableId,
+				lines: [{ id: randomUUID(), productId: comboId, name: 'Kombi', price: 6, qty: 1 }]
+			});
+			expect(await bestand(ingredientAId)).toBe(4);
+			expect(await bestand(ingredientBId)).toBe(4);
 		});
 	});
 });

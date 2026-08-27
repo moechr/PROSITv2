@@ -7,12 +7,14 @@
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
 	import ErsatzSheet from '$lib/components/ErsatzSheet.svelte';
 	import LineEditor from '$lib/components/LineEditor.svelte';
+	import MixSheet from '$lib/components/MixSheet.svelte';
 	import PaymentDialog from '$lib/components/PaymentDialog.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import TableOrderStatus from '$lib/components/TableOrderStatus.svelte';
 	import { bucheErsatz } from '$lib/ersatz';
 	import type { OrderLine } from '$lib/outbox/types';
 	import {
+		addMixedUnit,
 		addUnit,
 		applyLineChanges,
 		cartCount as countUnits,
@@ -233,9 +235,32 @@
 		requestAnimationFrame(() => (cartPulse = true));
 	}
 
+	/**
+	 * Welches zusammenstellbare Getränk gerade konfiguriert wird (Migration
+	 * 0037) -- `null`, solange das Sheet zu ist.
+	 */
+	let mixFuer = $state<Product | null>(null);
+
 	function addToCart(product: Product) {
 		if (!product.available) return;
+		// Zusammenstellbares Getränk: erst fragen, was hinein soll. Ein
+		// direktes Hinzufügen wäre hier falsch -- der Ausschank bekäme einen
+		// Cocktail ohne Angabe, woraus er besteht.
+		if (product.isMixable) {
+			mixFuer = product;
+			return;
+		}
 		cart = addUnit(cart, product);
+		triggerCartPulse();
+	}
+
+	function mixUebernehmen(
+		components: { ingredientId: string; name: string; qty: number }[],
+		note: string
+	) {
+		if (!mixFuer) return;
+		cart = addMixedUnit(cart, mixFuer, components, note);
+		mixFuer = null;
 		triggerCartPulse();
 	}
 
@@ -299,7 +324,10 @@
 			name: l.name,
 			price: unitPrice(l),
 			qty: l.qty,
-			note: l.note
+			note: l.note,
+			// Zusammenstellung eines gemischten Getränks (Migration 0037) --
+			// fehlt bei jedem normalen Produkt.
+			...(l.components ? { components: l.components } : {})
 		}));
 		await outbox.createOrder(table.id, `${table.roomLabel} - ${table.displayName}`, lines, session.currentUser);
 		cart = [];
@@ -637,6 +665,12 @@
 		/>
 	{/if}
 
+	<!-- Zusammenstellbares Getränk (Migration 0037): öffnet sich beim Antippen
+	     der Kachel, statt die Position sofort in den Warenkorb zu legen. -->
+	{#if mixFuer}
+		<MixSheet product={mixFuer} onConfirm={mixUebernehmen} onClose={() => (mixFuer = null)} />
+	{/if}
+
 	{#if paymentOpen}
 		<PaymentDialog {tableId} onClose={() => (paymentOpen = false)} onPaid={reloadStatus} />
 	{/if}
@@ -673,6 +707,14 @@
 								<span class="line-title">{line.qty}× {line.name}</span>
 								<span class="price">{lineTotal(line).toFixed(2)}&nbsp;€</span>
 							</span>
+						{#if line.components && line.components.length > 0}
+							<!-- Ohne die Zutaten sind zwei verschieden gemischte Cocktails
+							     im Warenkorb nicht auseinanderzuhalten -- beide hießen nur
+							     "1x Cocktail" (beim Nachstellen aufgefallen, 2026-08-27). -->
+							<span class="zutaten">
+								{line.components.map((c) => (c.qty > 1 ? c.qty + '× ' + c.name : c.name)).join(', ')}
+							</span>
+						{/if}
 							{#if line.note}
 								<span class="note">{line.note}</span>
 							{/if}
@@ -1113,6 +1155,16 @@
 		gap: var(--space-2);
 		padding: var(--space-2) 0;
 		border-bottom: 1px solid var(--color-border);
+	}
+
+	/* Zutaten eines gemischten Getränks (Migration 0037) -- kräftiger als der
+	   Sonderwunsch darunter: Sie sind das Unterscheidungsmerkmal der Zeile,
+	   keine Randnotiz. */
+	.zutaten {
+		display: block;
+		font-size: 0.82rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
 	}
 
 	.cart-line-info {

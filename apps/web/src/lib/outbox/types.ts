@@ -20,6 +20,8 @@ export interface OrderLine {
 	qty: number;
 	/** Sonderwunsch für genau diese Position, z. B. "ohne Zwiebeln". */
 	note?: string;
+	/** Gewählte Zutaten eines zusammengestellten Getränks (Migration 0037) -- fehlt bei jedem normalen Produkt. */
+	components?: { ingredientId: string; name: string; qty: number }[];
 	result: LineResult;
 }
 

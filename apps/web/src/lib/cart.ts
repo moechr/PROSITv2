@@ -18,6 +18,14 @@ export interface CartLine {
 	qty: number;
 	note?: string;
 	priceOverride?: number;
+	/**
+	 * Zusammenstellung eines gemischten Getränks (Migration 0037). Gehört zur
+	 * IDENTITÄT der Zeile: Zwei unterschiedlich gemischte Cocktails desselben
+	 * Produkts dürfen nicht zu einer Zeile verschmelzen, sonst ginge beim
+	 * Zusammenfassen die eine Zusammenstellung verloren -- siehe
+	 * `sameLine()` unten.
+	 */
+	components?: { ingredientId: string; name: string; qty: number }[];
 }
 
 export interface LineChanges {
@@ -42,11 +50,32 @@ export function cartCount(cart: CartLine[]): number {
 	return cart.reduce((sum, line) => sum + line.qty, 0);
 }
 
-function sameVariant(line: CartLine, productId: string, note: string, priceOverride: number | null) {
+/**
+ * Vergleichbare Kurzform der Zusammenstellung (Migration 0037) -- nach Zutat
+ * sortiert, damit dieselbe Auswahl in anderer Reihenfolge als GLEICH gilt.
+ * Ohne das Sortieren hinge es an der Tippreihenfolge, ob zwei identische
+ * Cocktails zu einer Zeile verschmelzen.
+ */
+function mixSchluessel(components: CartLine['components']): string {
+	if (!components || components.length === 0) return '';
+	return [...components]
+		.map((c) => `${c.ingredientId}:${c.qty}`)
+		.sort()
+		.join('|');
+}
+
+function sameVariant(
+	line: CartLine,
+	productId: string,
+	note: string,
+	priceOverride: number | null,
+	mix = ''
+) {
 	return (
 		line.productId === productId &&
 		(line.note ?? '') === note &&
-		(line.priceOverride ?? null) === priceOverride
+		(line.priceOverride ?? null) === priceOverride &&
+		mixSchluessel(line.components) === mix
 	);
 }
 
@@ -74,6 +103,28 @@ export function addUnit(
 		return cart.map((l) => (l.lineId === existing.lineId ? { ...l, qty: l.qty + 1 } : l));
 	}
 	return [...cart, newLine(product.id, product.name, product.price, 1, '', null)];
+}
+
+/**
+ * Fügt ein zusammengestelltes Getränk hinzu (Migration 0037). Eigene Funktion
+ * statt eines weiteren Parameters an `addUnit`: Der Weg dorthin ist ein
+ * anderer (Auswahl-Sheet statt einem Tipp auf die Kachel), und die
+ * Zusammenstellung gehört zur Zeilen-Identität -- zwei verschieden gemischte
+ * Cocktails sind zwei Zeilen, auch wenn es dasselbe Produkt ist.
+ */
+export function addMixedUnit(
+	cart: CartLine[],
+	product: { id: string; name: string; price: number },
+	components: NonNullable<CartLine['components']>,
+	note = ''
+): CartLine[] {
+	const mix = mixSchluessel(components);
+	const existing = cart.find((l) => sameVariant(l, product.id, note, null, mix));
+	if (existing) {
+		return cart.map((l) => (l.lineId === existing.lineId ? { ...l, qty: l.qty + 1 } : l));
+	}
+	const line = newLine(product.id, product.name, product.price, 1, note, null);
+	return [...cart, { ...line, components }];
 }
 
 export function removeLine(cart: CartLine[], lineId: string): CartLine[] {
@@ -128,7 +179,14 @@ export function applyLineChanges(
 			? cart.map((l) => (l.lineId === lineId ? { ...l, qty: remaining } : l))
 			: removeLine(cart, lineId);
 
-	const split = newLine(target.productId, target.name, target.basePrice, 1, note, priceOverride);
+	// Die abgespaltene Einheit erbt die Zusammenstellung (Migration 0037) --
+	// es ist derselbe Cocktail, nur mit anderem Sonderwunsch/Preis. Ohne das
+	// stünde die abgespaltene Einheit ohne Zutaten da, und der Ausschank
+	// bekäme einen leeren Bon.
+	const split: CartLine = {
+		...newLine(target.productId, target.name, target.basePrice, 1, note, priceOverride),
+		...(target.components ? { components: target.components } : {})
+	};
 	return mergeDuplicates([...withoutSplit, split]);
 }
 
@@ -136,8 +194,17 @@ export function applyLineChanges(
 function mergeDuplicates(cart: CartLine[]): CartLine[] {
 	const result: CartLine[] = [];
 	for (const line of cart) {
+		// Zusammenstellung MUSS mitverglichen werden -- sonst verschmelzen zwei
+		// unterschiedlich gemischte Cocktails desselben Produkts zu einer Zeile
+		// und eine der beiden Zusammenstellungen ist weg.
 		const match = result.find((l) =>
-			sameVariant(l, line.productId, line.note ?? '', line.priceOverride ?? null)
+			sameVariant(
+				l,
+				line.productId,
+				line.note ?? '',
+				line.priceOverride ?? null,
+				mixSchluessel(line.components)
+			)
 		);
 		if (match) {
 			match.qty += line.qty;

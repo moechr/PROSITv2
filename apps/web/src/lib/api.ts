@@ -93,7 +93,12 @@ export const submitOrder: SubmitOrderFn = async (orderId, lines, options = {}) =
 					name: line.name,
 					price: line.price,
 					qty: line.qty,
-					note: line.note ?? null
+					note: line.note ?? null,
+					// Gewählte Zutaten (Migration 0037). Der Server rechnet daraus
+					// den Bestandsabzug -- ohne dieses Feld bliebe eine
+					// Cocktail-Bestellung ohne Zutaten und der Ausschank ratlos.
+					components:
+						line.components?.map((c) => ({ ingredientId: c.ingredientId, qty: c.qty })) ?? null
 				}))
 			})
 		},

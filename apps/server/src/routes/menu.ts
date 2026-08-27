@@ -62,9 +62,10 @@ export function registerMenuRoutes(app: FastifyInstance) {
 				price: string;
 				stock: number | null;
 				is_pseudo: boolean;
+				is_mixable: boolean;
 				avg_prep_seconds: string | null;
 			}>(
-				'select id, name, category_id, price, stock, is_pseudo, avg_prep_seconds from products where event_id = $1 order by sort_order, name',
+				'select id, name, category_id, price, stock, is_pseudo, is_mixable, avg_prep_seconds from products where event_id = $1 order by sort_order, name',
 				[eventId]
 			),
 			pool.query<{ product_id: string; ingredient_id: string }>(
@@ -91,6 +92,17 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			products.rows.map((p) => ({ id: p.id, stock: p.stock })),
 			edges.rows.map((e) => ({ productId: e.product_id, ingredientId: e.ingredient_id }))
 		);
+		// Auswahlliste je zusammenstellbarem Produkt (Migration 0037) -- dieselbe
+		// `product_ingredients`-Kantenliste, die bei normalen Produkten das feste
+		// Rezept ist, nur anders ausgelegt (siehe Migration).
+		const auswahlJeProdukt = new Map<string, string[]>();
+		for (const kante of edges.rows) {
+			const bisher = auswahlJeProdukt.get(kante.product_id);
+			if (bisher) bisher.push(kante.ingredient_id);
+			else auswahlJeProdukt.set(kante.product_id, [kante.ingredient_id]);
+		}
+		const produktJeId = new Map(products.rows.map((p) => [p.id, p]));
+
 		const stationByProduct = new Map<string, string>();
 		for (const row of stations.rows) {
 			if (!stationByProduct.has(row.product_id)) stationByProduct.set(row.product_id, row.station_id);
@@ -121,7 +133,31 @@ export function registerMenuRoutes(app: FastifyInstance) {
 					avgPrepSeconds: p.avg_prep_seconds === null ? null : Number(p.avg_prep_seconds),
 					// Vorausschauend, siehe waitEstimate.ts -- null ohne Station oder
 					// ohne verlässliches aktuelles Tempo dieser Station.
-					estimatedWaitSeconds: estimateProductWaitSeconds(waitData, stationId)
+					estimatedWaitSeconds: estimateProductWaitSeconds(waitData, stationId),
+					/**
+					 * Zusammenstellbares Getränk (Migration 0037): Die Bedienung
+					 * wählt beim Bestellen aus `choices` aus, statt ein festes
+					 * Rezept zu bekommen.
+					 *
+					 * `choices` steht NUR bei solchen Produkten -- bei einem
+					 * normalen Kombiprodukt wäre dieselbe Kantenliste das interne
+					 * Rezept und geht die Bedienung nichts an. Restmenge je Zutat
+					 * kommt mit, damit eine leere Flasche schon in der Auswahl zu
+					 * sehen ist statt erst als Ablehnung nach dem Absenden.
+					 */
+					isMixable: p.is_mixable,
+					choices: p.is_mixable
+						? (auswahlJeProdukt.get(p.id) ?? []).map((zutatId) => {
+								const zutat = produktJeId.get(zutatId);
+								const zutatBestand = remaining.get(zutatId) ?? null;
+								return {
+									id: zutatId,
+									name: zutat?.name ?? zutatId,
+									available: zutatBestand === null || zutatBestand > 0,
+									stock: zutatBestand
+								};
+							})
+						: undefined
 				};
 			});
 
@@ -538,8 +574,8 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
 		const [products, edges, stations] = await Promise.all([
-			pool.query<{ id: string; name: string; category_id: string | null; price: string; stock: number | null; is_pseudo: boolean }>(
-				'select id, name, category_id, price, stock, is_pseudo from products where event_id = $1 order by sort_order, name',
+			pool.query<{ id: string; name: string; category_id: string | null; price: string; stock: number | null; is_pseudo: boolean; is_mixable: boolean }>(
+				'select id, name, category_id, price, stock, is_pseudo, is_mixable from products where event_id = $1 order by sort_order, name',
 				[eventId]
 			),
 			pool.query<{ product_id: string; ingredient_id: string }>(
@@ -573,6 +609,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 				price: Number(p.price),
 				stock: p.stock,
 				isPseudo: p.is_pseudo,
+				isMixable: p.is_mixable,
 				stationId: stationByProduct.get(p.id) ?? null,
 				ingredientIds: ingredientsByProduct.get(p.id) ?? []
 			}))
@@ -608,6 +645,8 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			stock: z.number().int().nullable(),
 			stationId: z.string().uuid().nullable(),
 			isPseudo: z.boolean(),
+			/** Zusammenstellbares Getränk (Migration 0037) -- `ingredientIds` ist dann die Auswahlliste, kein festes Rezept. */
+			isMixable: z.boolean().default(false),
 			ingredientIds: z.array(z.string().uuid())
 		})
 		.transform((data) => (data.isPseudo ? { ...data, categoryId: null, stationId: null } : data));
@@ -636,7 +675,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			const {
 				rows: [product]
 			} = await client.query<{ id: string }>(
-				'insert into products (event_id, name, category_id, price, stock, is_pseudo, sort_order) values ($1, $2, $3, $4, $5, $6, $7) returning id',
+				'insert into products (event_id, name, category_id, price, stock, is_pseudo, is_mixable, sort_order) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id',
 				[
 					eventId,
 					body.data.name,
@@ -644,6 +683,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 					body.data.price,
 					effectiveStock(body.data.stock, body.data.ingredientIds),
 					body.data.isPseudo,
+					body.data.isMixable,
 					next_order
 				]
 			);
@@ -710,8 +750,8 @@ export function registerMenuRoutes(app: FastifyInstance) {
 
 			const { rowCount } = await client.query(
 				categoryChanged
-					? 'update products set name = $2, category_id = $3, price = $4, stock = $5, is_pseudo = $6, sort_order = $7 where id = $1'
-					: 'update products set name = $2, category_id = $3, price = $4, stock = $5, is_pseudo = $6 where id = $1',
+					? 'update products set name = $2, category_id = $3, price = $4, stock = $5, is_pseudo = $6, is_mixable = $8, sort_order = $7 where id = $1'
+					: 'update products set name = $2, category_id = $3, price = $4, stock = $5, is_pseudo = $6, is_mixable = $7 where id = $1',
 				categoryChanged
 					? [
 							params.data.id,
@@ -720,7 +760,8 @@ export function registerMenuRoutes(app: FastifyInstance) {
 							body.data.price,
 							effectiveStock(body.data.stock, body.data.ingredientIds),
 							body.data.isPseudo,
-							sortOrder
+							sortOrder,
+							body.data.isMixable
 						]
 					: [
 							params.data.id,
@@ -728,7 +769,8 @@ export function registerMenuRoutes(app: FastifyInstance) {
 							body.data.categoryId,
 							body.data.price,
 							effectiveStock(body.data.stock, body.data.ingredientIds),
-							body.data.isPseudo
+							body.data.isPseudo,
+							body.data.isMixable
 						]
 			);
 			if (rowCount === 0) {

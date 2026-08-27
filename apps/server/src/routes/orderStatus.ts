@@ -68,6 +68,8 @@ const FINISHED_HISTORY_WINDOW = `interval '${FINISHED_HISTORY_HOURS} hours'`;
 const FINISHED_HISTORY_LIMIT = 100;
 
 interface LineRow {
+	/** Gewählte Zutaten eines zusammengestellten Getränks (Migration 0037) -- leeres Array bei jedem normalen Produkt. */
+	components: { id: string; name: string; qty: number }[];
 	line_id: string;
 	product_id: string;
 	product_name: string;
@@ -115,6 +117,10 @@ function mapRowToLine(row: LineRow, waitSeconds?: number) {
 		qty: row.qty,
 		price: Number(row.unit_price),
 		note: row.note ?? undefined,
+		// Nur mitgeben, wenn wirklich etwas zusammengestellt wurde -- ein leeres
+		// Array an JEDER Zeile wäre reine Last auf einem Endpunkt, der ohnehin
+		// schon auf Antwortgröße getrimmt ist (siehe Kommentar bei lineFilterJoins).
+		components: row.components && row.components.length > 0 ? row.components : undefined,
 		/**
 		 * Wie viele Einheiten dieser Position schon bezahlt sind, und wie viel
 		 * Geld daran hängt (hands-on gewünscht, 2026-08-13): wird eine bereits
@@ -197,7 +203,8 @@ const lineSelect = `
 		station.station_id,
 		print_job.id as print_job_id, print_job.printed_at as print_job_printed_at,
 		print_job.expired_at as print_job_expired_at,
-		r.is_direktverkauf
+		r.is_direktverkauf,
+		components.items as components
 	from order_lines ol
 	join orders o on o.id = ol.order_id
 	join tables t on t.id = o.table_id
@@ -212,6 +219,19 @@ const lineSelect = `
 	left join lateral (
 		select pj.id, pj.printed_at, pj.expired_at from print_jobs pj where pj.order_line_id = ol.id order by pj.created_at desc limit 1
 	) print_job on true
+	-- Zusammenstellung eines gemischten Getränks (Migration 0037). Trifft nur
+	-- die wenigen Zeilen, die überhaupt Zutaten haben -- der Primärschlüssel
+	-- (order_line_id, ingredient_id) deckt den Zugriff ab, für alle übrigen
+	-- Zeilen ist es ein Index-Treffer ins Leere.
+	left join lateral (
+		select coalesce(
+			json_agg(json_build_object('id', olc.ingredient_id, 'name', zutat.name, 'qty', olc.qty) order by zutat.name),
+			'[]'::json
+		) as items
+		from order_line_components olc
+		join products zutat on zutat.id = olc.ingredient_id
+		where olc.order_line_id = ol.id
+	) components on true
 `;
 
 /**
