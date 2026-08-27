@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import Button from '$lib/components/Button.svelte';
 	import ConnectionNotch from '$lib/components/ConnectionNotch.svelte';
 	import Loading from '$lib/components/Loading.svelte';
@@ -13,6 +13,8 @@
 	} from '$lib/auth';
 	import { friendlyError } from '$lib/friendlyError';
 	import { outbox } from '$lib/outbox/outbox.svelte';
+	import { deviceId } from '$lib/deviceId';
+	import { fetchDeviceRole } from '$lib/deviceRole';
 	import { session } from '$lib/session.svelte';
 	import { zugriff } from '$lib/zugriff.svelte';
 	import { cacheStaff, loadCachedStaff } from '$lib/staffCache';
@@ -85,6 +87,53 @@
 	// dieses Feld darf die Seite nicht abstürzen lassen, egal woher er kommt.
 	let views = $derived(gewaehlt ? alleViews.filter((v) => (gewaehlt.allowedViews ?? []).includes(v.id)) : alleViews);
 
+	/**
+	 * Ein zugeordnetes Gerät geht beim **Einschalten** direkt in seine Ansicht
+	 * (Ebene 11, Festprofil).
+	 *
+	 * Das ist der Teil, der ein Stationsdisplay erst zu einem Gerät macht, das
+	 * man morgens nur einschaltet: Der Rechner fährt hoch, der Browser öffnet
+	 * die Serveradresse -- und statt einer Anmeldemaske steht die Küche da.
+	 * Ohne das hätte jeder Aufbautag denselben Handgriff an jedem Display.
+	 *
+	 * Bedingungen, jede aus einem eigenen Grund:
+	 * - **Nur beim Öffnen der App** (`type === 'enter'`), nie bei einer
+	 *   Navigation innerhalb der App. Sonst käme man über "Zurück zur
+	 *   Anmeldung" nie mehr hierher, weil der Sprung sofort zurückschösse.
+	 * - **Nur mit bestehender Anmeldung.** Ohne Token darf das Gerät nichts
+	 *   schreiben (Fertigmelden ist eine schreibende Aktion), es stünde also
+	 *   vor einer Ansicht, die nichts kann. Einmal anmelden gehört zum Aufbau.
+	 * - **Nur wenn die Person diese Ansicht überhaupt darf** -- die Zuordnung
+	 *   des Geräts hebt keine Freigabe auf.
+	 *
+	 * Bei einer Ausgabestelle wird die konkrete Station angesprungen, nicht
+	 * die Auswahlliste: Der Weg über `/station` wäre eine App-interne
+	 * Navigation und würde dort keinen zweiten Sprung auslösen.
+	 */
+	let ansichtVomGeraet = $state(false);
+
+	afterNavigate(async (nav) => {
+		if (nav.type !== 'enter') return;
+		const zuordnung = await fetchDeviceRole(deviceId());
+		if (!zuordnung) return;
+
+		// Auch ohne Anmeldung nützlich: Am Aufbautag bleibt nur noch der Name
+		// zu wählen, die Ansicht steht schon richtig. Der Merker verhindert,
+		// dass das Nachladen der Personalliste sie gleich wieder auf die
+		// Rolle der ersten Person zurückstellt -- beides läuft nebenläufig,
+		// und die Zuordnung des Geräts ist die verbindlichere Angabe.
+		if (session.darf(zuordnung.role)) {
+			view = zuordnung.role;
+			ansichtVomGeraet = true;
+		}
+
+		if (!session.currentUser || !session.token || !session.darf(zuordnung.role)) return;
+		if (zuordnung.role === 'station') await goto(zuordnung.stationId ? `/station/${zuordnung.stationId}` : '/station');
+		else if (zuordnung.role === 'bedienung') await goto('/tables');
+		else if (zuordnung.role === 'kasse') await goto('/kasse');
+		else if (zuordnung.role === 'verwaltung') await goto('/verwaltung');
+	});
+
 	onMount(async () => {
 		try {
 			const frisch = await fetchStaff();
@@ -95,7 +144,7 @@
 			loadError = null;
 			if (!vorauswahlBehalten && frisch.length > 0) {
 				userId = frisch[0].id;
-				view = roleToView[frisch[0].role];
+				if (!ansichtVomGeraet) view = roleToView[frisch[0].role];
 			}
 		} catch (err) {
 			// Mit gespeicherter Liste ist das kein Fehler, sondern Normalbetrieb

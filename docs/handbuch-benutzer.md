@@ -537,9 +537,16 @@ noch eine Weile mit Zeitstempel stehen. Praktisch für die Frage: „Hängt das 
 drin?"
 
 **Feste Ausgabestelle.** Unter jedem Gerät steht eine Auswahl **Feste Ausgabestelle**. Wählst du dort
-eine aus, öffnet dieses Gerät sie beim nächsten Start von selbst — beim Aufbau musst du also nicht an
-jedem Display durch die Liste tippen. Der Weg über die Liste bleibt: Menü → **Ausgabe** zeigt sie
-weiterhin, etwa wenn ein Gerät kurzfristig woanders einspringt.
+eine aus, geht dieses Gerät beim nächsten **Einschalten** von selbst dorthin — egal ob der Browser
+die Serveradresse oder die Ausgabe-Übersicht öffnet. Beim Aufbau musst du also nicht an jedem
+Display durch die Liste tippen.
+
+Zwei Bedingungen: Das Gerät muss **einmal angemeldet** worden sein (die Anmeldung bleibt auf dem
+Gerät und übersteht jeden Neustart), und die angemeldete Person muss die Ansicht auch dürfen.
+
+Der Weg zu einer anderen Ausgabestelle bleibt offen: Menü → **Andere Ausgabestelle wählen**. Nur das
+Einschalten springt — innerhalb der App kommst du immer an die Liste, etwa wenn ein Gerät
+kurzfristig woanders aushilft.
 
 Zugeordnete Geräte, die gerade **nicht** verbunden sind, stehen weiter unten unter **Zugeordnet, aber
 nicht da**. Das ist beim Aufbau die eigentliche Checkliste: Was dort steht, fehlt noch.

@@ -113,6 +113,24 @@
 		return $page.url.pathname.startsWith(href);
 	}
 
+	/**
+	 * Weg zurück zur Ausgabestellen-Liste, wenn man gerade in einer Station
+	 * steht (Ebene 11, Geräte-Zuordnung).
+	 *
+	 * Eigener Eintrag, weil der Umschalter oben genau dann verschwindet, wenn
+	 * er hier gebraucht würde: Eine Person mit nur einer freigegebenen Ansicht
+	 * -- also der Normalfall an einem Stationsdisplay -- sieht ihn nicht. Seit
+	 * ein zugeordnetes Gerät beim Einschalten direkt in seine Station springt,
+	 * wäre sie ohne diesen Eintrag dort gefangen: kein Weg zu einer anderen
+	 * Ausgabestelle, obwohl genau das im Betrieb vorkommt ("die Ausgabe hinten
+	 * macht zu, hilf vorne mit").
+	 *
+	 * Das widerspricht der Entscheidung von 2026-08-26 nicht: Die betraf den
+	 * Wechsel der ANSICHT (Bedienung/Ausgabe/Kasse), hier geht es um die Wahl
+	 * innerhalb derselben Ansicht.
+	 */
+	let inEinerStation = $derived($page.url.pathname.startsWith('/station/') && session.darf('station'));
+
 	// Sofortabrechnung, "Rückgeld als Trinkgeld", die Halte-Pause und
 	// "Unbedruckte Positionen bleiben sichtbar" zogen aus diesem Menü in die
 	// Verwaltung um (Ebene 11, hands-on gemeldet 2026-08-08: "das sind alles
@@ -142,6 +160,13 @@
 					<a href={view.href} class:active={isActiveView(view.href)} onclick={onClose}>{view.label}</a>
 				{/each}
 			</div>
+		</div>
+	{/if}
+
+	{#if inEinerStation}
+		<div class="field">
+			<span>Ausgabestelle</span>
+			<a class="station-wechsel" href="/station" onclick={onClose}>Andere Ausgabestelle wählen</a>
 		</div>
 	{/if}
 
@@ -270,6 +295,22 @@
 	/* Gleiche Anmutung wie der Nachrichten-Eintrag, aber eigene Klasse:
 	   `.messages-entry` ist in e2e-Specs als eindeutiger Treffer verwendet. */
 	.stock-entry,
+	/* Sieht aus wie die Einträge im Ansichts-Umschalter darüber -- es ist
+	   dieselbe Art Handlung, nur eine Ebene tiefer. */
+	.station-wechsel {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font-weight: 600;
+		text-decoration: none;
+	}
+
 	.messages-entry {
 		width: 100%;
 		display: flex;

@@ -144,9 +144,10 @@
 	von selbst, wenn es ausgeht oder das WLAN verliert, und bleibt danach noch eine Weile mit Zeitstempel stehen.
 </p>
 <p class="hint">
-	Ein Gerät kann fest einer Ausgabestelle zugeordnet werden. Es springt beim Öffnen dann direkt dorthin, statt dass
+	Ein Gerät kann fest einer Ausgabestelle zugeordnet werden. Es geht beim Einschalten dann direkt dorthin, statt dass
 	beim Aufbau an jedem Display jemand durch die Liste tippt — und die Zuordnung wandert mit dem Festprofil ans nächste
-	Fest mit. Die Liste bleibt jederzeit über das Menü erreichbar.
+	Fest mit. Voraussetzung ist, dass das Gerät einmal angemeldet wurde; die Anmeldung bleibt darauf. Eine andere
+	Ausgabestelle wählt man dort jederzeit über Menü → „Andere Ausgabestelle wählen".
 </p>
 
 {#if error}

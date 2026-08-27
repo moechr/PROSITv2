@@ -13,6 +13,12 @@ import { expect, test } from './fixtures';
  * eine andere Station).
  */
 test('Ein zugeordnetes Gerät öffnet seine Ausgabestelle von selbst', async ({ page, browser, request }) => {
+	// Mehr Zeit als der Standard: Der Test fährt bewusst den ganzen Weg ab --
+	// zwei Geräte anmelden, in der Verwaltung zuordnen, das Display zweimal
+	// neu öffnen. Ihn zu kürzen hieße, den eigentlichen Betriebsfall
+	// wegzulassen.
+	test.setTimeout(90_000);
+
 	const { stations } = await request.get('http://localhost:3000/stations').then((r) => r.json());
 	const station = stations[0];
 	expect(station, 'keine Ausgabestelle im Seed -- Dev-DB prüfen').toBeTruthy();
@@ -63,15 +69,26 @@ test('Ein zugeordnetes Gerät öffnet seine Ausgabestelle von selbst', async ({ 
 		await tablet.goto('/station');
 		await tablet.waitForURL(`**/station/${station.id}`, { timeout: 15000 });
 
-		// Und der Weg zurück bleibt offen -- ein Sprung, der die Liste
-		// unerreichbar macht, wäre schlimmer als gar keiner.
+		// Der eigentliche Betriebsfall: Das Display wird morgens EINGESCHALTET.
+		// Der Browser öffnet die Serveradresse, nicht ein Lesezeichen auf
+		// /station -- und trotzdem steht die Ausgabestelle da, ohne einen
+		// einzigen Tipper.
 		await tablet.goto('/');
-		await tablet.getByLabel('Personal').selectOption({ label: 'Heino' });
-		await tablet.getByLabel('Ansicht').selectOption({ label: 'Ausgabestelle' });
-		await tablet.getByRole('button', { name: 'Einloggen' }).click();
+		await tablet.waitForURL(`**/station/${station.id}`, { timeout: 15000 });
+
+		// Und der Weg zur Liste bleibt offen -- ein Sprung, der sie unerreichbar
+		// macht, wäre schlimmer als gar keiner. Über das Menü, also eine
+		// Navigation INNERHALB der App; nur das Einschalten springt.
+		//
+		// Bewusst NICHT über den Ansichts-Umschalter: Den sieht eine Person mit
+		// nur einer freigegebenen Ansicht gar nicht (Entscheidung 2026-08-26)
+		// -- und das ist der Normalfall an einem Stationsdisplay. Ohne den
+		// eigenen Eintrag wäre so ein Gerät in seiner Station gefangen.
+		await tablet.getByRole('button', { name: 'Menü' }).click();
+		await tablet.getByRole('link', { name: 'Andere Ausgabestelle wählen' }).click();
 		await tablet.waitForURL('**/station');
 		// Negative Aussage ("es springt NICHT weg"), deshalb mit Wartezeit: Die
-		// Zuordnung wird asynchron geholt: Ohne die Pause wäre die Überschrift
+		// Zuordnung wird asynchron geholt. Ohne die Pause wäre die Überschrift
 		// auch dann noch da, wenn der Sprung eine Zehntelsekunde später doch
 		// käme -- der Test sähe grün aus und prüfte nichts (genau so hat er
 		// beim ersten Versuch die entfernte Sperre durchgewunken).
