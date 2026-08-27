@@ -54,6 +54,14 @@ const OEFFENTLICH: { method: string; pfad: RegExp; grund: string }[] = [
 		method: 'POST',
 		pfad: /^\/print-agents\/pair$/,
 		grund: 'Kopplung per Einmalcode; der Agent hat zu diesem Zeitpunkt noch kein Token'
+	},
+	{
+		method: 'POST',
+		pfad: /^\/provision\/[a-z0-9-]+\/agent$/,
+		grund:
+			'Auto-Provisionierung: Eine frisch aufgesetzte Maschine hat noch nichts, womit sie sich ausweisen könnte -- ' +
+			'und genau dieser Aufruf verschafft ihr den Agent-Zugang. Statt einer Dauerlücke schützt das ausdrücklich ' +
+			'eingeschaltete, ablaufende Aufbaufenster (events.provisioning_until, geprüft in routes/provisioning.ts).'
 	}
 ];
 
@@ -76,7 +84,11 @@ const OEFFENTLICH: { method: string; pfad: RegExp; grund: string }[] = [
 const AGENT_ROUTEN: RegExp[] = [
 	/^\/print-instances\/[^/]+\/next-jobs$/,
 	/^\/print-instances\/[^/]+\/status$/,
-	/^\/print-jobs\/[^/]+$/
+	/^\/print-jobs\/[^/]+$/,
+	// Der Agent holt seine Druckerzuordnung und meldet seine lokalen
+	// Warteschlangen -- beides weist er mit seinem eigenen Token aus
+	// (identifyAgent), nicht mit einem Personal-Token.
+	/^\/print-agents\/me\//
 ];
 
 /**
@@ -89,7 +101,12 @@ const GESCHUETZTE_LESEZUGRIFFE: RegExp[] = [
 	/^\/server-log$/,
 	/^\/action-log$/,
 	/^\/backup-status$/,
-	/^\/devices$/
+	/^\/devices$/,
+	// Die Geräteliste des ganzen Aufbaus: Hostnamen, Ausgabestellen,
+	// Druckerzuordnung. Das ist der Bauplan des Fests, kein Betriebsdatum --
+	// und anders als `/provision/:hostname` (das nur EIN Profil herausgibt und
+	// nur im offenen Aufbaufenster) hat es keinen Grund, offen zu sein.
+	/^\/device-profiles$/
 ];
 
 /**
@@ -149,6 +166,13 @@ const NUR_VERWALTUNG: RegExp[] = [
 	/^\/backup-status$/,
 	/^\/backup-now$/,
 	/^\/naechstes-fest$/,
+	// Geräteprofile sind reine Einrichtung -- Anlegen, Ändern, Löschen und das
+	// Öffnen des Aufbaufensters gehören unter Verwaltungsrecht. Das ABHOLEN
+	// eines Profils durch die Maschine selbst (`/provision/...`) ist eine
+	// eigene Route und läuft über das Aufbaufenster, nicht über ein Token --
+	// eine frisch aufgesetzte Kiste hat noch keines (siehe provisioning.ts).
+	/^\/device-profiles/,
+	/^\/provisioning-window$/,
 	// Präfix, nicht nur `/devices`: Auch das Zuweisen einer Ausgabestelle an
 	// ein Gerät (`PUT /devices/:id/role`) ist Einrichtung, keine Bedienung.
 	// Das LESEN der eigenen Zuweisung bleibt davon unberührt -- es ist gar

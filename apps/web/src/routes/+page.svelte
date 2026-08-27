@@ -13,8 +13,9 @@
 	} from '$lib/auth';
 	import { friendlyError } from '$lib/friendlyError';
 	import { outbox } from '$lib/outbox/outbox.svelte';
-	import { deviceId } from '$lib/deviceId';
+	import { deviceId, seedDeviceId } from '$lib/deviceId';
 	import { fetchDeviceRole, type DeviceRole } from '$lib/deviceRole';
+	import { fetchProvisionProfile } from '$lib/provisioning';
 	import { session } from '$lib/session.svelte';
 	import { zugriff } from '$lib/zugriff.svelte';
 	import { cacheStaff, loadCachedStaff } from '$lib/staffCache';
@@ -114,8 +115,42 @@
 	/** Die Zuordnung dieses Geräts -- auch nach dem Anmelden noch gebraucht, siehe unten. */
 	let geraeteZuordnung = $state<DeviceRole | null>(null);
 
+	/**
+	 * Der letzte Schritt der Auto-Provisionierung (Ebene 11): Der Server hat
+	 * die Maschine schon eingerichtet (Skript,
+	 * `apps/server/src/provisioning/setupScript.ts`), aber die Anmeldung
+	 * dieser SPA lebt im `localStorage` des Browsers -- die kann kein Skript
+	 * von außen setzen. Die Kiosk-Adresse trägt deshalb den Hostnamen mit
+	 * (`?geraet=<hostname>`), und der Browser holt sich beim allerersten
+	 * Start selbst nach, was noch fehlt: die eigene Gerätekennung wird auf
+	 * den Hostnamen festgelegt (`seedDeviceId`), und ist noch niemand
+	 * angemeldet, wird EINMAL versucht, das vorbereitete Auto-Login zu holen.
+	 *
+	 * Danach braucht es diesen Weg nie wieder: `seedDeviceId` wirkt nur beim
+	 * ersten Mal, und eine bestehende Anmeldung übersteht jeden Neustart
+	 * (siehe session.svelte.ts) -- jeder weitere Start läuft über die normale
+	 * Geräte-Zuordnung unten, die der Server hier serverseitig mit angelegt
+	 * hat (siehe routes/provisioning.ts).
+	 */
+	async function autoProvisionierungAnwenden(): Promise<void> {
+		const hostname = new URLSearchParams(window.location.search).get('geraet');
+		if (!hostname) return;
+		seedDeviceId(hostname);
+		if (session.token) return;
+
+		const profil = await fetchProvisionProfile(hostname);
+		if (!profil?.autoLogin) return;
+		session.currentUser = profil.autoLogin.name;
+		session.staffId = profil.autoLogin.staffId;
+		session.allowedViews = profil.autoLogin.allowedViews as Ansicht[];
+		session.pinSet = profil.autoLogin.pinSet;
+		session.token = profil.autoLogin.token;
+		outbox.retryAuthRequired();
+	}
+
 	afterNavigate(async (nav) => {
 		if (nav.type !== 'enter') return;
+		await autoProvisionierungAnwenden();
 		const zuordnung = await fetchDeviceRole(deviceId());
 		geraeteZuordnung = zuordnung;
 		if (!zuordnung) return;

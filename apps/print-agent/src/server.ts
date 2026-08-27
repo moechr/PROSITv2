@@ -121,6 +121,52 @@ export async function ackJob(serverUrl: string, token: string, jobId: string): P
 }
 
 /**
+ * Holt die Druckerzuordnung vom Server (Ebene 11, Auto-Provisionierung).
+ *
+ * Damit ist der Server die maßgebliche Quelle für "welcher Server-Drucker
+ * liegt auf welcher lokalen Warteschlange" -- vorbereitbar auf der Werkbank,
+ * Teil des Festprofils, sichtbar in der Verwaltung. Die lokale `config.json`
+ * hält die Antwort weiter vor, damit der Agent auch startet, wenn der Server
+ * gerade nicht da ist.
+ *
+ * `hatProfil: false` heißt: Für diesen Agenten ist zentral nichts hinterlegt
+ * (etwa weil er von Hand gekoppelt wurde). Dann bleibt es bei der lokalen
+ * Zuordnung -- ein von Hand eingerichteter Agent soll sich durch dieses
+ * Feature nicht plötzlich seine Drucker wegnehmen lassen.
+ */
+export async function fetchAgentConfig(
+	serverUrl: string,
+	token: string
+): Promise<{ hostname: string; hatProfil: boolean; printers: { printInstanceId: string; printInstanceName: string; target: string }[] }> {
+	const res = await request(serverUrl, '/print-agents/me/config', { token });
+	return res.json() as Promise<{
+		hostname: string;
+		hatProfil: boolean;
+		printers: { printInstanceId: string; printInstanceName: string; target: string }[];
+	}>;
+}
+
+/**
+ * Meldet, welche Drucker das Betriebssystem hier kennt.
+ *
+ * Ohne diese Selbstauskunft könnte man in der Verwaltung zwar eine Zuordnung
+ * eintippen, aber nicht sehen, worauf -- gerade ein USB-Drucker bekommt
+ * seinen Warteschlangennamen erst auf der Maschine.
+ */
+export async function reportLocalPrinters(
+	serverUrl: string,
+	token: string,
+	printers: { name: string; detail: string | null }[]
+): Promise<void> {
+	await request(serverUrl, '/print-agents/me/printers', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		token,
+		body: JSON.stringify({ printers })
+	});
+}
+
+/**
  * Meldet dem Server den Zustand des lokalen Drucksystems (Ebene 8). Der
  * Server merkt sich daraus den Beginn des Problems -- daran hängt an der
  * Station die Warnung und die Menge der nachzudruckenden Bons.

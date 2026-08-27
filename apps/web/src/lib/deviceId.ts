@@ -30,6 +30,30 @@ export function deviceId(): string {
 	}
 }
 
+/**
+ * Setzt die Gerätekennung fest -- für die Auto-Provisionierung (Ebene 11).
+ *
+ * Die Kiosk-Adresse einer provisionierten Station trägt ihren Hostnamen mit
+ * (`?geraet=<hostname>`). Übernimmt der Browser ihn beim allerersten Start
+ * als seine dauerhafte Kennung, greift ab diesem Moment dieselbe, schon
+ * gebaute Sprung-Logik ("Ausgabestelle beim Einschalten", `deviceRoles.ts`
+ * serverseitig) -- ohne einen zweiten, parallelen Mechanismus. Danach ist die
+ * Maschine für PROSIT nicht mehr von einem Gerät zu unterscheiden, das die
+ * Verwaltung von Hand zugeordnet hat.
+ *
+ * Wirkt nur, wenn noch KEINE Kennung gespeichert ist -- ein zweiter Aufruf
+ * (jeder weitere Neustart trägt denselben Parameter) darf eine inzwischen
+ * geänderte Kennung nicht überschreiben.
+ */
+export function seedDeviceId(id: string): void {
+	if (!browser || !id) return;
+	try {
+		if (!localStorage.getItem(STORAGE_KEY)) localStorage.setItem(STORAGE_KEY, id);
+	} catch {
+		// Wie oben: dann eben ohne feste Kennung.
+	}
+}
+
 /** Menschlicher Name des Geräts, falls jemand einen vergeben hat (Verwaltung). */
 const NAME_KEY = 'prosit-device-name';
 

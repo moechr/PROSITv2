@@ -1,0 +1,13 @@
+-- Welche Drucker das Betriebssystem auf der Maschine des Agenten kennt.
+--
+-- Der Grund (Ebene 11, Auto-Provisionierung): Die Zuordnung "Server-Drucker →
+-- lokale Warteschlange" zieht von der einzelnen Maschine auf den Server um,
+-- damit sie vorbereitbar wird und mit dem Festprofil mitwandert. Vorbereiten
+-- lässt sie sich aber nur, wenn man in der Verwaltung SIEHT, welche
+-- Warteschlangen es dort überhaupt gibt -- besonders bei USB-Druckern, deren
+-- Namen erst die Maschine kennt.
+--
+-- Der Agent meldet die Liste bei jedem Start mit. Bewusst `jsonb` und keine
+-- eigene Tabelle: Es ist eine flüchtige Selbstauskunft, kein Datenbestand --
+-- sie wird immer komplett ersetzt und nie einzeln abgefragt.
+alter table print_agents add column if not exists local_printers jsonb;

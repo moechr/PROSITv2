@@ -12,6 +12,7 @@ import { registerDemoRoutes } from './routes/demo.js';
 import { registerDirektverkaufRoutes } from './routes/direktverkauf.js';
 import { registerEventRoutes } from './routes/events.js';
 import { registerMenuRoutes } from './routes/menu.js';
+import { registerProvisioningRoutes } from './routes/provisioning.js';
 import { registerOrderRoutes } from './routes/orders.js';
 import { registerOrderStatusRoutes } from './routes/orderStatus.js';
 import { registerPrintingRoutes } from './routes/printing.js';
@@ -125,6 +126,7 @@ export async function buildApp() {
 	registerAdminRoutes(app);
 	registerBroadcastRoutes(app);
 	registerBackupRoutes(app);
+	registerProvisioningRoutes(app);
 	registerReportRoutes(app);
 	registerDirektverkaufRoutes(app);
 

@@ -2,7 +2,7 @@ import { createInterface } from 'node:readline/promises';
 import { hostname } from 'node:os';
 import { defaultConfigPath, loadConfig, saveConfig, type AgentConfig, type PrinterMapping } from './config.js';
 import { listPrinters } from './printers.js';
-import { ackJob, fetchJobs, listRemotePrinters, pair, reportPrinterState } from './server.js';
+import { ackJob, fetchAgentConfig, fetchJobs, listRemotePrinters, pair, reportLocalPrinters, reportPrinterState } from './server.js';
 import { runPrinterLoop, writeToTarget, type Deps } from './runner.js';
 import { addLogEntry, counters } from './log.js';
 import { recordFailure, recordSuccess, healthSnapshot } from './health.js';
@@ -178,6 +178,57 @@ async function cmdRun(): Promise<void> {
 	process.on('SIGINT', stop);
 	process.on('SIGTERM', stop);
 
+	/**
+	 * Beim Start die Druckerzuordnung mit dem Server abgleichen (Ebene 11,
+	 * Auto-Provisionierung) und die lokalen Warteschlangen melden.
+	 *
+	 * Reihenfolge und Fehlerverhalten sind hier das Eigentliche:
+	 * - **Zuerst lokal laden.** Der Agent muss auch anlaufen, wenn der Server
+	 *   gerade nicht da ist -- sonst wäre ausgerechnet ein Serverneustart der
+	 *   Moment, in dem die Drucker stumm bleiben.
+	 * - **Der Server gewinnt, aber nur wenn er etwas zu sagen hat.** Meldet er
+	 *   `hatProfil: false` (etwa bei einem von Hand gekoppelten Agenten),
+	 *   bleibt die lokale Zuordnung stehen. Ein bestehender Aufbau soll sich
+	 *   durch dieses Feature nicht selbst die Drucker wegnehmen.
+	 * - **Der abgeglichene Stand wird lokal gespeichert.** Damit ist er beim
+	 *   nächsten Start auch ohne Netz da.
+	 */
+	async function abgeglicheneKonfiguration(): Promise<AgentConfig | null> {
+		const lokal = await loadConfig();
+		if (!lokal) return null;
+
+		try {
+			const fern = await fetchAgentConfig(lokal.serverUrl, lokal.token);
+			if (fern.hatProfil) {
+				const aktualisiert: AgentConfig = { ...lokal, printers: fern.printers };
+				await saveConfig(aktualisiert);
+				addLogEntry('info', `Druckerzuordnung vom Server übernommen (${fern.printers.length}).`);
+				await meldeLokaleDrucker(aktualisiert);
+				return aktualisiert;
+			}
+		} catch (err) {
+			// Kein Grund aufzuhören: Mit dem letzten bekannten Stand
+			// weiterzumachen ist genau richtig, wenn der Server kurz weg ist.
+			addLogEntry('info', `Server nicht erreichbar für den Abgleich (${(err as Error).message}) — nutze den letzten Stand.`);
+		}
+		await meldeLokaleDrucker(lokal);
+		return lokal;
+	}
+
+	/** Selbstauskunft für die Verwaltung -- scheitert still, sie ist kein Betriebsmittel. */
+	async function meldeLokaleDrucker(config: AgentConfig): Promise<void> {
+		try {
+			const lokale = await listPrinters();
+			await reportLocalPrinters(
+				config.serverUrl,
+				config.token,
+				lokale.map((p) => ({ name: p.name, detail: p.detail ?? null }))
+			);
+		} catch {
+			// Ohne diese Meldung fehlt in der Verwaltung nur eine Auswahlhilfe.
+		}
+	}
+
 	// Läuft je Drucker eine eigene Schleife -- ein hängender oder
 	// ausgeschalteter Drucker darf die anderen nicht aufhalten.
 	// Eigener Controller je Konfiguration: wird in der Oberfläche umkonfiguriert
@@ -222,7 +273,7 @@ async function cmdRun(): Promise<void> {
 	const ui = await startUi({ onConfigured: (config) => startLoops(config) });
 	console.log(`Oberfläche: ${ui.url}`);
 
-	const config = await loadConfig();
+	const config = await abgeglicheneKonfiguration();
 	if (config) {
 		console.log(`PROSIT Druck-Agent läuft — Server ${config.serverUrl}`);
 		for (const m of config.printers) console.log(`  ${m.printInstanceName}  ->  ${m.target}`);
