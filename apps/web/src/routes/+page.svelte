@@ -14,7 +14,7 @@
 	import { friendlyError } from '$lib/friendlyError';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import { deviceId } from '$lib/deviceId';
-	import { fetchDeviceRole } from '$lib/deviceRole';
+	import { fetchDeviceRole, type DeviceRole } from '$lib/deviceRole';
 	import { session } from '$lib/session.svelte';
 	import { zugriff } from '$lib/zugriff.svelte';
 	import { cacheStaff, loadCachedStaff } from '$lib/staffCache';
@@ -111,10 +111,13 @@
 	 * Navigation und würde dort keinen zweiten Sprung auslösen.
 	 */
 	let ansichtVomGeraet = $state(false);
+	/** Die Zuordnung dieses Geräts -- auch nach dem Anmelden noch gebraucht, siehe unten. */
+	let geraeteZuordnung = $state<DeviceRole | null>(null);
 
 	afterNavigate(async (nav) => {
 		if (nav.type !== 'enter') return;
 		const zuordnung = await fetchDeviceRole(deviceId());
+		geraeteZuordnung = zuordnung;
 		if (!zuordnung) return;
 
 		// Auch ohne Anmeldung nützlich: Am Aufbautag bleibt nur noch der Name
@@ -222,8 +225,17 @@
 
 		if (view === 'bedienung') goto('/tables');
 		else if (view === 'kasse') goto('/kasse');
-		else if (view === 'station') goto('/station');
-		else if (view === 'verwaltung') goto('/verwaltung');
+		else if (view === 'station') {
+			// Direkt in die zugeordnete Ausgabestelle, nicht über die Liste.
+			//
+			// Der Weg über `/station` wäre eine App-interne Navigation, und die
+			// löst dort bewusst keinen Sprung aus (sonst käme man nie mehr an
+			// die Liste). Ohne diesen Zweig landete ausgerechnet die
+			// **erste** Anmeldung eines Geräts -- der Aufbautag -- in der
+			// Liste, und die Zuordnung wirkte erst beim nächsten Einschalten.
+			const ziel = geraeteZuordnung?.role === 'station' ? geraeteZuordnung.stationId : null;
+			goto(ziel ? `/station/${ziel}` : '/station');
+		} else if (view === 'verwaltung') goto('/verwaltung');
 	}
 
 	// Ohne erlaubte Ansicht gibt es nichts zu betreten -- dann bleibt der Knopf

@@ -64,15 +64,25 @@ test('Ein zugeordnetes Gerät öffnet seine Ausgabestelle von selbst', async ({ 
 			)
 			.toBe(station.id);
 
-		// Jetzt der eigentliche Punkt: Das Display wird eingeschaltet und ist
-		// ohne einen einzigen Tipper in seiner Ausgabestelle.
+		// Zuerst der Aufbautag: Das Gerät meldet sich zum ERSTEN Mal an. Auch
+		// dann gehört es sofort in seine Ausgabestelle -- sonst wirkte die
+		// Zuordnung ausgerechnet beim Einrichten noch nicht, sondern erst beim
+		// nächsten Einschalten. (Vom iPhone aus hands-on aufgefallen,
+		// 2026-08-27: "das iphone öffnet die zugewiesene seite nicht".)
+		await tablet.evaluate(() => localStorage.removeItem('prosit-session-token'));
+		await tablet.goto('/');
+		await tablet.getByLabel('Personal').selectOption({ label: 'Heino' });
+		await tablet.getByLabel('Ansicht').selectOption({ label: 'Ausgabestelle' });
+		await tablet.getByRole('button', { name: 'Einloggen' }).click();
+		await tablet.waitForURL(`**/station/${station.id}`, { timeout: 15000 });
+
+		// Und danach bei jedem Einschalten -- über die Ausgabe-Übersicht ...
 		await tablet.goto('/station');
 		await tablet.waitForURL(`**/station/${station.id}`, { timeout: 15000 });
 
-		// Der eigentliche Betriebsfall: Das Display wird morgens EINGESCHALTET.
-		// Der Browser öffnet die Serveradresse, nicht ein Lesezeichen auf
-		// /station -- und trotzdem steht die Ausgabestelle da, ohne einen
-		// einzigen Tipper.
+		// ... und genauso über die blanke Serveradresse. Das ist der Fall, den
+		// ein Stationsrechner morgens fährt: einschalten, Browser öffnet die
+		// Adresse, Ausgabestelle steht da -- ohne einen einzigen Tipper.
 		await tablet.goto('/');
 		await tablet.waitForURL(`**/station/${station.id}`, { timeout: 15000 });
 

@@ -29,6 +29,9 @@
 #   docker compose -f infra/docker-compose.werkbank.yml up -d --build
 #   docker compose -f infra/docker-compose.werkbank.yml exec server npm run migrate
 #
+# Von einem anderen Gerät aus (Handy/Tablet im selben WLAN) muss die LAN-IP
+# mit in den Bau -- siehe WERKBANK_HOST beim web-Dienst unten.
+#
 # Danach: Verwaltung unter http://localhost:5190 öffnen. Ein fabrikfrisches
 # System hat noch kein Event -- entweder ein vorhandenes Festprofil einspielen
 # (das legt eines an) oder in der Verwaltung → Sicherung die Demodaten füllen
@@ -79,7 +82,20 @@ services:
       context: ../apps/web
       args:
         # Direkt auf den Server, ohne Reverse Proxy -- siehe Kopfkommentar.
-        VITE_API_BASE_URL: http://localhost:${WERKBANK_API_PORT:-3010}
+        #
+        # **WERKBANK_HOST setzen, sobald ein ANDERES Gerät draufschauen soll.**
+        # Die Adresse wird beim Bauen fest in den Client geschrieben, und
+        # "localhost" bedeutet für jedes Gerät sich selbst: Vom Handy aus lädt
+        # die Seite dann zwar (der Port ist ja veröffentlicht), aber jede
+        # API-Anfrage geht ins Leere -- die App steht auf "Verbindung
+        # instabil", obwohl der Server läuft. Genau dieser Fall ist in
+        # docs/architecture.md schon einmal hands-on aufgelaufen.
+        #
+        #   WERKBANK_HOST=192.168.169.21 docker compose -f infra/docker-compose.werkbank.yml up -d --build web
+        #
+        # Die LAN-IP funktioniert auch vom Rechner selbst -- ein zweiter Bau
+        # für "hier" ist also nicht nötig.
+        VITE_API_BASE_URL: http://${WERKBANK_HOST:-localhost}:${WERKBANK_API_PORT:-3010}
         GIT_SHA: ${GIT_SHA:-}
     restart: unless-stopped
     environment:
