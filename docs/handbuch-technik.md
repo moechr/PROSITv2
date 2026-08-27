@@ -216,6 +216,45 @@ Bestellungen", die weiterhin steht, bis eine Entscheidung fällt. Drei Wege je b
 Wurde die Position bereits bezahlt, wird zusätzlich der **Rückerstattungsbetrag** angezeigt
 (`refundAck.ts`), damit an der Kasse nicht gerechnet werden muss.
 
+### Mixgetränke (Migration 0037)
+
+Cocktails und gemischte Schnäpse: Die Bedienung stellt beim Bestellen aus einer vordefinierten Liste
+zusammen, dazu ein Freitextfeld (`MixSheet.svelte`).
+
+Kein eigener Produkt-Typ im Sinne einer neuen Tabelle -- nur `products.is_mixable` plus eine andere
+Auslegung derselben `product_ingredients`-Kantenliste:
+
+| `is_mixable` | Bedeutung von `product_ingredients` |
+|---|---|
+| `false` | Festes Rezept -- gilt immer, bestimmt die Verfügbarkeit |
+| `true` | **Auswahlliste** -- was hineindarf; was hineinkommt, entscheidet die Bedienung |
+
+Damit erbt der Typ die gesamte vorhandene Bestandsmaschinerie (Blatt-Auflösung, Sperren,
+`is_pseudo`), statt sie danebenzubauen. Der Preis bleibt der Produktpreis; Zutaten summieren sich
+nicht auf.
+
+**Der Bestandsabzug folgt der gewählten Menge je Zutat**, nicht dem Rezept: `bookLine()` baut aus
+den Komponenten eine Map `Blatt → Menge` und zieht per `unnest` je Blatt mit seinem eigenen Faktor
+ab. Ein pauschales „einmal je Blatt" wäre hier falsch -- „2× Wodka" belastete sonst nur eine Flasche,
+und der Bestand bliebe über den Abend systematisch zu hoch.
+
+Die Zusammenstellung hängt an **jeder** Einheit (`order_line_components`), nicht nur an der ersten:
+Jede Einheit ist eine eigene Position mit eigenem Bon und eigenem Status.
+
+`order_line_components.ingredient_id` ist `on delete restrict` -- eine Zutat in einer gebuchten
+Bestellung darf nicht unter der Historie weggelöscht werden. Wer ein Event löscht, muss deshalb
+**erst die Bestellungen** löschen (siehe `seedDemo.ts`), sonst blockiert die Sicherung.
+
+**Gruppierung:** Warenkorb, Bestellstatus und Stationsansicht fassen Positionen über
+`produkt|notiz|status` zusammen. Die Zusammenstellung gehört zwingend in diesen Schlüssel
+(`mixKey()`), sonst verschmelzen zwei verschieden gemischte Getränke zu einer Zeile und eine der
+Mischungen verschwindet lautlos.
+
+**Auf dem Bon** erscheinen die Zutaten unter dem Artikelnamen -- bewusst IM `artikel`-Baustein
+(`artikelMitZutaten()`), nicht als neuer Baustein: Jedes gespeicherte Layout enthält „Artikel", aber
+kein bestehendes kennt einen neuen Baustein. Sonst wären die Zutaten auf allen schon eingerichteten
+Druckern still verschwunden.
+
 ## 7. Ausgabestellen
 
 Eine **Station** ist eine Ausgabestelle: Küche, Grill, Ausschank. Produkte werden ihr über
@@ -265,6 +304,20 @@ Zwei unabhängige Zahlen, beide über `menu/waitEstimate.ts`:
 Angezeigt wird das Ergebnis an zwei Stellen: an der Artikel-Kachel beim Bestellen (nur wenn
 **Geschätzte Zubereitungsdauer an der Kachel zeigen** an ist, siehe Abschnitt 13) und in der
 Statusansicht der Bedienung (immer, unabhängig von diesem Schalter — dort ist die Frage nicht neu).
+
+### Stornieren
+
+Jede Stornierung geht über `POST /order-lines/:id/cancel` und fragt vorher nach. War die Position
+schon bezahlt, steht der Rückgabebetrag in der Abfrage.
+
+Aus einer **zusammengefassten** Zeile heraus (mehrere Einheiten desselben Artikels) öffnet
+`GroupCancelSheet.svelte` eine Auswahl je Einheit -- mit Kennung, Status und, falls zutreffend, dem
+schon bezahlten Betrag. Bewusst eine Auswahl statt eines „alles stornieren"-Knopfes: Der häufige
+Fall ist der Teilrückzug. Die einzelnen Stornos laufen **nacheinander**, nicht parallel -- jeder
+zieht serverseitig Bestand zurück und schreibt ins Transaktionsprotokoll.
+
+Der Storno-Knopf sitzt als **Geschwister** neben dem Ausklapp-Button, nicht darin: Verschachtelte
+`<button>` wären ungültiges HTML und auf dem Handy nicht sauber treffbar.
 
 ## 8. Bezahlen
 
@@ -412,7 +465,8 @@ Die tragenden Tabellen:
 | `events` | Das eine Fest samt aller globalen Schalter |
 | `rooms`, `tables` | Räume und Tische (`display_name` = der Alias, den die Bedienung sieht) |
 | `categories`, `products` | Speisekarte |
-| `product_ingredients` | Zutaten mit `stock` — daran hängt „ausverkauft" |
+| `product_ingredients` | Zutaten mit `stock` — daran hängt „ausverkauft". **Doppelte Bedeutung** (Migration 0037): bei `products.is_mixable = false` das feste Rezept, bei `true` die Auswahlliste, aus der die Bedienung zusammenstellt |
+| `order_line_components` | Was die Bedienung bei einem Mixgetränk tatsächlich gewählt hat, mit Menge je Zutat — bestimmt dann den Bestandsabzug ANSTELLE des Rezepts |
 | `product_stations` | Welche Ausgabestelle stellt was her |
 | `stations` | Ausgabestellen samt `bon_mode` |
 | `staff` | Personalliste für die Anmeldung |
@@ -498,17 +552,24 @@ zu tun hat, muss gegen den Produktionsbau geprüft werden.
 
 ### Sicherung
 
-Verwaltung → Sicherung (`routes/backup.ts`) bündelt vier unabhängige Dinge:
+Verwaltung → Sicherung (`routes/backup.ts`) bündelt fünf unabhängige Dinge:
 
 | Was | Endpunkt | Wofür |
 |---|---|---|
+| Automatische Sicherung | `GET /backup-status`, `POST /backup-now` | `pg_dump` im Intervall aus dem Serverprozess (`backup/scheduledBackup.ts`). Standardmäßig AUS -- schaltet sich erst mit `BACKUP_DIR` ein, dazu `BACKUP_INTERVAL_MINUTES` (60) und `BACKUP_KEEP` (48). Atomar geschrieben (`.part` → `rename`) und erst nach `pg_dump`s Exit-Code gültig, damit nie eine halbe Datei wie eine gültige Sicherung aussieht. Erfolg UND Fehler stehen sichtbar in der Verwaltung: Eine still fehlschlagende Sicherung ist schlimmer als gar keine. Läuft nur auf dem aktiven Knoten (`PROSIT_STANDBY`). |
 | Konfigurations-Export/-Import | `GET /export`, `POST /import` | Speisekarte/Räume/Stationen/Personal/Bon-Layout zwischen Systemen übertragen, per Namen referenziert (portabel). Import lehnt ab, sobald schon Bestellungen existieren. |
 | Vollständige DB-Sicherung | `GET /database-backup` | `pg_dump` (`--clean --if-exists`, `--no-owner --no-privileges`) -- 1:1-Schnappschuss inkl. Bestellhistorie, für Disaster Recovery. |
 | DB-Wiederherstellung | `POST /database-restore` | Kehrseite dazu -- Upload + `psql -v ON_ERROR_STOP=1` serverseitig, siehe `backup/databaseRestore.ts`. **Bewusst ohne echte Auth** (Sicherheitsabwägung dort ausführlich dokumentiert): verweigert jeden Versuch, sobald die Zieldatenbank schon Bestellungen hat (`assertDatabaseEmpty()`), nur für ein frisches System vor dem Fest gedacht. |
 | Logs | `GET /server-log`, `GET /action-log` | Siehe unten. |
 
-**Die DB-Sicherung gehört von der Maschine herunter** — eine Sicherung auf demselben Rechner
-überlebt genau die Ausfälle nicht, für die man sie anlegt. Das ist ein offener Punkt.
+**Die Sicherung gehört von der Maschine herunter** — eine Sicherung auf demselben Rechner überlebt
+genau die Ausfälle nicht, für die man sie anlegt. Deshalb zeigt `BACKUP_DIR` auf ein gemountetes
+Verzeichnis des Hosts (USB-Stick, Netzlaufwerk), nicht auf ein Docker-Volume; siehe
+`infra/docker-compose.ha.yml`.
+
+**Nicht abgedeckt (bewusst):** `.env`, Caddy-Konfiguration, Compose-Dateien -- Bereitstellungs-
+Artefakte des jeweiligen Rechners, kein Anwendungszustand. Das Event-Profil steckt in der Datenbank
+und ist damit vollständig mitgesichert.
 
 ### Logs
 

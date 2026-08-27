@@ -1,27 +1,49 @@
 # PROSIT — Benutzerhandbuch
 
-Für alle, die mit PROSIT auf dem Fest arbeiten: Bedienung, Ausgabe, Kasse und Verwaltung.
+Für alle, die mit PROSIT auf dem Fest arbeiten.
 
-Dieses Handbuch erklärt die Bedienung. Wie das System innen funktioniert, steht im
-[technischen Handbuch](handbuch-technik.md).
+Das Handbuch ist nach **Rollen** sortiert: Such dir den Teil, der zu deiner Aufgabe gehört, und lies
+nur den. Teil A gilt für alle, danach kommt je ein Teil für Bedienung, Ausgabe, Kasse und
+Verwaltung.
+
+Wie das System innen funktioniert, steht im [technischen Handbuch](handbuch-technik.md).
 
 > Die Bilder stammen aus dem Testsystem. Namen, Tische und Mengen sind dort Beispiele — auf dem Fest
 > steht euer eigenes Fest drin.
 
 ## Inhalt
 
+**Teil A — für alle**
 1. [Anmelden](#1-anmelden)
-2. [Bestellen](#2-bestellen)
-3. [Meine Bestellungen](#3-meine-bestellungen)
-4. [Wenn ein Artikel ausverkauft ist](#4-wenn-ein-artikel-ausverkauft-ist)
-5. [Arbeiten ohne Netz](#5-arbeiten-ohne-netz)
-6. [Bezahlen](#6-bezahlen)
-7. [An der Ausgabe](#7-an-der-ausgabe)
-8. [Die POS-Kasse](#8-die-pos-kasse)
-9. [Verwaltung](#9-verwaltung)
-10. [Wenn etwas klemmt](#10-wenn-etwas-klemmt)
+2. [Das Menü und der Verbindungspunkt](#2-das-menü-und-der-verbindungspunkt)
+3. [Arbeiten ohne Netz](#3-arbeiten-ohne-netz)
+
+**Teil B — Bedienung**
+4. [Der Ablauf in Kurzform](#4-der-ablauf-in-kurzform)
+5. [Tisch wählen](#5-tisch-wählen)
+6. [Artikel auswählen](#6-artikel-auswählen)
+7. [Mixgetränke zusammenstellen](#7-mixgetränke-zusammenstellen)
+8. [Absenden](#8-absenden)
+9. [Meine Bestellungen](#9-meine-bestellungen)
+10. [Ändern und stornieren](#10-ändern-und-stornieren)
+11. [Wenn ein Artikel ausverkauft ist](#11-wenn-ein-artikel-ausverkauft-ist)
+12. [Kassieren](#12-kassieren)
+
+**Teil C — Ausgabe**
+13. [An der Ausgabestelle](#13-an-der-ausgabestelle)
+
+**Teil D — Kasse**
+14. [Die POS-Kasse](#14-die-pos-kasse)
+
+**Teil E — Verwaltung**
+15. [Verwaltung](#15-verwaltung)
+
+**Anhang**
+16. [Wenn etwas klemmt](#16-wenn-etwas-klemmt)
 
 ---
+
+# Teil A — für alle
 
 ## 1. Anmelden
 
@@ -30,20 +52,80 @@ Dieses Handbuch erklärt die Bedienung. Wie das System innen funktioniert, steht
 Zwei Angaben, mehr nicht:
 
 1. **Personal** — dein Name aus der Liste.
-2. **Ansicht** — womit du gleich arbeitest: *Bedienung*, *Ausgabestelle* oder *Verwaltung*.
+2. **Ansicht** — womit du gleich arbeitest: *Bedienung*, *Ausgabestelle*, *POS-Kasse* oder
+   *Verwaltung*. Angeboten wird nur, wofür du freigeschaltet bist.
 
 Dann **Einloggen**. Das Gerät merkt sich die Auswahl; beim nächsten Öffnen bist du gleich wieder da.
 
-Die Ansicht lässt sich jederzeit über das **Menü** (☰ rechts unten) wechseln. Dort steht auch die
-**Versionsnummer** des Stands, der gerade auf dem Gerät läuft.
+Unter dem Titel steht ein **Verbindungspunkt** (grün/rot). Steht er auf **Offline**, ist die
+Personalliste womöglich veraltet oder leer — dann liegt es am Netz, nicht an der App.
 
-Um Updates musst du dich **nicht kümmern**: Die App fragt von selbst nach, sobald sie wieder
-Verbindung hat, und lädt einen neuen Stand — aber erst, wenn du gerade keine Bestellung offen hast.
-Mitten im Tippen passiert nie etwas.
+## 2. Das Menü und der Verbindungspunkt
 
-## 2. Bestellen
+Das **Menü (☰)** sitzt in **jeder** Ansicht an derselben Stelle: **oben links** in der Kopfzeile.
+Direkt daneben der **Verbindungspunkt**.
 
-### Tisch wählen
+| Anzeige | Bedeutung |
+|---|---|
+| **grüner Punkt** | Verbindung zum Server steht. |
+| **roter Punkt + „Offline"** | Keine Verbindung. Bestellen geht weiter, Zahlen nicht. |
+
+Im Menü findest du:
+
+- **Ansicht wechseln** — ohne neues Anmelden. Erscheint nur, wenn du für mehr als eine Ansicht
+  freigeschaltet bist; sonst wäre es ein Knopf, der zurück auf dieselbe Seite führt.
+- **Nachrichten** — kurze Mitteilungen an alle Geräte. Ungelesene zeigt ein Punkt am Menü-Icon.
+- **Restmengen** — wie viel von was noch da ist, wenn du kurz nachsehen willst, bevor du einem Gast
+  etwas Knappes anbietest.
+- **Darstellung** — Hell, Dunkel oder wie das Gerät.
+- **Stand dieser App** — die Kennung des Stands, der gerade läuft, **und der Server**, mit dem
+  dieses Gerät spricht. Beides zusammen beantwortet die häufigste Frage vor Ort: „Warum sieht das
+  Handy da drüben etwas anderes?"
+- **Abmelden**.
+
+Um Updates musst du dich **nicht kümmern**: Die App holt sich einen neuen Stand von selbst, sobald
+sie Verbindung hat — aber erst, wenn du gerade keine Bestellung offen hast. Mitten im Tippen
+passiert nie etwas.
+
+## 3. Arbeiten ohne Netz
+
+![Ohne Netz](bilder/15-offline.png)
+
+Fällt das WLAN aus, erscheint oben ein Hinweisstreifen. Über **„Was heißt das gerade?"** bekommst du
+an jeder Stelle im Klartext erklärt, was in **dieser** Ansicht gerade gilt.
+
+**Das geht weiter:**
+
+- Bestellungen aufnehmen und absenden — sie warten auf dem Gerät.
+- Die Speisekarte ansehen.
+- Deine eigenen Bestellungen ansehen.
+
+**Das geht nicht:**
+
+- Aktuelle Bestände sehen — was angezeigt wird, ist der letzte bekannte Stand. Ein Artikel kann
+  inzwischen ausverkauft sein.
+- Kassieren.
+- Bestellungen anderer Bedienungen sehen.
+
+**Wichtig:** Nichts geht verloren. Sobald das Netz zurück ist, laufen die wartenden Bestellungen von
+allein raus. Du musst nichts erneut eingeben — und solltest es auch nicht.
+
+---
+
+# Teil B — Bedienung
+
+## 4. Der Ablauf in Kurzform
+
+1. **Tisch** wählen.
+2. **Artikel** antippen — sie landen im Warenkorb.
+3. **Bestellung senden**.
+4. Bei Sofortabrechnung: gleich **kassieren**.
+5. Später: in **Meine Bestellungen** nachsehen, was noch offen ist.
+
+Unten stehen dauerhaft zwei Knöpfe: **Tische** und **Meine Bestellungen**. Am zweiten zeigen kleine
+Zeichen, ob dort etwas auf dich wartet — siehe [Abschnitt 9](#9-meine-bestellungen).
+
+## 5. Tisch wählen
 
 ![Tischauswahl](bilder/02-tischauswahl.png)
 
@@ -65,7 +147,7 @@ In jeder Zeile steht rechts, was an diesem Tisch los ist:
 
 Die **ganze Zeile** ist ein Knopf — du musst nicht den Namen treffen.
 
-### Artikel auswählen
+## 6. Artikel auswählen
 
 ![Speisekarte](bilder/03-speisekarte.png)
 
@@ -76,14 +158,39 @@ Ohne Netz kann diese Angabe veraltet sein.
 
 Ist die Einstellung **Geschätzte Zubereitungsdauer an der Kachel zeigen** eingeschaltet (Verwaltung
 → Event, Default aus), steht bei Artikeln mit ausreichend Erfahrungswert zusätzlich **„dauert
-normalerweise ~X Min"** — praktisch, wenn der Gast schon beim Bestellen fragt, statt erst danach in
-*Meine Bestellungen* nachzusehen. Die Zahl berücksichtigt, wie viel gerade an der zuständigen
-Ausgabestelle wartet — bei Rückstau steigt sie entsprechend.
+normalerweise ~X Min"** — praktisch, wenn der Gast schon beim Bestellen fragt. Die Zahl
+berücksichtigt, wie viel gerade an der zuständigen Ausgabestelle wartet: Bei Rückstau steigt sie.
 
 Zu jeder Position lässt sich eine **Anmerkung** hinterlegen (»ohne Zwiebeln«). Häufig genutzte
 Anmerkungen merkt sich das Gerät und schlägt sie beim nächsten Mal vor.
 
-### Absenden
+## 7. Mixgetränke zusammenstellen
+
+Manche Artikel sind **Mixgetränke** — Cocktails oder gemischte Schnäpse, bei denen erst am Tisch
+feststeht, was hineinkommt. Sie landen **nicht** direkt im Warenkorb: Beim Antippen geht ein Fenster
+auf, in dem du das Getränk zusammenstellst.
+
+- **Zutaten antippen.** Jede Zutat aus der hinterlegten Liste lässt sich wählen. **Mehrfach tippen**
+  macht daraus »2×« (doppelter Wodka). Mit **−** nimmst du wieder zurück.
+- Eine Zutat, die **aus** ist, lässt sich nicht wählen. Wird sie **knapp**, steht „noch 2" daneben —
+  dann weißt du es, bevor du dem Gast etwas zusagst.
+- **Zusatz (frei)** ist ein Freitextfeld für alles, was in keiner Liste steht: »wenig Eis«, »extra
+  Limette«. Auch hier schlägt das Gerät zuletzt Verwendetes vor.
+- Unten steht die Zusammenstellung noch einmal im Klartext, dann **In den Warenkorb**.
+
+Der **Preis ist der des Getränks** und ändert sich durch die Zutaten nicht — was ein »Cocktail«
+kostet, legt die Verwaltung fest.
+
+**Mindestens eine Zutat ist Pflicht.** Ein Getränk ohne Angabe wäre für den Ausschank nur ein Name
+auf dem Bon. Wer nur eine Anmerkung braucht, nimmt einen normalen Artikel mit Anmerkung.
+
+Zwei **unterschiedlich** gemischte Getränke bleiben getrennte Zeilen — im Warenkorb, auf dem Bon und
+in der Rechnung. Die Zutaten stehen überall dabei, sonst wären zwei »Cocktail« nicht auseinander zu
+halten. Zwei **gleich** gemischte werden zusammengezählt.
+
+Die gewählten Zutaten ziehen ganz normal vom **Bestand** ab: 2× Wodka bucht zwei Wodka aus.
+
+## 8. Absenden
 
 ![Warenkorb](bilder/04-warenkorb.png)
 
@@ -93,25 +200,30 @@ Im **Warenkorb** prüfst du die Bestellung und schickst sie mit **Bestellung sen
 dem Gerät** gespeichert und erst danach zum Server geschickt. Wenn das Netz gerade weg ist, ist die
 Bestellung trotzdem sicher — sie geht raus, sobald wieder Verbindung da ist. Du kannst weiterarbeiten.
 
-## 3. Meine Bestellungen
+Der Knopf sperrt sich währenddessen selbst und heißt kurz **„Wird gesendet …"**. Ein zweiter Tipp
+kann also keine zweite, gleiche Bestellung auslösen.
+
+Direkt nach dem Senden springt die Ansicht nach oben zur Bestätigung **„Gerade abgeschickt"** —
+damit du siehst, dass es geklappt hat, ohne suchen zu müssen.
+
+## 9. Meine Bestellungen
 
 ![Meine Bestellungen](bilder/05-meine-bestellungen.png)
 
-Diese Seite hat drei Bereiche, von oben nach unten:
+Am Knopf **Meine Bestellungen** unten zeigen kleine Zeichen, ob dort etwas auf dich wartet:
 
-**1. Was noch offen ist.** Ganz oben stehen Bestellungen, die das Gerät noch nicht losgeworden ist,
-und alles, was deine Aufmerksamkeit braucht. Steht dort **„✓ Alles gesendet — keine offenen
-Bestellungen"**, ist alles beim Server angekommen.
+| Zeichen | Bedeutung |
+|---|---|
+| **Zahl** (orange) | So viele Bestellungen sind noch nicht beim Server — oder brauchen eine Entscheidung. |
+| **€** (rot) | Unbezahlte Position, obwohl Sofortabrechnung läuft. |
+| **↩** (rot) | Offene Rückerstattung: storniert, aber schon bezahlt. |
+| **Uhr** (grau) | Positionen sind noch in Zubereitung. Reine Information. |
 
-| Zustand | Bedeutung | Was du tun musst |
-|---|---|---|
-| **Wartend** | Liegt auf dem Gerät, das Netz fehlt gerade. | Nichts. Es geht von allein raus. |
-| **Übertragen** | Gerade unterwegs zum Server. | Nichts. |
-| **Bestätigt** | Der Server hat sie angenommen, die Ausgabe sieht sie. | Nichts. |
-| **Abgelehnt** | Etwas war ausverkauft. | **Handeln** — siehe nächster Abschnitt. |
+Die Seite selbst hat drei Bereiche:
 
-Direkt nach dem Absenden erscheint die **gerade abgeschickte** Bestellung ganz oben, damit du ohne
-Scrollen siehst, dass sie angekommen ist.
+**1. Noch offen — direkt abrechnen.** Ganz oben stehen deine Tische mit offenem Betrag, jeder mit
+einem **Abrechnen**-Knopf, der direkt in den Zahldialog dieses Tisches führt. Das spart den Umweg
+über die Tischliste und das Wiederfinden des richtigen Tisches.
 
 **2. Rückerstattung offen.** Ein rot umrandeter Kasten sammelt Positionen, die **storniert wurden,
 aber schon bezahlt waren**, mit dem Betrag je Position und der Summe. Hast du das Geld
@@ -126,75 +238,96 @@ Rückgeld unter, nur weil gerade viel los war.
 | **fertig – bitte abholen** | Fertig zubereitet, kann geholt werden. |
 | *wartet 12 Min · dauert normalerweise ~8 Min* | Wartezeit und Erfahrungswert — hilfreich, wenn der Gast fragt. |
 | *schon an der Station · nur stornierbar* | Zu weit fortgeschritten zum Ändern; **stornieren** geht noch. |
-| **✓ bezahlt** / **✓ 2/4 bezahlt** | Schon (teilweise) kassiert — praktisch, um vor dem nächsten Kassieren nachzusehen. |
+| **✓ bezahlt** / **✓ 2/4 bezahlt** | Schon (teilweise) kassiert. |
+
+Noch nicht gesendete Bestellungen stehen mit ihrem Zustand dabei:
+
+| Zustand | Bedeutung | Was du tun musst |
+|---|---|---|
+| **Wartend** | Liegt auf dem Gerät, das Netz fehlt gerade. | Nichts. Es geht von allein raus. |
+| **Übertragen** | Gerade unterwegs zum Server. | Nichts. |
+| **Bestätigt** | Der Server hat sie angenommen, die Ausgabe sieht sie. | Nichts. |
+| **Abgelehnt** | Etwas war ausverkauft. | **Handeln** — siehe [Abschnitt 11](#11-wenn-ein-artikel-ausverkauft-ist). |
 
 Zwei Filter-Knöpfe zeigen den **aktuellen** Zustand, nicht die Wirkung des nächsten Tipps —
-*„Fertige ausgeblendet"* heißt: sie sind gerade nicht zu sehen, ein Tipp holt sie zurück
-(*„Fertige eingeblendet"*). Genauso für *„Bezahlte aus-/eingeblendet"*. Standardmäßig sind beide
-aktiv, weil das für dich die interessanten Fälle übrig lässt: noch in Bearbeitung **und** noch
-nicht bezahlt. Eine Position verschwindet dabei erst, wenn **beide** Filter gleichzeitig
-zutreffen — eine bereits kassierte, aber noch nicht zubereitete Position (Sofortabrechnung)
-bleibt also sichtbar, solange sie noch nicht fertig ist, und umgekehrt. Über die Auswahl rechts
-filterst du zusätzlich auf einen einzelnen Tisch.
+*„Fertige ausgeblendet"* heißt: sie sind gerade nicht zu sehen, ein Tipp holt sie zurück. Genauso
+für *„Bezahlte aus-/eingeblendet"*. Standardmäßig sind beide aktiv, weil das die für dich
+interessanten Fälle übrig lässt. Eine Position verschwindet erst, wenn **beide** Filter zutreffen —
+eine bereits kassierte, aber noch nicht zubereitete Position bleibt also sichtbar. Über die Auswahl
+rechts filterst du zusätzlich auf einen einzelnen Tisch.
 
-## 4. Wenn ein Artikel ausverkauft ist
+## 10. Ändern und stornieren
+
+Solange eine Position **noch nicht an der Ausgabestelle sichtbar** ist, lässt sie sich ändern
+(Anmerkung, Preis) — das Zeitfenster dafür stellt die Verwaltung je Ausgabestelle ein. Danach steht
+*„schon an der Station · nur stornierbar"*: Ändern geht nicht mehr, **stornieren** schon.
+
+Jede Stornierung fragt vorher nach. War die Position schon bezahlt, steht der **zurückzugebende
+Betrag** in der Abfrage — das ist der Moment, in dem jemand ans Portemonnaie denken muss.
+
+**Mehrere gleiche Positionen auf einmal:** Stehen mehrere Einheiten desselben Artikels zusammengefasst
+in einer Zeile (»3× Bier«), führt der **stornieren**-Knopf an dieser Zeile zu einer Auswahl: Du
+hakst genau die Einheiten an, die zurückgehen sollen, und bestätigst mit **„2 stornieren"**. Je
+Einheit siehst du dabei ihre Kennung, ihren Stand und — falls zutreffend — dass sie schon bezahlt
+wurde. Der häufige Fall ist ja der Teilrückzug (»zwei davon zurück«), nicht das komplette
+Zurücknehmen.
+
+Über **Alle N auswählen** geht es trotzdem in einem Griff, wenn wirklich alles zurück soll.
+
+## 11. Wenn ein Artikel ausverkauft ist
 
 Sobald der Server eine Position ablehnt, poppt ein **Popup „Leider ausverkauft"** auf — direkt im
 Moment der Ablehnung, egal wo du gerade bist. Der Gedanke dahinter: In diesem Moment stehst du meist
-noch beim Gast und kannst ihn sofort fragen, statt es erst später in „Meine Bestellungen"
-nachzuholen.
+noch beim Gast und kannst ihn sofort fragen, statt es erst später nachzuholen.
 
 Je betroffener Position stehen dir drei Wege offen:
 
 - **Ersatz wählen** — direkt aus dem Popup heraus ein anderes Produkt aussuchen. Der Ersatz landet in
   **derselben** Bestellung und läuft mit dem Rest zusammen zur Ausgabe.
-- **Ersatzlos, erledigt** — der Gast bekommt die Position nicht, der Fall ist damit abgeschlossen.
+- **Ersatzlos, erledigt** — der Gast bekommt die Position nicht, der Fall ist abgeschlossen.
 - **Später entscheiden** — schiebt die Entscheidung auf. Bewusst **nicht** „OK": Es ist ja nichts in
-  Ordnung. Die Bestellung bleibt mit Warnung in **Meine Bestellungen** stehen, bis du dich
-  entscheidest.
+  Ordnung. Die Bestellung bleibt mit Warnung in **Meine Bestellungen** stehen.
 
-Der Rest der Bestellung ist von alldem nicht betroffen und läuft ganz normal weiter — es ist nie die
-ganze Bestellung verloren, immer nur die eine Position.
+Der Rest der Bestellung läuft ganz normal weiter — es ist nie die ganze Bestellung verloren, immer
+nur die eine Position.
 
-**War die Position schon bezahlt**, zeigt PROSIT dir den **Betrag, der zurückzuerstatten ist** —
-damit an der Kasse niemand rechnen muss.
+**War die Position schon bezahlt**, zeigt PROSIT dir den **Betrag, der zurückzuerstatten ist**.
 
-## 5. Arbeiten ohne Netz
+Bei einem **Mixgetränk** wird eine Zutat knapp: Ist sie leer, lässt sie sich beim Zusammenstellen
+gar nicht erst wählen — die Ablehnung nach dem Absenden bleibt damit meist aus.
 
-![Ohne Netz](bilder/15-offline.png)
+## 12. Kassieren
 
-Fällt das WLAN aus, erscheint oben ein Hinweisstreifen. Über **„Was heißt das gerade?"** bekommst du
-an jeder Stelle im Klartext erklärt, was in dieser Ansicht gerade gilt.
-
-**Das geht weiter:**
-
-- Bestellungen aufnehmen und absenden — sie warten auf dem Gerät.
-- Die Speisekarte ansehen.
-- Deine eigenen Bestellungen ansehen.
-
-**Das geht nicht:**
-
-- Aktuelle Bestände sehen — was angezeigt wird, ist der letzte bekannte Stand. Ein Artikel kann
-  inzwischen ausverkauft sein.
-- Bezahlen.
-- Bestellungen anderer Bedienungen sehen.
-
-**Wichtig:** Nichts geht verloren. Sobald das Netz zurück ist, laufen die wartenden Bestellungen von
-allein raus. Du musst nichts erneut eingeben — und solltest es auch nicht.
-
-## 6. Bezahlen
-
-Bezahlt wird über den Tisch: Tisch öffnen, **Bezahlen**.
+Kassiert wird über den Tisch: Tisch öffnen und **Bezahlen** — oder direkt über **Noch offen —
+direkt abrechnen** in *Meine Bestellungen*.
 
 - Du kannst **einzelne Positionen** oder **Teilmengen** kassieren. Vier Bier, zwei davon zahlen — das
   ist ein gültiger Zwischenstand, der Rest bleibt offen.
-- Der **Restbetrag** steht immer sichtbar.
+- Ein Tipp auf die **Summenzeile** wählt alles auf einmal aus; ein zweiter Tipp hebt die Auswahl
+  wieder auf.
+- Der **Restbetrag** steht immer sichtbar. Über **erhalten** rechnet PROSIT das Rückgeld aus.
 - Je nach Einstellung erscheint die Option **Rückgeld als Trinkgeld** oder eine **Rückfrage vor dem
-  Kassieren**.
+  Kassieren**. Die Rückfrage listet klein darunter auf, **welche Artikel** jetzt abgerechnet werden —
+  damit du vor dem Bestätigen siehst, worum es geht.
 
-Ist **Sofortabrechnung** eingeschaltet, wird direkt beim Bestellen kassiert — ein Schritt statt zwei.
+Ist **Sofortabrechnung** eingeschaltet, öffnet sich der Zahldialog automatisch nach jeder gesendeten
+Bestellung — ein Schritt statt zwei.
 
-## 7. An der Ausgabe
+**Ohne Netz kann nicht kassiert werden.** Der Zahldialog sagt das dann deutlich: Der
+Verbindungspunkt in seiner Kopfzeile steht auf **Offline**, und statt einer technischen
+Fehlermeldung steht dort »Keine Verbindung zum Server — Abrechnen ist pausiert, bis die Rechnung
+wieder geladen werden konnte«.
+
+**Gerade abgeschickte Bestellungen**, die noch nicht beim Server sind, erscheinen im Zahldialog in
+einem eigenen Kasten mit dem Hinweis, dass sie noch unterwegs sind — je Bestellung mit Uhrzeit,
+Positionen und Summe. Abrechnen lassen sie sich erst, wenn sie gebucht sind; aber du siehst, dass
+sie nicht verloren sind, statt vor einer scheinbar leeren Rechnung zu stehen.
+
+---
+
+# Teil C — Ausgabe
+
+## 13. An der Ausgabestelle
 
 ![Ausgabestelle wählen](bilder/06-stationswahl.png)
 
@@ -210,6 +343,9 @@ Die Ansicht hat zwei Listen:
   Wie viele Currywürste brauche ich jetzt?
 
 Sortieren lässt sich nach **Wartezeit**, **Anzahl** oder **Name**.
+
+Bei einem **Mixgetränk** stehen die gewählten **Zutaten** unter dem Namen — das ist deine
+Arbeitsanweisung. Eine Anmerkung des Gastes steht kursiv darunter.
 
 ### Abarbeiten
 
@@ -240,7 +376,11 @@ Störung nicht der Rückstau einer ganzen Stunde auf Papier heraus.
 Auf schmalen Geräten passen nicht beide Listen nebeneinander. Dort schaltest du oben zwischen
 **Nach Tisch** und **Insgesamt** um.
 
-## 8. Die POS-Kasse
+---
+
+# Teil D — Kasse
+
+## 14. Die POS-Kasse
 
 ![POS-Kasse](bilder/09-kasse.png)
 
@@ -249,7 +389,13 @@ Der Verkauf über den Tresen, ohne Tisch: Artikel antippen, kassieren, fertig.
 Je nach Einstellung werden dabei **Abholscheine** gedruckt — entweder einer je Ausgabestelle (jede
 bekommt nur ihre Positionen) oder ein einzelner Bon über die ganze Bestellung.
 
-## 9. Verwaltung
+Die Kasse erscheint nur, wenn **Direktverkauf** in der Verwaltung eingeschaltet ist.
+
+---
+
+# Teil E — Verwaltung
+
+## 15. Verwaltung
 
 ![Verwaltung](bilder/10-verwaltung.png)
 
@@ -257,9 +403,9 @@ Die Verwaltung ist der Einrichtungsbereich. Ist ein **PIN** gesetzt, fragt sie b
 Seitenaufruf danach.
 
 Auf jeder Seite mit einem Speichern-Knopf erscheint bei jeder Änderung unten eine Leiste
-**„Ungespeicherte Änderungen"**, sobald etwas vom gespeicherten Stand abweicht — samt Speichern-Knopf,
-egal von welcher Scrollposition aus. Versuchst du wegzunavigieren oder das Fenster zu schließen,
-fragt PROSIT extra nach, statt die Änderung stillschweigend zu verwerfen.
+**„Ungespeicherte Änderungen"** — samt Speichern-Knopf, egal von welcher Scrollposition aus.
+Versuchst du wegzunavigieren oder das Fenster zu schließen, fragt PROSIT extra nach, statt die
+Änderung stillschweigend zu verwerfen.
 
 ### Speisekarte
 
@@ -269,8 +415,26 @@ Kategorien und Artikel anlegen, Preise pflegen, Reihenfolge festlegen. Unter **Z
 fest, welche Ausgabestelle welchen Artikel herstellt — daraus ergibt sich, wo eine Bestellung
 auftaucht.
 
+Beim Anlegen fragt PROSIT zuerst, **was** entstehen soll:
+
+| Typ | Wofür |
+|---|---|
+| **Produkt** | Normal bestellbar, z. B. ein Getränk. |
+| **Kombigericht** | Bestellbar, besteht aus mehreren Zutaten nach festem Rezept. |
+| **Mixgetränk** | Bestellbar zum festen Preis; die **Bedienung** stellt die Zutaten beim Bestellen selbst zusammen (Cocktail, gemischter Schnaps). |
+| **Komponente** | Nur Baustein, selbst nicht bestellbar, ohne eigene Kategorie/Ausgabestelle. |
+
 Bestände hängen an **Zutaten**, nicht am fertigen Gericht: Eine Bratwurst im Brötchen verbraucht eine
 Wurst und ein Brötchen. Wer keinen Bestand führen will (Fassbier), lässt das Feld leer.
+
+**Kombigericht und Mixgetränk nutzen dieselbe Zutatenliste, aber unterschiedlich:**
+
+- Beim **Kombigericht** ist sie das **feste Rezept** — es gilt immer.
+- Beim **Mixgetränk** ist sie die **Auswahlliste**, aus der die Bedienung wählt. Was tatsächlich
+  hineinkommt, entscheidet sich am Tisch, und genau das zieht dann vom Bestand ab.
+
+Lege die Zutaten eines Mixgetränks als **Komponenten** an (Wodka, Maracuja, Limette) und gib ihnen
+einen Bestand — dann sieht die Bedienung beim Zusammenstellen, was knapp wird.
 
 ### Bon-Layout
 
@@ -299,34 +463,36 @@ Je Baustein einstellbar:
 
 **QR-Code und Strichcode** verschlüsseln ohne weiteres Zutun die Bon-Kennung — der Abholschein lässt
 sich damit einscannen statt abtippen. Trägst du einen eigenen Text ein, wird stattdessen der
-verschlüsselt (etwa eine Internetadresse). Der Strichcode kann nur Ziffern, Großbuchstaben und
-`-.$/+%`; alles andere wird weggelassen.
+verschlüsselt. Der Strichcode kann nur Ziffern, Großbuchstaben und `-.$/+%`.
 
 **Papierbreite** (58 oder 80 mm) und **Schriftart des Geräts** stehen getrennt darüber — sie
-beschreiben den Drucker, nicht das Layout, und bestimmen unter anderem die Länge der Trennlinien.
+beschreiben den Drucker, nicht das Layout.
+
+Die **Zutaten eines Mixgetränks** erscheinen automatisch unter dem Artikelnamen — sie hängen am
+Baustein *Artikel* und brauchen keinen eigenen Baustein. Bestehende Layouts zeigen sie damit ohne
+Zutun.
 
 Änderungen wirken erst nach **Speichern**. Die Vorschau zeigt sie schon vorher.
 
 ### Event
 
-Hier stehen die Schalter, die vorher in Abschnitt 6/7 nur als „je nach Einstellung" erwähnt wurden —
-sie gelten **event-weit**, für alle Tische/Geräte gleichzeitig, nicht mehr pro Gerät oder Tisch:
+Diese Schalter gelten **event-weit**, für alle Tische und Geräte gleichzeitig:
 
 | Einstellung | Wirkung |
 |---|---|
 | Sofortabrechnung | Zahldialog poppt nach jeder gesendeten Bestellung automatisch auf. |
-| Rückgeld darf als Trinkgeld verbucht werden | Blendet im Zahldialog die Option „Gast lässt das Rückgeld als Trinkgeld da" ein. |
-| Bestätigung vor dem Kassieren | Rückfrage mit dem Betrag vor „Als bezahlt markieren" — gegen Fehltipps. |
-| Kurze Halte-Pause vor dem Nachrücken | Verzögert, dass eine abgeschlossene Position in „Offene Bestellungen" (Ausgabe) sofort verschwindet. |
-| Unbedruckte Positionen bleiben sichtbar | Eine Position bleibt sichtbar, bis ihr Bon bestätigt gedruckt ist — sonst verschwindet sie sofort, egal ob wirklich Papier kam. |
-| Direktverkauf (Bon-Verkauf) | Blendet die POS-Kasse in der Bedienung ein. |
-| Direktverkäufe zuerst abarbeiten | Direktverkäufe gehen an der Ausgabe vor Tischbestellungen, bei sonst gleichem Eingang. |
-| Tischauswahl öffnet mit | Tischliste oder Zahlenfeld als Standard — der jeweils andere Weg bleibt erreichbar. |
-| Geschätzte Zubereitungsdauer zeigen | Blendet an der Artikel-Kachel eine grobe Wartezeit ein, wo genug Erfahrungswerte vorliegen. |
-| Ausverkauftes trotzdem bestellbar | Bucht trotz zu geringem Bestand — der Bestand läuft dann ins Negative als Hinweis für die Nachzählung. |
+| Rückgeld darf als Trinkgeld verbucht werden | Blendet im Zahldialog die entsprechende Option ein. |
+| Bestätigung vor dem Kassieren | Rückfrage mit Betrag und Artikelliste vor „Als bezahlt markieren". |
+| Kurze Halte-Pause vor dem Nachrücken | Verzögert, dass eine abgeschlossene Position an der Ausgabe sofort verschwindet. |
+| Unbedruckte Positionen bleiben sichtbar | Eine Position bleibt sichtbar, bis ihr Bon bestätigt gedruckt ist. |
+| Direktverkauf (Bon-Verkauf) | Blendet die POS-Kasse ein. |
+| Direktverkäufe zuerst abarbeiten | Direktverkäufe gehen an der Ausgabe vor Tischbestellungen. |
+| Tischauswahl öffnet mit | Tischliste oder Zahlenfeld als Standard. |
+| Geschätzte Zubereitungsdauer zeigen | Blendet an der Artikel-Kachel eine grobe Wartezeit ein. |
+| Ausverkauftes trotzdem bestellbar | Bucht trotz zu geringem Bestand — der Bestand läuft ins Negative als Hinweis für die Nachzählung. |
 
 Ein neu angelegtes Event startet mit Sofortabrechnung, Bestätigung vor dem Kassieren und der
-Halte-Pause **bereits eingeschaltet** — die übrigen Schalter bleiben aus, bis du sie bewusst setzt.
+Halte-Pause **bereits eingeschaltet** — die übrigen bleiben aus, bis du sie bewusst setzt.
 
 ### Drucker
 
@@ -335,76 +501,85 @@ Halte-Pause **bereits eingeschaltet** — die übrigen Schalter bleiben aus, bis
 Hier steht, **ob die Drucker leben**. Je Drucker:
 
 - **Anbindung** — *Netzwerkdrucker (Server druckt direkt)* mit Adresse und Port, *Lokaler Druck-Agent
-  (USB)* für Drucker, die an einem Rechner hängen, oder *manuell* (der Auftrag wartet auf
-  Bestätigung).
+  (USB)* für Drucker an einem Rechner, oder *manuell* (der Auftrag wartet auf Bestätigung).
 - **Zuletzt aktiv: vor …** — das Lebenszeichen. Steht dort eine große Zahl, meldet sich das Gerät
   nicht mehr.
 - Ein **Fehlertext**, falls der letzte Versuch schiefging.
-- **„377 zu alt, nicht gedruckt"** — Aufträge, die so lange lagen, dass sie verfallen sind. Das ist
-  Absicht: Nach einer längeren Störung soll nicht der Rückstau einer ganzen Stunde auf Papier
-  herausrauschen.
+- **„377 zu alt, nicht gedruckt"** — Aufträge, die so lange lagen, dass sie verfallen sind. Absicht:
+  Nach einer Störung soll nicht der Rückstau einer Stunde herausrauschen.
 
 Mit **Testdruck** schickst du einen Beispielbon — der schnellste Weg zu prüfen, ob Papier, Kabel und
-Einstellung stimmen. **Warteschlange anzeigen** zeigt, was gerade ansteht.
+Einstellung stimmen. **Warteschlange anzeigen** zeigt, was ansteht.
 
-Ein Drucker kann von **mehreren Ausgabestellen gemeinsam** genutzt werden — weise dazu einfach
-mehreren Stationen denselben Drucker zu.
+Ein Drucker kann von **mehreren Ausgabestellen gemeinsam** genutzt werden.
 
 Bleibt ein Auftrag hängen, ist die Reihenfolge fast immer dieselbe: Drucker an? Papier drin? Netz da?
-Danach löst sich der Rückstau von selbst.
 
 ### Geräte
 
 ![Geräte](bilder/13-geraete.png)
 
-Wer gerade mit dem Server verbunden ist — die Bediengeräte im Saal, nicht die Drucker. Je Gerät
-stehen Name, Rolle, Browser und das letzte Lebenszeichen; das eigene ist als **dieses Gerät**
-markiert.
+Wer gerade mit dem Server verbunden ist — die Bediengeräte, nicht die Drucker. Je Gerät stehen Name,
+Rolle, Browser und das letzte Lebenszeichen; das eigene ist als **dieses Gerät** markiert.
 
-Die Liste entsteht aus den laufenden Verbindungen. Ein Gerät wechselt von selbst auf **weg**, wenn es
-ausgeht oder das WLAN verliert, und bleibt danach noch eine Weile mit Zeitstempel stehen. Praktisch,
-um vor Ort die Frage zu beantworten: „Hängt das Tablet an Tisch 12 noch drin?"
+Ein Gerät wechselt von selbst auf **weg**, wenn es ausgeht oder das WLAN verliert, und bleibt danach
+noch eine Weile mit Zeitstempel stehen. Praktisch für die Frage: „Hängt das Tablet an Tisch 12 noch
+drin?"
 
 ### Personal
 
-Wer mitarbeitet und was diese Person darf: die **Rolle** (Bedienung/Ausgabestelle/Verwaltung)
-schlägt beim Anmelden nur die Startansicht vor — was jemand tatsächlich öffnen darf, steht in den
-**Häkchen** darunter, weil dieselbe Person am Fest oft an mehreren Stellen aushilft.
+Wer mitarbeitet und was diese Person darf: die **Rolle** schlägt beim Anmelden nur die Startansicht
+vor — was jemand tatsächlich öffnen darf, steht in den **Häkchen** darunter, weil dieselbe Person am
+Fest oft an mehreren Stellen aushilft.
 
-Bei **POS-Kasse** und **Verwaltung** lässt sich zusätzlich ein **PIN** hinterlegen — er wird nur
-abgefragt, wenn diese Person genau diese Ansicht öffnet, und nur einmal pro Sitzung am Gerät (ein
-frischer Seitenaufruf fragt wieder). Ohne hinterlegten PIN wird nichts gefragt. Der PIN wird nie
-angezeigt, nur ob einer gesetzt ist.
+Bei **POS-Kasse** und **Verwaltung** lässt sich zusätzlich ein **PIN** hinterlegen — abgefragt nur,
+wenn diese Person genau diese Ansicht öffnet, und nur einmal pro Sitzung am Gerät. Ohne hinterlegten
+PIN wird nichts gefragt. Der PIN wird nie angezeigt, nur ob einer gesetzt ist.
+
+Die letzte Person mit Verwaltungsrecht lässt sich nicht aussperren — PROSIT lehnt das ab.
 
 ### Auswertung und Sicherung
 
 Unter **Auswertung** stehen Mengen, Erlöse und Kasseneingänge.
 
-Unter **Sicherung** gibt es vier unabhängige Dinge:
+Unter **Sicherung** stehen fünf unabhängige Dinge:
 
+- **Automatische Sicherung** — ganz oben steht, ob sie läuft und wann zuletzt gesichert wurde, samt
+  Zielverzeichnis und Anzahl aufbewahrter Stände. **Ein Fehler steht genauso deutlich dort** — eine
+  Sicherung, die still fehlschlägt, ist schlimmer als gar keine. Mit **Jetzt sichern** prüfst du am
+  Aufbautag einmal, ob wirklich geschrieben werden kann.
+  Eingeschaltet wird sie beim Einrichten des Servers (Zielverzeichnis, Abstand, Anzahl) — siehe
+  technisches Handbuch. Ohne Zielverzeichnis passiert nichts.
 - **Konfiguration exportieren/importieren** — Speisekarte, Räume, Stationen, Personal und
   Bon-Layout als Datei, zum Übertragen auf ein anderes System oder als Startpunkt fürs nächste
   Fest. Ohne Bestellhistorie.
 - **Vollständige Datenbank-Sicherung** — ein exakter Schnappschuss inklusive Bestellhistorie und
-  Zahlungen, für den Fall eines Totalausfalls. **Lade sie herunter und bewahre sie woanders
-  auf** — eine Sicherung, die auf demselben Rechner liegt, hilft genau bei den Ausfällen nicht,
-  für die man sie anlegt.
+  Zahlungen. **Lade sie herunter und bewahre sie woanders auf** — eine Sicherung, die auf demselben
+  Rechner liegt, hilft genau bei den Ausfällen nicht, für die man sie anlegt.
 - **Datenbank wiederherstellen** — spielt eine solche Sicherungsdatei auf DIESEM System ein.
   Ersetzt wirklich alles, deshalb nur für ein frisches, leeres System gedacht: Gibt es hier schon
   eine Bestellung, wird abgelehnt.
-- **Transaktionsprotokoll und Server-Log** — zwei herunterladbare Protokolle für den Debug-Fall.
-  Das Transaktionsprotokoll zeigt, wer was getan hat (bestellt, storniert, bezahlt, …) — meist der
+- **Transaktionsprotokoll und Server-Log** — zwei herunterladbare Protokolle. Das
+  Transaktionsprotokoll zeigt, **wer was getan hat** (bestellt, storniert, bezahlt) — meist der
   hilfreichere erste Blick bei einer Reklamation. Das Server-Log zeigt technische Ereignisse.
 
-## 10. Wenn etwas klemmt
+---
+
+# Anhang
+
+## 16. Wenn etwas klemmt
 
 | Beobachtung | Was los ist | Was zu tun ist |
 |---|---|---|
 | Oben steht „Verbindung instabil" | Das Gerät hat gerade kein Netz. | Weiterarbeiten. Bestellungen gehen von allein raus. |
 | Bestellung steht auf **Wartend** | Sie liegt auf dem Gerät und wartet aufs Netz. | Nichts. **Nicht** erneut eingeben. |
 | Bestellung ist **Abgelehnt** | Etwas war ausverkauft. | Stornieren oder Ersatz buchen. |
-| Es kommt kein Bon | Drucker aus, kein Papier, oder kein Netz. | Verwaltung → Geräte ansehen: Steht dort ein Fehler? Dann Drucker prüfen. |
+| Im Zahldialog steht „Keine Verbindung zum Server" | Ohne Netz kann nicht kassiert werden. | Warten, bis der Punkt oben wieder grün ist. |
+| Zahldialog zeigt „ist noch nicht angekommen" | Die Bestellung liegt noch auf dem Gerät. | Kurz warten — sobald sie gebucht ist, lässt sie sich abrechnen. |
+| Es kommt kein Bon | Drucker aus, kein Papier, oder kein Netz. | Verwaltung → Drucker: Steht dort ein Fehler? |
 | „Bons wurden nie gedruckt" | Aufträge lagen zu lange und sind verfallen. | Nichts weiter — die Positionen gelten als erledigt. Ursache am Drucker beheben. |
 | Zahlen sehen veraltet aus | Das Gerät war offline. | Kurz warten, bis die Verbindung wieder steht. |
 | Die App zeigt einen alten Stand | Sie holt sich den neuen selbst, sobald Verbindung da ist und keine Bestellung offen ist. | Warenkorb leeren oder absenden, kurz warten. Hilft das nicht: App schließen und neu öffnen. |
-| Ausgabeliste zeigt nichts | Falsche Ausgabestelle gewählt, oder es ist wirklich nichts offen. | Oben links die Station prüfen. |
+| Eine ganze Fehlerseite „Etwas ist schiefgelaufen" | Meist ein Aussetzer beim Laden. | **Erneut versuchen** antippen. Hilft das nicht: **Zurück zur Anmeldung**. |
+| Ausgabeliste zeigt nichts | Falsche Ausgabestelle gewählt, oder es ist wirklich nichts offen. | Oben die Station prüfen. |
+| Zwei Geräte zeigen Verschiedenes | Womöglich hängen sie an verschiedenen Servern oder Ständen. | Menü → **Stand dieser App**: Kennung und Server vergleichen. |
