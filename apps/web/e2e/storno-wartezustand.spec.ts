@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Deckt einen hands-on gemeldeten Punkt ab (2026-08-10): Wartezustände waren

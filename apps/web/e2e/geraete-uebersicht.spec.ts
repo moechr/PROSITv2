@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Geräte-Übersicht (Ebene 11) -- der letzte fehlende Verwaltungsbereich,

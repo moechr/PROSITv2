@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext } from './fixtures';
 
 /**
  * Geschätzte Zubereitungsdauer direkt an der Artikel-Kachel (hands-on

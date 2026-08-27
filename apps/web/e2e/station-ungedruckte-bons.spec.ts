@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext } from './fixtures';
 
 /**
  * Ungedruckte Bons müssen an der Ausgabestelle sichtbar sein -- auch dort, wo

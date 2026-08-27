@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Hands-on gemeldet mit Screenshot (2026-08-27): "wenn ich offline die

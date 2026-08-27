@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 
 /**
  * Backlog-Idee, hands-on gemeldet (2026-08-08): "als weitere komponente des

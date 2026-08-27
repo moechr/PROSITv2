@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Deckt die Sortierung innerhalb einer Kategorie ab (Ebene 11, hands-on

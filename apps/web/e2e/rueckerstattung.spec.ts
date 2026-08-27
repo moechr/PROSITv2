@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext } from './fixtures';
 
 /**
  * Hands-on gewünscht (2026-08-13): "je nachdem ob der ausverkaufte artikel

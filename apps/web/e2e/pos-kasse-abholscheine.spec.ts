@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext } from './fixtures';
 
 /**
  * Deckt den Abholschein-Druck an der POS-Kasse ab (Ebene 11, hands-on

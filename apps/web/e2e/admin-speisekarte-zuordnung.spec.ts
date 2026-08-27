@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Deckt "Zuordnung offen" ab (Ebene 11, hands-on gemeldet, 2026-08-08: "die

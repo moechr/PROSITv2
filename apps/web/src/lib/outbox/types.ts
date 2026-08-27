@@ -7,7 +7,23 @@
  * (falls sich die Ursache erledigt hat) und verwerfen. Wird NIE automatisch
  * wiederholt, siehe outbox.svelte.ts.
  */
-export type OutboxState = 'entwurf' | 'wartend' | 'uebertragen' | 'bestaetigt' | 'abgelehnt' | 'fehlgeschlagen';
+/**
+ * `auth_erforderlich` (Ebene 11, Anmeldung): Eine Auth-Ablehnung (401) ist
+ * etwas anderes als ein Netzproblem ("wartend") -- sie darf nicht endlos
+ * automatisch wiederholt werden (ohne gültiges Token scheitert jeder Versuch
+ * erneut), verwirft die Bestellung aber auch nicht wie "abgelehnt"
+ * (ausverkauft) oder "fehlgeschlagen" (dauerhafte Ablehnung). Sie wartet auf
+ * eine bewusste Neuanmeldung -- siehe `retryAuthRequired()` in
+ * outbox.svelte.ts.
+ */
+export type OutboxState =
+	| 'entwurf'
+	| 'wartend'
+	| 'uebertragen'
+	| 'bestaetigt'
+	| 'abgelehnt'
+	| 'fehlgeschlagen'
+	| 'auth_erforderlich';
 
 export type LineResult = 'ausstehend' | 'gebucht' | 'ausverkauft';
 

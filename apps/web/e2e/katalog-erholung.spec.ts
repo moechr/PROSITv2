@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Am Handy gemeldet (2026-08-13): "wenn die app offline gestartet wird, dann

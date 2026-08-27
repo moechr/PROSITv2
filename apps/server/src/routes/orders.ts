@@ -43,11 +43,26 @@ export function registerOrderRoutes(app: FastifyInstance) {
 			return reply.code(400).send({ error: 'invalid_body', details: parsed.error.flatten() });
 		}
 
+		/**
+		 * "Wer hat bestellt" kommt aus dem geprüften Token, NICHT aus dem
+		 * Request-Body (Ebene 11, Anmeldung). Vorher war `waiterName` ein
+		 * reiner Client-Claim -- ein manipulierter Client konnte auf einen
+		 * beliebigen anderen Namen bestellen, und das Transaktionsprotokoll
+		 * hätte es genau so festgehalten. Das Feld bleibt im Schema geduldet
+		 * (ältere Clients schicken es noch), wird hier aber überschrieben.
+		 *
+		 * `staffAuth` ist gesetzt, weil der globale Hook diese Route sperrt
+		 * (auth/requireAuth.ts) -- ohne gültiges Token käme die Anfrage hier
+		 * gar nicht an.
+		 */
+		const staffAuth = request.staffAuth!;
+		const order = { ...parsed.data, waiterName: staffAuth.name, staffId: staffAuth.staffId };
+
 		const pool = getPool();
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
-			const results = await bookOrder(client, parsed.data);
+			const results = await bookOrder(client, order);
 			await commitAndPublish(client);
 
 			// Nach dem Commit, siehe Kommentar bei logAction() -- der Tisch-Name

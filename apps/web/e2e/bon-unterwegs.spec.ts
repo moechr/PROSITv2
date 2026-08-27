@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext } from './fixtures';
 import { thekeOhneAenderungsfenster } from './thekeFenster.js';
 
 /**

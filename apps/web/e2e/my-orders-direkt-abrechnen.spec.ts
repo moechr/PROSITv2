@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Hands-on gewünscht (2026-08-27): "praktisch wäre es noch aus meine

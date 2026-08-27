@@ -3,7 +3,9 @@ import cors from '@fastify/cors';
 import Fastify, { type FastifyBaseLogger } from 'fastify';
 import pino from 'pino';
 import { fileLogStream } from './logging/fileLog.js';
+import { registerAuthHook } from './auth/requireAuth.js';
 import { registerAdminRoutes } from './routes/admin.js';
+import { registerAuthRoutes } from './routes/auth.js';
 import { registerBackupRoutes } from './routes/backup.js';
 import { registerBroadcastRoutes } from './routes/broadcasts.js';
 import { registerDemoRoutes } from './routes/demo.js';
@@ -85,6 +87,12 @@ export async function buildApp() {
 
 	app.get('/health', async () => ({ ok: true }));
 
+	// VOR allen Routen: sperrt standardmäßig alles Schreibende, Ausnahmen
+	// stehen ausdrücklich in auth/requireAuth.ts. Damit ist eine künftig
+	// hinzugefügte Route automatisch geschützt, statt versehentlich offen.
+	registerAuthHook(app);
+
+	registerAuthRoutes(app);
 	registerOrderRoutes(app);
 	registerOrderStatusRoutes(app);
 	registerMenuRoutes(app);

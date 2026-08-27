@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Deckt den Zahldialog ab (Ebene 1): "als bezahlt markieren" für den ganzen

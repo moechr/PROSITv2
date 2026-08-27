@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 
 /**
  * Hands-on gewünscht (2026-08-13): "dem bediener ohne internet deutlich an

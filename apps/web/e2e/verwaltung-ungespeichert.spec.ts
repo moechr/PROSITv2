@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 
 /**
  * Ungespeicherte Änderungen müssen auf der Seite selbst zu sehen sein

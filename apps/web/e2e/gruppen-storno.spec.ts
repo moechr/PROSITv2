@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext } from './fixtures';
 
 /**
  * Hands-on gewünscht (2026-08-27): "ein storno auch für die zusammengefassten

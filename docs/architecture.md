@@ -24,6 +24,7 @@
 - [Abgleich mit Bassist](#abgleich-mit-einem-realen-system-minlux-bassist)
 - [Ausfallszenarien](#ausfallszenarien--testliste)
 - [Tech-Stack](#tech-stack)
+- [Anmeldung](#anmeldung)
 - [Bewusst weggelassen](#bewusst-weggelassen)
 
 ---
@@ -386,7 +387,7 @@ Konfiguriert wird deshalb pro Drucker, **wie er erreicht wird** (`print_instance
 - **Kopplung per Code statt handgepflegter Datei** (Migration `0018_print_agents.sql`, `printing/agents.ts`): die Verwaltung zeigt einen 15 Minuten gültigen Einmal-Code, der Agent tauscht ihn beim ersten Start gegen ein dauerhaftes Token. Das ist die Antwort auf die hands-on gestellte Frage, "wie die Konfigurationen bei der Einrichtung vom Server auf die Stationen ausgespielt werden können" — OrderSprinter lässt dafür auf jedem Rechner eine `config.json` pflegen (`instance`, `printcode`, `baseurl`, USB-IDs). Beim Agenten bleiben nur Adresse, Token und Zuordnung; Bon-Layout, Name und Anbindung kommen bei jedem Abruf frisch vom Server. Der Code-Zeichensatz lässt `0/O/1/I/l` bewusst weg (wird vom Bildschirm abgetippt), Tokens liegen nur als Hash in der DB.
 - **Erst drucken, dann bestätigen**: bricht der Druck ab, bleibt der Job in der Warteschlange und wird erneut versucht — und die folgenden Bons werden bewusst nicht übersprungen, damit die Reihenfolge an der Ausgabe stimmt.
 - **Lebenszeichen nur mit Token**: `last_seen_at` wird an der Poll-Route ausschließlich gesetzt, wenn sich ein echter Agent ausweist. Die Warteschlangen-Ansicht der Verwaltung ruft dieselbe Route auf und würde sonst Aktivität vortäuschen, hinter der gar kein Drucker steht.
-- Einordnung zum Token: es ist **Identifikation, keine Zugangskontrolle** — die Druck-Routen bleiben auch ohne Token bedienbar, weil der Server insgesamt keine Auth hat (offener Design-Fork, s. u.). Es beantwortet "welcher Agent war das und lebt er noch", nicht "darf er das". Sobald es echte Auth gibt, ist `identifyAgent()` die Stelle, an der sie andockt.
+- Einordnung zum Token: es ist **Identifikation, keine Zugangskontrolle** — es beantwortet "welcher Agent war das und lebt er noch", nicht "darf er das". Seit der Anmeldung (siehe unten) sind die Agent-Routen ausdrücklich von der globalen Sperre ausgenommen (`auth/requireAuth.ts`), weil ein Agent keine Person ist und kein Personal-Token hat. `identifyAgent()` bleibt die Stelle, an der eine echte Agent-Zugangskontrolle andocken würde.
 - **Ein gescheiterter Druck ist eine Meldung an den Server, keine Notiz im lokalen Protokoll** (`printerHealth.ts`, nachgezogen 2026-08-14). Vorfall im Demo-Betrieb: ein Druckziel war zwei Stunden lang tot. Der Agent tat alles richtig — Job nicht bestätigt, alle fünf Sekunden neuer Versuch, jeder Fehlschlag protokolliert —, aber **ausschließlich für sich**. In der Verwaltung stand ein gesunder Drucker (`last_error` leer, `attempts` 0: die Zähler pflegt nur der Netzwerk-Spooler), an der Ausgabestelle blieb der Alarm aus, und 93 Bons liefen in die 30-Minuten-Verfallsgrenze. Die Meldewege gab es bereits, sie hingen nur am falschen Auslöser: `POST /print-instances/:id/status` wurde allein von der Warteschlangen-Überwachung des Betriebssystems benutzt — und die deckt nur `os:`-Ziele ab, nicht `tcp:`/`file:`. Gemeldet wird bei **Wechsel**, nicht bei jedem Versuch (sonst begänne das Nachdruck-Fenster bei jeder Wiederholung neu), und Entwarnung erst, wenn wieder **wirklich Papier kam** — ein geglückter Serverabruf ohne Jobs sagt über den Drucker nichts.
 - **Die Oberfläche des Agenten zeigt zwei Ketten-Glieder, nicht eins.** "Verbindung in Ordnung" galt bis dahin dem *Server* — und stimmte auch, während nichts mehr gedruckt wurde. Jetzt daneben der Ausgabezustand je Drucker ("gibt nichts aus — seit HH:MM", inkl. Tab-Titel). Zwei weitere Ehrlichkeitslücken dabei geschlossen: der Verbindungszustand startete als `ok`, bevor je ein Abruf geglückt war (jetzt `unknown`), und die Abrufe hatten **kein Zeitlimit** — eine Anfrage, die weder Erfolg noch Fehler meldet, weil die Verbindung ohne sauberes Ende wegbricht, lässt die Anzeige auf dem letzten guten Stand einfrieren. Long-Poll-Frist + 10 s, alles andere 15 s.
 
@@ -495,7 +496,7 @@ Neue Bausteine, eigenständig, ohne Umbau des echten Produktivsystems:
 
 **Lokal per Docker durchverifiziert (2026-08-06):** vollständiger Stack (`postgres`/`server`/`web`) lokal gebaut und gestartet, `npm run migrate` (alle 7 Migrationen sauber angewendet) und `npm run seed` mit `SEED_EVENT_NAME=Demo-Fest` (Event + 2 Räume, 10 Tische, 3 Stationen, 12 Produkte angelegt) exakt wie in `demo-deploy.sh` erfolgreich ausgeführt, Server- und Web-Container antworten (Fastify loggt "Server listening", `/events`-SSE-Endpunkt nimmt Verbindungen an, `web` liefert den App-Shell-HTML aus). `caddy` selbst wurde lokal nicht mitgetestet (bräuchte einen echten Hetzner-Token + auflösbare Domain für DNS-01) — das Muster ist aber ohnehin 1:1 vom bereits produktiv laufenden `infra/Caddyfile` übernommen. Alle Test-Images/-Container/-Volumes und die temporäre lokale `.env.demo.local-test` (Dummy-Werte) wurden danach wieder entfernt.
 
-Kein zusätzlicher Multi-Tenancy-Bedarf (eine Demo-Instanz reicht), keine echte Auth vorhanden (siehe offener Design-Fork oben) — die Demo-URL sollte daher eher unauffällig/unverlinkt bleiben statt öffentlich beworben, bis es echtes Login gibt. Da die Instanz ohnehin nur per VPN erreichbar ist, ist das Risiko damit zusätzlich strukturell begrenzt.
+Kein zusätzlicher Multi-Tenancy-Bedarf (eine Demo-Instanz reicht). Seit der Anmeldung (siehe unten) sind schreibende Zugriffe gesperrt; die Demo-URL sollte trotzdem eher unauffällig/unverlinkt bleiben statt öffentlich beworben. Da die Instanz ohnehin nur per VPN erreichbar ist, ist das Risiko damit zusätzlich strukturell begrenzt.
 
 **Stolperfalle gefunden (2026-08-04) — `.env` gilt auch für `vite dev`, nicht nur für den Produktions-Build:** `apps/web/.env` trug testweise `VITE_API_BASE_URL=https://prosit.moehome.de/api` für den Demo-Build. Vite lädt die einfache `.env` aber für **jeden** Modus, auch für `npm run dev` — nach einem reinen Dev-Server-Neustart zeigte der lokale Browser plötzlich auf die Live-Domain statt `localhost:3000`, lokale E2E-Läufe scheiterten dadurch still (kein Fehler, nur ein dauerhaft hängendes "Lädt…" + "Verbindung instabil", da die Live-Domain aus der Sandbox nicht erreichbar war). Behoben durch Trennung: `VITE_API_BASE_URL` liegt jetzt in `.env.production` (wird nur von `vite build`, nicht von `vite dev`, gelesen), `.env` selbst enthält nur noch modusunabhängige Werte (`PORT` für `npm run start`). Gilt als generelle Regel für dieses Projekt: alles, was **nur** für den Produktions-Build gilt, gehört in `.env.production`, nie in die einfache `.env`.
 
@@ -609,7 +610,7 @@ Postgres 17 ist ab Werk replikationsbereit (`wal_level=replica`, `max_wal_sender
 Verworfen aus vier Gründen, in dieser Reihenfolge:
 
 1. **Der Verlustfall ist längst abgedeckt.** Eine Bestellung außer Reichweite geht nicht verloren, sie wartet in der Outbox und geht raus, sobald das Netz zurück ist (Ebene 1). Übrig bliebe: veraltete Bestände sehen und außer Reichweite kassieren können. Für diese zwei Dinge lohnt der Aufwand nicht.
-2. **Es setzt echte Authentifizierung voraus.** Der Server hat bewusst keine (siehe „Bewusst weggelassen"). Solange nur das Vereins-WLAN drankommt, ist das vertretbar; ein Relay macht daraus „jeder im Internet, der die Adresse kennt". Das Relay wäre also kein Feature, sondern ein Feature plus ein Auth-Projekt davor. Genau das stand hier vorher schon als Konsequenz — nur als Nebensatz statt als Preisschild.
+2. **Es setzt echte Authentifizierung voraus.** *(Stand 2026-08-27: Dieser Punkt ist erledigt — es gibt jetzt eine Anmeldung, siehe unten. Die übrigen drei Gründe hängen nicht daran und tragen die Entscheidung weiterhin.)* Ein Relay macht aus „nur das Vereins-WLAN kommt dran" ein „jeder im Internet, der die Adresse kennt" — die Anmeldung senkt das Risiko, hebt es aber nicht auf.
 3. **Es hängt an den zwei Netzen, die beim Fest am schlechtesten sind:** Internet am Vereinsheim für den Tunnel, Mobilfunk am Gerät für den Rückweg. Auf einem vollen Festplatz ist die Funkzelle überlastet — der Relay fiele genau dann aus, wenn man ihn bräuchte.
 4. **Ein Reichweitenproblem löst man mit Reichweite.** Ein zweiter Access Point kostet einmalig unter 150 €, hat keine fremde Abhängigkeit, braucht keine Authentifizierung und hilft zusätzlich Druckern und Stationsdisplays — die stehen fest und haben vom Relay ohnehin nichts.
 
@@ -637,6 +638,37 @@ Damit fällt auch die deutliche Trennung wieder auf die Füße, die `infra/Caddy
 
 **Betriebssystem:** Linux für die Server-Knoten (nativer Fit für `keepalived`/Postgres-Replikation/Docker, keine Windows-Update-Überraschung mitten im Fest). Touchpanel-Endgeräte sind technisch offen (nur Browser im Kioskmodus) — Windows-Touchpanels funktionieren genauso gut, Entscheidung darf sich an vorhandener/günstigster Hardware orientieren; bei freier Wahl spricht dasselbe Argument wie beim Server für Linux im Kioskmodus.
 
+## Anmeldung
+
+Gebaut 2026-08-27 (hands-on: „baue zunächst die Authentifizierung ein, dass die Lücke weg ist"). Vorgearbeitet auf `experiment/token-auth`, für den Rollout im Zuschnitt geändert.
+
+**Signierte, offline gültige Tokens statt Session-Cookies.** Das ist der Kern: PROSITs ganze Architektur ist outbox-first, ein Gerät muss ohne Netz weiterarbeiten können. Ein Modell, das bei jedem Request eine Server-Rückfrage braucht, würde genau das brechen — die Bedienung säße bei einem WLAN-Aussetzer nicht mehr nur ohne Sync da, sondern ausgesperrt.
+
+- `POST /login` (Name + PIN, sofern hinterlegt) stellt ein HS256-Token aus (`auth/token.ts`, handgebaut über `node:crypto` — dieselbe Haltung wie bei `auth/pin.ts`, kein Paket für eine Signatur).
+- `verifyToken()` prüft **nur Signatur und Ablauf** und braucht dafür keine Datenbank. Ein Gerät ohne Netz erkennt sein eigenes Token also jederzeit als gültig.
+- Die **Widerrufsprüfung** (`staff.token_version`, Migration 0038) läuft getrennt und nur dort, wo ohnehin eine DB-Verbindung da ist. Erhöht die Verwaltung die Version, sind alle zuvor ausgestellten Tokens dieser Person beim nächsten Online-Zugriff ungültig.
+- Die Rechte kommen bei jedem Request **frisch aus der Datenbank**, nicht aus dem Token: Eine Rechteänderung wirkt sofort, ohne auf den Ablauf zu warten.
+
+**Standardmäßig gesperrt, Ausnahmen ausdrücklich.** Ein globaler `preHandler` (`auth/requireAuth.ts`) sperrt **jede** nicht-`GET`-Anfrage plus die sensiblen Lesezugriffe (`/export`, `/database-backup`, `/server-log`, `/action-log`, `/backup-status`, `/devices`).
+
+Der Vorläufer hing den Prüfer je Route an und sicherte eine einzige Route als Stichprobe. Für den Rollout ist das die falsche Richtung: Es gibt **54 schreibende Routen**, und eine künftig vergessene wäre offen. Umgekehrt ist eine neu hinzugefügte Route automatisch geschützt.
+
+Offen bleiben nur: `GET /health`, `POST /login`, `GET /staff` (sonst kann die Anmeldeseite keine Namensliste bauen), `POST /print-agents/pair` (der Agent hat beim Koppeln noch kein Token) und die Agent-Routen. **Bewusst noch offen:** die lesenden Katalog-/Statusrouten (`/menu`, `/sitzplan`, `/tables/**`, SSE). Sie geben nichts preis, was im Zelt nicht ohnehin an der Wand hängt, und sie im selben Schritt zu schließen hätte den Offline-Start gefährdet.
+
+**Angemeldet ist nicht berechtigt.** Konfigurations- und Datenrouten verlangen zusätzlich die Freigabe `verwaltung`. Ohne diese Stufe könnte jede angemeldete Person die Speisekarte umbauen oder die Datenbank überschreiben. Bewusst grob geschnitten (Konfiguration = Verwaltung, alles andere = angemeldet genügt) statt einer Matrix je Route: Am Fest hilft jede Person überall aus. Zwei Ausnahmen sind ausdrücklich notiert — den **eigenen PIN prüfen** (sonst käme eine Bedienung mit Kassen-Freigabe nicht mehr an die Kasse) und Personen **ohne gepflegte Freigaben** (frische Installation: sonst käme niemand hinein, um überhaupt Rechte zu vergeben).
+
+**Was sich im Verhalten ändert:**
+
+- **Die Outbox unterscheidet jetzt drei Fehlerarten**: `wartend` (Netz, automatischer Backoff), `fehlgeschlagen` (dauerhafte Ablehnung, braucht bewusstes Wiederholen) und neu `auth_erforderlich` (401). Letzteres wird nicht automatisch wiederholt — ohne gültiges Token scheitert jeder Versuch erneut —, verwirft die Bestellung aber auch nicht. Nach der Neuanmeldung geht sie von selbst raus (`retryAuthRequired()`).
+- **„Wer hat bestellt" kommt aus dem Token**, nicht mehr aus dem Request-Body. Vorher war `waiterName` ein reiner Client-Claim: Ein manipulierter Client konnte auf einen fremden Namen bestellen, und das Transaktionsprotokoll hätte es so festgehalten.
+- **Offline anmelden geht**, wenn auf dem Gerät noch ein Token für genau diese Person liegt. Ohne Netz **und** ohne gespeichertes Token schlägt die Anmeldung ehrlich fehl, statt so zu tun, als hätte sie geklappt.
+
+**Kaltstart:** Ein Gerät, das noch nie Netz hatte, kann kein Token bekommen. Angenommen wird eine Aufbauphase mit Netz — beim wandernden Hardware-Satz ohnehin gegeben. Das gehört so ins Handbuch, statt es offen zu lassen.
+
+**`AUTH_TOKEN_SECRET` ist in Produktion Pflicht** — der Server startet ohne sie nicht. Im Vorläufer war das nur eine Warnung; für den echten Betrieb wäre sie das Gegenteil von hilfreich: Ein Server mit dem im Quelltext stehenden Standardgeheimnis nimmt jedes selbst gebaute Token an, die Anmeldung wäre eine Attrappe, und niemand würde es merken, weil alles funktioniert.
+
+**Bekannte Restlücke, bewusst benannt:** `DELETE /print-jobs/:id` (der Agent bestätigt damit einen gedruckten Bon) prüft weiterhin gar kein Token und bleibt offen, damit der Druck funktioniert. Wer im LAN ist, kann damit einen Job als gedruckt markieren. Der saubere Weg wäre, die Route beide Token-Typen akzeptieren zu lassen.
+
 ## Abgleich mit einem realen System: minlux Bassist
 
 Screenshots, HAR-Netzwerkmitschnitte und das komplette Benutzerhandbuch eines vergleichbaren, im Einsatz befindlichen Systems (minlux Bassist) wurden ausgewertet.
@@ -645,7 +677,7 @@ Screenshots, HAR-Netzwerkmitschnitte und das komplette Benutzerhandbuch eines ve
 - Ausgabestellen als schlichte Konfigurationsliste (`{id, name, printer}`).
 - Zutaten-Modell inkl. des im Handbuch explizit vorgeführten Denkfehlers (unabhängiger Bestand pro Kombiprodukt statt Minimum über Zutaten → Über-/Unterverkauf).
 - Remote-Support verbindet sich selbst nach außen (Smartphone-Hotspot oder Support-URL) statt eingehenden Zugriff zu erlauben — dieselbe Grundidee wie das Cloud-Relay in Ebene 10.
-- Login bewusst simpel (`{userid, password:"", view}` → Token) — "welches Personal bin ich", kein Kassen-Login.
+- Login bewusst simpel (`{userid, password:"", view}` → Token) — "welches Personal bin ich", kein Kassen-Login. PROSIT ist seit 2026-08-27 bei genau diesem Modell angekommen (Name + optionaler PIN → signiertes Token, siehe unten).
 
 **Bewusst nicht übernommen:**
 - Fehlende Idempotenz: Bestell-API nummeriert Positionen nur lokal pro Anfrage durch (`id: 0,1,2…`, reset bei jeder neuen Anfrage). Verlorene Server-Antwort → Retry dupliziert die Bestellung.
@@ -694,5 +726,7 @@ Bei ~20-30 Bestellungen/Minute und ~20 gleichzeitig aktiven Kellner-Geräten ist
 ## Bewusst weggelassen
 
 Kassenfunktionen, TSE-Anbindung und Bonpflicht, NFC-Login. Ebenso draußen: die alten OrderSprinter-Zusatzmodule Reservierung, Feedback/Bewertung, Zeiterfassung und Aufgabenverwaltung.
+
+**Nicht mehr auf dieser Liste: die Anmeldung.** Sie stand hier lange als bewusste Auslassung, begründet mit dem reinen LAN-Vertrauensmodell („wer im Vereins-WLAN ist, darf alles"). Diese Begründung trug nicht mehr, sobald Konfiguration von außen eingespielt werden soll (Festprofil/Notebook, hands-on 2026-08-27: „baue zunächst die Authentifizierung ein, dass die Lücke weg ist"). Siehe [Anmeldung](#anmeldung).
 
 Diese Architektur deckt ausschließlich ein robustes Bestell-, Küchen- und Thekensystem ab — genau der Teil, der beim Vereinsfest tatsächlich unter Netzwerklast steht.

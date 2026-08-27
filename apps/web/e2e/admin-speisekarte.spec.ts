@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Deckt den neuen Speisekarten-Teil der Verwaltung ab (Ebene 11, aus

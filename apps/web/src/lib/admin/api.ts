@@ -3,6 +3,22 @@ import { clockSync } from '../clockSync.svelte';
 import { fetchWithTimeout } from '../fetchWithTimeout';
 
 /**
+ * Jeder Aufruf in dieser Datei geht an den Server und braucht seit Ebene 11
+ * ein gültiges Token.
+ *
+ * Bewusst EIN Helfer statt 46-mal `fetch` mit von Hand angehängtem Header:
+ * Der Header sitzt schon zentral in `fetchWithTimeout` -- hier fehlte bisher
+ * nur, dass die Verwaltungs-Aufrufe überhaupt dort durchgehen. Sie taten es
+ * nicht, was beim Einführen der Sperre sofort auffiel: Die halbe Verwaltung
+ * bekam 401, obwohl die Anmeldung stimmte.
+ *
+ * 15s statt der 8s-Vorgabe: Verwaltungs-Aufrufe schreiben teils größere
+ * Datenmengen (Speisekarten-Import, Sortierläufe) und sind, anders als eine
+ * Bestellung im Zelt, nicht zeitkritisch.
+ */
+const authFetch = (url: string, init?: RequestInit) => fetchWithTimeout(url, init ?? {}, 15000);
+
+/**
  * `transport` = WIE der Drucker erreicht wird (Ebene 8, 2026-08-10) -- nicht
  * "von welcher Station er seine Daten bekommt", siehe Migration 0017 und
  * docs/architecture.md:
@@ -41,7 +57,7 @@ export interface PrintAgent {
 }
 
 export async function fetchPrintAgents(): Promise<PrintAgent[]> {
-	const res = await ok(await fetch(`${apiBase}/print-agents`), 'Druck-Agenten konnten nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/print-agents`), 'Druck-Agenten konnten nicht geladen werden');
 	const data = (await res.json()) as { agents: PrintAgent[] };
 	return data.agents;
 }
@@ -49,14 +65,14 @@ export async function fetchPrintAgents(): Promise<PrintAgent[]> {
 /** Erzeugt einen kurzlebigen Code, den der Agent bei seiner Einrichtung einmal eingibt. */
 export async function createPairingCode(): Promise<{ code: string; expiresAt: number }> {
 	const res = await ok(
-		await fetch(`${apiBase}/print-agents/pairing-code`, { method: 'POST' }),
+		await authFetch(`${apiBase}/print-agents/pairing-code`, { method: 'POST' }),
 		'Kopplungscode konnte nicht erzeugt werden'
 	);
 	return res.json();
 }
 
 export async function deletePrintAgent(id: string): Promise<void> {
-	await ok(await fetch(`${apiBase}/print-agents/${id}`, { method: 'DELETE' }), 'Agent konnte nicht entfernt werden');
+	await ok(await authFetch(`${apiBase}/print-agents/${id}`, { method: 'DELETE' }), 'Agent konnte nicht entfernt werden');
 }
 
 export interface PrintInstanceConfig {
@@ -68,7 +84,7 @@ export interface PrintInstanceConfig {
 
 export async function savePrintInstanceConfig(id: string, config: PrintInstanceConfig): Promise<void> {
 	await ok(
-		await fetch(`${apiBase}/print-instances/${id}`, {
+		await authFetch(`${apiBase}/print-instances/${id}`, {
 			method: 'PATCH',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(config)
@@ -83,7 +99,7 @@ export async function savePrintInstanceConfig(id: string, config: PrintInstanceC
  * Einrichtung vor Ort ist genau "kommt eine Verbindung zustande" die Frage.
  */
 export async function testPrint(id: string): Promise<void> {
-	const res = await fetch(`${apiBase}/print-instances/${id}/test-print`, { method: 'POST' });
+	const res = await authFetch(`${apiBase}/print-instances/${id}/test-print`, { method: 'POST' });
 	if (res.ok) return;
 	// Anders als bei `ok()` hier bewusst die Server-Meldung durchreichen: bei
 	// der Einrichtung vor Ort ist der konkrete Grund ("ECONNREFUSED
@@ -123,14 +139,14 @@ export interface AdminProduct {
 export type ProductInput = Omit<AdminProduct, 'id'>;
 
 export async function fetchProductsAdmin(): Promise<AdminProduct[]> {
-	const res = await ok(await fetch(`${apiBase}/products`), 'Speisekarte konnte nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/products`), 'Speisekarte konnte nicht geladen werden');
 	const data = (await res.json()) as { products: AdminProduct[] };
 	return data.products;
 }
 
 export async function createProduct(input: ProductInput): Promise<{ id: string }> {
 	const res = await ok(
-		await fetch(`${apiBase}/products`, {
+		await authFetch(`${apiBase}/products`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
@@ -142,7 +158,7 @@ export async function createProduct(input: ProductInput): Promise<{ id: string }
 
 export async function updateProduct(id: string, input: ProductInput): Promise<void> {
 	await ok(
-		await fetch(`${apiBase}/products/${id}`, {
+		await authFetch(`${apiBase}/products/${id}`, {
 			method: 'PATCH',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
@@ -153,7 +169,7 @@ export async function updateProduct(id: string, input: ProductInput): Promise<vo
 
 /** Wirft bei 409 (Produkt schon bestellt, `on delete restrict`, oder noch als Zutat verwendet) den vom Server mitgelieferten verständlichen Text statt eines generischen Fallbacks. */
 export async function deleteProduct(id: string): Promise<void> {
-	const res = await fetch(`${apiBase}/products/${id}`, { method: 'DELETE' });
+	const res = await authFetch(`${apiBase}/products/${id}`, { method: 'DELETE' });
 	if (res.ok) return;
 	if (res.status === 409) {
 		const body = (await res.json().catch(() => null)) as { message?: string } | null;
@@ -165,7 +181,7 @@ export async function deleteProduct(id: string): Promise<void> {
 /** Verschiebt ein Produkt einen Platz nach oben/unten innerhalb seiner eigenen Kategorie (Ebene 11, hands-on gemeldet, 2026-08-08). */
 export async function moveProduct(id: string, direction: 'up' | 'down'): Promise<void> {
 	await ok(
-		await fetch(`${apiBase}/products/${id}/move`, {
+		await authFetch(`${apiBase}/products/${id}/move`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ direction })
@@ -177,7 +193,7 @@ export async function moveProduct(id: string, direction: 'up' | 'down'): Promise
 /** Sortiert alle Produkte einer Kategorie (bzw. `null` = ohne Kategorie) in einem Rutsch alphabetisch. */
 export async function sortProductsAlphabetically(categoryId: string | null): Promise<void> {
 	await ok(
-		await fetch(`${apiBase}/products/sort-alphabetical`, {
+		await authFetch(`${apiBase}/products/sort-alphabetical`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ categoryId })
@@ -194,7 +210,7 @@ export async function sortProductsAlphabetically(categoryId: string | null): Pro
  */
 export async function createCategory(name: string): Promise<{ id: string }> {
 	const res = await ok(
-		await fetch(`${apiBase}/categories`, {
+		await authFetch(`${apiBase}/categories`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ name })
@@ -206,7 +222,7 @@ export async function createCategory(name: string): Promise<{ id: string }> {
 
 export async function renameCategory(id: string, name: string): Promise<void> {
 	await ok(
-		await fetch(`${apiBase}/categories/${id}`, {
+		await authFetch(`${apiBase}/categories/${id}`, {
 			method: 'PATCH',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ name })
@@ -217,7 +233,7 @@ export async function renameCategory(id: string, name: string): Promise<void> {
 
 export async function moveCategory(id: string, direction: 'up' | 'down'): Promise<void> {
 	await ok(
-		await fetch(`${apiBase}/categories/${id}/move`, {
+		await authFetch(`${apiBase}/categories/${id}/move`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ direction })
@@ -227,7 +243,7 @@ export async function moveCategory(id: string, direction: 'up' | 'down'): Promis
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-	await ok(await fetch(`${apiBase}/categories/${id}`, { method: 'DELETE' }), 'Kategorie konnte nicht gelöscht werden');
+	await ok(await authFetch(`${apiBase}/categories/${id}`, { method: 'DELETE' }), 'Kategorie konnte nicht gelöscht werden');
 }
 
 export interface BonSettings {
@@ -306,14 +322,14 @@ async function ok(res: Response, fallback: string): Promise<Response> {
 }
 
 export async function fetchPrintInstances(): Promise<PrintInstance[]> {
-	const res = await ok(await fetch(`${apiBase}/print-instances`), 'Drucker konnten nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/print-instances`), 'Drucker konnten nicht geladen werden');
 	const data = (await res.json()) as { printInstances: PrintInstance[] };
 	return data.printInstances;
 }
 
 export async function createPrintInstance(name: string): Promise<PrintInstance> {
 	const res = await ok(
-		await fetch(`${apiBase}/print-instances`, {
+		await authFetch(`${apiBase}/print-instances`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ name })
@@ -324,12 +340,12 @@ export async function createPrintInstance(name: string): Promise<PrintInstance> 
 }
 
 export async function deletePrintInstance(id: string): Promise<void> {
-	await ok(await fetch(`${apiBase}/print-instances/${id}`, { method: 'DELETE' }), 'Drucker konnte nicht gelöscht werden');
+	await ok(await authFetch(`${apiBase}/print-instances/${id}`, { method: 'DELETE' }), 'Drucker konnte nicht gelöscht werden');
 }
 
 export async function assignStationPrinter(stationId: string, printInstanceId: string | null): Promise<void> {
 	await ok(
-		await fetch(`${apiBase}/stations/${stationId}/print-instance`, {
+		await authFetch(`${apiBase}/stations/${stationId}/print-instance`, {
 			method: 'PATCH',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ printInstanceId })
@@ -339,13 +355,13 @@ export async function assignStationPrinter(stationId: string, printInstanceId: s
 }
 
 export async function fetchBonSettings(): Promise<BonSettings> {
-	const res = await ok(await fetch(`${apiBase}/bon-settings`), 'Bon-Einstellungen konnten nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/bon-settings`), 'Bon-Einstellungen konnten nicht geladen werden');
 	return res.json();
 }
 
 export async function saveBonSettings(settings: BonSettings): Promise<void> {
 	await ok(
-		await fetch(`${apiBase}/bon-settings`, {
+		await authFetch(`${apiBase}/bon-settings`, {
 			method: 'PATCH',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(settings)
@@ -383,7 +399,7 @@ export interface BonVorschau {
  */
 export async function previewBonSettings(settings: Partial<BonSettings>): Promise<BonVorschau> {
 	const res = await ok(
-		await fetch(`${apiBase}/bon-settings/preview`, {
+		await authFetch(`${apiBase}/bon-settings/preview`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(settings)
@@ -405,7 +421,7 @@ export async function previewBonSettings(settings: Partial<BonSettings>): Promis
  */
 export async function createRoom(label: string): Promise<{ id: string }> {
 	const res = await ok(
-		await fetch(`${apiBase}/rooms`, {
+		await authFetch(`${apiBase}/rooms`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ label })
@@ -417,7 +433,7 @@ export async function createRoom(label: string): Promise<{ id: string }> {
 
 export async function renameRoom(id: string, label: string): Promise<void> {
 	await ok(
-		await fetch(`${apiBase}/rooms/${id}`, {
+		await authFetch(`${apiBase}/rooms/${id}`, {
 			method: 'PATCH',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ label })
@@ -428,7 +444,7 @@ export async function renameRoom(id: string, label: string): Promise<void> {
 
 /** Wirft bei 409 (Tische mit Bestellhistorie im Raum) den vom Server mitgelieferten verständlichen Text. */
 export async function deleteRoom(id: string): Promise<{ removedTables: string[] }> {
-	const res = await fetch(`${apiBase}/rooms/${id}`, { method: 'DELETE' });
+	const res = await authFetch(`${apiBase}/rooms/${id}`, { method: 'DELETE' });
 	if (res.ok) return res.json();
 	const body = (await res.json().catch(() => null)) as { message?: string } | null;
 	throw new Error(body?.message ?? `Raum konnte nicht gelöscht werden (${res.status})`);
@@ -444,7 +460,7 @@ export interface TableInput {
 
 /** Wirft bei 409 (Tischnummer schon vergeben) den vom Server mitgelieferten verständlichen Text. */
 export async function createTable(input: TableInput): Promise<{ id: string }> {
-	const res = await fetch(`${apiBase}/tables`, {
+	const res = await authFetch(`${apiBase}/tables`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(input)
@@ -455,7 +471,7 @@ export async function createTable(input: TableInput): Promise<{ id: string }> {
 }
 
 export async function updateTable(id: string, input: TableInput): Promise<void> {
-	const res = await fetch(`${apiBase}/tables/${id}`, {
+	const res = await authFetch(`${apiBase}/tables/${id}`, {
 		method: 'PATCH',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(input)
@@ -467,7 +483,7 @@ export async function updateTable(id: string, input: TableInput): Promise<void> 
 
 /** Wirft bei 409 (Tisch hat schon Bestellhistorie) den vom Server mitgelieferten verständlichen Text. */
 export async function deleteTable(id: string): Promise<void> {
-	const res = await fetch(`${apiBase}/tables/${id}`, { method: 'DELETE' });
+	const res = await authFetch(`${apiBase}/tables/${id}`, { method: 'DELETE' });
 	if (res.ok) return;
 	const body = (await res.json().catch(() => null)) as { message?: string } | null;
 	throw new Error(body?.message ?? `Tisch konnte nicht gelöscht werden (${res.status})`);
@@ -487,7 +503,7 @@ export async function bulkCreateTables(
 	tableNumbers: number[]
 ): Promise<{ created: number; skipped: number[] }> {
 	const res = await ok(
-		await fetch(`${apiBase}/tables/bulk`, {
+		await authFetch(`${apiBase}/tables/bulk`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ roomId, tableNumbers })
@@ -540,7 +556,7 @@ export async function fetchStaff(): Promise<AdminStaff[]> {
 
 export async function createStaff(input: StaffInput): Promise<{ id: string }> {
 	const res = await ok(
-		await fetch(`${apiBase}/staff`, {
+		await authFetch(`${apiBase}/staff`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
@@ -567,7 +583,7 @@ async function okMitGrund(res: Response, fallback: string): Promise<void> {
 
 export async function updateStaff(id: string, input: StaffInput): Promise<void> {
 	await okMitGrund(
-		await fetch(`${apiBase}/staff/${id}`, {
+		await authFetch(`${apiBase}/staff/${id}`, {
 			method: 'PATCH',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
@@ -577,7 +593,7 @@ export async function updateStaff(id: string, input: StaffInput): Promise<void> 
 }
 
 export async function deleteStaff(id: string): Promise<void> {
-	await okMitGrund(await fetch(`${apiBase}/staff/${id}`, { method: 'DELETE' }), 'Person konnte nicht gelöscht werden');
+	await okMitGrund(await authFetch(`${apiBase}/staff/${id}`, { method: 'DELETE' }), 'Person konnte nicht gelöscht werden');
 }
 
 /**
@@ -598,14 +614,14 @@ export interface AdminStation {
 export type StationInput = Omit<AdminStation, 'id' | 'printInstanceId'>;
 
 export async function fetchStationsAdmin(): Promise<AdminStation[]> {
-	const res = await ok(await fetch(`${apiBase}/stations`), 'Stationen konnten nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/stations`), 'Stationen konnten nicht geladen werden');
 	const data = (await res.json()) as { stations: AdminStation[] };
 	return data.stations;
 }
 
 export async function createStation(input: StationInput): Promise<{ id: string }> {
 	const res = await ok(
-		await fetch(`${apiBase}/stations`, {
+		await authFetch(`${apiBase}/stations`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
@@ -617,7 +633,7 @@ export async function createStation(input: StationInput): Promise<{ id: string }
 
 export async function updateStation(id: string, input: StationInput): Promise<void> {
 	await ok(
-		await fetch(`${apiBase}/stations/${id}`, {
+		await authFetch(`${apiBase}/stations/${id}`, {
 			method: 'PATCH',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
@@ -628,7 +644,7 @@ export async function updateStation(id: string, input: StationInput): Promise<vo
 
 /** Löscht auch bei bestehenden Produktzuordnungen (`product_stations` CASCADE) -- `unroutedProducts` zeigt der UI, welche Produkte danach ohne Station dastehen. */
 export async function deleteStation(id: string): Promise<{ unroutedProducts: string[] }> {
-	const res = await ok(await fetch(`${apiBase}/stations/${id}`, { method: 'DELETE' }), 'Station konnte nicht gelöscht werden');
+	const res = await ok(await authFetch(`${apiBase}/stations/${id}`, { method: 'DELETE' }), 'Station konnte nicht gelöscht werden');
 	return res.json();
 }
 
@@ -686,7 +702,7 @@ export async function fetchEvent(): Promise<AdminEvent> {
 
 export async function saveEvent(input: Omit<AdminEvent, 'id'>): Promise<void> {
 	await ok(
-		await fetch(`${apiBase}/event`, {
+		await authFetch(`${apiBase}/event`, {
 			method: 'PATCH',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
@@ -702,7 +718,7 @@ export async function saveEvent(input: Omit<AdminEvent, 'id'>): Promise<void> {
  * mit demselben deutlichen Bestätigungsdialog wie der DB-Restore.
  */
 export async function resetDemoData(): Promise<{ summary: string }> {
-	const res = await ok(await fetch(`${apiBase}/demo/reset`, { method: 'POST' }), 'Demodaten konnten nicht zurückgesetzt werden');
+	const res = await ok(await authFetch(`${apiBase}/demo/reset`, { method: 'POST' }), 'Demodaten konnten nicht zurückgesetzt werden');
 	return res.json();
 }
 
@@ -715,7 +731,7 @@ export async function resetDemoData(): Promise<{ summary: string }> {
  * Falscheingabe.
  */
 export async function verifyStaffPin(staffId: string, pin: string): Promise<boolean> {
-	const res = await fetch(`${apiBase}/staff/${staffId}/verify-pin`, {
+	const res = await authFetch(`${apiBase}/staff/${staffId}/verify-pin`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ pin })
@@ -728,7 +744,7 @@ export async function verifyStaffPin(staffId: string, pin: string): Promise<bool
 /** `pin: null` entfernt den PIN wieder -- danach wird diese Person nicht mehr gefragt. */
 export async function setStaffPin(staffId: string, pin: string | null): Promise<void> {
 	await ok(
-		await fetch(`${apiBase}/staff/${staffId}/pin`, {
+		await authFetch(`${apiBase}/staff/${staffId}/pin`, {
 			method: 'PATCH',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ pin })
@@ -753,7 +769,7 @@ export interface QueuedPrintJob {
  */
 export async function fetchNextPrintJobs(printInstanceId: string): Promise<QueuedPrintJob[]> {
 	const res = await ok(
-		await fetch(`${apiBase}/print-instances/${printInstanceId}/next-jobs`),
+		await authFetch(`${apiBase}/print-instances/${printInstanceId}/next-jobs`),
 		'Warteschlange konnte nicht geladen werden'
 	);
 	const data = (await res.json()) as { jobs: (QueuedPrintJob & { escposBase64: string })[] };
@@ -766,7 +782,7 @@ export async function fetchNextPrintJobs(printInstanceId: string): Promise<Queue
  * hier der einzige Weg, die Warteschlange abzuarbeiten/zu leeren.
  */
 export async function ackPrintJob(jobId: string): Promise<void> {
-	await ok(await fetch(`${apiBase}/print-jobs/${jobId}`, { method: 'DELETE' }), 'Druck-Job konnte nicht bestätigt werden');
+	await ok(await authFetch(`${apiBase}/print-jobs/${jobId}`, { method: 'DELETE' }), 'Druck-Job konnte nicht bestätigt werden');
 }
 
 /**
@@ -812,7 +828,7 @@ export interface EventConfigExport {
 }
 
 export async function fetchEventConfigExport(): Promise<EventConfigExport> {
-	const res = await ok(await fetch(`${apiBase}/export`), 'Export konnte nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/export`), 'Export konnte nicht geladen werden');
 	return res.json();
 }
 
@@ -827,7 +843,7 @@ export interface ImportSummary {
 
 /** Wirft bei 409 (Event hat schon Bestellhistorie) bzw. 400 (unbekannte Namensreferenz in der Import-Datei) den vom Server mitgelieferten verständlichen Text. */
 export async function importEventConfig(data: EventConfigExport): Promise<ImportSummary> {
-	const res = await fetch(`${apiBase}/import`, {
+	const res = await authFetch(`${apiBase}/import`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(data)
@@ -907,13 +923,13 @@ export interface ReportSummary {
 }
 
 export async function fetchReportSummary(): Promise<ReportSummary> {
-	const res = await ok(await fetch(`${apiBase}/reports/summary`), 'Auswertung konnte nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/reports/summary`), 'Auswertung konnte nicht geladen werden');
 	return res.json();
 }
 
 /** Löst den Browser-Download direkt aus (Blob aus der Antwort) -- gleiches Muster wie die Sicherung-Seite (fetchEventConfigExport/downloadDatabaseBackup). */
 export async function downloadOrdersCsv(): Promise<void> {
-	const res = await ok(await fetch(`${apiBase}/reports/orders.csv`), 'Rohdaten konnten nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/reports/orders.csv`), 'Rohdaten konnten nicht geladen werden');
 	const blob = await res.blob();
 	const disposition = res.headers.get('Content-Disposition') ?? '';
 	const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-bestellungen-${new Date().toISOString().slice(0, 10)}.csv`;
@@ -981,4 +997,23 @@ export async function triggerBackupNow(): Promise<BackupStatus> {
 		'Sicherung konnte nicht ausgelöst werden'
 	);
 	return (await res.json()) as BackupStatus;
+}
+
+
+/**
+ * Alle Anmeldungen einer Person beenden (Ebene 11, Anmeldung).
+ *
+ * Der eine Fall, für den es das gibt: Ein Gerät ist weg (verloren, im Zelt
+ * liegen geblieben, jemand ist gegangen und hat es mitgenommen). Ein
+ * ausgestelltes Token lässt sich nicht "entsignieren" -- der Server erhöht
+ * deshalb `staff.token_version`, und jedes zuvor ausgestellte Token gilt beim
+ * nächsten Online-Zugriff als ungültig. Ein Gerät, das GERADE offline ist,
+ * arbeitet bis dahin weiter; das ist die ehrliche Grenze des Verfahrens und
+ * für eine Vereinsfest-Größenordnung vertretbar.
+ */
+export async function revokeSessions(staffId: string): Promise<void> {
+	await ok(
+		await authFetch(`${apiBase}/staff/${staffId}/revoke-sessions`, { method: 'POST' }),
+		'Anmeldungen konnten nicht beendet werden'
+	);
 }

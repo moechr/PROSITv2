@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Deckt den lange offenen Backlog-Punkt ab: "Meine Bestellungen" zeigte bisher

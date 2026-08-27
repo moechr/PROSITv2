@@ -9,6 +9,7 @@
 	import { createSlowFlag } from '$lib/pendingActions.svelte';
 	import { addUnit, applyLineChanges, cartCount, cartTotal, removeLine, type CartLine } from '$lib/cart';
 	import { apiBase } from '$lib/api';
+	import { authHeaders } from '$lib/auth';
 	import { catalog, isLowStock } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import { newId } from '$lib/id';
@@ -147,7 +148,10 @@
 		soldOutNames = [];
 		slowBooking.start();
 		try {
-			const ticketRes = await fetch(`${apiBase}/direktverkauf/ticket`, { method: 'POST' });
+			const ticketRes = await fetch(`${apiBase}/direktverkauf/ticket`, {
+				method: 'POST',
+				headers: authHeaders()
+			});
 			if (!ticketRes.ok) {
 				const body = (await ticketRes.json().catch(() => null)) as { message?: string } | null;
 				throw new Error(body?.message ?? `Bon konnte nicht angelegt werden (${ticketRes.status})`);

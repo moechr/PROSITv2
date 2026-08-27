@@ -1,4 +1,4 @@
-import { PermanentSubmitError, submitOrder as realSubmitOrder, type SubmitOrderFn } from '../api';
+import { AuthRequiredError, PermanentSubmitError, submitOrder as realSubmitOrder, type SubmitOrderFn } from '../api';
 import { friendlyError } from '../friendlyError';
 import { newId } from '../id';
 import { getAllOrders, putOrder, deleteOrder } from './db';
@@ -104,6 +104,15 @@ export class Outbox {
 		} catch (err) {
 			order.attempts += 1;
 			order.lastError = friendlyError(err);
+			if (err instanceof AuthRequiredError) {
+				// Ohne gültiges Token scheitert jeder weitere Versuch genauso --
+				// automatisch zu wiederholen verschwendet nichts, verwirrt aber.
+				// Die Bestellung bleibt erhalten und geht nach der Neuanmeldung
+				// von selbst raus (siehe `retryAuthRequired()`).
+				order.state = 'auth_erforderlich';
+				await putOrder($state.snapshot(order));
+				return;
+			}
 			if (err instanceof PermanentSubmitError) {
 				// Derselbe Request würde beim nächsten Versuch wieder genau denselben
 				// 4xx bekommen -- Wiederholen ist sinnlos, siehe PermanentSubmitError.
@@ -160,6 +169,21 @@ export class Outbox {
 	retryAllWaiting() {
 		for (const order of this.orders) {
 			if (order.state === 'wartend') this.trySend(order.id);
+		}
+	}
+
+	/**
+	 * Nach einer erfolgreichen Neuanmeldung: alles, was auf eine gültige
+	 * Anmeldung gewartet hat, jetzt von selbst erneut versuchen. Ohne das
+	 * müsste die Bedienung jede betroffene Bestellung einzeln antippen --
+	 * ausgerechnet in dem Moment, in dem sie ohnehin schon aufgehalten wurde.
+	 */
+	retryAuthRequired() {
+		for (const order of this.orders) {
+			if (order.state === 'auth_erforderlich') {
+				order.state = 'wartend';
+				this.trySend(order.id);
+			}
 		}
 	}
 

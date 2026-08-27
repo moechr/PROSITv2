@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Hands-on gewünscht (2026-08-13): "Bei mobilen Endgeräten soll zwischen der

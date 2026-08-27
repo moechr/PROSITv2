@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Deckt Export/Import der Event-Konfiguration ab (Ebene 11, hands-on

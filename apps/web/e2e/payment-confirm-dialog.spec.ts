@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Deckt die Bestätigungsrückfrage vor dem Kassieren ab (Ebene 11, Bassist-

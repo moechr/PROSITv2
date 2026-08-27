@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { apiBase } from '$lib/api';
+	import { authHeaders } from '$lib/auth';
 	import { catalog } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import {
@@ -127,7 +128,7 @@
 		dbBackupLoading = true;
 		dbBackupError = null;
 		try {
-			const res = await fetch(`${apiBase}/database-backup`);
+			const res = await fetch(`${apiBase}/database-backup`, { headers: authHeaders() });
 			if (!res.ok) {
 				const body = (await res.json().catch(() => null)) as { message?: string } | null;
 				throw new Error(body?.message ?? `Sicherung fehlgeschlagen (${res.status})`);
@@ -190,7 +191,7 @@
 			const sql = await file.text();
 			const res = await fetch(`${apiBase}/database-restore`, {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/sql' },
+				headers: { ...authHeaders(), 'Content-Type': 'application/sql' },
 				body: sql
 			});
 			if (!res.ok) {
@@ -223,7 +224,7 @@
 		logLoading = true;
 		logError = null;
 		try {
-			const res = await fetch(`${apiBase}/server-log`);
+			const res = await fetch(`${apiBase}/server-log`, { headers: authHeaders() });
 			if (!res.ok) throw new Error(`Log konnte nicht geladen werden (${res.status})`);
 			const blob = await res.blob();
 			const disposition = res.headers.get('Content-Disposition') ?? '';
@@ -255,7 +256,7 @@
 		actionLogLoading = true;
 		actionLogError = null;
 		try {
-			const res = await fetch(`${apiBase}/action-log`);
+			const res = await fetch(`${apiBase}/action-log`, { headers: authHeaders() });
 			if (!res.ok) throw new Error(`Log konnte nicht geladen werden (${res.status})`);
 			const blob = await res.blob();
 			const disposition = res.headers.get('Content-Disposition') ?? '';

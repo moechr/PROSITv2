@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Deckt den Backlog-Punkt "Rollen-Navigation und Logout" ab: vorher gab es

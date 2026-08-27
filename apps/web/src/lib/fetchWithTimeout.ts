@@ -20,6 +20,7 @@
  * selbst lösende WLAN-Delle auf einem belebten Fest-WLAN zu überstehen,
  * kurz genug, dass niemand spürbar lange auf ein eingefrorenes UI starrt.
  */
+import { authHeaders } from './auth';
 import { clockSync } from './clockSync.svelte';
 
 export class TimeoutError extends Error {
@@ -33,7 +34,15 @@ export async function fetchWithTimeout(url: string, init: RequestInit = {}, time
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), timeoutMs);
 	try {
-		const res = await fetch(url, { ...init, signal: controller.signal });
+		// Token zentral anhängen statt an jeder der ~30 Aufrufstellen einzeln.
+		// Ein eigener Authorization-Header gewinnt trotzdem -- der Print-Agent
+		// schickt seinen eigenen Token-Typ.
+		const headers = new Headers(init.headers);
+		if (!headers.has('Authorization')) {
+			const auth = authHeaders().Authorization;
+			if (auth) headers.set('Authorization', auth);
+		}
+		const res = await fetch(url, { ...init, headers, signal: controller.signal });
 		// Uhrabgleich hier zentral, nicht an einzelnen Aufrufen: jede Antwort
 		// trägt den `Date`-Header, und JEDE Ansicht, die Serverzeitstempel mit
 		// ihrer eigenen Uhr vergleicht, braucht den Versatz -- die Ausgabe

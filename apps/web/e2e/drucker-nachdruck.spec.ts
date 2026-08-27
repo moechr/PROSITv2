@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext } from './fixtures';
 
 /**
  * Deckt die Meldung bei Druckerproblemen samt Nachdruck ab (Ebene 8,

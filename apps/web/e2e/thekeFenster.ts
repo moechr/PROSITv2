@@ -1,4 +1,4 @@
-import { test, type APIRequestContext } from '@playwright/test';
+import { test, type APIRequestContext } from './fixtures';
 
 /**
  * Sieben Specs setzen stillschweigend voraus, dass eine Bestellung an der

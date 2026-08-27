@@ -54,6 +54,19 @@ export type SubmitOrderFn = (
 export class PermanentSubmitError extends Error {}
 
 /**
+ * Der Server hat die Anmeldung abgelehnt (401) -- etwas anderes als ein
+ * dauerhaft ungültiger Request.
+ *
+ * Bewusst eine EIGENE Klasse und nicht `PermanentSubmitError`: Beide werden
+ * nicht automatisch wiederholt, aber aus verschiedenen Gründen und mit
+ * verschiedenen Auswegen. Ein `fehlgeschlagen` (z. B. unbekannter Tisch)
+ * braucht ein bewusstes "erneut versuchen"; eine abgelaufene Anmeldung
+ * braucht eine Neuanmeldung -- und danach soll die Bestellung von selbst
+ * rausgehen, ohne dass jemand sie einzeln antippt.
+ */
+export class AuthRequiredError extends Error {}
+
+/**
  * Ebene 2: id/lines[].lineId sind bereits die vom Client erzeugten
  * Idempotenz-Keys, gehen 1:1 als Primary Keys in die Bestellung ein
  * (siehe apps/server/src/orders/bookOrder.ts) — hier nur noch weiterreichen,
@@ -106,6 +119,13 @@ export const submitOrder: SubmitOrderFn = async (orderId, lines, options = {}) =
 	);
 
 	if (!res.ok) {
+		// VOR der 4xx-Prüfung: Ein 401 ist kein dauerhaft kaputter Request,
+		// sondern eine fehlende/abgelaufene Anmeldung -- ohne diese Zeile
+		// landete er als `fehlgeschlagen` und die Bestellung müsste nach dem
+		// Neuanmelden von Hand einzeln erneut angestoßen werden.
+		if (res.status === 401) {
+			throw new AuthRequiredError('Anmeldung abgelaufen -- bitte erneut anmelden.');
+		}
 		const message = `Server hat die Bestellung abgelehnt (${res.status})`;
 		if (res.status >= 400 && res.status < 500) throw new PermanentSubmitError(message);
 		throw new Error(message);

@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Dialog, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Dialog, type Page } from './fixtures';
 
 /**
  * Absicherung vor dem Bon-Modus-Wechsel (hands-on gemeldet, 2026-08-17:

@@ -5,6 +5,7 @@ const STORAGE_KEY = 'prosit-session-user';
 const ID_KEY = 'prosit-session-staff-id';
 const RECHTE_KEY = 'prosit-session-views';
 const PIN_KEY = 'prosit-session-pin-set';
+const TOKEN_KEY = 'prosit-session-token';
 
 function lade(schluessel: string): string | null {
 	if (!browser) return null;
@@ -42,6 +43,13 @@ function speichere(schluessel: string, wert: string | null) {
  * darf -- sonst stünde eine Bedienung nach einem Neustart im Funkloch vor
  * einem leeren Menü. Sie sind damit eine Kopie und kein Riegel; der Riegel
  * ist die PIN-Abfrage davor (siehe zugriff.svelte.ts).
+ *
+ * `token` (Ebene 11, hands-on gewünscht 2026-08-27) trägt die ECHTE
+ * Anmeldung: ein vom Server signiertes,
+ * offline gültiges Token statt nur einer lokal gewählten Person. Bewusst im
+ * selben `localStorage` wie `currentUser`/`allowedViews` -- kein IndexedDB
+ * nötig, ein einzelner String braucht keinen asynchronen Speicher, und das
+ * bestehende Muster hier ist schon durchgehend synchron/persistiert.
  */
 class Session {
 	private _currentUser = $state<string | null>(lade(STORAGE_KEY));
@@ -49,6 +57,7 @@ class Session {
 	private _allowedViews = $state<Ansicht[]>(leseRechte());
 	/** Ob für diese Person ein PIN hinterlegt ist -- kein Geheimnis, nur die Frage "wird gefragt?". */
 	private _pinSet = $state<boolean>(lade(PIN_KEY) === '1');
+	private _token = $state<string | null>(lade(TOKEN_KEY));
 
 	get currentUser() {
 		return this._currentUser;
@@ -86,6 +95,15 @@ class Session {
 		speichere(PIN_KEY, gesetzt ? '1' : null);
 	}
 
+	get token() {
+		return this._token;
+	}
+
+	set token(wert: string | null) {
+		this._token = wert;
+		speichere(TOKEN_KEY, wert);
+	}
+
 	/**
 	 * Darf diese Person die Ansicht öffnen?
 	 *
@@ -103,6 +121,7 @@ class Session {
 		this.staffId = null;
 		this.allowedViews = [];
 		this.pinSet = false;
+		this.token = null;
 	}
 }
 

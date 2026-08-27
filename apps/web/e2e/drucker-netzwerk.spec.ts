@@ -1,5 +1,5 @@
 import net from 'node:net';
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext } from './fixtures';
 
 /**
  * Deckt den serverseitigen Druck-Spooler ab (Ebene 8,

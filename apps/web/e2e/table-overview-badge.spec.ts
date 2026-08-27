@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Deckt die Auf-einen-Blick-Statusanzeige in der Tischliste ab (Ebene 1):

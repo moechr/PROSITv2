@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext } from './fixtures';
 
 /**
  * Deckt den Verwaltungsschalter für die Tischauswahl ab (Migration 0026,

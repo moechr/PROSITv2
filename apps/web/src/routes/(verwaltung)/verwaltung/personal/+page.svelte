@@ -4,6 +4,7 @@
 	import {
 		createStaff,
 		deleteStaff,
+		revokeSessions,
 		fetchStaff,
 		setStaffPin,
 		updateStaff,
@@ -145,6 +146,33 @@
 		}
 	}
 
+	/**
+	 * Alle Anmeldungen einer Person beenden. Für den Fall, dass ein Gerät weg
+	 * ist -- die Person muss sich danach überall neu anmelden.
+	 */
+	let abmeldenBusy = $state<string | null>(null);
+
+	async function abmelden(person: AdminStaff) {
+		if (
+			!confirm(
+				`Alle Anmeldungen von "${person.name}" beenden?
+
+Diese Person muss sich danach auf JEDEM Gerät neu anmelden. Ein Gerät, das gerade offline ist, arbeitet bis zur nächsten Verbindung weiter.`
+			)
+		) {
+			return;
+		}
+		abmeldenBusy = person.id;
+		try {
+			await revokeSessions(person.id);
+			error = null;
+		} catch (err) {
+			error = friendlyError(err, 'Anmeldungen konnten nicht beendet werden');
+		} finally {
+			abmeldenBusy = null;
+		}
+	}
+
 	async function removeStaff(person: AdminStaff) {
 		if (!confirm(`${person.name} wirklich entfernen?`)) return;
 		try {
@@ -223,6 +251,17 @@
 										onclick={() => ((pinFuer = person.id), (pinWert = ''))}
 										aria-label="PIN für {person.name} setzen">PIN</button
 									>
+									<!-- Nur sinnvoll, wenn diese Person überhaupt angemeldet sein
+									     kann -- ohne Freigaben gibt es nichts zu beenden. -->
+									{#if person.allowedViews.length > 0}
+										<button
+											class="icon-btn"
+											onclick={() => abmelden(person)}
+											disabled={abmeldenBusy === person.id}
+											aria-label="Alle Anmeldungen von {person.name} beenden"
+											title="Alle Anmeldungen dieser Person beenden -- z. B. wenn ein Gerät weg ist">⎋</button
+										>
+									{/if}
 									<button class="icon-btn remove" onclick={() => removeStaff(person)} aria-label="{person.name} löschen">✕</button>
 								</div>
 							</div>

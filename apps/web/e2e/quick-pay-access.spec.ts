@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Deckt die Übersicht in der Tischliste ab (Ebene 1, Bassist-Vorbild S.20):

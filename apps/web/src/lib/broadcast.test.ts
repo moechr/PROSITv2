@@ -13,6 +13,12 @@ function mockFetchOnce(broadcasts: { id: string; senderName: string; message: st
 		'fetch',
 		vi.fn().mockResolvedValue({
 			ok: true,
+			// `headers` gehört dazu, seit die Abrufe über `fetchWithTimeout`
+			// laufen (Anmeldung: das Token hängt dort zentral dran). Der
+			// Uhrabgleich liest den `Date`-Header jeder Antwort -- ein Mock
+			// ohne `headers` bildet keine echte Response ab und lief prompt
+			// auf einen Fehler.
+			headers: { get: () => null },
 			json: async () => ({ broadcasts })
 		})
 	);

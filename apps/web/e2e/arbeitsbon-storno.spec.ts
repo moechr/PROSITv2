@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext } from './fixtures';
 
 /**
  * Deckt den Arbeitsbon-Modus samt Storno-Bon ab (hands-on gewünscht,

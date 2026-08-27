@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext } from './fixtures';
 
 /**
  * Deckt einen hands-on gemeldeten Punkt ab (2026-08-11): "Was soll ich mit

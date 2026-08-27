@@ -27,7 +27,10 @@
 		uebertragen: 'wird gesendet',
 		bestaetigt: 'bestätigt',
 		abgelehnt: 'teils ausverkauft',
-		fehlgeschlagen: 'fehlgeschlagen'
+		fehlgeschlagen: 'fehlgeschlagen',
+		// Anmeldung abgelaufen -- kein Fehler der Bestellung, sondern eine
+		// Aufforderung. Deshalb "wartet auf Anmeldung" statt "fehlgeschlagen".
+		auth_erforderlich: 'wartet auf Anmeldung'
 	};
 
 	const stateVariant: Record<OutboxState, 'ok' | 'warn' | 'crit'> = {
@@ -36,7 +39,8 @@
 		uebertragen: 'warn',
 		bestaetigt: 'ok',
 		abgelehnt: 'crit',
-		fehlgeschlagen: 'crit'
+		fehlgeschlagen: 'crit',
+		auth_erforderlich: 'crit'
 	};
 
 	function waitSeconds(order: OutboxOrder) {

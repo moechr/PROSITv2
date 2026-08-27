@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Zwei Korrekturen an Räume & Tische, hands-on gemeldet (2026-08-08):

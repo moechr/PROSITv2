@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from './fixtures';
 import { thekeOhneAenderungsfenster } from './thekeFenster.js';
 
 const API_BASE = 'http://localhost:3000';

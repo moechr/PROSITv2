@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Deckt das Reihe/Tisch-Schema fürs Massenanlegen von Tischen ab (Ebene 11,

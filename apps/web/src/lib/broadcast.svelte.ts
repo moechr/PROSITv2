@@ -1,5 +1,6 @@
 import { browser } from '$app/environment';
 import { apiBase } from './api';
+import { fetchWithTimeout } from './fetchWithTimeout';
 import { friendlyError } from './friendlyError';
 import { subscribeToEvents } from './sse';
 
@@ -60,7 +61,7 @@ class Broadcast {
 
 	async load() {
 		try {
-			const res = await fetch(`${apiBase}/broadcasts`);
+			const res = await fetchWithTimeout(`${apiBase}/broadcasts`);
 			if (!res.ok) throw new Error(`${res.status}`);
 			const data = (await res.json()) as { broadcasts: BroadcastMessage[] };
 			const incoming = data.broadcasts;
@@ -83,7 +84,7 @@ class Broadcast {
 	}
 
 	async send(senderName: string, message: string): Promise<void> {
-		const res = await fetch(`${apiBase}/broadcasts`, {
+		const res = await fetchWithTimeout(`${apiBase}/broadcasts`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ senderName, message })

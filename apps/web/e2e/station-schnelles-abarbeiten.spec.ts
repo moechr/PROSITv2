@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Deckt das schnelle Abarbeiten einer Produktgruppe in "Insgesamt

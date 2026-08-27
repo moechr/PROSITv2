@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext } from './fixtures';
 
 /**
  * Deckt den Ausweg aus "ausverkauft" ab (hands-on gewünscht, 2026-08-13):

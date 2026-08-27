@@ -5,7 +5,14 @@
 	import ConnectionNotch from '$lib/components/ConnectionNotch.svelte';
 	import Loading from '$lib/components/Loading.svelte';
 	import { fetchStaff, type AdminStaff, type Ansicht } from '$lib/admin/api';
+	import {
+		login as loginRequest,
+		InvalidPinError,
+		OfflineLoginError,
+		PinRequiredError
+	} from '$lib/auth';
 	import { friendlyError } from '$lib/friendlyError';
+	import { outbox } from '$lib/outbox/outbox.svelte';
 	import { session } from '$lib/session.svelte';
 	import { zugriff } from '$lib/zugriff.svelte';
 	import { cacheStaff, loadCachedStaff } from '$lib/staffCache';
@@ -18,15 +25,19 @@
 	 * (siehe verwaltung/personal/+page.svelte), nur der Login-Dropdown selbst
 	 * zog bisher weiterhin aus $lib/data/mock.ts, die jetzt entfällt.
 	 *
-	 * Weiterhin KEIN echtes Login/keine PIN-Prüfung (Projekt-Entscheidung
-	 * "kein Kassen-Login", siehe docs/architecture.md) -- `role` liefert nur
-	 * einen sinnvollen Default für "Ansicht" (nicht: eine Einschränkung, ein
-	 * Kellner kann sich weiterhin bewusst auch als Ausgabestelle/Verwaltung
-	 * einloggen, z. B. um kurz auszuhelfen). Ist noch gar kein Personal
-	 * angelegt (frische Installation, Verwaltung → Personal noch leer),
-	 * fällt die Auswahl auf ein einfaches Freitext-Namensfeld zurück --
-	 * `session.currentUser`/`orders.waiter_name` sind ohnehin nur Freitext,
-	 * kein Login blockiert also den Betrieb, bis jemand Personal anlegt.
+	 * Seit Ebene 11 ein ECHTES Login: `POST /login` prüft den PIN serverseitig
+	 * und stellt ein signiertes Token aus (siehe $lib/auth.ts). Die frühere
+	 * Projekt-Entscheidung "kein Kassen-Login" galt für ein reines
+	 * LAN-Vertrauensmodell und trägt nicht mehr, seit Konfiguration von außen
+	 * eingespielt werden kann.
+	 *
+	 * `role` liefert weiterhin nur einen Default für "Ansicht", keine
+	 * Einschränkung -- was jemand darf, steht in `allowedViews`.
+	 *
+	 * Ist noch gar kein Personal angelegt (frische Installation), fällt die
+	 * Auswahl auf ein Freitext-Namensfeld zurück und es wird KEIN Token
+	 * ausgestellt -- sonst käme niemand in eine frische Installation hinein,
+	 * um überhaupt Personal anzulegen.
 	 */
 	type ViewOption = Ansicht;
 
@@ -107,9 +118,48 @@
 		view = erlaubt.includes(vorschlag) ? vorschlag : (erlaubt[0] ?? 'bedienung');
 	}
 
-	function login() {
+	/** PIN-Eingabe, nur relevant für Personen mit hinterlegtem PIN. */
+	let pin = $state('');
+	let loginError = $state<string | null>(null);
+	let loggingIn = $state(false);
+
+	async function login() {
 		const person = staff.find((s) => s.id === userId) ?? null;
 		const name = staff.length > 0 ? (person?.name ?? null) : manualName.trim() || null;
+		loginError = null;
+
+		// Echtes Token nur, wenn es überhaupt eine echte Person gibt -- die
+		// Freitext-Anmeldung (noch kein Personal angelegt) bleibt wie bisher.
+		if (person) {
+			loggingIn = true;
+			try {
+				const result = await loginRequest(person.id, person.pinSet ? pin : undefined);
+				session.token = result.token;
+			} catch (err) {
+				if (err instanceof PinRequiredError || err instanceof InvalidPinError) {
+					loginError = err.message;
+					loggingIn = false;
+					return;
+				}
+				if (err instanceof OfflineLoginError) {
+					// Offline, aber auf diesem Gerät liegt noch ein Token für GENAU
+					// diese Person -- dann trotzdem weiter. Ohne das säße die
+					// Bedienung schon beim Einloggen fest, sobald das WLAN kurz weg
+					// ist; genau das soll die Outbox-Architektur ja verhindern.
+					if (session.staffId !== person.id || !session.token) {
+						loginError = err.message;
+						loggingIn = false;
+						return;
+					}
+				} else {
+					loginError = friendlyError(err, 'Anmeldung fehlgeschlagen');
+					loggingIn = false;
+					return;
+				}
+			}
+			loggingIn = false;
+		}
+
 		session.currentUser = name;
 		session.staffId = person?.id ?? null;
 		session.allowedViews = person?.allowedViews ?? [];
@@ -117,6 +167,9 @@
 		// Ein Personenwechsel schließt alles, was die vorherige Person
 		// freigeschaltet hatte.
 		zugriff.alleSperren();
+		// Bestellungen, die auf eine gültige Anmeldung warteten, gehen jetzt
+		// von selbst raus (siehe outbox.svelte.ts).
+		outbox.retryAuthRequired();
 
 		if (view === 'bedienung') goto('/tables');
 		else if (view === 'kasse') goto('/kasse');
@@ -186,7 +239,23 @@
 		{/if}
 	</label>
 
-	<Button onclick={login} disabled={!canLogin}>Einloggen</Button>
+	{#if gewaehlt?.pinSet}
+		<!-- PIN wird jetzt gleich beim Anmelden geprüft (echtes Token), nicht
+		     erst beim Öffnen einer kritischen Ansicht: Ein Token, das erst
+		     nachträglich volle Rechte bekommt, ergibt keinen Sinn. -->
+		<label class="field">
+			<span>PIN</span>
+			<input type="password" inputmode="numeric" autocomplete="off" placeholder="PIN eingeben" bind:value={pin} />
+		</label>
+	{/if}
+
+	{#if loginError}
+		<p class="error">{loginError}</p>
+	{/if}
+
+	<Button onclick={login} disabled={!canLogin || loggingIn}>
+		{loggingIn ? 'Wird angemeldet …' : 'Einloggen'}
+	</Button>
 </div>
 
 <style>

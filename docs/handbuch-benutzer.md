@@ -55,7 +55,16 @@ Zwei Angaben, mehr nicht:
 2. **Ansicht** — womit du gleich arbeitest: *Bedienung*, *Ausgabestelle*, *POS-Kasse* oder
    *Verwaltung*. Angeboten wird nur, wofür du freigeschaltet bist.
 
-Dann **Einloggen**. Das Gerät merkt sich die Auswahl; beim nächsten Öffnen bist du gleich wieder da.
+Ist für dich ein **PIN** hinterlegt, kommt er gleich hier dazu — nicht erst später beim Öffnen einer
+Ansicht.
+
+Dann **Einloggen**. Das Gerät merkt sich die Anmeldung; beim nächsten Öffnen bist du gleich wieder
+da.
+
+**Einmal mit Netz muss sein.** Beim allerersten Anmelden auf einem Gerät braucht PROSIT kurz
+Verbindung — danach nicht mehr: Dasselbe Gerät meldet dieselbe Person auch ohne WLAN wieder an, und
+Bestellen funktioniert offline weiter wie gewohnt. Melde die Geräte deshalb **beim Aufbau** einmal
+an, solange das Netz sicher steht, nicht erst wenn die Tore offen sind.
 
 Unter dem Titel steht ein **Verbindungspunkt** (grün/rot). Steht er auf **Offline**, ist die
 Personalliste womöglich veraltet oder leer — dann liegt es am Netz, nicht an der App.
@@ -248,6 +257,7 @@ Noch nicht gesendete Bestellungen stehen mit ihrem Zustand dabei:
 | **Übertragen** | Gerade unterwegs zum Server. | Nichts. |
 | **Bestätigt** | Der Server hat sie angenommen, die Ausgabe sieht sie. | Nichts. |
 | **Abgelehnt** | Etwas war ausverkauft. | **Handeln** — siehe [Abschnitt 11](#11-wenn-ein-artikel-ausverkauft-ist). |
+| **wartet auf Anmeldung** | Die Anmeldung ist abgelaufen. | Neu anmelden. Danach geht die Bestellung **von selbst** raus — nichts erneut eingeben. |
 
 Zwei Filter-Knöpfe zeigen den **aktuellen** Zustand, nicht die Wirkung des nächsten Tipps —
 *„Fertige ausgeblendet"* heißt: sie sind gerade nicht zu sehen, ein Tipp holt sie zurück. Genauso
@@ -532,9 +542,12 @@ Wer mitarbeitet und was diese Person darf: die **Rolle** schlägt beim Anmelden 
 vor — was jemand tatsächlich öffnen darf, steht in den **Häkchen** darunter, weil dieselbe Person am
 Fest oft an mehreren Stellen aushilft.
 
-Bei **POS-Kasse** und **Verwaltung** lässt sich zusätzlich ein **PIN** hinterlegen — abgefragt nur,
-wenn diese Person genau diese Ansicht öffnet, und nur einmal pro Sitzung am Gerät. Ohne hinterlegten
-PIN wird nichts gefragt. Der PIN wird nie angezeigt, nur ob einer gesetzt ist.
+Ein hinterlegter **PIN** wird seit der Anmeldung **gleich beim Einloggen** geprüft, nicht erst beim
+Öffnen einer Ansicht. Ohne hinterlegten PIN wird nichts gefragt. Der PIN wird nie angezeigt, nur ob
+einer gesetzt ist.
+
+Die **Häkchen sind jetzt echte Grenzen**, nicht nur eine Anzeige: Wer keine Verwaltungsfreigabe hat,
+kann die Einrichtung auch dann nicht ändern, wenn er die Adresse kennt — der Server lehnt es ab.
 
 Die letzte Person mit Verwaltungsrecht lässt sich nicht aussperren — PROSIT lehnt das ab.
 
@@ -581,5 +594,8 @@ Unter **Sicherung** stehen fünf unabhängige Dinge:
 | Zahlen sehen veraltet aus | Das Gerät war offline. | Kurz warten, bis die Verbindung wieder steht. |
 | Die App zeigt einen alten Stand | Sie holt sich den neuen selbst, sobald Verbindung da ist und keine Bestellung offen ist. | Warenkorb leeren oder absenden, kurz warten. Hilft das nicht: App schließen und neu öffnen. |
 | Eine ganze Fehlerseite „Etwas ist schiefgelaufen" | Meist ein Aussetzer beim Laden. | **Erneut versuchen** antippen. Hilft das nicht: **Zurück zur Anmeldung**. |
+| Bestellung steht auf **wartet auf Anmeldung** | Die Anmeldung ist abgelaufen oder wurde zurückgezogen. | Neu anmelden — die Bestellung geht danach von selbst raus. |
+| „Dafür fehlt dir die Freigabe für die Verwaltung" | Du bist angemeldet, darfst aber die Einrichtung nicht ändern. | Jemanden mit Verwaltungsfreigabe fragen. |
+| Anmelden geht nicht, „braucht einmalig Netz" | Dieses Gerät hat sich hier noch nie angemeldet. | Kurz ins WLAN bringen und einmal anmelden. Danach geht es auch offline. |
 | Ausgabeliste zeigt nichts | Falsche Ausgabestelle gewählt, oder es ist wirklich nichts offen. | Oben die Station prüfen. |
 | Zwei Geräte zeigen Verschiedenes | Womöglich hängen sie an verschiedenen Servern oder Ständen. | Menü → **Stand dieser App**: Kennung und Server vergleichen. |
