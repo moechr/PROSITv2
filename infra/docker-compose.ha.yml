@@ -64,6 +64,11 @@ services:
       BACKUP_DIR: /backups
       BACKUP_INTERVAL_MINUTES: ${HA_BACKUP_INTERVAL_MINUTES:-60}
       BACKUP_KEEP: ${HA_BACKUP_KEEP:-48}
+      # Nur zur Auskunft: /health nennt den Stand, damit die Zentrale auf dem
+      # Notebook zeigen kann, welcher Knoten worauf läuft. Als Umgebungs-
+      # variable statt als Build-Argument -- ein neuer Stand bedeutet ohnehin
+      # ein neues Image, aber so kostet die Angabe keinen Rebuild.
+      GIT_SHA: ${GIT_SHA:-}
     ports:
       - '${HA_A_API_PORT:-3001}:3000'
     volumes:
@@ -160,6 +165,7 @@ services:
       # einzelner Variablen -- das ist `docker compose run`. Beim ersten
       # Durchlauf der Failover-Übung genau so aufgelaufen.)
       PROSIT_STANDBY: ${HA_B_STANDBY:-true}
+      GIT_SHA: ${GIT_SHA:-}
     ports:
       - '${HA_B_API_PORT:-3002}:3000'
     depends_on:

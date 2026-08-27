@@ -573,9 +573,16 @@ Unter **Sicherung** stehen fünf unabhängige Dinge:
   Aufbautag einmal, ob wirklich geschrieben werden kann.
   Eingeschaltet wird sie beim Einrichten des Servers (Zielverzeichnis, Abstand, Anzahl) — siehe
   technisches Handbuch. Ohne Zielverzeichnis passiert nichts.
-- **Konfiguration exportieren/importieren** — Speisekarte, Räume, Stationen, Personal und
-  Bon-Layout als Datei, zum Übertragen auf ein anderes System oder als Startpunkt fürs nächste
-  Fest. Ohne Bestellhistorie.
+- **Festprofil exportieren/importieren** — Speisekarte, Räume und Tische, Stationen, Personal,
+  Bon-Layout, Drucker samt Adressen und Zuordnung, gekoppelte Druck-Agenten und Geräte-Zuordnungen
+  als eine Datei. Zum Übertragen auf ein anderes System oder als Startpunkt fürs nächste Fest.
+  Ohne Bestellhistorie.
+  Nach einem Import stehen Netzwerkdrucker als **ungeprüft** da: Die Adresse aus dem Profil ist
+  übernommen, aber am neuen Ort noch nicht bestätigt. Ein erfolgreicher **Testdruck** unter
+  Verwaltung → Drucker bestätigt sie. Das ist der einzige Handgriff, der sich beim Umzug wirklich
+  ändert.
+  Ein System, auf dem schon Bestellungen stehen, nimmt kein Profil an — dafür gibt es
+  **Nächstes Fest vorbereiten** (sichert zuerst, löscht dann die Historie).
 - **Vollständige Datenbank-Sicherung** — ein exakter Schnappschuss inklusive Bestellhistorie und
   Zahlungen. **Lade sie herunter und bewahre sie woanders auf** — eine Sicherung, die auf demselben
   Rechner liegt, hilft genau bei den Ausfällen nicht, für die man sie anlegt.
@@ -585,6 +592,24 @@ Unter **Sicherung** stehen fünf unabhängige Dinge:
 - **Transaktionsprotokoll und Server-Log** — zwei herunterladbare Protokolle. Das
   Transaktionsprotokoll zeigt, **wer was getan hat** (bestellt, storniert, bezahlt) — meist der
   hilfreichere erste Blick bei einer Reklamation. Das Server-Log zeigt technische Ereignisse.
+
+### Mehrere Systeme im Blick: die Zentrale
+
+Wer denselben Hardware-Satz über mehrere Feste mitnimmt, richtet nicht jedes Mal alles neu ein.
+Dafür gibt es ein eigenes kleines Programm für ein **Notebook**: die *Zentrale*
+(`apps/zentrale`, Bedienung siehe die README dort).
+
+Sie tut zwei Dinge: **hinsehen** (läuft der Server? welcher Stand? Drucker in Ordnung? Sicherung
+gelaufen? welche zugeordneten Geräte fehlen noch?) und **transportieren** (Festprofil von einem
+System ziehen, auf ein anderes ausrollen).
+
+Wichtig zum Verständnis: Das Notebook ist **nicht Teil des Betriebs**. Es wird beim Aufbau und
+zum Beobachten gebraucht und darf am Festtag ausgeschaltet sein. Auf dem Festserver läuft dafür
+nichts Zusätzliches.
+
+Zusammengestellt wird ein Fest weiterhin in dieser Verwaltung hier — entweder direkt auf dem
+Zielsystem oder in Ruhe vorab auf einer PROSIT-Instanz auf dem Notebook. Die Zentrale hat
+bewusst **keine eigene Einrichtungsoberfläche**: Es gibt nur eine, und das ist diese.
 
 ---
 

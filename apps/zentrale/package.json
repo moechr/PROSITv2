@@ -1,0 +1,22 @@
+{
+	"name": "@prosit/zentrale",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "Zentrale Übersicht und Ausrollen von Festprofilen (Ebene 11). Läuft auf dem Einrichtungs-Notebook, nicht auf dem Festserver -- eigenständiges Projekt wie apps/server, apps/web und apps/print-agent; der Monorepo nutzt bewusst keine npm-Workspaces.",
+	"scripts": {
+		"start": "tsx src/cli.ts",
+		"status": "tsx src/cli.ts status",
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit"
+	},
+	"engines": {
+		"node": ">=18.13"
+	},
+	"devDependencies": {
+		"@types/node": "^22.10.2",
+		"tsx": "^4.19.2",
+		"typescript": "^5.7.2",
+		"vitest": "^4.1.10"
+	}
+}

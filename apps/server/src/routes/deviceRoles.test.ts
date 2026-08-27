@@ -64,8 +64,8 @@ describe.skipIf(!process.env.DATABASE_URL)('Geräte-Zuordnung', () => {
 		await pool.end();
 	});
 
-	async function zuweisen(token: string, body: unknown) {
-		return app.inject({
+	async function zuweisen(token: string, body: Record<string, unknown>) {
+		return await app.inject({
 			method: 'PUT',
 			url: `/devices/${geraeteId}/role`,
 			headers: { authorization: `Bearer ${token}` },
@@ -134,11 +134,15 @@ describe.skipIf(!process.env.DATABASE_URL)('Geräte-Zuordnung', () => {
 	});
 
 	it('verlangt zum Zuweisen Verwaltungsrecht', async () => {
-		expect((await zuweisen(kellnerToken, { role: 'station', stationId, name: 'Fremd' })).statusCode).toBe(403);
-		expect(
-			(await app.inject({ method: 'DELETE', url: `/devices/${geraeteId}/role`, headers: { authorization: `Bearer ${kellnerToken}` } }))
-				.statusCode
-		).toBe(403);
+		const gesetzt = await zuweisen(kellnerToken, { role: 'station', stationId, name: 'Fremd' });
+		expect(gesetzt.statusCode).toBe(403);
+
+		const geloescht = await app.inject({
+			method: 'DELETE',
+			url: `/devices/${geraeteId}/role`,
+			headers: { authorization: `Bearer ${kellnerToken}` }
+		});
+		expect(geloescht.statusCode).toBe(403);
 	});
 
 	it('verlangt zum Zuweisen überhaupt eine Anmeldung', async () => {

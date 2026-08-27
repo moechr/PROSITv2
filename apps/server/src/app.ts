@@ -89,7 +89,27 @@ export async function buildApp() {
 	// genau um das kaputtmachen würde, wofür es ihn gibt.
 	await app.register(compress, { global: true, encodings: ['gzip', 'deflate'] });
 
-	app.get('/health', async () => ({ ok: true }));
+	/**
+	 * Erreichbarkeitsprüfung -- und die einzige Stelle, an der ein Server von
+	 * außen sagt, WER er ist.
+	 *
+	 * Bewusst mehr als `{ok:true}` (Ebene 11, Zentrale auf dem Notebook): Bei
+	 * mehreren Systemen nebeneinander (aktiv, Standby, Werkbank, Demo) ist
+	 * "erreichbar" die uninteressanteste Hälfte der Auskunft. Die
+	 * interessante ist, ob man gerade mit dem Standby spricht und welcher
+	 * Stand dort läuft -- genau die Verwechslung, die sonst erst auffällt,
+	 * wenn eine Änderung "nicht wirkt".
+	 *
+	 * Gibt weiterhin nichts preis, was Schutz bräuchte: keine Namen, keine
+	 * Zahlen, keine Konfiguration. Deshalb bleibt die Route ohne Anmeldung.
+	 */
+	const gestartetAm = Date.now();
+	app.get('/health', async () => ({
+		ok: true,
+		standby: process.env.PROSIT_STANDBY === 'true',
+		gestartetAm,
+		gitSha: process.env.GIT_SHA || null
+	}));
 
 	// VOR allen Routen: sperrt standardmäßig alles Schreibende, Ausnahmen
 	// stehen ausdrücklich in auth/requireAuth.ts. Damit ist eine künftig

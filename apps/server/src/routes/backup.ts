@@ -96,8 +96,22 @@ export function registerBackupRoutes(app: FastifyInstance) {
 		if (!body.success) return reply.code(400).send({ error: 'invalid_request', details: body.error.flatten() });
 
 		const pool = getPool();
-		const eventId = await currentEventId(pool);
-		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+		/**
+		 * Auf einem **fabrikfrischen** System gibt es noch gar kein Event --
+		 * dann legt der Import selbst eines an, mit dem Namen aus dem Profil.
+		 *
+		 * Ohne das war genau der Fall unmöglich, für den das Festprofil
+		 * überhaupt gebaut wurde: Server neu aufgesetzt, Profil drauf, fertig.
+		 * Stattdessen antwortete jede Route "no_event", und ein Event ließ
+		 * sich nirgends anlegen außer über die Demodaten -- man musste also
+		 * erst eine Vorführinstallation erzeugen, um sie danach zu
+		 * überschreiben. Aufgefallen beim ersten echten Ausrollen auf einen
+		 * leeren Knoten (2026-08-27).
+		 */
+		const eventId =
+			(await currentEventId(pool)) ??
+			(await pool.query<{ id: string }>('insert into events (name) values ($1) returning id', [body.data.event.name]))
+				.rows[0].id;
 
 		const {
 			rows: [{ count }]

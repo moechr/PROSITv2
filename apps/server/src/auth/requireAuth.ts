@@ -214,6 +214,45 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply):
 }
 
 /**
+ * Merker für den Erstinstallations-Zustand. Sobald einmal Personal existiert,
+ * ist die Frage endgültig beantwortet -- danach wird nie wieder gefragt.
+ */
+let personalGesehen = false;
+
+/**
+ * Ist dieses System noch **fabrikfrisch**, also ohne jedes Personal?
+ *
+ * Der Anlass ist ein Henne-Ei-Problem, das beim ersten echten Ausrollen auf
+ * einen leeren Knoten aufgeschlagen ist (2026-08-27): Ein frisch aufgesetzter
+ * Server hat kein Event und damit auch kein Personal. Also kann sich niemand
+ * anmelden. Also kommt kein Token zustande. Also wird `POST /import`
+ * abgewiesen -- und genau dieser Import wäre der Vorgang, der das Personal
+ * überhaupt erst anlegt. Ohne Ausnahme ließe sich ein neuer Server nur über
+ * die Demodaten in Gang bringen: erst eine Vorführinstallation erzeugen, um
+ * sie danach zu überschreiben.
+ *
+ * Die Ausnahme ist eng und **schließt sich von selbst**: Sie gilt nur, solange
+ * die Personaltabelle leer ist. Der erste Import legt Personal an, damit ist
+ * sie ab der nächsten Anfrage zu. Preisgegeben wird dabei nichts, was es noch
+ * nicht gibt -- ein System ohne Personal hat keine Speisekarte, keine
+ * Bestellungen und keine Zahlen.
+ */
+export async function frischeInstallation(): Promise<boolean> {
+	if (personalGesehen) return false;
+	const { rows } = await getPool().query('select 1 from staff limit 1');
+	if (rows.length > 0) {
+		personalGesehen = true;
+		return false;
+	}
+	return true;
+}
+
+/** Nur für Tests: den Merker zurücksetzen. */
+export function resetPersonalMerker(): void {
+	personalGesehen = false;
+}
+
+/**
  * Hängt den Prüfer global ein. Wird aus `buildApp()` aufgerufen, damit auch
  * Tests über `app.inject()` durch dieselbe Sperre gehen wie der echte Betrieb
  * -- eine Auth, die im Test umgangen wird, prüft nichts.
@@ -225,6 +264,14 @@ export function registerAuthHook(app: FastifyInstance): void {
 		// Fastify-Interna abhängen. Query-Teil abschneiden.
 		const pfad = request.url.split('?')[0];
 		if (!brauchtAnmeldung(request.method, pfad)) return;
+
+		if (await frischeInstallation()) {
+			request.log.warn(
+				`Erstinstallation: ${request.method} ${pfad} ohne Anmeldung zugelassen, weil noch kein Personal angelegt ist.`
+			);
+			return;
+		}
+
 		await requireAuth(request, reply);
 		if (reply.sent) return;
 
