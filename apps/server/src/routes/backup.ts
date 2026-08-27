@@ -35,13 +35,20 @@ async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string 
  * Komponenten/Zutaten-Zuordnung, Räume & Tische, Stationen, Personal,
  * Event-Profil, Bon-Layout.
  *
+ * **Seit Profil v2 (Migration 0039) sind Drucker enthalten** -- Instanzen,
+ * Adressen, Stations- und POS-Zuordnung, gekoppelte Agenten und Geräte-Rollen.
+ * Bis dahin waren sie ausgeschlossen, begründet mit "venue-spezifische
+ * Hardware, ergibt an einem neuen Standort ohnehin keinen Sinn". Diese
+ * Begründung kippt, sobald derselbe Hardware-Satz zwischen Festen wandert
+ * (hands-on 2026-08-27) -- dann ist genau das der wertvollste Teil. Für das
+ * eine, was sich dabei WIRKLICH ändert (die Adressen), gibt es stattdessen
+ * einen Prüfschritt: Sie kommen als "ungeprüft" an und werden erst durch
+ * einen erfolgreichen Testdruck bestätigt.
+ *
  * Bewusst NICHT enthalten: Bestellhistorie/Zahlungen/Logs (Betriebsdaten,
- * kein Konfigurationsstand -- dafür ist das separat vorgemerkte pg_dump-
- * Backup für Hardware-Totalausfall gedacht, 1:1-Wiederherstellung auf ein
- * identisches System), Drucker-Instanzen/-Zuordnung (Venue-spezifische
- * Hardware, ergibt an einem neuen Standort ohnehin keinen Sinn) und der
- * Verwaltungs-PIN (Ebene 11, `events.verwaltung_pin`) -- ein Zugriffs-Geheimnis
- * gehört nicht in eine Datei, die man an andere Systeme/Personen weiterreicht.
+ * kein Konfigurationsstand -- dafür ist die vollständige pg_dump-Sicherung
+ * da) und der Verwaltungs-PIN sowie die Personal-PINs -- ein Zugriffs-
+ * Geheimnis gehört nicht in eine Datei, die man weiterreicht und klont.
  *
  * Cross-Referenzen (Produkt->Kategorie/Station/Zutaten, Tisch->Raum) laufen
  * bewusst über NAMEN statt IDs -- IDs sind pro System neu vergebene UUIDs,
@@ -231,6 +238,90 @@ export function registerBackupRoutes(app: FastifyInstance) {
 		reply.header('Content-Type', 'text/plain; charset=utf-8');
 		reply.header('Content-Disposition', `attachment; filename="prosit-action-log-${timeStamp}.log"`);
 		return reply.send(readCombinedActionLog());
+	});
+
+	/**
+	 * Nächstes Fest vorbereiten: Bestellungen, Zahlungen und Mitteilungen des
+	 * letzten Fests löschen, die komplette Einrichtung behalten.
+	 *
+	 * **Warum es das braucht:** Ein Festprofil (`POST /import`) lässt sich
+	 * bewusst NICHT über ein Event mit Bestellungen legen -- der Schutz ist
+	 * richtig, sonst risse ein Fehlgriff mitten im Fest die Historie weg. Damit
+	 * gab es aber auch keinen Weg mehr, ein benutztes System für das nächste
+	 * Fest herzurichten: Der Hardware-Satz wandert weiter, und die Bestellungen
+	 * vom letzten Wochenende stehen im Weg. Genau diese Lücke schließt das
+	 * hier (hands-on 2026-08-27, Szenario "gleiche Hardware, wechselnde Feste").
+	 *
+	 * **Sichert vorher automatisch**, sofern eine Sicherung eingerichtet ist.
+	 * Das ist der Punkt: Diese Aktion vernichtet die Abrechnungsgrundlage eines
+	 * ganzen Fests. Sie erst zu sichern und dann zu löschen kostet Sekunden --
+	 * sie ungesichert zu löschen kann eine Vereinskasse kosten. Ist keine
+	 * Sicherung eingerichtet, wird abgelehnt statt stillschweigend gelöscht.
+	 *
+	 * Bestand wird NICHT zurückgesetzt: Was noch im Regal steht, weiß nur der
+	 * Verein -- eine erfundene Zahl wäre schlechter als die alte.
+	 */
+	app.post('/naechstes-fest', async (request, reply) => {
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const status = getBackupStatus();
+		if (!status.enabled) {
+			return reply.code(409).send({
+				error: 'kein_backup',
+				message:
+					'Ohne eingerichtete automatische Sicherung wird das nicht ausgeführt -- die Bestellhistorie des letzten Fests wäre unwiederbringlich weg. Zielverzeichnis setzen (BACKUP_DIR) oder vorher von Hand eine vollständige Datenbank-Sicherung herunterladen.'
+			});
+		}
+
+		const databaseUrl = process.env.DATABASE_URL;
+		if (!databaseUrl) return reply.code(500).send({ error: 'no_database_url' });
+
+		await runBackupOnce(databaseUrl, {
+			info: (msg) => request.log.info(msg),
+			error: (msg) => request.log.error(msg)
+		});
+		const nachSicherung = getBackupStatus();
+		if (nachSicherung.lastError) {
+			// Die Sicherung ist der einzige Grund, warum das hier überhaupt
+			// verantwortbar ist. Schlägt sie fehl, wird nicht gelöscht.
+			return reply.code(500).send({
+				error: 'sicherung_fehlgeschlagen',
+				message: `Die Sicherung vor dem Löschen ist fehlgeschlagen -- es wurde nichts gelöscht. ${nachSicherung.lastError}`
+			});
+		}
+
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			// Zahlungen hängen an `tables`, nicht an `orders` -- ein reines
+			// `delete from orders` ließe sie stehen (Migration 0006).
+			const { rowCount: zahlungen } = await client.query(
+				'delete from payments where table_id in (select id from tables where event_id = $1)',
+				[eventId]
+			);
+			// Bestellungen cascaden auf order_lines -> order_line_components und print_jobs.
+			const { rowCount: bestellungen } = await client.query('delete from orders where event_id = $1', [eventId]);
+			const { rowCount: mitteilungen } = await client.query('delete from broadcasts where event_id = $1', [eventId]);
+			await client.query('commit');
+
+			request.log.warn(
+				`[naechstes-fest] geleert: ${bestellungen} Bestellungen, ${zahlungen} Zahlungen, ${mitteilungen} Mitteilungen (Sicherung: ${nachSicherung.lastFile})`
+			);
+			eventBus.publish({ type: 'orders' });
+			return reply.send({
+				ok: true,
+				gesichertAls: nachSicherung.lastFile,
+				geloescht: { bestellungen, zahlungen, mitteilungen }
+			});
+		} catch (err) {
+			await client.query('rollback');
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		} finally {
+			client.release();
+		}
 	});
 
 	/**

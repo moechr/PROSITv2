@@ -148,6 +148,7 @@ const NUR_VERWALTUNG: RegExp[] = [
 	/^\/action-log$/,
 	/^\/backup-status$/,
 	/^\/backup-now$/,
+	/^\/naechstes-fest$/,
 	/^\/devices$/,
 	/^\/reports/,
 	/^\/demo\//

@@ -436,6 +436,18 @@
 						{/if}
 					</div>
 
+					{#if instance.transport === 'network' && instance.host && instance.addressConfirmedAt === null}
+						<!-- Adresse ungeprüft (Migration 0039). Steht typischerweise
+						     nach einem Festprofil hier: Die Adresse stammt dann vom
+						     LETZTEN Ort und ist eine Vermutung. Ein erfolgreicher
+						     Testdruck ist der Beweis, dass sie hier stimmt -- und
+						     genau er räumt diesen Hinweis weg. -->
+						<p class="adresse-ungeprueft">
+							Adresse noch nicht bestätigt — mit <strong>Testdruck</strong> prüfen, ob sie an diesem Ort
+							stimmt.
+						</p>
+					{/if}
+
 					<p class="printer-status">
 						{#if instance.transport === 'agent'}
 							<span class="status-label">Wartet auf einen lokalen Agenten.</span>
@@ -832,6 +844,18 @@
 	.test-print:disabled {
 		opacity: 0.5;
 		cursor: not-allowed;
+	}
+
+	/* Deutlich, aber kein Alarm: Eine unbestätigte Adresse ist der
+	   Normalzustand direkt nach dem Aufbau, kein Fehler. */
+	.adresse-ungeprueft {
+		margin: var(--space-2) 0 0;
+		padding: var(--space-2) var(--space-3);
+		border-left: 3px solid var(--color-warn);
+		background: var(--color-warn-bg);
+		color: var(--color-warn);
+		font-size: 0.85rem;
+		font-weight: 600;
 	}
 
 	.printer-status {

@@ -76,7 +76,9 @@ export const importEventConfigSchema = z.object({
 			 * der Praxis "Bon beim Abschliessen".
 			 */
 			bonMode: z.enum(['kein', 'fertigstellung', 'eingang']).default('fertigstellung'),
-			releaseDelaySeconds: z.number().int().min(0)
+			releaseDelaySeconds: z.number().int().min(0),
+			/** Ab Profil v2 -- ohne den Wert landeten die Ausgabestellen nach dem Import alphabetisch. */
+			sortOrder: z.number().int().optional()
 		})
 	),
 	staff: z.array(
@@ -117,7 +119,42 @@ export const importEventConfigSchema = z.object({
 				})
 			)
 			.default([])
-	})
+	}),
+
+	/**
+	 * Alles ab hier ist Profil v2 (Migration 0039) und durchgehend OPTIONAL:
+	 * Eine Datei aus einer älteren Fassung kennt diese Abschnitte nicht und
+	 * muss trotzdem importierbar bleiben -- wer ein Profil vom letzten Fest
+	 * herumliegen hat, soll es einspielen können, ohne es neu zu bauen.
+	 */
+	printers: z
+		.array(
+			z.object({
+				// UUID, nicht Name -- siehe importEventConfig() für den Grund
+				// (die config.json des Druck-Agenten hängt daran).
+				id: z.string().uuid(),
+				name: z.string().min(1),
+				transport: z.enum(['manual', 'network', 'agent']),
+				host: z.string().nullable(),
+				port: z.number().int().min(1).max(65535).nullable()
+			})
+		)
+		.optional(),
+	stationPrinters: z.array(z.object({ stationName: z.string(), printerName: z.string() })).optional(),
+	posKassePrinterName: z.string().nullable().optional(),
+	agents: z
+		.array(z.object({ id: z.string().uuid(), name: z.string().min(1), tokenHash: z.string().min(1) }))
+		.optional(),
+	deviceRoles: z
+		.array(
+			z.object({
+				deviceId: z.string().min(1),
+				role: z.enum(['bedienung', 'station', 'kasse', 'verwaltung']),
+				stationName: z.string().nullable(),
+				name: z.string().nullable()
+			})
+		)
+		.optional()
 });
 
 export type EventConfigImport = z.infer<typeof importEventConfigSchema>;
@@ -129,6 +166,9 @@ export interface ImportSummary {
 	tables: number;
 	stations: number;
 	staff: number;
+	/** Ab Profil v2 -- bei einer v1-Datei jeweils 0. */
+	printers: number;
+	deviceRoles: number;
 }
 
 /** Für unbekannte Namensreferenzen (z. B. Produkt zeigt auf eine Kategorie, die im Import nicht existiert) -- kein Systemfehler, eine Datenfrage, deshalb eigene Klasse statt generischem `Error`. */
@@ -171,6 +211,25 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 	// 0003_ingredient_cascade.sql/0001_init.sql), dann in
 	// Abhängigkeitsreihenfolge neu aufbauen (Kategorien/Stationen vor
 	// Produkten, die per Name darauf verweisen).
+	/**
+	 * Vorhandene Drucker-Zuordnung sichern, bevor `delete from stations` sie
+	 * mitnimmt.
+	 *
+	 * Das behebt einen Fehler, der schon vor dem Festprofil wirkte: Die
+	 * Drucker selbst überleben einen Import (ihre FK hängt an `events`, nicht
+	 * an `stations`), aber `stations.print_instance_id` ging bei JEDEM Import
+	 * verloren -- auch wenn an der Hardware nichts geändert wurde. Wer nur
+	 * seine Speisekarte einspielte, musste danach jede Ausgabestelle neu
+	 * einem Drucker zuweisen, ohne dass irgendwo stand, warum.
+	 *
+	 * Bringt die Datei eigene Zuordnungen mit (Profil ab v2), gewinnen die;
+	 * sonst wird der vorgefundene Stand wiederhergestellt.
+	 */
+	const { rows: bisherigeZuordnung } = await client.query<{ name: string; print_instance_id: string | null }>(
+		'select name, print_instance_id from stations where event_id = $1 and print_instance_id is not null',
+		[eventId]
+	);
+
 	await client.query('delete from products where event_id = $1', [eventId]);
 	await client.query('delete from stations where event_id = $1', [eventId]);
 	await client.query('delete from rooms where event_id = $1', [eventId]); // cascadet tables
@@ -194,8 +253,11 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 		const {
 			rows: [row]
 		} = await client.query<{ id: string }>(
-			'insert into stations (event_id, name, bon_mode, release_delay_seconds) values ($1, $2, $3, $4) returning id',
-			[eventId, s.name, s.bonMode, s.releaseDelaySeconds]
+			'insert into stations (event_id, name, bon_mode, release_delay_seconds, sort_order) values ($1, $2, $3, $4, $5) returning id',
+			// `sortOrder` fehlte bis v1 -- ohne ihn standen die Ausgabestellen
+			// nach jedem Import alphabetisch statt wie gepflegt. Bei alten
+			// Dateien fällt es auf die Reihenfolge in der Datei zurück.
+			[eventId, s.name, s.bonMode, s.releaseDelaySeconds, s.sortOrder ?? data.stations.indexOf(s)]
 		);
 		stationIdByName.set(s.name, row.id);
 	}
@@ -301,12 +363,107 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 		]
 	);
 
+	/**
+	 * Drucker (Profil ab v2, Migration 0039).
+	 *
+	 * **Mit fester UUID**, entgegen der sonstigen Namens-Referenzierung dieses
+	 * Formats: `apps/print-agent/src/config.ts` speichert `printInstanceId`.
+	 * Legten wir die Drucker neu an, zeigte jede config.json ins Leere und der
+	 * Agent pollte eine tote UUID -- ohne erkennbaren Grund, denn am Agenten
+	 * selbst hätte sich ja nichts geändert.
+	 *
+	 * `on conflict do update` statt vorherigem Löschen: `print_jobs` hängt per
+	 * `on delete cascade` an den Druckern -- ein Löschen risse wartende
+	 * Druckaufträge mit, und ein Profil-Restore soll nicht nebenbei die
+	 * Warteschlange leeren.
+	 *
+	 * `address_confirmed_at` wird bewusst auf `null` gesetzt: Die Adresse
+	 * stammt vom LETZTEN Ort. Sie ist als Ausgangspunkt wertvoll, als stille
+	 * Wahrheit gefährlich -- die Verwaltung fordert danach einen Testdruck.
+	 */
+	const druckerIdByName = new Map<string, string>();
+	for (const d of data.printers ?? []) {
+		await client.query(
+			`insert into print_instances (id, event_id, name, transport, host, port, address_confirmed_at)
+			 values ($1, $2, $3, $4, $5, $6, null)
+			 on conflict (id) do update
+			 set name = excluded.name, transport = excluded.transport, host = excluded.host,
+			     port = excluded.port, address_confirmed_at = null`,
+			[d.id, eventId, d.name, d.transport, d.host, d.port]
+		);
+		druckerIdByName.set(d.name, d.id);
+	}
+	// Auch schon vorhandene Drucker müssen auffindbar sein -- eine v1-Datei
+	// bringt keine mit, ihre Zuordnung soll aber trotzdem zurückkommen.
+	const { rows: alleDrucker } = await client.query<{ id: string; name: string }>(
+		'select id, name from print_instances where event_id = $1',
+		[eventId]
+	);
+	for (const d of alleDrucker) if (!druckerIdByName.has(d.name)) druckerIdByName.set(d.name, d.id);
+
+	/**
+	 * Zuordnung NACH dem Stations-Neuaufbau -- die Stationen haben jetzt neue
+	 * IDs. Bringt die Datei keine mit (v1), wird der oben gesicherte Stand
+	 * wiederhergestellt, statt ihn wie bisher zu verlieren.
+	 */
+	const zuordnungen =
+		data.stationPrinters ??
+		bisherigeZuordnung.map((z) => ({
+			stationName: z.name,
+			printerName: alleDrucker.find((d) => d.id === z.print_instance_id)?.name ?? ''
+		}));
+	for (const z of zuordnungen) {
+		if (!z.printerName) continue;
+		const stationId = stationIdByName.get(z.stationName);
+		const druckerId = druckerIdByName.get(z.printerName);
+		// Still überspringen statt zu werfen: Eine Station oder ein Drucker
+		// kann in der Zwischenzeit umbenannt/entfernt worden sein. Das ist kein
+		// kaputtes Profil, nur eine Zuordnung weniger -- und die Verwaltung
+		// zeigt ohnehin, welche Ausgabestelle keinen Drucker hat.
+		if (stationId && druckerId) {
+			await client.query('update stations set print_instance_id = $2 where id = $1', [stationId, druckerId]);
+		}
+	}
+
+	// Zweite, leicht übersehene Drucker-Referenz: der Abholschein-Drucker der
+	// POS-Kasse. Ohne diese Zeile wäre er nach jedem Restore weg.
+	if (data.posKassePrinterName !== undefined) {
+		const posDruckerId = data.posKassePrinterName ? (druckerIdByName.get(data.posKassePrinterName) ?? null) : null;
+		await client.query('update events set pos_kasse_print_instance_id = $2 where id = $1', [eventId, posDruckerId]);
+	}
+
+	/**
+	 * Gekoppelte Agenten. Nur `token_hash` -- einen Klartext gibt es
+	 * serverseitig ohnehin nicht. Bleiben Hash UND Drucker-UUID erhalten,
+	 * arbeitet ein schon gekoppelter Agent nach dem Restore ohne Neukopplung
+	 * weiter; genau dafür ist der ganze Aufwand mit den festen UUIDs da.
+	 */
+	for (const a of data.agents ?? []) {
+		await client.query(
+			`insert into print_agents (id, event_id, name, token_hash) values ($1, $2, $3, $4)
+			 on conflict (id) do update set name = excluded.name, token_hash = excluded.token_hash`,
+			[a.id, eventId, a.name, a.tokenHash]
+		);
+	}
+
+	// Geräte-Rollen (Migration 0039): welches Tablet ist welche Ausgabestelle.
+	await client.query('delete from device_roles where event_id = $1', [eventId]);
+	for (const g of data.deviceRoles ?? []) {
+		const stationId = g.stationName ? (stationIdByName.get(g.stationName) ?? null) : null;
+		await client.query(
+			'insert into device_roles (device_id, event_id, role, station_id, name) values ($1, $2, $3, $4, $5)',
+			[g.deviceId, eventId, g.role, stationId, g.name]
+		);
+	}
+
 	return {
 		categories: data.categories.length,
 		products: data.products.length,
 		rooms: data.rooms.length,
 		tables: data.rooms.reduce((sum, r) => sum + r.tables.length, 0),
 		stations: data.stations.length,
-		staff: data.staff.length
+		staff: data.staff.length,
+		printers: (data.printers ?? []).length,
+		deviceRoles: (data.deviceRoles ?? []).length
 	};
 }

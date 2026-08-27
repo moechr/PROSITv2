@@ -5,7 +5,16 @@ import { loadBonSettings, type BonSettings } from '../printing/renderTicket.js';
 export type Ansicht = 'bedienung' | 'kasse' | 'station' | 'verwaltung';
 
 export const BACKUP_FORMAT = 'prosit-event-config';
-export const BACKUP_VERSION = 1;
+/**
+ * 2 seit dem Festprofil (Migration 0039): Drucker, Zuordnungen, gekoppelte
+ * Agenten und Geräte-Rollen kommen mit.
+ *
+ * Der Formatname bleibt derselbe, und alle neuen Abschnitte sind beim Import
+ * optional -- eine v1-Datei bleibt damit lesbar. Das ist hier keine
+ * Bequemlichkeit, sondern der Normalfall: Wer ein Profil vom letzten Fest
+ * herumliegen hat, soll es einspielen können, ohne es neu zu bauen.
+ */
+export const BACKUP_VERSION = 2;
 
 export interface EventConfigPayload {
 	format: typeof BACKUP_FORMAT;
@@ -43,9 +52,54 @@ export interface EventConfigPayload {
 		ingredientNames: string[];
 	}[];
 	rooms: { label: string; sortOrder: number; tables: { tableNumber: number; alias: string | null }[] }[];
-	stations: { name: string; bonMode: 'kein' | 'fertigstellung' | 'eingang'; releaseDelaySeconds: number }[];
+	stations: {
+		name: string;
+		bonMode: 'kein' | 'fertigstellung' | 'eingang';
+		releaseDelaySeconds: number;
+		/** Fehlte bis v1 -- ohne die Reihenfolge standen die Ausgabestellen nach jedem Import alphabetisch statt wie gepflegt. */
+		sortOrder: number;
+	}[];
 	staff: { name: string; role: 'kellner' | 'station' | 'admin'; allowedViews: Ansicht[] }[];
 	bonSettings: BonSettings;
+
+	/**
+	 * Drucker (Migration 0039). Bis v1 bewusst ausgeschlossen, begründet mit
+	 * "venue-spezifische Hardware, ergibt an einem neuen Standort ohnehin
+	 * keinen Sinn". Diese Begründung kippt, wenn derselbe Hardware-Satz
+	 * mitwandert -- dann ist genau das der wertvollste Teil.
+	 *
+	 * **Die `id` geht bewusst mit**, obwohl dieses Format sonst konsequent
+	 * über Namen referenziert: `apps/print-agent/src/config.ts` speichert
+	 * `printInstanceId` als UUID. Legte ein Restore die Drucker neu an, zeigte
+	 * jede config.json ins Leere und der Agent pollte eine tote UUID. Mit
+	 * stabiler ID bleibt er ohne Neukopplung arbeitsfähig.
+	 */
+	printers?: {
+		id: string;
+		name: string;
+		transport: 'manual' | 'network' | 'agent';
+		/** Ortsabhängig -- nach einem Restore als ungeprüft markiert, siehe Migration 0039. */
+		host: string | null;
+		port: number | null;
+	}[];
+	/** Welche Ausgabestelle druckt auf welchem Drucker. Namens-referenziert wie der Rest. */
+	stationPrinters?: { stationName: string; printerName: string }[];
+	/** Abholschein-Drucker der POS-Kasse -- die zweite, leicht übersehene Drucker-Referenz (events.pos_kasse_print_instance_id). */
+	posKassePrinterName?: string | null;
+	/**
+	 * Gekoppelte Druck-Agenten. Nur der `tokenHash` geht mit -- einen Klartext
+	 * gibt es serverseitig ohnehin nicht (siehe printing/agents.ts). Bleiben
+	 * Hash und Drucker-UUID erhalten, bleibt die vorhandene config.json des
+	 * Agenten gültig; das ist der eigentliche Gewinn.
+	 */
+	agents?: { id: string; name: string; tokenHash: string }[];
+	/** Welches Gerät ist welche Ausgabestelle (Migration 0039). */
+	deviceRoles?: {
+		deviceId: string;
+		role: 'bedienung' | 'station' | 'kasse' | 'verwaltung';
+		stationName: string | null;
+		name: string | null;
+	}[];
 }
 
 /**
@@ -55,8 +109,21 @@ export interface EventConfigPayload {
  * `null`, wenn `eventId` nicht existiert.
  */
 export async function exportEventConfig(pool: Pool, eventId: string): Promise<EventConfigPayload | null> {
-	const [eventRow, categories, products, ingredientEdges, stationEdges, rooms, tables, stations, staff, bonSettings] =
-		await Promise.all([
+	const [
+		eventRow,
+		categories,
+		products,
+		ingredientEdges,
+		stationEdges,
+		rooms,
+		tables,
+		stations,
+		staff,
+		bonSettings,
+		printers,
+		agents,
+		deviceRoles
+	] = await Promise.all([
 			pool.query<{
 				name: string;
 				sofortabrechnung_enabled: boolean;
@@ -69,10 +136,11 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				direktverkauf_enabled: boolean;
 				table_entry_mode: 'liste' | 'nummer';
 				show_prep_time_on_menu: boolean;
+				pos_kasse_print_instance_id: string | null;
 			}>(
 				`select name, sofortabrechnung_enabled, tip_as_change_enabled,
 				        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, direktverkauf_enabled, allow_oversell, prioritize_direktverkauf,
-				        table_entry_mode, show_prep_time_on_menu
+				        table_entry_mode, show_prep_time_on_menu, pos_kasse_print_instance_id
 				 from events where id = $1`,
 				[eventId]
 			),
@@ -113,15 +181,46 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				'select room_id, table_number, alias from tables where event_id = $1 order by table_number',
 				[eventId]
 			),
-			pool.query<{ id: string; name: string; bon_mode: 'kein' | 'fertigstellung' | 'eingang'; release_delay_seconds: number }>(
-				'select id, name, bon_mode, release_delay_seconds from stations where event_id = $1 order by sort_order, name',
+			pool.query<{
+				id: string;
+				name: string;
+				bon_mode: 'kein' | 'fertigstellung' | 'eingang';
+				release_delay_seconds: number;
+				sort_order: number;
+				print_instance_id: string | null;
+			}>(
+				'select id, name, bon_mode, release_delay_seconds, sort_order, print_instance_id from stations where event_id = $1 order by sort_order, name',
 				[eventId]
 			),
 			pool.query<{ name: string; role: 'kellner' | 'station' | 'admin'; allowed_views: Ansicht[] }>(
 				'select name, role, allowed_views from staff where event_id = $1 order by name',
 				[eventId]
 			),
-			loadBonSettings(pool, eventId)
+			loadBonSettings(pool, eventId),
+			// Drucker samt Adresse (Migration 0039). `address_confirmed_at`
+			// bewusst NICHT im Profil: Ob eine Adresse hier stimmt, muss an
+			// jedem Ort neu beantwortet werden -- ein mitgeschleppter
+			// "bestätigt"-Zeitstempel wäre genau die falsche Zusicherung.
+			pool.query<{
+				id: string;
+				name: string;
+				transport: 'manual' | 'network' | 'agent';
+				host: string | null;
+				port: number | null;
+			}>('select id, name, transport, host, port from print_instances where event_id = $1 order by name', [eventId]),
+			pool.query<{ id: string; name: string; token_hash: string }>(
+				'select id, name, token_hash from print_agents where event_id = $1 order by name',
+				[eventId]
+			),
+			pool.query<{
+				device_id: string;
+				role: 'bedienung' | 'station' | 'kasse' | 'verwaltung';
+				station_id: string | null;
+				name: string | null;
+			}>(
+				'select device_id, role, station_id, name from device_roles where event_id = $1 order by device_id',
+				[eventId]
+			)
 		]);
 
 	if (!eventRow.rows[0]) return null;
@@ -129,6 +228,7 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 	const categoryNameById = new Map(categories.rows.map((c) => [c.id, c.name]));
 	const productNameById = new Map(products.rows.map((p) => [p.id, p.name]));
 	const stationNameById = new Map(stations.rows.map((s) => [s.id, s.name]));
+	const druckerNameById = new Map(printers.rows.map((d) => [d.id, d.name]));
 	const stationIdByProductId = new Map(stationEdges.rows.map((s) => [s.product_id, s.station_id]));
 
 	const ingredientNamesByProduct = new Map<string, string[]>();
@@ -183,11 +283,38 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 		stations: stations.rows.map((s) => ({
 			name: s.name,
 			bonMode: s.bon_mode,
-			releaseDelaySeconds: s.release_delay_seconds
+			releaseDelaySeconds: s.release_delay_seconds,
+			sortOrder: s.sort_order
 		})),
 		// PIN bewusst NICHT im Profil: Ein Zugriffsgeheimnis gehört nicht in
 		// eine Datei, die weitergereicht und geklont wird (Migration 0031).
 		staff: staff.rows.map((s) => ({ name: s.name, role: s.role, allowedViews: s.allowed_views })),
-		bonSettings
+		bonSettings,
+		printers: printers.rows.map((d) => ({
+			id: d.id,
+			name: d.name,
+			transport: d.transport,
+			host: d.host,
+			port: d.port
+		})),
+		// Namens-referenziert wie der Rest -- Stationen werden beim Import neu
+		// angelegt und haben danach andere IDs.
+		stationPrinters: stations.rows
+			.filter((st) => st.print_instance_id)
+			.map((st) => ({
+				stationName: st.name,
+				printerName: druckerNameById.get(st.print_instance_id!) ?? ''
+			}))
+			.filter((z) => z.printerName !== ''),
+		posKassePrinterName: eventRow.rows[0].pos_kasse_print_instance_id
+			? (druckerNameById.get(eventRow.rows[0].pos_kasse_print_instance_id) ?? null)
+			: null,
+		agents: agents.rows.map((a) => ({ id: a.id, name: a.name, tokenHash: a.token_hash })),
+		deviceRoles: deviceRoles.rows.map((g) => ({
+			deviceId: g.device_id,
+			role: g.role,
+			stationName: g.station_id ? (stationNameById.get(g.station_id) ?? null) : null,
+			name: g.name
+		}))
 	};
 }

@@ -50,6 +50,10 @@ services:
     environment:
       DATABASE_URL: postgres://prosit:${HA_POSTGRES_PASSWORD}@postgres-a:5432/prosit
       PORT: 3000
+      # Ohne eigenes Geheimnis startet der Server nicht (auth/token.ts) -- ein
+      # Server mit dem im Quelltext stehenden Standardwert nähme jedes selbst
+      # gebaute Token an, die Anmeldung wäre eine Attrappe.
+      AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?AUTH_TOKEN_SECRET muss gesetzt sein}
       # Automatische Datensicherung (Ebene 11, siehe
       # apps/server/src/backup/scheduledBackup.ts). Ohne BACKUP_DIR passiert
       # nichts -- der Pfad zeigt hier auf ein gemountetes Verzeichnis des
@@ -139,6 +143,10 @@ services:
     environment:
       DATABASE_URL: postgres://prosit:${HA_POSTGRES_PASSWORD}@postgres-b:5432/prosit
       PORT: 3000
+      # Ohne eigenes Geheimnis startet der Server nicht (auth/token.ts) -- ein
+      # Server mit dem im Quelltext stehenden Standardwert nähme jedes selbst
+      # gebaute Token an, die Anmeldung wäre eine Attrappe.
+      AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?AUTH_TOKEN_SECRET muss gesetzt sein}
       # DER entscheidende Unterschied zu server-a. Ohne diesen Schalter würde
       # der Spooler hier dieselben Bons ein zweites Mal an die echten Drucker
       # schicken: Seine Jobs liest er von der Replik (gelingt), die Bytes gehen

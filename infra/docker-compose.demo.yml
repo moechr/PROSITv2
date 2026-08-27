@@ -55,6 +55,10 @@ services:
     environment:
       DATABASE_URL: postgres://prosit:${DEMO_POSTGRES_PASSWORD}@postgres:5432/prosit
       PORT: 3000
+      # Ohne eigenes Geheimnis startet der Server nicht (auth/token.ts) -- ein
+      # Server mit dem im Quelltext stehenden Standardwert nähme jedes selbst
+      # gebaute Token an, die Anmeldung wäre eine Attrappe.
+      AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?AUTH_TOKEN_SECRET muss gesetzt sein}
       # Schaltet routes/demo.ts frei ("Demodaten füllen" in der Verwaltung →
       # Sicherung) -- NUR auf dieser Demo-Instanz gesetzt. Auf einer echten
       # Festival-Instanz fehlt diese Zeile, der Endpunkt existiert dort

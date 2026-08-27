@@ -9,9 +9,11 @@
 		fetchEvent,
 		fetchEventConfigExport,
 		importEventConfig,
+		naechstesFestVorbereiten,
 		resetDemoData,
 		triggerBackupNow,
 		type BackupStatus,
+		type NaechstesFestErgebnis,
 		type EventConfigExport,
 		type ImportSummary
 	} from '$lib/admin/api';
@@ -323,6 +325,41 @@
 	}
 
 	/**
+	 * Nächstes Fest vorbereiten (Ebene 11, Festprofil): Bestellungen,
+	 * Zahlungen und Mitteilungen des letzten Fests löschen, Einrichtung
+	 * behalten.
+	 *
+	 * Der Weg dahin gab es vorher nicht: Ein Festprofil lässt sich bewusst
+	 * nicht über ein Event mit Bestellungen legen -- damit stand ein benutztes
+	 * System dem nächsten Fest im Weg. Der Server sichert vorher automatisch
+	 * und lehnt ohne eingerichtete Sicherung ab.
+	 */
+	let festBusy = $state(false);
+	let festError = $state<string | null>(null);
+	let festErgebnis = $state<NaechstesFestErgebnis | null>(null);
+
+	async function naechstesFest() {
+		if (
+			!confirm(
+				'Alle Bestellungen, Zahlungen und Mitteilungen des letzten Fests LÖSCHEN?\n\nSpeisekarte, Tische, Personal, Drucker und Bon-Layout bleiben unverändert.\n\nVorher wird automatisch eine vollständige Sicherung angelegt. Trotzdem: Das ist die Abrechnungsgrundlage des letzten Fests. Wirklich fortfahren?'
+			)
+		) {
+			return;
+		}
+		festBusy = true;
+		festError = null;
+		festErgebnis = null;
+		try {
+			festErgebnis = await naechstesFestVorbereiten();
+			await catalog.refreshCatalog();
+		} catch (err) {
+			festError = friendlyError(err, 'Vorbereiten fehlgeschlagen');
+		} finally {
+			festBusy = false;
+		}
+	}
+
+	/**
 	 * Zustand der automatischen Sicherung (Server:
 	 * backup/scheduledBackup.ts). `null` = noch nicht geladen.
 	 *
@@ -444,6 +481,35 @@
      Sicherung ist schlimmer als gar keine -- sie wiegt in Sicherheit, und man
      merkt es genau dann, wenn man sie braucht. Deshalb steht der Fehlerfall
      hier genauso deutlich wie der Erfolg. -->
+<section>
+	<h2>Nächstes Fest vorbereiten</h2>
+	<p class="hint">
+		Löscht <strong>Bestellungen, Zahlungen und Mitteilungen</strong> des letzten Fests. Speisekarte,
+		Räume &amp; Tische, Personal, Ausgabestellen, Drucker und Bon-Layout bleiben unverändert
+		stehen — genau das, was beim nächsten Aufbau wieder gebraucht wird.
+	</p>
+	<p class="hint">
+		Vorher legt der Server automatisch eine vollständige Sicherung an. Ohne eingerichtete
+		Sicherung wird nichts gelöscht. Der Bestand wird <strong>nicht</strong> zurückgesetzt — was noch
+		im Regal steht, weißt nur ihr.
+	</p>
+	{#if festError}
+		<p class="error">{festError}</p>
+	{/if}
+	{#if festErgebnis}
+		<p class="result">
+			Gelöscht: {festErgebnis.geloescht.bestellungen} Bestellungen, {festErgebnis.geloescht.zahlungen}
+			Zahlungen, {festErgebnis.geloescht.mitteilungen} Mitteilungen.
+			{#if festErgebnis.gesichertAls}
+				Vorher gesichert als <code>{festErgebnis.gesichertAls}</code>.
+			{/if}
+		</p>
+	{/if}
+	<button class="danger" onclick={naechstesFest} disabled={festBusy}>
+		{festBusy ? 'Wird vorbereitet…' : 'Nächstes Fest vorbereiten'}
+	</button>
+</section>
+
 <section>
 	<h2>Automatische Sicherung</h2>
 	{#if backupStatus === null}

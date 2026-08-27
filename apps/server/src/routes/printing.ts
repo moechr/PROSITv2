@@ -83,10 +83,11 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 			last_seen_at: Date | null;
 			last_error: string | null;
 			last_error_at: Date | null;
+			address_confirmed_at: Date | null;
 			pending_jobs: string;
 			expired_jobs: string;
 		}>(
-			`select i.id, i.name, i.transport, i.host, i.port, i.last_seen_at, i.last_error, i.last_error_at,
+			`select i.id, i.name, i.transport, i.host, i.port, i.last_seen_at, i.last_error, i.last_error_at, i.address_confirmed_at,
 				-- Nur wirklich Druckbares zählen: ein verfallener Auftrag (zu alt,
 				-- siehe jobExpiry.ts) wartet nicht mehr, er kommt nie heraus.
 				-- Eine Zahl, die nie kleiner wird, wäre schlimmer als keine.
@@ -107,6 +108,13 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 				lastSeenAt: r.last_seen_at?.getTime() ?? null,
 				lastError: r.last_error,
 				lastErrorAt: r.last_error_at?.getTime() ?? null,
+				/**
+				 * Wann die Adresse zuletzt durch einen erfolgreichen Testdruck
+				 * bestätigt wurde (Migration 0039). `null` heißt "ungeprüft" --
+				 * typischerweise frisch aus einem Festprofil übernommen, also
+				 * eine Adresse vom letzten Ort.
+				 */
+				addressConfirmedAt: r.address_confirmed_at?.getTime() ?? null,
 				pendingJobs: Number(r.pending_jobs),
 				/** Zu alt zum Drucken (jobExpiry.ts) -- nicht gedruckt, aber auch nicht verschwunden. */
 				expiredJobs: Number(r.expired_jobs)
@@ -537,8 +545,14 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 			return reply.code(502).send({ error: 'print_failed', message });
 		}
 
+		// Ein erfolgreicher Testdruck ist der Beweis, dass die Adresse an DIESEM
+		// Ort stimmt -- deshalb setzt genau er `address_confirmed_at` (Migration
+		// 0039). Ein Profil-Restore setzt den Wert zurück auf null: Die Adresse
+		// stammt dann vom letzten Ort und ist eine Vermutung, keine Zusage.
 		await pool.query(
-			'update print_instances set last_seen_at = now(), last_error = null, last_error_at = null where id = $1',
+			`update print_instances
+			 set last_seen_at = now(), last_error = null, last_error_at = null, address_confirmed_at = now()
+			 where id = $1`,
 			[params.data.id]
 		);
 		return reply.send({ ok: true });

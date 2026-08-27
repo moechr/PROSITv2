@@ -38,6 +38,12 @@ export interface PrintInstance {
 	lastSeenAt: number | null;
 	lastError: string | null;
 	lastErrorAt: number | null;
+	/**
+	 * Wann die Adresse zuletzt durch einen erfolgreichen Testdruck bestätigt
+	 * wurde (Migration 0039). `null` = ungeprüft -- typischerweise frisch aus
+	 * einem Festprofil übernommen und damit eine Adresse vom LETZTEN Ort.
+	 */
+	addressConfirmedAt: number | null;
 	pendingJobs: number;
 	/**
 	 * Aufträge, die zu alt zum Drucken waren (Rückstau-Schutz, Server:
@@ -1016,4 +1022,33 @@ export async function revokeSessions(staffId: string): Promise<void> {
 		await authFetch(`${apiBase}/staff/${staffId}/revoke-sessions`, { method: 'POST' }),
 		'Anmeldungen konnten nicht beendet werden'
 	);
+}
+
+
+/**
+ * Nächstes Fest vorbereiten: Bestellungen, Zahlungen und Mitteilungen des
+ * letzten Fests löschen, die komplette Einrichtung behalten.
+ *
+ * Der Server sichert vorher automatisch und lehnt ab, wenn keine Sicherung
+ * eingerichtet ist -- diese Aktion vernichtet die Abrechnungsgrundlage eines
+ * ganzen Fests.
+ */
+export interface NaechstesFestErgebnis {
+	ok: boolean;
+	gesichertAls: string | null;
+	geloescht: { bestellungen: number; zahlungen: number; mitteilungen: number };
+}
+
+export async function naechstesFestVorbereiten(): Promise<NaechstesFestErgebnis> {
+	// 60s statt der üblichen 15: Der Server legt vorher eine vollständige
+	// Sicherung an, und die dauert bei einem gewachsenen Datenbestand.
+	const res = await fetchWithTimeout(`${apiBase}/naechstes-fest`, { method: 'POST' }, 60000);
+	if (!res.ok) {
+		// Die Server-Meldung ist hier die eigentliche Information ("keine
+		// Sicherung eingerichtet", "Sicherung fehlgeschlagen") -- ein
+		// generisches "fehlgeschlagen (409)" würde den Grund verschlucken.
+		const body = (await res.json().catch(() => null)) as { message?: string } | null;
+		throw new Error(body?.message ?? `Vorbereiten fehlgeschlagen (${res.status})`);
+	}
+	return (await res.json()) as NaechstesFestErgebnis;
 }
