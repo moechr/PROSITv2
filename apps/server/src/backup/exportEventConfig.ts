@@ -31,6 +31,14 @@ export interface EventConfigPayload {
 		price: number;
 		stock: number | null;
 		isPseudo: boolean;
+		/**
+		 * Zusammenstellbares Getränk (Migration 0037). MUSS mit exportiert
+		 * werden: `ingredientNames` bedeutet je nach diesem Flag etwas anderes
+		 * (festes Rezept vs. Auswahlliste) -- ohne das Flag käme ein Mixgetränk
+		 * beim Import als normales Kombigericht zurück, mit den Zutaten als
+		 * festem Rezept.
+		 */
+		isMixable: boolean;
 		stationName: string | null;
 		ingredientNames: string[];
 	}[];
@@ -79,7 +87,8 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				price: string;
 				stock: number | null;
 				is_pseudo: boolean;
-			}>('select id, name, category_id, price, stock, is_pseudo from products where event_id = $1 order by sort_order, name', [
+				is_mixable: boolean;
+			}>('select id, name, category_id, price, stock, is_pseudo, is_mixable from products where event_id = $1 order by sort_order, name', [
 				eventId
 			]),
 			pool.query<{ product_id: string; ingredient_id: string }>(
@@ -163,6 +172,7 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 			price: Number(p.price),
 			stock: p.stock,
 			isPseudo: p.is_pseudo,
+			isMixable: p.is_mixable,
 			stationName: (() => {
 				const stationId = stationIdByProductId.get(p.id);
 				return stationId ? (stationNameById.get(stationId) ?? null) : null;

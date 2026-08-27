@@ -136,6 +136,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			price: 7.5,
 			stock: null,
 			isPseudo: false,
+			isMixable: false,
 			stationName: 'Küche',
 			ingredientNames: ['Currywurst']
 		});
@@ -146,6 +147,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			price: 0,
 			stock: 8,
 			isPseudo: true,
+			isMixable: false,
 			stationName: null,
 			ingredientNames: []
 		});
@@ -217,5 +219,42 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 		);
 		expect(rows[0].table_entry_mode).toBe('nummer');
 		await pool.query("update events set table_entry_mode = 'liste' where id = $1", [eventId]);
+	});
+	it('nimmt das Mixgetränk-Kennzeichen mit -- sonst kommt es als Kombigericht zurück', async () => {
+		/**
+		 * Genau wie beim Tischauswahl-Modus darüber merkt der allgemeine
+		 * Roundtrip-Test das nicht: Alle Seed-Produkte stehen auf
+		 * `is_mixable = false`, und "ganz vergessen" sieht dann genauso aus wie
+		 * "korrekt übertragen".
+		 *
+		 * Real aufgefallen (2026-08-27) beim Planen des Konfigurations-Ausrollens:
+		 * Der Export kannte `isPseudo`, aber nicht `isMixable` (Migration 0037).
+		 * Ein Export als "Startpunkt fürs nächste Fest" hätte jedes Mixgetränk
+		 * stillschweigend in ein normales Kombigericht verwandelt -- inklusive
+		 * Bedeutungswechsel der Zutatenliste: aus der Auswahlliste wäre ein
+		 * festes Rezept geworden.
+		 */
+		await pool.query("update products set is_mixable = true where event_id = $1 and name = 'Currywurst mit Pommes'", [
+			eventId
+		]);
+		const gesichert = await exportEventConfig(pool, eventId);
+		expect(gesichert!.products.find((p) => p.name === 'Currywurst mit Pommes')!.isMixable).toBe(true);
+
+		await pool.query("update products set is_mixable = false where event_id = $1", [eventId]);
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await importEventConfig(client, eventId, gesichert!);
+			await client.query('commit');
+		} finally {
+			client.release();
+		}
+
+		const { rows } = await pool.query<{ is_mixable: boolean }>(
+			"select is_mixable from products where event_id = $1 and name = 'Currywurst mit Pommes'",
+			[eventId]
+		);
+		expect(rows[0].is_mixable, 'Mixgetränk kam als normales Produkt zurück').toBe(true);
+		await pool.query('update products set is_mixable = false where event_id = $1', [eventId]);
 	});
 });

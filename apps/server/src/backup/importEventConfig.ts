@@ -49,6 +49,13 @@ export const importEventConfigSchema = z.object({
 			price: z.number().min(0),
 			stock: z.number().int().nullable(),
 			isPseudo: z.boolean(),
+			/**
+			 * Migration 0037. `.default(false)` statt Pflichtfeld: Eine Datei aus
+			 * einer älteren Fassung kennt das Feld nicht und soll trotzdem
+			 * importierbar bleiben -- ohne Mixgetränke ist `false` dort ohnehin
+			 * die richtige Antwort.
+			 */
+			isMixable: z.boolean().default(false),
 			stationName: z.string().nullable(),
 			ingredientNames: z.array(z.string())
 		})
@@ -221,8 +228,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 		const {
 			rows: [row]
 		} = await client.query<{ id: string }>(
-			'insert into products (event_id, name, category_id, price, stock, is_pseudo, sort_order) values ($1, $2, $3, $4, $5, $6, $7) returning id',
-			[eventId, p.name, categoryId, p.price, p.stock, p.isPseudo, index]
+			'insert into products (event_id, name, category_id, price, stock, is_pseudo, is_mixable, sort_order) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id',
+			[eventId, p.name, categoryId, p.price, p.stock, p.isPseudo, p.isMixable ?? false, index]
 		);
 		productIdByName.set(p.name, row.id);
 	}
