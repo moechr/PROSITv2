@@ -149,7 +149,11 @@ const NUR_VERWALTUNG: RegExp[] = [
 	/^\/backup-status$/,
 	/^\/backup-now$/,
 	/^\/naechstes-fest$/,
-	/^\/devices$/,
+	// Präfix, nicht nur `/devices`: Auch das Zuweisen einer Ausgabestelle an
+	// ein Gerät (`PUT /devices/:id/role`) ist Einrichtung, keine Bedienung.
+	// Das LESEN der eigenen Zuweisung bleibt davon unberührt -- es ist gar
+	// nicht erst anmeldepflichtig (siehe GESCHUETZTE_LESEZUGRIFFE).
+	/^\/devices/,
 	/^\/reports/,
 	/^\/demo\//
 ];

@@ -536,6 +536,16 @@ Ein Gerät wechselt von selbst auf **weg**, wenn es ausgeht oder das WLAN verlie
 noch eine Weile mit Zeitstempel stehen. Praktisch für die Frage: „Hängt das Tablet an Tisch 12 noch
 drin?"
 
+**Feste Ausgabestelle.** Unter jedem Gerät steht eine Auswahl **Feste Ausgabestelle**. Wählst du dort
+eine aus, öffnet dieses Gerät sie beim nächsten Start von selbst — beim Aufbau musst du also nicht an
+jedem Display durch die Liste tippen. Der Weg über die Liste bleibt: Menü → **Ausgabe** zeigt sie
+weiterhin, etwa wenn ein Gerät kurzfristig woanders einspringt.
+
+Zugeordnete Geräte, die gerade **nicht** verbunden sind, stehen weiter unten unter **Zugeordnet, aber
+nicht da**. Das ist beim Aufbau die eigentliche Checkliste: Was dort steht, fehlt noch.
+
+Die Zuordnungen gehören zum **Festprofil** (Verwaltung → Sicherung) und ziehen mit ans nächste Fest.
+
 ### Personal
 
 Wer mitarbeitet und was diese Person darf: die **Rolle** schlägt beim Anmelden nur die Startansicht

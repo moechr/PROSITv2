@@ -50,6 +50,10 @@ export async function buildApp() {
 	// zuerst registrierten Match ab und lässt PATCH weg — der Browser blockt dann
 	// den eigentlichen Request nach einem scheinbar erfolgreichen Preflight (204),
 	// ganz ohne Fehler im Server-Log, weil er nie ankommt.
+	// **Diese Liste muss mit JEDEM neuen Verb wachsen.** Genau das ist beim
+	// ersten PUT der Anwendung (Geräte-Zuordnung, events.ts) wieder passiert:
+	// Server und Test über `app.inject()` waren grün, im Browser scheiterte
+	// die Anfrage vor dem Absenden -- gefunden erst im e2e-Test.
 	// exposedHeaders ebenso explizit nötig: ohne das landet ein eigener
 	// Response-Header (hier X-Finished-History-Hours/-Limit, siehe
 	// orderStatus.ts) zwar in der Antwort, ist per Default-CORS-Verhalten
@@ -61,7 +65,7 @@ export async function buildApp() {
 	// zu scheitern -- aber eben nur mit generischem statt hilfreichem Namen).
 	await app.register(cors, {
 		origin: true,
-		methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+		methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
 		exposedHeaders: ['X-Finished-History-Hours', 'X-Finished-History-Limit', 'Content-Disposition']
 	});
 

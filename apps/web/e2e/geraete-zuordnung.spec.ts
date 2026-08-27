@@ -1,0 +1,88 @@
+import { expect, test } from './fixtures';
+
+/**
+ * Feste Geräte-Zuordnung (Ebene 11, Festprofil).
+ *
+ * Der Anlass ist der Aufbau: Bis hierher steckte die Ausgabestelle allein in
+ * der URL, also im Lesezeichen des jeweiligen Displays -- an jedem Gerät
+ * musste sie neu gewählt werden, und beim Umzug ans nächste Fest war sie weg.
+ *
+ * Geprüft wird das, was der Bediener tatsächlich sieht: In der Verwaltung eine
+ * Ausgabestelle zuweisen, danach öffnet dieses Gerät sie von selbst -- und der
+ * Weg über die Liste bleibt trotzdem erreichbar (sonst käme man nie mehr an
+ * eine andere Station).
+ */
+test('Ein zugeordnetes Gerät öffnet seine Ausgabestelle von selbst', async ({ page, browser, request }) => {
+	const { stations } = await request.get('http://localhost:3000/stations').then((r) => r.json());
+	const station = stations[0];
+	expect(station, 'keine Ausgabestelle im Seed -- Dev-DB prüfen').toBeTruthy();
+
+	// Eigener Kontext = eigene Geräte-Kennung (sie hängt am Browser-Speicher).
+	const zweitesGeraet = await browser.newContext();
+	const tablet = await zweitesGeraet.newPage();
+	try {
+		await tablet.goto('/');
+		await tablet.getByLabel('Personal').selectOption({ label: 'Heino' });
+		await tablet.getByLabel('Ansicht').selectOption({ label: 'Ausgabestelle' });
+		await tablet.getByRole('button', { name: 'Einloggen' }).click();
+		// Ohne Zuordnung landet es wie bisher in der Auswahlliste.
+		await tablet.waitForURL('**/station');
+		await expect(tablet.getByRole('heading', { name: 'Ausgabestelle wählen' })).toBeVisible();
+
+		// In der Verwaltung zuweisen -- über die Oberfläche, nicht per API:
+		// Genau dieser Handgriff soll beim Aufbau funktionieren.
+		await page.goto('/');
+		await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+		await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
+		await page.getByRole('button', { name: 'Einloggen' }).click();
+		await page.waitForURL('**/verwaltung');
+		await page.goto('/verwaltung/geraete');
+
+		// Über die Geräte-Kennung statt über den Namen: In der geteilten
+		// Entwicklungs-Datenbank steht aus früheren Läufen noch mehr als ein
+		// Gerät namens "Heino" in der Liste, und dann würde die Zuordnung am
+		// falschen gesetzt -- der Test sähe grün aus, ohne etwas zu prüfen.
+		const geraeteId = await tablet.evaluate(() => localStorage.getItem('prosit-device-id'));
+		const zeile = page.locator(`.devices li[data-geraet="${geraeteId}"]`);
+		await expect(zeile).toBeVisible({ timeout: 15000 });
+		await zeile.getByRole('combobox').selectOption({ label: station.name });
+		// Serverseitig prüfen, nicht im Auswahlfeld: Dessen Wert setzt der
+		// Browser schon beim Antippen -- die Prüfung wäre grün, auch wenn das
+		// Speichern fehlschlägt.
+		await expect
+			.poll(
+				async () =>
+					(await request.get(`http://localhost:3000/devices/${geraeteId}/role`).then((r) => r.json())).role
+						?.stationId,
+				{ timeout: 15000 }
+			)
+			.toBe(station.id);
+
+		// Jetzt der eigentliche Punkt: Das Display wird eingeschaltet und ist
+		// ohne einen einzigen Tipper in seiner Ausgabestelle.
+		await tablet.goto('/station');
+		await tablet.waitForURL(`**/station/${station.id}`, { timeout: 15000 });
+
+		// Und der Weg zurück bleibt offen -- ein Sprung, der die Liste
+		// unerreichbar macht, wäre schlimmer als gar keiner.
+		await tablet.goto('/');
+		await tablet.getByLabel('Personal').selectOption({ label: 'Heino' });
+		await tablet.getByLabel('Ansicht').selectOption({ label: 'Ausgabestelle' });
+		await tablet.getByRole('button', { name: 'Einloggen' }).click();
+		await tablet.waitForURL('**/station');
+		// Negative Aussage ("es springt NICHT weg"), deshalb mit Wartezeit: Die
+		// Zuordnung wird asynchron geholt: Ohne die Pause wäre die Überschrift
+		// auch dann noch da, wenn der Sprung eine Zehntelsekunde später doch
+		// käme -- der Test sähe grün aus und prüfte nichts (genau so hat er
+		// beim ersten Versuch die entfernte Sperre durchgewunken).
+		await tablet.waitForTimeout(2000);
+		await expect(tablet).toHaveURL(/\/station$/);
+		await expect(tablet.getByRole('heading', { name: 'Ausgabestelle wählen' })).toBeVisible();
+	} finally {
+		// Aufräumen: Die Zuordnung ist geteilter Zustand und würde sonst
+		// nachfolgende Läufe beeinflussen.
+		const deviceId = await tablet.evaluate(() => localStorage.getItem('prosit-device-id')).catch(() => null);
+		if (deviceId) await request.delete(`http://localhost:3000/devices/${deviceId}/role`);
+		await zweitesGeraet.close();
+	}
+});

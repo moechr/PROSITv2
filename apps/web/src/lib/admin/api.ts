@@ -958,6 +958,17 @@ export interface AdminDevice {
 	zuletztGesehen: number;
 	online: boolean;
 	verbindungen: number;
+	/** Dauerhaft zugewiesene Ausgabestelle (Migration 0039), unabhängig davon, was das Gerät gerade offen hat. */
+	stationId: string | null;
+	/** Der bei der Zuweisung vergebene Name ("Küchen-Tablet") -- vom selbst gesetzten Gerätenamen getrennt. */
+	zugewiesenerName: string | null;
+}
+
+/** Ein zugeordnetes Gerät, das gerade NICHT verbunden ist -- beim Aufbau der wichtigere Teil der Liste. */
+export interface AdminDeviceZuordnung {
+	deviceId: string;
+	stationId: string | null;
+	name: string | null;
 }
 
 /**
@@ -965,10 +976,38 @@ export interface AdminDevice {
  * nicht aus einer Tabelle (Server: devices/registry.ts). Mit Zeitgrenze wie
  * die übrigen Aufrufe, an denen eine ganze Ansicht hängt.
  */
-export async function fetchDevices(): Promise<AdminDevice[]> {
+export async function fetchDevices(): Promise<{ devices: AdminDevice[]; zugeordnetOffline: AdminDeviceZuordnung[] }> {
 	const res = await ok(await fetchWithTimeout(`${apiBase}/devices`), 'Geräte konnten nicht geladen werden');
-	const data = (await res.json()) as { devices: AdminDevice[] };
-	return data.devices;
+	return (await res.json()) as { devices: AdminDevice[]; zugeordnetOffline: AdminDeviceZuordnung[] };
+}
+
+/**
+ * Ein Gerät dauerhaft einer Ausgabestelle zuweisen (Ebene 11, Festprofil).
+ *
+ * Der Gewinn zeigt sich beim Aufbau: Das Display holt sich seine Station
+ * danach selbst (`lib/deviceRole.ts`), statt dass an jedem Gerät jemand durch
+ * die Liste tippt -- und die Zuweisung zieht mit dem Festprofil ans nächste
+ * Fest um.
+ */
+export async function setDeviceRole(
+	deviceId: string,
+	zuweisung: { role: 'bedienung' | 'station' | 'kasse' | 'verwaltung'; stationId: string | null; name: string | null }
+): Promise<void> {
+	await ok(
+		await authFetch(`${apiBase}/devices/${encodeURIComponent(deviceId)}/role`, {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(zuweisung)
+		}),
+		'Zuordnung konnte nicht gespeichert werden'
+	);
+}
+
+export async function clearDeviceRole(deviceId: string): Promise<void> {
+	await ok(
+		await authFetch(`${apiBase}/devices/${encodeURIComponent(deviceId)}/role`, { method: 'DELETE' }),
+		'Zuordnung konnte nicht gelöst werden'
+	);
 }
 
 /**

@@ -1,5 +1,13 @@
 <script lang="ts">
-	import { fetchDevices, type AdminDevice } from '$lib/admin/api';
+	import {
+		clearDeviceRole,
+		fetchDevices,
+		fetchStationsAdmin,
+		setDeviceRole,
+		type AdminDevice,
+		type AdminDeviceZuordnung,
+		type AdminStation
+	} from '$lib/admin/api';
 	import Loading from '$lib/components/Loading.svelte';
 	import { deviceId, deviceName, setDeviceName } from '$lib/deviceId';
 	import { friendlyError } from '$lib/friendlyError';
@@ -30,12 +38,23 @@
 	};
 
 	let devices = $state<AdminDevice[]>([]);
+	/**
+	 * Zugeordnete Geräte, die gerade nicht verbunden sind. Beim Aufbau ist das
+	 * der wichtigere Teil der Liste ("das Küchen-Tablet fehlt noch") -- eine
+	 * Übersicht, die nur zeigt, was ohnehin schon läuft, hilft dabei nicht.
+	 */
+	let zugeordnetOffline = $state<AdminDeviceZuordnung[]>([]);
+	let stationen = $state<AdminStation[]>([]);
 	let error = $state<string | null>(null);
 	let geladen = $state(false);
+	/** Gerät, dessen Zuordnung gerade gespeichert wird -- sperrt nur dessen Auswahlfeld. */
+	let speichert = $state<string | null>(null);
 
 	async function load() {
 		try {
-			devices = await fetchDevices();
+			const daten = await fetchDevices();
+			devices = daten.devices;
+			zugeordnetOffline = daten.zugeordnetOffline;
 			error = null;
 		} catch (err) {
 			error = friendlyError(err, 'Geräte konnten nicht geladen werden');
@@ -44,7 +63,44 @@
 		}
 	}
 
+	async function stationenLaden() {
+		try {
+			stationen = await fetchStationsAdmin();
+		} catch {
+			// Ohne Stationsliste bleibt die Zuordnung eben ungenutzt -- die
+			// Übersicht selbst ist wichtiger und soll dafür nicht ausfallen.
+		}
+	}
+
+	/**
+	 * Zuordnung setzen oder lösen. Der Name kommt aus dem, was das Gerät über
+	 * sich sagt -- so steht in der Übersicht auch dann etwas Sprechendes, wenn
+	 * das Gerät gerade aus ist und niemand mehr weiß, welches "Gerät 4f2a" das
+	 * war.
+	 */
+	async function zuordnen(geraet: { id: string; name: string | null }, stationId: string) {
+		speichert = geraet.id;
+		try {
+			if (stationId) {
+				await setDeviceRole(geraet.id, { role: 'station', stationId, name: geraet.name });
+			} else {
+				await clearDeviceRole(geraet.id);
+			}
+			await load();
+			error = null;
+		} catch (err) {
+			error = friendlyError(err, 'Zuordnung konnte nicht gespeichert werden');
+		} finally {
+			speichert = null;
+		}
+	}
+
+	function stationsName(id: string | null): string {
+		return stationen.find((s) => s.id === id)?.name ?? 'unbekannte Ausgabestelle';
+	}
+
 	load();
+	stationenLaden();
 	// Ein Gerät, das gerade weggeht, meldet das über den Ereigniskanal --
 	// dazu ein ruhiger Takt als Netz für verpasste Ereignisse und für die
 	// mitlaufende "zuletzt gesehen"-Zeit.
@@ -87,6 +143,11 @@
 	Wer gerade mit dem Server verbunden ist. Die Liste entsteht aus den laufenden Verbindungen — ein Gerät verschwindet
 	von selbst, wenn es ausgeht oder das WLAN verliert, und bleibt danach noch eine Weile mit Zeitstempel stehen.
 </p>
+<p class="hint">
+	Ein Gerät kann fest einer Ausgabestelle zugeordnet werden. Es springt beim Öffnen dann direkt dorthin, statt dass
+	beim Aufbau an jedem Display jemand durch die Liste tippt — und die Zuordnung wandert mit dem Festprofil ans nächste
+	Fest mit. Die Liste bleibt jederzeit über das Menü erreichbar.
+</p>
 
 {#if error}
 	<p class="error">{error}</p>
@@ -98,35 +159,89 @@
 	<p class="summary">{onlineAnzahl} von {devices.length} {devices.length === 1 ? 'Gerät' : 'Geräten'} online.</p>
 	<ul class="devices">
 		{#each devices as geraet (geraet.id)}
-			<li class:offline={!geraet.online} class:eigenes={geraet.id === eigeneId}>
-				<span class="punkt" class:an={geraet.online} aria-hidden="true"></span>
-				<span class="haupt">
-					<span class="name">
-						{geraet.name ?? 'Ohne Namen'}
-						{#if geraet.id === eigeneId}<span class="marker">dieses Gerät</span>{/if}
+			<!-- Kennung am Element: Zwei Geräte können denselben Namen tragen
+			     (dieselbe Person meldet sich am Ersatztablet an) -- ohne sie
+			     ist eine Zeile nicht eindeutig benennbar, weder beim Suchen
+			     noch im Test. -->
+			<li data-geraet={geraet.id} class:offline={!geraet.online} class:eigenes={geraet.id === eigeneId}>
+				<div class="zeile">
+					<span class="punkt" class:an={geraet.online} aria-hidden="true"></span>
+					<span class="haupt">
+						<span class="name">
+							{geraet.name ?? geraet.zugewiesenerName ?? 'Ohne Namen'}
+							{#if geraet.id === eigeneId}<span class="marker">dieses Gerät</span>{/if}
+						</span>
+						<span class="meta">
+							{rollenLabel[geraet.rolle]}
+							{#if geraet.plattform}
+								· {geraet.plattform}
+							{/if}
+							{#if geraet.verbindungen > 1}
+								· {geraet.verbindungen} Fenster
+							{/if}
+							·
+							{#if geraet.online}
+								seit {dauer(jetzt - (geraet.verbundenSeit ?? jetzt))} verbunden
+							{:else}
+								zuletzt vor {dauer(jetzt - geraet.zuletztGesehen)}
+							{/if}
+						</span>
 					</span>
-					<span class="meta">
-						{rollenLabel[geraet.rolle]}
-						{#if geraet.plattform}
-							· {geraet.plattform}
-						{/if}
-						{#if geraet.verbindungen > 1}
-							· {geraet.verbindungen} Fenster
-						{/if}
-						·
-						{#if geraet.online}
-							seit {dauer(jetzt - (geraet.verbundenSeit ?? jetzt))} verbunden
-						{:else}
-							zuletzt vor {dauer(jetzt - geraet.zuletztGesehen)}
-						{/if}
-					</span>
-				</span>
-				<span class="status">{geraet.online ? 'online' : 'weg'}</span>
+					<span class="status">{geraet.online ? 'online' : 'weg'}</span>
+				</div>
+				{#if stationen.length > 0}
+					<label class="zuordnung">
+						<span>Feste Ausgabestelle</span>
+						<select
+							value={geraet.stationId ?? ''}
+							disabled={speichert === geraet.id}
+							onchange={(e) => zuordnen(geraet, e.currentTarget.value)}
+						>
+							<option value="">— keine —</option>
+							{#each stationen as station (station.id)}
+								<option value={station.id}>{station.name}</option>
+							{/each}
+						</select>
+					</label>
+				{/if}
 			</li>
 		{/each}
 	</ul>
 {:else}
 	<Loading />
+{/if}
+
+{#if zugeordnetOffline.length > 0}
+	<section class="fehlend">
+		<h3>Zugeordnet, aber nicht da</h3>
+		<p class="hint">
+			Diese Geräte haben eine feste Ausgabestelle, sind aber gerade nicht verbunden. Beim Aufbau ist das die
+			eigentliche Checkliste: Was hier steht, fehlt noch.
+		</p>
+		<!-- Eigene Klasse statt `.devices`: Das ist eine ANDERE Liste (was fehlt,
+		     nicht wer da ist). Über denselben Namen zählten Tests und Blick
+		     beides zusammen. -->
+		<ul class="zuordnungen">
+			{#each zugeordnetOffline as zuordnung (zuordnung.deviceId)}
+				<li class="offline">
+					<div class="zeile">
+						<span class="punkt" aria-hidden="true"></span>
+						<span class="haupt">
+							<span class="name">{zuordnung.name ?? 'Ohne Namen'}</span>
+							<span class="meta">{stationsName(zuordnung.stationId)}</span>
+						</span>
+						<button
+							class="loesen"
+							disabled={speichert === zuordnung.deviceId}
+							onclick={() => zuordnen({ id: zuordnung.deviceId, name: zuordnung.name }, '')}
+						>
+							Zuordnung lösen
+						</button>
+					</div>
+				</li>
+			{/each}
+		</ul>
+	</section>
 {/if}
 
 <section class="eigenes-geraet">
@@ -171,7 +286,8 @@
 		font-weight: 600;
 	}
 
-	.devices {
+	.devices,
+	.zuordnungen {
 		list-style: none;
 		margin: 0 0 var(--space-5);
 		padding: 0;
@@ -182,12 +298,59 @@
 
 	li {
 		display: flex;
-		align-items: center;
-		gap: var(--space-3);
+		flex-direction: column;
+		gap: var(--space-2);
 		padding: var(--space-3);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
 		background: var(--color-surface);
+	}
+
+	.zeile {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+	}
+
+	/* Zuordnung eine Zeile tiefer statt daneben: Auf einem Handy wäre die
+	   Auswahl neben Name und Status nicht mehr treffsicher zu tippen. */
+	.zuordnung {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
+	}
+
+	.zuordnung select {
+		flex: 1;
+		min-width: 0;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-2);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-bg);
+		color: var(--color-text);
+		font: inherit;
+	}
+
+	.loesen {
+		flex-shrink: 0;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+		font-size: 0.8rem;
+		cursor: pointer;
+	}
+
+	.fehlend {
+		border-top: 1px solid var(--color-border);
+		padding-top: var(--space-4);
+		margin-bottom: var(--space-5);
 	}
 
 	li.offline {

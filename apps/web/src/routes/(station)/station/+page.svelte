@@ -1,9 +1,11 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import ListRow from '$lib/components/ListRow.svelte';
 	import Loading from '$lib/components/Loading.svelte';
 	import { catalog } from '$lib/catalog.svelte';
+	import { deviceId } from '$lib/deviceId';
+	import { fetchDeviceRole } from '$lib/deviceRole';
 	import { SUPERVISION_STATION_ID } from '$lib/orderstate/api';
 
 	/**
@@ -14,6 +16,25 @@
 	 * Hintergrund ohnehin weiter (catalog.svelte.ts, Backoff), der Weg zurück
 	 * zur Anmeldung muss aber sichtbar sein.
 	 */
+
+	/**
+	 * Feste Zuordnung (Ebene 11, Festprofil): Hat die Verwaltung diesem Gerät
+	 * eine Ausgabestelle zugewiesen, geht es beim Öffnen direkt dorthin.
+	 *
+	 * **Nur beim Öffnen der App** (`type === 'enter'`), nicht bei jedem
+	 * Aufrufen dieser Seite -- sonst käme man über Menü → Ausgabe nie mehr an
+	 * die Liste, weil der Sprung sofort wieder zurückschösse. Damit gilt
+	 * dieselbe Linie wie beim Tischauswahl-Modus: Der andere Weg bleibt
+	 * erreichbar.
+	 */
+	let sprungGeprueft = $state(false);
+
+	afterNavigate(async (nav) => {
+		if (nav.type !== 'enter' || sprungGeprueft) return;
+		sprungGeprueft = true;
+		const zuordnung = await fetchDeviceRole(deviceId());
+		if (zuordnung?.stationId) await goto(`/station/${zuordnung.stationId}`, { replaceState: true });
+	});
 </script>
 
 <header class="topbar">
