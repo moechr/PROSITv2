@@ -266,7 +266,9 @@
 
 <header class="topbar">
 	<AppMenuButton />
-	<h1>Meine Bestellungen</h1>
+	<!-- Gekürzt von "Meine Bestellungen" (hands-on gewünscht, 2026-08-29,
+	     siehe Kommentar am Bottom-Nav-Knopf in +layout.svelte). -->
+	<h1>Bestellungen</h1>
 </header>
 
 <!-- Legende: dieselben Zeichen wie am Bottom-Nav-Knopf, hier mit Kurztext

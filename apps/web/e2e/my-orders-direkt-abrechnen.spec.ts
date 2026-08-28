@@ -33,7 +33,7 @@ test('Aus "Meine Bestellungen" direkt in den Zahldialog des Tisches', async ({ p
 	await page.getByRole('button', { name: 'Warenkorb' }).click();
 	await page.getByRole('button', { name: 'Bestellung senden' }).click();
 
-	await page.getByRole('link', { name: /Meine Bestellungen/ }).click();
+	await page.getByRole('link', { name: /Bestellungen/ }).click();
 	await page.waitForURL('**/my-orders');
 
 	// Der Tisch taucht mit seinem offenen Betrag auf ...

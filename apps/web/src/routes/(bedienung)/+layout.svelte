@@ -65,7 +65,13 @@
 	<nav class="bottom-nav">
 		<a href="/tables" class:active={$page.url.pathname.startsWith('/tables')}><span class="label">Tische</span></a>
 		<a href="/my-orders" class:active={$page.url.pathname === '/my-orders'}>
-			<span class="label">Meine Bestellungen</span>
+			<!-- Gekürzt von "Meine Bestellungen" (hands-on gewünscht, 2026-08-29:
+			     "aus meine Bestellungen einfach nur Bestellungen machen, damit
+			     der Button schmal werden kann ich möchte die displayfläche nicht
+			     vergeuden") -- der Knopf ist ja bereits als "meine" erkennbar:
+			     angemeldet ist immer nur eine Person, die Seite zeigt ohnehin nur
+			     ihre eigenen Bestellungen. -->
+			<span class="label">Bestellungen</span>
 			{#if irgendeinIcon}
 				<!-- Eigene Zeile UNTER dem Namen (nicht daneben schwebend) -- eine
 				     seitliche Platzierung neben dem ohnehin schon zweizeilig

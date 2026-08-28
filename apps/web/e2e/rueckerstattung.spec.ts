@@ -73,7 +73,7 @@ test('Meine Bestellungen führt die offene Rückgabe mit Betrag und lässt sie a
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
-	await page.getByRole('link', { name: /Meine Bestellungen/ }).click();
+	await page.getByRole('link', { name: /Bestellungen/ }).click();
 	await page.waitForURL(/\/my-orders/);
 
 	const kasten = page.locator('.refunds');

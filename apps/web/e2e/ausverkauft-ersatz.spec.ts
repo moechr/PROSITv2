@@ -171,7 +171,7 @@ test('Meine Bestellungen warnt deutlich, dass die Bestellung überarbeitet werde
 	// Bewusst NICHT lösen -- genau der Fall, für den die Warnung da ist.
 	await page.getByRole('button', { name: 'Später entscheiden' }).click();
 
-	await page.getByRole('link', { name: /Meine Bestellungen/ }).click();
+	await page.getByRole('link', { name: /Bestellungen/ }).click();
 	await page.waitForURL(/\/my-orders/);
 
 	await expect(page.getByText(/muss überarbeitet werden/)).toBeVisible({ timeout: 10000 });

@@ -98,7 +98,7 @@
 			     Warnung in "Meine Bestellungen" stehen, bis jemand entscheidet. -->
 			<button class="ack" onclick={acknowledge}>Später entscheiden</button>
 		</div>
-		<p class="footnote">Ungelöste Fälle stehen weiter unter „Meine Bestellungen“.</p>
+		<p class="footnote">Ungelöste Fälle stehen weiter unter „Bestellungen“.</p>
 	</div>
 {/if}
 

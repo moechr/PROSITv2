@@ -39,7 +39,7 @@ test('Eine frische Bestellung erscheint in der Legende als "in Zubereitung"', as
 	await page.getByRole('button', { name: 'Warenkorb' }).click();
 	await page.getByRole('button', { name: 'Bestellung senden' }).click();
 
-	await page.getByRole('link', { name: /Meine Bestellungen/ }).click();
+	await page.getByRole('link', { name: /Bestellungen/ }).click();
 	await page.waitForURL(/\/my-orders/);
 
 	// Die Legende steht VOR der Verlaufsliste -- kein `.history`-Scope, sonst

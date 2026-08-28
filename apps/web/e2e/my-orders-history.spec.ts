@@ -25,7 +25,7 @@ test('Abgeschickte Bestellung erscheint im Verlauf von "Meine Bestellungen" und 
 	await page.getByRole('button', { name: 'Warenkorb' }).click();
 	await page.getByRole('button', { name: 'Bestellung senden' }).click();
 
-	await page.getByRole('link', { name: /Meine Bestellungen/ }).click();
+	await page.getByRole('link', { name: /Bestellungen/ }).click();
 	await page.waitForURL(/\/my-orders/);
 
 	// .order scoped statt .history direkt: der neue Tisch-Filter (<select>)
