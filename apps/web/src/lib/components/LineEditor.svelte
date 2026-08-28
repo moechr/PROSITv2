@@ -73,7 +73,7 @@
 		// + von 1 auf 2 erhöhen und dabei abspalten), nicht mehr nur "wie
 		// viele werden abgespalten" (siehe cart.ts).
 		const scope = splitOne ? 'one' : 'all';
-		noteMemory.remember(note);
+		noteMemory.remember(note, line.productId);
 		onApply({ qty, note: note.trim(), priceOverride: parsed }, scope);
 		onClose();
 	}
@@ -131,9 +131,9 @@
 		<input type="text" bind:value={note} placeholder="Sonderwunsch eintippen" />
 	</label>
 
-	{#if noteMemory.recent.length > 0}
+	{#if noteMemory.recentFor(line.productId).length > 0}
 		<div class="note-chips">
-			{#each noteMemory.recent as suggestion (suggestion)}
+			{#each noteMemory.recentFor(line.productId) as suggestion (suggestion)}
 				<button class="note-chip" onclick={() => (note = suggestion)}>{suggestion}</button>
 			{/each}
 		</div>

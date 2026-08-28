@@ -59,7 +59,7 @@
 			return;
 		}
 		priceError = '';
-		noteMemory.remember(note);
+		noteMemory.remember(note, line.productId);
 		onApply({ note: note.trim() || null, priceOverride: parsed });
 		onClose();
 	}
@@ -80,9 +80,9 @@
 		<input type="text" bind:value={note} placeholder="z. B. ohne Zwiebeln" />
 	</label>
 
-	{#if noteMemory.recent.length > 0}
+	{#if noteMemory.recentFor(line.productId).length > 0}
 		<div class="note-chips">
-			{#each noteMemory.recent as suggestion (suggestion)}
+			{#each noteMemory.recentFor(line.productId) as suggestion (suggestion)}
 				<button class="note-chip" onclick={() => (note = suggestion)}>{suggestion}</button>
 			{/each}
 		</div>

@@ -57,7 +57,7 @@
 	function bestaetigen() {
 		if (!darfBestaetigen) return;
 		const sauber = note.trim();
-		if (sauber !== '') noteMemory.remember(sauber);
+		if (sauber !== '') noteMemory.remember(sauber, product.id);
 		onConfirm(gewaehlt, sauber);
 	}
 </script>
@@ -104,9 +104,9 @@
 		<span>Zusatz (frei)</span>
 		<input bind:value={note} placeholder="z. B. wenig Eis, extra Limette" />
 	</label>
-	{#if noteMemory.recent.length > 0}
+	{#if noteMemory.recentFor(product.id).length > 0}
 		<div class="suggestions">
-			{#each noteMemory.recent as vorschlag (vorschlag)}
+			{#each noteMemory.recentFor(product.id) as vorschlag (vorschlag)}
 				<button class="suggestion" onclick={() => (note = vorschlag)}>{vorschlag}</button>
 			{/each}
 		</div>
