@@ -1011,6 +1011,88 @@ export async function clearDeviceRole(deviceId: string): Promise<void> {
 }
 
 /**
+ * Auto-Provisionierung (Ebene 11, Server: routes/provisioning.ts).
+ *
+ * Ein Geräteprofil beschreibt eine MASCHINE, bevor sie existiert -- am
+ * Hostnamen, nicht an der Browser-Kennung aus `AdminDevice` oben (die
+ * entsteht erst, wenn jemand am Gerät die App öffnet). Auf der Werkbank
+ * vorbereitet, holt sich eine frisch aufgesetzte Kiste ihr Profil beim
+ * Einrichtungsskript selbst ab.
+ */
+export interface AdminDeviceProfilePrinter {
+	printInstanceId: string;
+	printerName: string;
+	target: string;
+	autoCreate: boolean;
+}
+
+export interface AdminDeviceProfile {
+	hostname: string;
+	role: 'bedienung' | 'station' | 'kasse' | 'verwaltung';
+	stationId: string | null;
+	agentEnabled: boolean;
+	label: string | null;
+	staffId: string | null;
+	provisionedAt: number | null;
+	printers: AdminDeviceProfilePrinter[];
+}
+
+export async function fetchDeviceProfiles(): Promise<{ profiles: AdminDeviceProfile[]; provisioningUntil: number | null }> {
+	const res = await ok(
+		await authFetch(`${apiBase}/device-profiles`),
+		'Geräteprofile konnten nicht geladen werden'
+	);
+	return (await res.json()) as { profiles: AdminDeviceProfile[]; provisioningUntil: number | null };
+}
+
+export type DeviceProfileInput = Omit<AdminDeviceProfile, 'provisionedAt'>;
+
+export async function saveDeviceProfile(input: DeviceProfileInput): Promise<void> {
+	await ok(
+		await authFetch(`${apiBase}/device-profiles/${encodeURIComponent(input.hostname)}`, {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				role: input.role,
+				stationId: input.stationId,
+				agentEnabled: input.agentEnabled,
+				label: input.label,
+				staffId: input.staffId,
+				printers: input.printers.map((p) => ({
+					printInstanceId: p.printInstanceId,
+					target: p.target,
+					autoCreate: p.autoCreate
+				}))
+			})
+		}),
+		'Geräteprofil konnte nicht gespeichert werden'
+	);
+}
+
+export async function deleteDeviceProfile(hostname: string): Promise<void> {
+	await ok(
+		await authFetch(`${apiBase}/device-profiles/${encodeURIComponent(hostname)}`, { method: 'DELETE' }),
+		'Geräteprofil konnte nicht gelöscht werden'
+	);
+}
+
+/**
+ * Aufbaufenster öffnen (Minuten > 0) oder sofort schließen (0). Läuft von
+ * selbst ab -- kein Dauerschalter, den man vergisst offen zu lassen.
+ */
+export async function setProvisioningWindow(minutes: number): Promise<{ provisioningUntil: number | null }> {
+	const res = await ok(
+		await authFetch(`${apiBase}/provisioning-window`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ minutes })
+		}),
+		'Aufbaufenster konnte nicht geändert werden'
+	);
+	return (await res.json()) as { provisioningUntil: number | null };
+}
+
+/**
  * Zustand der automatischen Datensicherung (Ebene 11, Server:
  * backup/scheduledBackup.ts).
  *

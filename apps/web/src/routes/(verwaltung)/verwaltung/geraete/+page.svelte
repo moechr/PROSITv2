@@ -1,12 +1,22 @@
 <script lang="ts">
+	import { apiBase } from '$lib/api';
 	import {
 		clearDeviceRole,
+		deleteDeviceProfile,
 		fetchDevices,
+		fetchDeviceProfiles,
+		fetchPrintInstances,
+		fetchStaff,
 		fetchStationsAdmin,
+		saveDeviceProfile,
 		setDeviceRole,
+		setProvisioningWindow,
 		type AdminDevice,
+		type AdminDeviceProfile,
 		type AdminDeviceZuordnung,
-		type AdminStation
+		type AdminStaff,
+		type AdminStation,
+		type PrintInstance
 	} from '$lib/admin/api';
 	import Loading from '$lib/components/Loading.svelte';
 	import { deviceId, deviceName, setDeviceName } from '$lib/deviceId';
@@ -136,6 +146,166 @@
 	}
 
 	let onlineAnzahl = $derived(devices.filter((g) => g.online).length);
+
+	/**
+	 * Auto-Provisionierung (Ebene 11, hands-on gewünscht 2026-08-27: "ich
+	 * dachte eher an eine autoprovisionierung des kompletten station ...
+	 * auch die drucker sollen automatisch eingerichtet und zugewiesen
+	 * werden, auch ob der agent auf einer station aktiviert werden soll").
+	 *
+	 * Anders als die Zuordnung oben (Browser-Kennung, entsteht erst am
+	 * Gerät) beschreibt ein Geräteprofil eine MASCHINE am Hostnamen -- vor
+	 * ihrer ersten Anmeldung, auf der Werkbank vorbereitbar. Das
+	 * Einrichtungsskript holt es sich selbst ab, siehe
+	 * apps/server/src/provisioning/setupScript.ts.
+	 */
+	let profile = $state<AdminDeviceProfile[]>([]);
+	let provisioningUntil = $state<number | null>(null);
+	let printInstances = $state<PrintInstance[]>([]);
+	let staff = $state<AdminStaff[]>([]);
+	let profilFehler = $state<string | null>(null);
+	let profilGeladen = $state(false);
+
+	async function profileLaden() {
+		try {
+			const daten = await fetchDeviceProfiles();
+			profile = daten.profiles;
+			provisioningUntil = daten.provisioningUntil;
+			profilFehler = null;
+		} catch (err) {
+			profilFehler = friendlyError(err, 'Geräteprofile konnten nicht geladen werden');
+		} finally {
+			profilGeladen = true;
+		}
+	}
+
+	async function begleitdatenLaden() {
+		try {
+			[printInstances, staff] = await Promise.all([fetchPrintInstances(), fetchStaff()]);
+		} catch {
+			// Die Profilliste selbst bleibt trotzdem nutzbar -- Drucker- und
+			// Personalauswahl im Formular sind dann eben leer, statt die ganze
+			// Seite auszuschlagen.
+		}
+	}
+
+	profileLaden();
+	begleitdatenLaden();
+
+	let fensterAendertSich = $state(false);
+
+	async function fensterOeffnen(minuten: number) {
+		fensterAendertSich = true;
+		try {
+			const res = await setProvisioningWindow(minuten);
+			provisioningUntil = res.provisioningUntil;
+			profilFehler = null;
+		} catch (err) {
+			profilFehler = friendlyError(err, 'Aufbaufenster konnte nicht geändert werden');
+		} finally {
+			fensterAendertSich = false;
+		}
+	}
+
+	let restMinuten = $derived(
+		provisioningUntil !== null ? Math.max(0, Math.round((provisioningUntil - jetzt) / 60000)) : 0
+	);
+	// Selbst nachziehen, wenn die Zeit lokal abläuft -- sonst stünde "offen"
+	// noch minutenlang da, obwohl der Server längst wieder ablehnt.
+	$effect(() => {
+		if (provisioningUntil !== null && provisioningUntil <= jetzt) provisioningUntil = null;
+	});
+
+	type ProfilEntwurf = Omit<AdminDeviceProfile, 'provisionedAt'>;
+
+	function leererEntwurf(): ProfilEntwurf {
+		return { hostname: '', role: 'station', stationId: null, agentEnabled: false, label: null, staffId: null, printers: [] };
+	}
+
+	let bearbeitet = $state<ProfilEntwurf | null>(null);
+	/** Ob gerade ein bestehendes Profil bearbeitet wird -- dann ist der Hostname fest (er ist der Schlüssel). */
+	let bearbeitetIstNeu = $state(false);
+	let profilSpeichert = $state(false);
+	let profilLoescht = $state<string | null>(null);
+
+	function neuesProfil() {
+		bearbeitet = leererEntwurf();
+		bearbeitetIstNeu = true;
+	}
+
+	function profilBearbeiten(p: AdminDeviceProfile) {
+		bearbeitet = { ...p, printers: p.printers.map((d) => ({ ...d })) };
+		bearbeitetIstNeu = false;
+	}
+
+	function bearbeitungAbbrechen() {
+		bearbeitet = null;
+	}
+
+	function druckerHinzufuegen() {
+		if (!bearbeitet) return;
+		const erster = printInstances[0];
+		bearbeitet.printers = [
+			...bearbeitet.printers,
+			{ printInstanceId: erster?.id ?? '', printerName: erster?.name ?? '', target: '', autoCreate: erster?.transport === 'network' }
+		];
+	}
+
+	function druckerEntfernen(index: number) {
+		if (!bearbeitet) return;
+		bearbeitet.printers = bearbeitet.printers.filter((_, i) => i !== index);
+	}
+
+	async function profilSpeichern() {
+		if (!bearbeitet) return;
+		if (!bearbeitet.hostname.trim()) {
+			profilFehler = 'Bitte einen Hostnamen angeben.';
+			return;
+		}
+		profilSpeichert = true;
+		try {
+			await saveDeviceProfile({ ...bearbeitet, hostname: bearbeitet.hostname.trim().toLowerCase() });
+			bearbeitet = null;
+			await profileLaden();
+			profilFehler = null;
+		} catch (err) {
+			profilFehler = friendlyError(err, 'Geräteprofil konnte nicht gespeichert werden');
+		} finally {
+			profilSpeichert = false;
+		}
+	}
+
+	async function profilLoeschen(hostname: string) {
+		profilLoescht = hostname;
+		try {
+			await deleteDeviceProfile(hostname);
+			await profileLaden();
+			profilFehler = null;
+		} catch (err) {
+			profilFehler = friendlyError(err, 'Geräteprofil konnte nicht gelöscht werden');
+		} finally {
+			profilLoescht = null;
+		}
+	}
+
+	const rollenLabelProfil: Record<AdminDeviceProfile['role'], string> = {
+		bedienung: 'Bedienung',
+		station: 'Ausgabestelle',
+		kasse: 'POS-Kasse',
+		verwaltung: 'Verwaltung'
+	};
+
+	function stationsNameProfil(id: string | null): string {
+		return stationen.find((s) => s.id === id)?.name ?? '–';
+	}
+
+	function staffName(id: string | null): string | null {
+		return staff.find((p) => p.id === id)?.name ?? null;
+	}
+
+	function zeitpunkt(ms: number): string {
+		return new Date(ms).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+	}
 </script>
 
 <h2>Geräte</h2>
@@ -244,6 +414,205 @@
 		</ul>
 	</section>
 {/if}
+
+<section class="provisionierung">
+	<h3>Auto-Provisionierung</h3>
+	<p class="hint">
+		Für Maschinen, die es noch gar nicht gibt: Ein Geräteprofil legt am Hostnamen fest, was eine frisch aufgesetzte
+		Station werden soll — Ansicht, Ausgabestelle, ob dort ein Druck-Agent läuft und welche Drucker er bedient. Vor Ort
+		reicht dann ein einziger Befehl.
+	</p>
+
+	<div class="aufbaufenster" class:offen={provisioningUntil !== null}>
+		{#if provisioningUntil !== null}
+			<p>
+				<strong>Aufbaumodus offen</strong> — noch {restMinuten} min (bis {zeitpunkt(provisioningUntil)}). In dieser Zeit
+				holt sich jede angefragte Maschine ihr Profil, auch ohne Anmeldung.
+			</p>
+			<button onclick={() => fensterOeffnen(0)} disabled={fensterAendertSich}>Jetzt schließen</button>
+		{:else}
+			<p>Aufbaumodus ist geschlossen. Ohne ihn liefert der Server keine Profile aus.</p>
+			<div class="knopfreihe">
+				<button onclick={() => fensterOeffnen(60)} disabled={fensterAendertSich}>1 Stunde öffnen</button>
+				<button onclick={() => fensterOeffnen(240)} disabled={fensterAendertSich}>4 Stunden öffnen</button>
+			</div>
+		{/if}
+	</div>
+
+	{#if profilFehler}
+		<p class="error">{profilFehler}</p>
+	{/if}
+
+	{#if profilGeladen && profile.length === 0 && !bearbeitet}
+		<p class="empty">Noch kein Geräteprofil angelegt.</p>
+	{:else if profile.length > 0}
+		<ul class="profile">
+			{#each profile as p (p.hostname)}
+				<li>
+					<div class="zeile">
+						<span class="haupt">
+							<span class="name">
+								{p.label || p.hostname}
+								{#if p.label}<span class="meta">({p.hostname})</span>{/if}
+							</span>
+							<span class="meta">
+								{rollenLabelProfil[p.role]}
+								{#if p.role === 'station'}
+									→ {stationsNameProfil(p.stationId)}
+								{/if}
+								{#if p.agentEnabled}
+									· Druck-Agent ({p.printers.length}
+									{p.printers.length === 1 ? 'Drucker' : 'Drucker'})
+								{/if}
+								{#if staffName(p.staffId)}
+									· Auto-Login: {staffName(p.staffId)}
+								{/if}
+							</span>
+							<span class="meta">
+								{#if p.provisionedAt}
+									eingerichtet {zeitpunkt(p.provisionedAt)}
+								{:else}
+									noch nicht abgeholt
+								{/if}
+							</span>
+						</span>
+						<div class="knopfreihe">
+							<button onclick={() => profilBearbeiten(p)}>Bearbeiten</button>
+							<button class="loesen" disabled={profilLoescht === p.hostname} onclick={() => profilLoeschen(p.hostname)}>
+								Löschen
+							</button>
+						</div>
+					</div>
+				</li>
+			{/each}
+		</ul>
+	{:else if !profilGeladen}
+		<Loading inset />
+	{/if}
+
+	{#if bearbeitet}
+		<form class="profil-formular" onsubmit={(e) => { e.preventDefault(); profilSpeichern(); }}>
+			<h4>{bearbeitetIstNeu ? 'Neues Geräteprofil' : `Profil „${bearbeitet.hostname}“`}</h4>
+
+			<label class="feld">
+				<span>Hostname</span>
+				<input
+					type="text"
+					bind:value={bearbeitet.hostname}
+					disabled={!bearbeitetIstNeu}
+					placeholder="z. B. kueche-pi"
+					pattern="[a-z0-9][a-z0-9-]*"
+				/>
+			</label>
+			{#if bearbeitetIstNeu}
+				<p class="hint klein">
+					Wie das Gerät sich später selbst nennt (Kleinbuchstaben, Ziffern, Bindestriche) — beim Raspberry Pi schon beim
+					Flashen vergeben, bei Ubuntu bei der Installation.
+				</p>
+			{/if}
+
+			<label class="feld">
+				<span>Anzeigename (optional)</span>
+				<input type="text" value={bearbeitet.label ?? ''} oninput={(e) => (bearbeitet!.label = e.currentTarget.value || null)} placeholder="z. B. Küchen-Display" />
+			</label>
+
+			<label class="feld">
+				<span>Ansicht</span>
+				<select bind:value={bearbeitet.role}>
+					{#each Object.entries(rollenLabelProfil) as [wert, label] (wert)}
+						<option value={wert}>{label}</option>
+					{/each}
+				</select>
+			</label>
+
+			{#if bearbeitet.role === 'station'}
+				<label class="feld">
+					<span>Ausgabestelle</span>
+					<select
+						value={bearbeitet.stationId ?? ''}
+						onchange={(e) => (bearbeitet!.stationId = e.currentTarget.value || null)}
+					>
+						<option value="">— wählen —</option>
+						{#each stationen as station (station.id)}
+							<option value={station.id}>{station.name}</option>
+						{/each}
+					</select>
+				</label>
+			{/if}
+
+			<label class="feld">
+				<span>Auto-Login als</span>
+				<select
+					value={bearbeitet.staffId ?? ''}
+					onchange={(e) => (bearbeitet!.staffId = e.currentTarget.value || null)}
+				>
+					<option value="">— keine, Anmeldemaske bleibt —</option>
+					{#each staff as person (person.id)}
+						<option value={person.id}>{person.name}</option>
+					{/each}
+				</select>
+			</label>
+			<p class="hint klein">
+				Nur beim allerersten Start gebraucht. Eine eigene, PIN-lose Person je Ausgabestelle ("Küche") ist meist
+				sinnvoller als der Name einer echten Person.
+			</p>
+
+			<label class="checkbox">
+				<input type="checkbox" bind:checked={bearbeitet.agentEnabled} />
+				<span>Druck-Agent auf diesem Gerät einrichten</span>
+			</label>
+
+			{#if bearbeitet.agentEnabled}
+				<div class="drucker-liste">
+					<span class="feld-label">Drucker</span>
+					{#each bearbeitet.printers as zuordnung, i (i)}
+						<div class="drucker-zeile">
+							<select
+								value={zuordnung.printInstanceId}
+								onchange={(e) => (bearbeitet!.printers[i].printInstanceId = e.currentTarget.value)}
+							>
+								<option value="">— Server-Drucker wählen —</option>
+								{#each printInstances as pi (pi.id)}
+									<option value={pi.id}>{pi.name}</option>
+								{/each}
+							</select>
+							<input
+								type="text"
+								placeholder="os:Kueche"
+								value={zuordnung.target}
+								oninput={(e) => (bearbeitet!.printers[i].target = e.currentTarget.value)}
+							/>
+							<label class="checkbox klein">
+								<input type="checkbox" bind:checked={zuordnung.autoCreate} />
+								<span>anlegen</span>
+							</label>
+							<button type="button" class="loesen" onclick={() => druckerEntfernen(i)}>×</button>
+						</div>
+					{/each}
+					<button type="button" onclick={druckerHinzufuegen}>+ Drucker</button>
+					<p class="hint klein">
+						Ziel <code>os:Name</code> lässt das Skript die Warteschlange bei Netzwerkdruckern selbst anlegen (Häkchen
+						„anlegen"). Bei einem USB-Drucker meldet der Agent seine lokal gefundenen Warteschlangen zurück — den
+						Namen dann hier ohne „anlegen" eintragen.
+					</p>
+				</div>
+			{/if}
+
+			<div class="knopfreihe">
+				<button type="submit" class="haupt" disabled={profilSpeichert}>Profil speichern</button>
+				<button type="button" onclick={bearbeitungAbbrechen}>Abbrechen</button>
+			</div>
+		</form>
+	{:else}
+		<button onclick={neuesProfil}>+ Neues Geräteprofil</button>
+	{/if}
+
+	{#if profile.length > 0}
+		<p class="hint klein befehl">
+			Auf der frischen Maschine: <code>curl -fsSL {apiBase}/setup-station.sh | sudo bash</code>
+		</p>
+	{/if}
+</section>
 
 <section class="eigenes-geraet">
 	<h3>Name dieses Geräts</h3>
@@ -416,6 +785,156 @@
 
 	li:not(.offline) .status {
 		color: var(--color-ok);
+	}
+
+	.provisionierung {
+		border-top: 1px solid var(--color-border);
+		padding-top: var(--space-4);
+		margin-bottom: var(--space-5);
+	}
+
+	.hint.klein {
+		font-size: 0.78rem;
+		margin-top: calc(var(--space-1) * -1);
+	}
+
+	.aufbaufenster {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+		flex-wrap: wrap;
+		padding: var(--space-3);
+		margin-bottom: var(--space-4);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+	}
+
+	.aufbaufenster.offen {
+		border-color: var(--color-accent);
+	}
+
+	.aufbaufenster p {
+		margin: 0;
+		font-size: 0.85rem;
+	}
+
+	.profile {
+		list-style: none;
+		margin: 0 0 var(--space-4);
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	.profile li {
+		display: flex;
+		padding: var(--space-3);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+	}
+
+	.profil-formular {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--space-3);
+		margin-bottom: var(--space-4);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+	}
+
+	.profil-formular h4 {
+		margin: 0 0 var(--space-2);
+		font-size: 0.95rem;
+	}
+
+	.feld {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+		font-size: 0.85rem;
+	}
+
+	.feld span,
+	.feld-label {
+		color: var(--color-text-muted);
+		font-size: 0.78rem;
+	}
+
+	.feld input,
+	.feld select {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-bg);
+		color: var(--color-text);
+		font: inherit;
+	}
+
+	.checkbox {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		font-size: 0.85rem;
+	}
+
+	.checkbox.klein {
+		font-size: 0.78rem;
+	}
+
+	.drucker-liste {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--space-2);
+		border: 1px dashed var(--color-border);
+		border-radius: var(--radius);
+	}
+
+	.drucker-zeile {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		flex-wrap: wrap;
+	}
+
+	.drucker-zeile select {
+		flex: 1;
+		min-width: 8rem;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-2);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-bg);
+		color: var(--color-text);
+		font: inherit;
+	}
+
+	.drucker-zeile input[type='text'] {
+		flex: 1;
+		min-width: 8rem;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-2);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-bg);
+		color: var(--color-text);
+		font: inherit;
+	}
+
+	.befehl code,
+	.hint code {
+		font-family: ui-monospace, monospace;
+		background: var(--color-surface);
+		padding: 0.1rem 0.35rem;
+		border-radius: 4px;
+		word-break: break-all;
 	}
 
 	.eigenes-geraet {
