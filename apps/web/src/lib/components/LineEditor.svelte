@@ -35,13 +35,31 @@
 	 * Absicht verschob -- beim reinen Korrigieren einer falschen Stückzahl
 	 * musste man wissen, dass dafür "Für alle" der richtige Button ist, nicht
 	 * "Für 1" (Nutzerfeedback, dazu ein eigener Bug: die Beschriftung zeigte
-	 * die *ursprüngliche* Menge, nicht den aktuellen Stepper-Wert). Jetzt: ein
-	 * einziger Bestätigen-Button, der standardmäßig auf die ganze Zeile wirkt
-	 * -- deckt den häufigsten Fall (Mengenkorrektur) direkt und eindeutig ab.
-	 * Nur wer explizit ankreuzt, spaltet stattdessen genau eine Einheit mit
-	 * den hier eingetragenen Angaben ab (z. B. eine Portion ohne Zwiebeln).
+	 * die *ursprüngliche* Menge, nicht den aktuellen Stepper-Wert). Danach: ein
+	 * einziger Bestätigen-Button, der standardmäßig auf die ganze Zeile wirkte.
+	 *
+	 * Default umgedreht (hands-on gemeldet, 2026-08-28: "sollte bei der
+	 * Sonderwunscheingabe default nur ein Artikel abgeändert werden") -- der
+	 * häufigere Fall ist ein Sonderwunsch/Preis für EINE der mehreren
+	 * gleichen Einheiten (z. B. eine von drei Portionen ohne Zwiebeln), nicht
+	 * eine nachträgliche Änderung für alle. Bei qty === 1 wirkt sich das
+	 * nicht aus (Abspalten "1 von 1" trifft ohnehin die einzige Einheit) --
+	 * die Checkbox bleibt dort verborgen (guard qty > 1 weiter unten), nur
+	 * der Hinweistext/Stepper-Umschalter im Markup braucht denselben Guard,
+	 * sonst zeigt eine Zeile mit qty === 1 fälschlich den Abspalt-Hinweis
+	 * statt des normalen Mengen-Steppers.
 	 */
-	let splitOne = $state(false);
+	let splitOne = $state(true);
+
+	/**
+	 * Bei genau 1 Einheit gibt es nichts abzuspalten -- die Anzeige soll dann
+	 * wie eine normale Einzel-Bearbeitung aussehen (Stepper statt Abspalt-
+	 * Hinweis, "Übernehmen" statt "Für 1 übernehmen"), obwohl `splitOne`
+	 * selbst (der neue Default) weiter `true` ist. `apply()` selbst braucht
+	 * diesen Guard NICHT: scope 'one' mit qty === 1 trifft ohnehin die
+	 * einzige vorhandene Einheit, exakt wie scope 'all' -- rein kosmetisch.
+	 */
+	let showSplitUi = $derived(splitOne && qty > 1);
 
 	let effectiveUnitPrice = $derived.by(() => {
 		const parsed = parseFloat(priceText.replace(',', '.'));
@@ -94,7 +112,7 @@
 		{/if}
 	</p>
 
-	{#if splitOne}
+	{#if showSplitUi}
 		<p class="split-hint">
 			1 Einheit wird mit diesen Angaben abgespalten, {qty - 1} behalten die bisherigen Angaben.
 		</p>
@@ -113,9 +131,17 @@
 	     Sonderwunsch/Preis einträgt und erst danach unten auf den Haken stößt,
 	     hat den Umfang der eigenen Änderung bis dahin gar nicht gesehen. -->
 	{#if qty > 1}
+		<!-- Als Schalter statt nacktem Checkbox-Kästchen gestaltet (Nutzerwunsch,
+		     "ggfs mit einem Slider umschaltbar") -- bleibt technisch eine echte
+		     Checkbox (Tastatur/Screenreader unverändert bedienbar), nur die
+		     Optik ist ein Ein/Aus-Schalter, passend zur binären Bedeutung
+		     (eine Einheit VS. alle). -->
 		<label class="split-toggle">
-			<input type="checkbox" bind:checked={splitOne} />
-			Nur eine Einheit mit diesen Angaben abspalten (Rest bleibt unverändert)
+			<span class="switch">
+				<input type="checkbox" bind:checked={splitOne} />
+				<span class="track"><span class="thumb"></span></span>
+			</span>
+			<span>Nur eine Einheit mit diesen Angaben abspalten (Rest bleibt unverändert)</span>
 		</label>
 		{#if !splitOne}
 			<!-- Ohne Haken UND mehr als 1 Einheit: die folgenden Angaben wirken
@@ -155,7 +181,7 @@
 	{/if}
 
 	<p class="line-total">
-		{#if splitOne}
+		{#if showSplitUi}
 			Preis für diese 1 Einheit: {effectiveUnitPrice.toFixed(2)}&nbsp;€
 		{:else}
 			{(qty * effectiveUnitPrice).toFixed(2)}&nbsp;€
@@ -164,7 +190,7 @@
 
 	<div class="actions">
 		<button class="remove" onclick={onRemove}>Entfernen</button>
-		<button class="apply" onclick={apply}>{splitOne ? 'Für 1 übernehmen' : 'Übernehmen'}</button>
+		<button class="apply" onclick={apply}>{showSplitUi ? 'Für 1 übernehmen' : 'Übernehmen'}</button>
 	</div>
 </div>
 
@@ -180,11 +206,16 @@
 		position: fixed;
 		left: 0;
 		right: 0;
-		/* Muss auf der jetzt um --safe-bottom höheren Bottom-Nav aufsitzen
-		   ((bedienung)/+layout.svelte), sonst Lücke/Überlappung auf einem
-		   iPhone mit Home-Indicator-Streifen. */
-		bottom: calc(var(--tap-min) + var(--safe-bottom));
-		max-height: calc(90vh - var(--tap-min) - var(--safe-bottom));
+		/* Muss auf der Bottom-Nav aufsitzen -- in (bedienung) via
+		   --bottom-nav-total-height ((bedienung)/+layout.svelte), das
+		   automatisch mitwächst, egal wie hoch die Nav gerade ist (echter Bug,
+		   hands-on gemeldet 2026-08-29: die Leiste "Bestellung senden"
+		   verschwand unter der Nav, weil hier noch mit der alten, zu kurzen
+		   --tap-min gerechnet wurde). Der Fallback greift in der Kasse
+		   (LineEditor läuft auch dort, siehe kasse/+page.svelte) -- dort gibt
+		   es keine Bottom-Nav und damit auch keine --bottom-nav-total-height. */
+		bottom: var(--bottom-nav-total-height, calc(var(--tap-min) + var(--safe-bottom)));
+		max-height: calc(90vh - var(--bottom-nav-total-height, calc(var(--tap-min) + var(--safe-bottom))));
 		overflow-y: auto;
 		/* Hintergrund kommt von .scroll-shadows (tokens.css). */
 		border-radius: var(--radius) var(--radius) 0 0;
@@ -349,10 +380,57 @@
 		cursor: pointer;
 	}
 
-	.split-toggle input {
+	.switch {
+		position: relative;
 		flex-shrink: 0;
+		display: inline-block;
+		width: 2.6em;
+		height: 1.5em;
+	}
+
+	.switch input {
+		position: absolute;
+		inset: 0;
+		margin: 0;
+		opacity: 0;
+		cursor: pointer;
+	}
+
+	.track {
+		position: absolute;
+		inset: 0;
+		border-radius: 999px;
+		background: var(--color-border);
+		transition: background-color 0.15s ease;
+		/* Rein optisch -- ohne das fängt die Track/Thumb-Optik (liegt im DOM NACH
+		   dem <input>, also standardmäßig obendrauf) den Klick/Tap ab, statt ihn
+		   an das tatsächliche Steuerelement durchzureichen (beim Testen aufgefallen). */
+		pointer-events: none;
+	}
+
+	.thumb {
+		position: absolute;
+		top: 0.15em;
+		left: 0.15em;
 		width: 1.2em;
 		height: 1.2em;
+		border-radius: 50%;
+		background: var(--color-surface);
+		box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+		transition: transform 0.15s ease;
+	}
+
+	.switch input:checked ~ .track {
+		background: var(--color-accent);
+	}
+
+	.switch input:checked ~ .track .thumb {
+		transform: translateX(1.1em);
+	}
+
+	.switch input:focus-visible ~ .track {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 2px;
 	}
 
 	.line-total {

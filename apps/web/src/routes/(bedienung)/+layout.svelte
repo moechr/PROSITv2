@@ -150,6 +150,28 @@
 		   Icon-Zeile darunter, per Playwright am schmalsten Fall (390px, alle
 		   fünf Marker gleichzeitig) nachgemessen statt nur geschätzt. */
 		--nav-content-height: 76px;
+		/*
+		 * Wie viel Platz die fixe Bottom-Nav tatsächlich auf dem Bildschirm
+		 * belegt (Inhalt + eigenes Innenpolster oben/unten + --safe-bottom) --
+		 * zum Andocken für Sheets, die ÜBER der Nav sitzen sollen statt sie zu
+		 * verdecken (LineEditor/ServerLineEditor, der Warenkorb hier in
+		 * tables/[id]). Eigener Name statt direkt `--nav-content-height`
+		 * dort verwendet, weil diese drei Stellen in einer eigenen
+		 * component-scoped <style> stehen und die Variable über die normale
+		 * CSS-Vererbung erreichen -- ein Fallback im jeweiligen var(...) hält
+		 * sie trotzdem in Kontexten OHNE Bottom-Nav funktionsfähig (LineEditor
+		 * läuft auch in der Kasse, die bewusst keine hat, s. dortiges
+		 * +layout.svelte).
+		 *
+		 * Realer Bug (hands-on gemeldet, 2026-08-29, Screenshot): "Bestellung
+		 * senden"-Leiste im Warenkorb verschwand unter der Bottom-Nav. Ursache:
+		 * alle drei Stellen rechneten noch mit der alten, kürzeren
+		 * `--tap-min` (56px) als Nav-Höhe -- ein Wert, der beim Umbau der Nav
+		 * auf `--nav-content-height` (s.o.) nicht mitgezogen wurde, exakt
+		 * dieselbe Klasse Bug wie der bei `.content` oben, nur an einer
+		 * zweiten, unabhängig gepflegten Stelle.
+		 */
+		--bottom-nav-total-height: calc(var(--nav-content-height) + (var(--space-2) * 2) + var(--safe-bottom));
 	}
 
 	.content {

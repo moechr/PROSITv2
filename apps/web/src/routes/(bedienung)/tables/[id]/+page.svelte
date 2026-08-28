@@ -1138,12 +1138,17 @@
 		position: fixed;
 		left: 0;
 		right: 0;
-		/* Muss exakt auf der jetzt um --safe-bottom höheren Bottom-Nav
-		   aufsitzen ((bedienung)/+layout.svelte), sonst entsteht auf einem
-		   Gerät mit Home-Indicator-Streifen entweder eine Lücke oder eine
-		   Überlappung. */
-		bottom: calc(var(--tap-min) + var(--safe-bottom));
-		max-height: calc(80vh - var(--tap-min) - var(--safe-bottom));
+		/* Muss exakt auf der Bottom-Nav aufsitzen -- via
+		   --bottom-nav-total-height ((bedienung)/+layout.svelte), das
+		   automatisch mitwächst, egal wie hoch die Nav gerade ist. Echter Bug
+		   (hands-on gemeldet 2026-08-29, per Screenshot): "Bestellung senden"
+		   verschwand unter der Nav, weil hier noch mit der alten, zu kurzen
+		   --tap-min gerechnet wurde -- ein Wert, der beim Umbau der Nav auf
+		   --nav-content-height (2026-08-29, breiterer Umbau der beiden
+		   Nav-Buttons) an dieser zweiten, unabhängig gepflegten Stelle nicht
+		   mitgezogen wurde. */
+		bottom: var(--bottom-nav-total-height, calc(var(--tap-min) + var(--safe-bottom)));
+		max-height: calc(80vh - var(--bottom-nav-total-height, calc(var(--tap-min) + var(--safe-bottom))));
 		overflow-y: auto;
 		/* Hintergrund kommt von .scroll-shadows (tokens.css) -- eigene
 		   background-Deklaration hier würde die Scroll-Schatten-Verläufe

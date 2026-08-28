@@ -116,11 +116,14 @@
 		position: fixed;
 		left: 0;
 		right: 0;
-		/* Muss auf der jetzt um --safe-bottom höheren Bottom-Nav aufsitzen
-		   ((bedienung)/+layout.svelte), sonst Lücke/Überlappung auf einem
-		   iPhone mit Home-Indicator-Streifen. */
-		bottom: calc(var(--tap-min) + var(--safe-bottom));
-		max-height: calc(90vh - var(--tap-min) - var(--safe-bottom));
+		/* Muss auf der Bottom-Nav aufsitzen -- via --bottom-nav-total-height
+		   ((bedienung)/+layout.svelte), das automatisch mitwächst, egal wie
+		   hoch die Nav gerade ist (echter Bug, hands-on gemeldet 2026-08-29:
+		   eine Sende-Leiste verschwand unter der Nav, weil hier noch mit der
+		   alten, zu kurzen --tap-min gerechnet wurde). Fallback für den Fall
+		   eines künftigen Einsatzes außerhalb von (bedienung). */
+		bottom: var(--bottom-nav-total-height, calc(var(--tap-min) + var(--safe-bottom)));
+		max-height: calc(90vh - var(--bottom-nav-total-height, calc(var(--tap-min) + var(--safe-bottom))));
 		overflow-y: auto;
 		/* Hintergrund kommt von .scroll-shadows (tokens.css). */
 		border-radius: var(--radius) var(--radius) 0 0;
