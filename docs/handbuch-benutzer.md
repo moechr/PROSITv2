@@ -499,6 +499,7 @@ Diese Schalter gelten **event-weit**, für alle Tische und Geräte gleichzeitig:
 | Direktverkäufe zuerst abarbeiten | Direktverkäufe gehen an der Ausgabe vor Tischbestellungen. |
 | Tischauswahl öffnet mit | Tischliste oder Zahlenfeld als Standard. |
 | Geschätzte Zubereitungsdauer zeigen | Blendet an der Artikel-Kachel eine grobe Wartezeit ein. |
+| Preis pro Position darf angepasst werden | Blendet beim Bearbeiten einer Position ein Preisfeld ein (z. B. für Kulanz/Sonderpreis). Aus: das Feld fehlt komplett, nicht nur gesperrt. |
 | Ausverkauftes trotzdem bestellbar | Bucht trotz zu geringem Bestand — der Bestand läuft ins Negative als Hinweis für die Nachzählung. |
 
 Ein neu angelegtes Event startet mit Sofortabrechnung, Bestätigung vor dem Kassieren und der

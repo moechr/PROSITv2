@@ -234,6 +234,31 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 		expect(rows[0].table_entry_mode).toBe('nummer');
 		await pool.query("update events set table_entry_mode = 'liste' where id = $1", [eventId]);
 	});
+	it('nimmt die Preis-Override-Einstellung mit -- auch wenn sie vom Standard (aus) abweicht', async () => {
+		// Dieselbe Falle wie beim Tischauswahl-Modus darüber (Migration 0043):
+		// der Standard ist AUS, "ganz vergessen" sähe also genauso aus wie
+		// "korrekt übertragen", wenn der Test nur den Default prüfen würde.
+		await pool.query('update events set price_override_enabled = true where id = $1', [eventId]);
+		const gesichert = await exportEventConfig(pool, eventId);
+		expect(gesichert!.event.priceOverrideEnabled).toBe(true);
+
+		await pool.query('update events set price_override_enabled = false where id = $1', [eventId]);
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await importEventConfig(client, eventId, gesichert!);
+			await client.query('commit');
+		} finally {
+			client.release();
+		}
+
+		const { rows } = await pool.query<{ price_override_enabled: boolean }>(
+			'select price_override_enabled from events where id = $1',
+			[eventId]
+		);
+		expect(rows[0].price_override_enabled).toBe(true);
+		await pool.query('update events set price_override_enabled = false where id = $1', [eventId]);
+	});
 	it('nimmt das Mixgetränk-Kennzeichen mit -- sonst kommt es als Kombigericht zurück', async () => {
 		/**
 		 * Genau wie beim Tischauswahl-Modus darüber merkt der allgemeine

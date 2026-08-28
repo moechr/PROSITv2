@@ -31,7 +31,7 @@
 		showFilter = true,
 		showTable = false,
 		emptyMessage = 'Für diesen Tisch ist noch nichts bestellt.',
-		mayChangePrice = true
+		mayChangePrice = false
 	}: {
 		orders: ServerOrder[];
 		/**
@@ -46,7 +46,14 @@
 		/** Tischname statt Kellnername in der Kopfzeile — in einer tischübergreifenden Ansicht ist der Tisch die relevante Zusatzinfo, nicht "ich selbst". */
 		showTable?: boolean;
 		emptyMessage?: string;
-		/** TODO: aus Rolle/Berechtigung ableiten (OrderSprinter-Äquivalent `rightchangeprice`), siehe cart.ts. */
+		/**
+		 * Event-weiter Schalter (Verwaltung → Event, Migration 0043), von
+		 * beiden Aufrufern explizit aus `catalog.eventSettings.priceOverrideEnabled`
+		 * durchgereicht. Default hier bewusst `false` (fail-closed) für einen
+		 * künftigen Aufrufer, der das vergisst.
+		 * TODO: könnte zusätzlich aus der Rolle/Berechtigung ableiten
+		 * (OrderSprinter-Äquivalent `rightchangeprice`), siehe cart.ts.
+		 */
 		mayChangePrice?: boolean;
 	} = $props();
 

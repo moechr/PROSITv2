@@ -51,12 +51,14 @@ test('Verwaltung Event: die vier globalen Einstellungen speichern und überleben
 	const grace = page.getByLabel('Kurze Halte-Pause vor dem Nachrücken');
 	const keepUnprinted = page.getByLabel('Unbedruckte Positionen bleiben sichtbar');
 	const prepTime = page.getByLabel('Geschätzte Zubereitungsdauer an der Artikel-Kachel zeigen');
+	const priceOverride = page.getByLabel('Preis pro Position darf angepasst werden');
 
 	await sofort.check();
 	await tip.check();
 	await grace.check();
 	await keepUnprinted.check();
 	await prepTime.check();
+	await priceOverride.check();
 	await page.locator('form').getByRole('button', { name: 'Speichern' }).click();
 	await expect(page.getByText('Gespeichert.')).toBeVisible();
 
@@ -66,6 +68,7 @@ test('Verwaltung Event: die vier globalen Einstellungen speichern und überleben
 	await expect(grace).toBeChecked();
 	await expect(keepUnprinted).toBeChecked();
 	await expect(prepTime).toBeChecked();
+	await expect(priceOverride).toBeChecked();
 
 	// Zurück auf den Standardzustand -- keine Test-Nachlässe in der geteilten Dev-DB.
 	await sofort.uncheck();
@@ -73,6 +76,7 @@ test('Verwaltung Event: die vier globalen Einstellungen speichern und überleben
 	await grace.uncheck();
 	await keepUnprinted.uncheck();
 	await prepTime.uncheck();
+	await priceOverride.uncheck();
 	await page.locator('form').getByRole('button', { name: 'Speichern' }).click();
 	await expect(page.getByText('Gespeichert.')).toBeVisible();
 
@@ -82,4 +86,5 @@ test('Verwaltung Event: die vier globalen Einstellungen speichern und überleben
 	await expect(grace).not.toBeChecked();
 	await expect(keepUnprinted).not.toBeChecked();
 	await expect(prepTime).not.toBeChecked();
+	await expect(priceOverride).not.toBeChecked();
 });

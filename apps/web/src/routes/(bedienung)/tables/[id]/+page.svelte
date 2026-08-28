@@ -217,9 +217,13 @@
 		if (tableId) saveCartDraft(tableId, cart);
 	});
 
-	// TODO: kommt später aus der Rolle/Berechtigung des angemeldeten Personals
-	// (OrderSprinter gated das über ein eigenes Recht `rightchangeprice`).
-	const mayChangePrice = true;
+	// Event-weiter Schalter (Verwaltung → Event, Migration 0043, hands-on
+	// gemeldet 2026-08-28) statt fest verdrahtet -- siehe catalog.svelte.ts's
+	// EventSettings für die volle Begründung.
+	// TODO: könnte später zusätzlich aus der Rolle/Berechtigung des
+	// angemeldeten Personals kommen (OrderSprinter gated das über ein eigenes
+	// Recht `rightchangeprice`) -- bisher reicht der Event-weite Schalter.
+	let mayChangePrice = $derived(catalog.eventSettings.priceOverrideEnabled);
 
 	let cartCount = $derived(countUnits(cart));
 	let cartTotal = $derived(sumCart(cart));
@@ -598,7 +602,7 @@
 			<!-- Sofortabrechnung ist seit Ebene 11 eine globale Event-Einstellung
 			     (Verwaltung → Event) statt eines Tisch-Umschalters hier -- siehe
 			     catalog.eventSettings/sendOrder() oben. -->
-			<TableOrderStatus orders={serverOrders} onCancel={cancelOrderLine} onEdit={editOrderLine} />
+			<TableOrderStatus orders={serverOrders} onCancel={cancelOrderLine} onEdit={editOrderLine} {mayChangePrice} />
 		</section>
 	{:else}
 		<div

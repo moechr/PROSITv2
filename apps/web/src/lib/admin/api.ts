@@ -682,6 +682,8 @@ export interface AdminEvent {
 	posKassePrintInstanceId: string | null;
 	/** Geschätzte Zubereitungsdauer direkt an der Artikel-Kachel in der Bestellansicht (Migration 0034). Default aus. */
 	showPrepTimeOnMenu: boolean;
+	/** Preis-Override als eigenes Recht (Migration 0043), siehe catalog.svelte.ts's EventSettings für die volle Begründung. Default aus. */
+	priceOverrideEnabled: boolean;
 	/**
 	 * Reine Server-Umgebungsvariable (`DEMO_MODE`, siehe routes/demo.ts),
 	 * kein DB-Feld und keine Verwaltungs-Einstellung -- deshalb hier
@@ -816,6 +818,7 @@ export interface EventConfigExport {
 		direktverkaufEnabled: boolean;
 		tableEntryMode: 'liste' | 'nummer';
 		showPrepTimeOnMenu: boolean;
+		priceOverrideEnabled: boolean;
 	};
 	categories: { name: string; sortOrder: number }[];
 	products: {

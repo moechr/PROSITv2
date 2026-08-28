@@ -390,7 +390,7 @@
 {#if editingLine}
 	<LineEditor
 		line={editingLine}
-		mayChangePrice={true}
+		mayChangePrice={catalog.eventSettings.priceOverrideEnabled}
 		onApply={applyEdit}
 		onRemove={() => {
 			cart = removeLine(cart, editingLine.lineId);

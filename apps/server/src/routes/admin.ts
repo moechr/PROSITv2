@@ -282,11 +282,13 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			pos_kasse_receipt_mode: string;
 			pos_kasse_print_instance_id: string | null;
 			show_prep_time_on_menu: boolean;
+			price_override_enabled: boolean;
 		}>(
 			`select id, name, sofortabrechnung_enabled, tip_as_change_enabled,
 			        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, direktverkauf_enabled,
 			        allow_oversell, prioritize_direktverkauf, table_entry_mode,
-			        pos_kasse_receipt_mode, pos_kasse_print_instance_id, show_prep_time_on_menu
+			        pos_kasse_receipt_mode, pos_kasse_print_instance_id, show_prep_time_on_menu,
+			        price_override_enabled
 			 from events order by created_at desc limit 1`
 		);
 		const event = rows[0];
@@ -306,6 +308,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			posKasseReceiptMode: event.pos_kasse_receipt_mode,
 			posKassePrintInstanceId: event.pos_kasse_print_instance_id,
 			showPrepTimeOnMenu: event.show_prep_time_on_menu,
+			priceOverrideEnabled: event.price_override_enabled,
 			// Kein DB-Feld, keine Verwaltungs-Einstellung -- reine Server-Umgebungsvariable
 			// (siehe routes/demo.ts), deshalb hier nur ausgelesen statt in der obigen
 			// Query mitgeführt. Der Client braucht sie nur, um zu wissen, ob der
@@ -342,7 +345,9 @@ export function registerAdminRoutes(app: FastifyInstance) {
 				posKasseReceiptMode: z.enum(['aus', 'pro_station', 'einzelbon']),
 				posKassePrintInstanceId: z.string().uuid().nullable(),
 				/** Geschätzte Zubereitungsdauer direkt an der Artikel-Kachel (Migration 0034). Default aus. */
-				showPrepTimeOnMenu: z.boolean()
+				showPrepTimeOnMenu: z.boolean(),
+				/** Preis-Override als eigenes Recht (Migration 0043). Default aus -- das Preisfeld wird bei aus gar nicht erst angezeigt. */
+				priceOverrideEnabled: z.boolean()
 			})
 			.safeParse(request.body);
 		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
@@ -357,7 +362,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			        confirm_before_payment = $7, direktverkauf_enabled = $8, allow_oversell = $9,
 			        prioritize_direktverkauf = $10, table_entry_mode = $11,
 			        pos_kasse_receipt_mode = $12, pos_kasse_print_instance_id = $13,
-			        show_prep_time_on_menu = $14
+			        show_prep_time_on_menu = $14, price_override_enabled = $15
 			 where id = $1`,
 			[
 				eventId,
@@ -373,7 +378,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 				body.data.tableEntryMode,
 				body.data.posKasseReceiptMode,
 				body.data.posKassePrintInstanceId,
-				body.data.showPrepTimeOnMenu
+				body.data.showPrepTimeOnMenu,
+				body.data.priceOverrideEnabled
 			]
 		);
 		eventBus.publish({ type: 'menu' });

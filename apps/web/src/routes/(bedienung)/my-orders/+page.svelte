@@ -498,6 +498,7 @@
 		showFilter={false}
 		showTable={tableFilter === 'alle'}
 		emptyMessage="Noch keine Bestellungen in dieser Schicht."
+		mayChangePrice={catalog.eventSettings.priceOverrideEnabled}
 	/>
 </section>
 

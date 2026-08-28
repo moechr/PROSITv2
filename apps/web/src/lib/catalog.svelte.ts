@@ -166,6 +166,15 @@ export interface EventSettings {
 	 * `avgPrepSeconds`, Default aus (Rauschen auf einer vollen Speisekarte).
 	 */
 	showPrepTimeOnMenu: boolean;
+	/**
+	 * Preis-Override als eigenes, admin-konfigurierbares Recht (Migration
+	 * 0043, hands-on gemeldet 2026-08-28): "es soll in der Verwaltung
+	 * auskonfigurierbar sein, dass der Preis angepasst werden darf. Die
+	 * Option soll dann einfach gar nicht angezeigt werden wenn nicht
+	 * konfiguriert." Bei aus zeigen LineEditor/ServerLineEditor das
+	 * Preisfeld gar nicht erst (kein `disabled`, ein `{#if}`). Default aus.
+	 */
+	priceOverrideEnabled: boolean;
 }
 
 const DEFAULT_EVENT_SETTINGS: EventSettings = {
@@ -180,7 +189,8 @@ const DEFAULT_EVENT_SETTINGS: EventSettings = {
 	tableEntryMode: 'liste',
 	posKasseReceiptMode: 'aus',
 	posKassePrintInstanceId: null,
-	showPrepTimeOnMenu: false
+	showPrepTimeOnMenu: false,
+	priceOverrideEnabled: false
 };
 
 /**
@@ -280,7 +290,8 @@ class Catalog {
 				tableEntryMode: event.tableEntryMode,
 				posKasseReceiptMode: event.posKasseReceiptMode,
 				posKassePrintInstanceId: event.posKassePrintInstanceId,
-				showPrepTimeOnMenu: event.showPrepTimeOnMenu
+				showPrepTimeOnMenu: event.showPrepTimeOnMenu,
+				priceOverrideEnabled: event.priceOverrideEnabled
 			};
 			this.error = null;
 			this.loaded = true;
@@ -338,7 +349,8 @@ class Catalog {
 				tableEntryMode: event.tableEntryMode,
 				posKasseReceiptMode: event.posKasseReceiptMode,
 				posKassePrintInstanceId: event.posKassePrintInstanceId,
-				showPrepTimeOnMenu: event.showPrepTimeOnMenu
+				showPrepTimeOnMenu: event.showPrepTimeOnMenu,
+				priceOverrideEnabled: event.priceOverrideEnabled
 			};
 			this.persistCache();
 		} catch {

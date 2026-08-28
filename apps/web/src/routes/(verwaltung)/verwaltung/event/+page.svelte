@@ -37,6 +37,7 @@
 	let prioritizeDirektverkauf = $state(false);
 	let tableEntryMode = $state<'liste' | 'nummer'>('liste');
 	let showPrepTimeOnMenu = $state(false);
+	let priceOverrideEnabled = $state(false);
 
 	/**
 	 * Alle Werte des Formulars in einer Zeichenkette -- Vergleichsgrundlage für
@@ -58,7 +59,8 @@
 			allowOversell,
 			prioritizeDirektverkauf,
 			tableEntryMode,
-			showPrepTimeOnMenu
+			showPrepTimeOnMenu,
+			priceOverrideEnabled
 		])
 	);
 	let gespeicherterStand = $state('');
@@ -79,6 +81,7 @@
 			prioritizeDirektverkauf = event.prioritizeDirektverkauf;
 			tableEntryMode = event.tableEntryMode;
 			showPrepTimeOnMenu = event.showPrepTimeOnMenu;
+			priceOverrideEnabled = event.priceOverrideEnabled;
 			gespeicherterStand = aktuellerStand;
 			error = null;
 		} catch (err) {
@@ -115,7 +118,8 @@
 			allowOversell,
 			prioritizeDirektverkauf,
 			tableEntryMode,
-			showPrepTimeOnMenu
+			showPrepTimeOnMenu,
+			priceOverrideEnabled
 		};
 		try {
 			await saveEvent(patch);
@@ -272,6 +276,17 @@
 						Nur bei Artikeln, für die sich schon ein Mittelwert gebildet hat ("dauert normalerweise ~X Min"). Wer danach
 						gefragt wird, wird es beim Bestellen gefragt, nicht erst hinterher -- die Statusansicht zeigt die Schätzung
 						weiterhin unabhängig von dieser Einstellung.
+					</p>
+				</div>
+
+				<div class="toggle">
+					<label class="checkbox-field">
+						<input type="checkbox" bind:checked={priceOverrideEnabled} />
+						Preis pro Position darf angepasst werden
+					</label>
+					<p class="field-hint">
+						Erlaubt der Bedienung/Kasse, den Preis einer einzelnen Position abweichend vom Listenpreis einzutragen (z. B.
+						Kulanz, Sonderpreis). Bei aus wird das Preisfeld beim Bearbeiten gar nicht erst angezeigt, nicht nur gesperrt.
 					</p>
 				</div>
 
