@@ -510,6 +510,21 @@
 		<span class="room">{table.roomLabel}</span>
 		<span class="table-name">{table.displayName}</span>
 	</h1>
+
+	<!-- Mit hoch in den festen Kopf gezogen statt im scrollenden Bereich
+	     (hands-on gewünscht, 2026-08-29: "wäre es nicht besser wenn in der
+	     bestellansicht nur die bereiche gescrollt werden, die auch eine
+	     liste sind? [...] habe das unter anderem bei den produkten [...]
+	     gesehen"). Weiterhin nur sichtbar, wenn nicht gerade der Status
+	     offen ist -- dort ersetzt `TableOrderStatus` die Kategorie-Auswahl
+	     komplett, siehe unten. -->
+	{#if !statusExpanded}
+		<CategoryTabs
+			tabs={categoryTabs}
+			activeId={activeCategory}
+			onSelect={(id) => (activeCategory = id)}
+		/>
+	{/if}
 	</div>
 
 	<!-- Direkt unter dem Tischnamen statt unter der langen Artikelliste
@@ -586,12 +601,6 @@
 			<TableOrderStatus orders={serverOrders} onCancel={cancelOrderLine} onEdit={editOrderLine} />
 		</section>
 	{:else}
-		<CategoryTabs
-			tabs={categoryTabs}
-			activeId={activeCategory}
-			onSelect={(id) => (activeCategory = id)}
-		/>
-
 		<div
 			class="list"
 			use:swipeTabs={{

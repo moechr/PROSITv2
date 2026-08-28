@@ -78,48 +78,65 @@
 	}
 </script>
 
-<header class="topbar">
-	<!-- Menü-Icon + Verbindungsnotch direkt in der Topbar statt fest
-	     schwebend darüber (hands-on gewünscht, 2026-08-25: "bei der
-	     bestellungsansicht soll das hamburgermenü/online anzeiger in die
-	     topbar rein um platz zu sparen") -- der frühere Nachrichten-Knopf
-	     entfällt, "Nachrichten" steht im selben Menü dahinter. -->
-	<AppMenuButton />
-	<h1>Tische</h1>
-</header>
+<!-- Topbar + Umschalter + Raum-Tabs zusammen fest oben, nur die Liste
+     darunter scrollt (hands-on gewünscht, 2026-08-29: "wäre es nicht besser
+     wenn in der bestellansicht nur die bereiche gescrollt werden, die auch
+     eine liste sind? [...] die naviagtionsleisten genauso fest machen wie
+     die buttons unten am bildrand" -- am Beispiel Tischliste/Produkte).
+     Gleiche Technik wie schon in tables/[id]/+page.svelte (dort
+     "sticky-head" genannt, hier derselbe Name für denselben Zweck):
+     `position: sticky; top: 0` statt `fixed` -- bleibt im normalen
+     Dokumentfluss (kein manuelles Nachrechnen der Höhe fürs Scroll-Padding
+     darunter nötig, anders als beim `position: fixed` Bottom-Nav) und
+     rastet einfach oben ein, sobald man daran vorbeigescrollt hätte. -->
+<div class="sticky-head">
+	<header class="topbar">
+		<!-- Menü-Icon + Verbindungsnotch direkt in der Topbar statt fest
+		     schwebend darüber (hands-on gewünscht, 2026-08-25: "bei der
+		     bestellungsansicht soll das hamburgermenü/online anzeiger in die
+		     topbar rein um platz zu sparen") -- der frühere Nachrichten-Knopf
+		     entfällt, "Nachrichten" steht im selben Menü dahinter. -->
+		<AppMenuButton />
+		<h1>Tische</h1>
+	</header>
 
-<!-- Vollflächiger Umschalter statt des früheren schmalen "# Tischnummer"-
-     Knopfes in der Ecke (hands-on gewünscht, 2026-08-13: "bei der tischauswahl
-     soll vollflächig zwischen dem Zahlenfeld und der Scroll-Auswahl hin und
-     her gewechselt werden können"). Zwei gleich große Hälften über die ganze
-     Breite: mit einer Hand, im Gehen, ohne Zielen zu treffen.
+	<!-- Vollflächiger Umschalter statt des früheren schmalen "# Tischnummer"-
+	     Knopfes in der Ecke (hands-on gewünscht, 2026-08-13: "bei der tischauswahl
+	     soll vollflächig zwischen dem Zahlenfeld und der Scroll-Auswahl hin und
+	     her gewechselt werden können"). Zwei gleich große Hälften über die ganze
+	     Breite: mit einer Hand, im Gehen, ohne Zielen zu treffen.
 
-     Die beiden Wege schließen einander jetzt aus, statt übereinander zu
-     liegen -- auf einem Handy ist der Platz für beides zusammen zu knapp,
-     und wer die Nummer tippt, sucht nicht gleichzeitig in der Liste. -->
-<div class="modus" role="tablist" aria-label="Art der Tischauswahl">
-	<button
-		role="tab"
-		aria-selected={!quickJumpOpen}
-		class:active={!quickJumpOpen}
-		onclick={() => {
-			selbstUmgeschaltet = true;
-			quickJumpOpen = false;
-		}}
-	>
-		Tischliste
-	</button>
-	<button
-		role="tab"
-		aria-selected={quickJumpOpen}
-		class:active={quickJumpOpen}
-		onclick={() => {
-			selbstUmgeschaltet = true;
-			quickJumpOpen = true;
-		}}
-	>
-		# Zahlenfeld
-	</button>
+	     Die beiden Wege schließen einander jetzt aus, statt übereinander zu
+	     liegen -- auf einem Handy ist der Platz für beides zusammen zu knapp,
+	     und wer die Nummer tippt, sucht nicht gleichzeitig in der Liste. -->
+	<div class="modus" role="tablist" aria-label="Art der Tischauswahl">
+		<button
+			role="tab"
+			aria-selected={!quickJumpOpen}
+			class:active={!quickJumpOpen}
+			onclick={() => {
+				selbstUmgeschaltet = true;
+				quickJumpOpen = false;
+			}}
+		>
+			Tischliste
+		</button>
+		<button
+			role="tab"
+			aria-selected={quickJumpOpen}
+			class:active={quickJumpOpen}
+			onclick={() => {
+				selbstUmgeschaltet = true;
+				quickJumpOpen = true;
+			}}
+		>
+			# Zahlenfeld
+		</button>
+	</div>
+
+	{#if !quickJumpOpen}
+		<CategoryTabs tabs={roomTabs} activeId={activeRoomId} onSelect={(id) => (activeRoomId = id)} />
+	{/if}
 </div>
 
 {#if quickJumpOpen}
@@ -130,7 +147,6 @@
 		{/if}
 	</div>
 {:else}
-<CategoryTabs tabs={roomTabs} activeId={activeRoomId} onSelect={(id) => (activeRoomId = id)} />
 
 <div
 	class="list"
@@ -204,6 +220,13 @@
 {/if}
 
 <style>
+	.sticky-head {
+		position: sticky;
+		top: 0;
+		z-index: 5;
+		background: var(--color-bg);
+	}
+
 	.topbar {
 		display: flex;
 		align-items: center;
@@ -212,7 +235,10 @@
 		/* Menü-Icon sitzt hier drin (AppMenuButton) -- ohne den Zuschlag
 		   liefe es auf einem iPhone unter Kerbe/Dynamic Island (hands-on
 		   gemeldet, 2026-08-25, Fix betrifft den ganzen App-Rand, nicht nur
-		   unten). */
+		   unten). Wirkt hier dauerhaft: `.sticky-head` hält Topbar+Umschalter+
+		   Raum-Tabs bei `top: 0`, sie stehen also nach jedem Zurückscrollen
+		   wieder exakt an der Bildschirmkante (gleiches Muster wie in
+		   tables/[id]/+page.svelte). */
 		padding-top: calc(var(--space-4) + var(--safe-top));
 	}
 

@@ -164,12 +164,21 @@
 		right: 0;
 		bottom: 0;
 		display: flex;
+		/* Als kompakte, mittig sitzende Gruppe statt randlos über die volle
+		   Breite gestreckt (hands-on gemeldet, 2026-08-29: "die beiden buttons
+		   unten [sollen] keine variable breite mehr [haben]" -- vorher zwang
+		   `flex:1` beide auf exakt 50%, unabhängig vom Text). Jeder Knopf ist
+		   jetzt so breit wie sein eigener Inhalt braucht (siehe `.bottom-nav
+		   a` unten), "Tische" also spürbar schmaler als "Meine
+		   Bestellungen" -- `justify-content: center` hält die Gruppe trotzdem
+		   mittig statt links hängend. */
+		justify-content: center;
 		/* Lücke zwischen den beiden Knöpfen statt eines Trennstrichs durch eine
 		   durchgehende Leiste (hands-on gemeldet, 2026-08-29: "die beiden
 		   buttons sollen als solche auch besser optisch getrennt sein") --
 		   jeder Knopf bekommt unten seinen eigenen Rahmen/Hintergrund, das
 		   allein reicht als Trennung noch nicht, solange sie aneinanderkleben. */
-		gap: var(--space-2);
+		gap: var(--space-3);
 		padding: var(--space-2) var(--space-3);
 		background: var(--color-surface);
 		border-top: 1px solid var(--color-border);
@@ -182,12 +191,14 @@
 	}
 
 	.bottom-nav a {
-		flex: 1;
-		/* Schmaler statt randlos auf halbe Bildschirmbreite gestreckt
-		   (hands-on gemeldet, 2026-08-29: "der tische und Meine Bestellungen
-		   button soll schmaler werden") -- auf einem Tablet/breiten Handy quer
-		   würden zwei 50%-Knöpfe sonst unnötig ausufern. */
+		/* Inhaltsbreite statt gleicher Aufteilung -- weder wachsen (kein
+		   `flex-grow`) noch auf 50% gepresst, nur die eigene Breite plus das
+		   Innenpolster unten. `min-width` sorgt trotzdem für eine anständige
+		   Tippfläche bei kurzen Texten wie "Tische". */
+		flex: 0 0 auto;
+		min-width: 6rem;
 		max-width: 220px;
+		padding: 0 var(--space-4);
 		min-height: var(--nav-content-height);
 		display: flex;
 		flex-direction: column;
