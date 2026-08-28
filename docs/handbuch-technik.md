@@ -50,7 +50,7 @@ Ein Server bedient genau **ein laufendes Fest**. Es gibt keine Event-Auswahl, ke
 
 ## 2. Die Bestandteile
 
-Drei eigenständige Projekte im selben Verzeichnis, bewusst **ohne** npm-Workspaces — jedes hat seine
+Vier eigenständige Projekte im selben Verzeichnis, bewusst **ohne** npm-Workspaces — jedes hat seine
 eigenen Abhängigkeiten und wird für sich gebaut:
 
 | Verzeichnis | Was es ist | Läuft wo |
@@ -58,6 +58,7 @@ eigenen Abhängigkeiten und wird für sich gebaut:
 | `apps/server` | Fastify 5 + Zod, Postgres | auf dem Festserver |
 | `apps/web` | SvelteKit 5 (Runes), als PWA gebaut | im Browser jedes Geräts |
 | `apps/print-agent` | Node-Prozess, holt Druckaufträge ab | am Rechner mit dem Drucker |
+| `apps/zentrale` | Node-Prozess, Übersicht + Festprofil-Transport (Ebene 11) | auf einem Einrichtungs-Notebook, nicht im Betrieb |
 
 Dazu, außerhalb dieses Repos:
 
@@ -87,9 +88,19 @@ apps/web/src/
 
 ## 3. Rollen und Ansichten
 
-Angemeldet wird auf der Startseite: **Name aus der Personalliste + Ansicht**. Es gibt bewusst
-**keine echte Authentifizierung** — das ist ein dokumentierter, offener Punkt (siehe
-`architecture.md`, „Bewusst weggelassen").
+Angemeldet wird auf der Startseite: **Name aus der Personalliste + Ansicht**, optional **PIN**.
+
+**Seit Ebene 11 (2026-08-27) eine echte Anmeldung**, kein reiner Client-Zustand mehr: `POST /login`
+prüft den PIN serverseitig (sofern gesetzt) und stellt ein selbst gebautes, signiertes HS256-Token
+aus (`auth/token.ts`, kein Fremdpaket). Ein globaler Fastify-`preHandler` (`auth/requireAuth.ts`)
+sperrt **standardmäßig jede schreibende Route und ausgewählte sensible Lesezugriffe** -- Ausnahmen
+stehen dort einzeln mit Begründung, damit eine künftig vergessene Route automatisch geschützt bleibt
+statt offen. Das Token lebt im `localStorage` (`session.svelte.ts`), übersteht Neustarts und
+funktioniert **offline weiter**: `verifyToken()` prüft nur Signatur und Ablauf, ohne Datenbankzugriff
+-- genau das macht die Outbox mit dem Token kompatibel. Widerruf über `staff.token_version`
+("Alle Anmeldungen dieser Person beenden" in Verwaltung → Personal); eine abgelehnte Anfrage setzt
+die betroffene Outbox-Position auf den Zustand `auth_erforderlich` statt sie endlos als Netzfehler zu
+werten. Details und Abwägungen: `architecture.md`, Ebene 11.
 
 | Ansicht | Route | Wofür | Kritisch? |
 |---|---|---|---|
@@ -518,9 +529,11 @@ wurde gespeichert, gesichert und angezeigt, aber nirgends ausgewertet.
 Gemeint war ein **Cloud-Relay**: ein selbst betriebener Server, zu dem der lokale Server ausgehend
 tunnelt, damit Bedienungen außerhalb der WLAN-Reichweite weiterarbeiten können. Die Idee ist
 verworfen (2026-08-15), die Spalte mit Migration 0030 entfallen. Begründung in
-`architecture.md`, Ebene 10 — kurz: Die Outbox deckt den Verlustfall schon ab, ein Relay setzt echte
-Authentifizierung voraus (die es bewusst nicht gibt), es hängt an Vereinsheim-Internet und Mobilfunk
-(beides beim Fest am schlechtesten), und ein zweiter Access Point löst dasselbe Problem billiger.
+`architecture.md`, Ebene 10 — kurz: Die Outbox deckt den Verlustfall schon ab, ein Relay macht aus
+„nur das Vereins-WLAN kommt dran" ein „jeder im Internet, der die Adresse kennt" (die inzwischen
+gebaute Anmeldung, siehe Abschnitt 3, senkt dieses Risiko, hebt es aber nicht auf), es hängt an
+Vereinsheim-Internet und Mobilfunk (beides beim Fest am schlechtesten), und ein zweiter Access
+Point löst dasselbe Reichweitenproblem billiger.
 
 Ältere Event-Profile tragen das Feld noch; der Import nimmt es entgegen und wirft es weg, statt die
 Sicherung abzulehnen.
@@ -593,6 +606,57 @@ Verwaltung → Geräte zeigt, welche Geräte sich gemeldet haben, mit Name, Roll
 Der Name wird aus dem angemeldeten Personalnamen und den Browser-Angaben abgeleitet
 (`deviceId.ts`) — das ist zuverlässiger, als von jedem Helfer eine Eingabe zu erwarten.
 
+**Feste Zuordnung** (`device_roles`, Migration 0039): Ein Gerät lässt sich dauerhaft einer
+Ausgabestelle zuweisen (`PUT /devices/:hostname/role`, admin-only) und springt danach beim
+**Öffnen der App** direkt dorthin (`afterNavigate`, nur `type === 'enter'` -- eine App-interne
+Navigation löst das bewusst nicht aus, sonst käme man über Menü → Ausgabe nie mehr an die Liste).
+Voraussetzung: Das Gerät war schon einmal angemeldet, das Token bleibt im `localStorage`.
+
+### Auto-Provisionierung
+
+Geht einen Schritt weiter als die feste Zuordnung: Ein **Geräteprofil** (`device_profiles`,
+Migration 0040-0042) beschreibt eine **Maschine am Hostnamen**, bevor sie überhaupt existiert --
+Rolle, Ausgabestelle, ob ein Druck-Agent laufen soll und welche Drucker er bedient, optional eine
+Person fürs Auto-Login.
+
+Eine frisch aufgesetzte Maschine (Ubuntu 24.04 / Raspberry Pi OS) holt sich ihr Profil über
+`GET /provision/:hostname` selbst ab, dann `POST /provision/:hostname/agent` für einen
+Agent-Zugang (Ersatz für den Kopplungscode). Beide Routen laufen **ohne Personal-Token**, aber nur
+innerhalb eines ausdrücklich geöffneten, **ablaufenden Aufbaufensters**
+(`events.provisioning_until`) -- eine frische Maschine hat noch nichts, womit sie sich ausweisen
+könnte, und der Vorgang, der ihr einen Zugang verschafft, darf deshalb selbst nicht
+zugangspflichtig sein. Ein Dauerschalter wäre eine Dauerlücke.
+
+Ausgeliefert wird alles über ein vom Server selbst gebautes Skript (`GET /setup-station.sh`,
+`provisioning/setupScript.ts`) -- die eigene Adresse steckt dadurch automatisch darin:
+
+```bash
+curl -fsSL http://<server>:3000/setup-station.sh | sudo bash
+```
+
+Richtet Kiosk (`cage` + Chromium als systemd-Dienst), Bildschirm-/Energieeinstellungen,
+CUPS-Warteschlangen für Netzwerkdrucker (`lpadmin -m raw`) und den Druck-Agenten komplett selbst
+ein. Real durchgestochen (2026-08-28): frisches Ubuntu 24.04 in einer VM, ein Skriptaufruf, danach
+kam ein echter Bon im ESC/POS-Emulator an.
+
+Der Druck-Agent gleicht seine Druckerzuordnung beim Start selbst mit dem Server ab
+(`fetchAgentConfig`/`abgeglicheneKonfiguration()` in `apps/print-agent/src/cli.ts`) -- der lokale
+Stand bleibt gültig, wenn der Server gerade nicht erreichbar ist; ein von Hand gekoppelter Agent
+ohne hinterlegtes Profil bleibt unangetastet.
+
+### Zentrale und Werkbank
+
+Für mehrere Systeme (Standby-Knoten, wechselnde Feste) gibt es `apps/zentrale` (siehe
+[Die Bestandteile](#2-die-bestandteile)), nach dem Muster von `apps/print-agent` (lokale
+Oberfläche auf `127.0.0.1:7080`, Konfigdatei mit `mode 0600`). Es hat **keinen Dienst auf dem
+Festserver** und läuft nur auf einem Einrichtungs-Notebook, das am Festtag ausgeschaltet sein darf.
+Zwei Aufgaben: hinsehen (`/health`, `/print-instances`, `/backup-status`, `/devices` je System) und
+Festprofile transportieren (`GET /export` → `POST /import`).
+
+Zusammengestellt wird ein Fest weiterhin in der **echten** Verwaltung -- auf einer eigenen
+PROSIT-Instanz auf dem Notebook, der „Werkbank" (`infra/docker-compose.werkbank.yml`, ohne Caddy,
+da nur `localhost` genutzt wird). Details: `apps/zentrale/README.md`, `architecture.md` Ebene 11.
+
 ### App aktualisieren
 
 Die PWA hält sich **von selbst aktuell** — es gibt keinen Knopf dafür (`appUpdate.ts`).
@@ -625,6 +689,7 @@ können, welcher Stand läuft.
 | Print-Agent tot | Aufträge bleiben liegen, `last_seen_at` altert sichtbar. | Agent starten. |
 | Gerät abgestürzt / App geschlossen | Outbox liegt in IndexedDB und überlebt. „Übertragen" wird zu „Wartend". | App öffnen. |
 | Position ausverkauft | Bestellung ist teilweise gebucht, die Position ist „abgelehnt". | In „Meine Bestellungen" stornieren oder Ersatz buchen. |
+| Server-**Hardware** ausgefallen (nicht nur der Prozess) | Ohne Redundanz: nichts, bis die Maschine wieder läuft. Mit dem Aktiv/Passiv-Paar (Ebene 10, `infra/docker-compose.ha.yml`): Bestellen läuft über die Outbox durchgehend weiter, Kassieren und frische Zahlen pausieren bis zum Failover. | `sh infra/ha-failover.sh` -- stoppt zuerst nachweislich den alten Knoten, befördert erst danach den Standby. Ausgelöst von Hand, nicht automatisch (zwei Schreiber gleichzeitig wären schlimmer als der Ausfall selbst). |
 
 Die Ausfallliste in `architecture.md` („Ausfallszenarien — Testliste") ist die längere Fassung und
 gibt zu jedem Fall an, welcher Test ihn abdeckt.

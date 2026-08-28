@@ -3,14 +3,19 @@
 	import ErsatzSheet from '$lib/components/ErsatzSheet.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import TableOrderStatus from '$lib/components/TableOrderStatus.svelte';
-	import type { Product } from '$lib/catalog.svelte';
+	import { catalog, type Product } from '$lib/catalog.svelte';
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import { bucheErsatz } from '$lib/ersatz';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxOrder, OutboxState } from '$lib/outbox/types';
 	import { cancelLine, editLine } from '$lib/orderstate/api';
-	import { waiterHistory } from '$lib/waiterHistory.svelte';
+	import {
+		offeneRueckerstattungen,
+		offeneZubereitung,
+		unbezahlteZeilen,
+		waiterHistory
+	} from '$lib/waiterHistory.svelte';
 
 	let sorted = $derived([...outbox.orders].sort((a, b) => a.createdAt - b.createdAt));
 
@@ -56,6 +61,30 @@
 	// hier nochmal separat dupliziert.
 	let history = $derived(waiterHistory.orders);
 	let historyError = $derived(waiterHistory.error);
+
+	/**
+	 * Dieselben vier Zähler wie am "Meine Bestellungen"-Button im Bottom-Nav
+	 * ((bedienung)/+layout.svelte), hier zusätzlich mit **Kurztext statt nur
+	 * Symbol** (hands-on gewünscht, 2026-08-27: "im geöffneten Meine
+	 * bestellungen sollen die einzelnen icons auch nochmals mit erklärendem
+	 * kurztext und den anzahlen abgebildet werden"). Der Button allein zeigt
+	 * nur die blanken Zeichen -- genug, um "hier steht was an" zu signalisieren,
+	 * zu wenig, um es einem Laien ohne Erklärung zuzumuten.
+	 *
+	 * Bewusst als eigene Kurzübersicht, nicht als Ersatz für die Detailliste
+	 * der Rückerstattungen weiter unten: Die Legende beantwortet "was
+	 * bedeuten die Zeichen am Knopf", die Liste "welche Positionen genau".
+	 */
+	let unbezahltCount = $derived(
+		catalog.eventSettings.sofortabrechnungEnabled ? unbezahlteZeilen(history) : 0
+	);
+	let rueckerstattungCount = $derived(
+		offeneRueckerstattungen(history, waiterHistory.erledigteRueckerstattungen)
+	);
+	let inArbeitCount = $derived(offeneZubereitung(history));
+	let legendeSichtbar = $derived(
+		needsAction.length > 0 || unbezahltCount > 0 || rueckerstattungCount > 0 || inArbeitCount > 0
+	);
 
 	// Ersetzt den früheren Status-Umschalter auf der Tischseite (Ebene 1):
 	// "Status pro Tisch" ist hier jetzt ein Filter statt einer eigenen
@@ -239,6 +268,44 @@
 	<AppMenuButton />
 	<h1>Meine Bestellungen</h1>
 </header>
+
+<!-- Legende: dieselben Zeichen wie am Bottom-Nav-Knopf, hier mit Kurztext
+     und Anzahl -- siehe Begründung bei `legendeSichtbar` oben. Nur
+     gerendert, wenn wirklich etwas ansteht, aus demselben Grund wie am
+     Knopf selbst: keine leere Zeile aus reiner Vorsicht. -->
+{#if legendeSichtbar}
+	<ul class="legende">
+		{#if needsAction.length > 0}
+			<li>
+				<span class="badge">{needsAction.length}</span>
+				<span>{needsAction.length === 1 ? 'Bestellung' : 'Bestellungen'} unterwegs oder braucht eine Entscheidung</span>
+			</li>
+		{/if}
+		{#if unbezahltCount > 0}
+			<li>
+				<span class="icon icon-crit">€</span>
+				<span>{unbezahltCount} unbezahlte Position{unbezahltCount === 1 ? '' : 'en'} trotz Sofortabrechnung</span>
+			</li>
+		{/if}
+		{#if rueckerstattungCount > 0}
+			<li>
+				<span class="icon icon-crit">↩</span>
+				<span>{rueckerstattungCount} offene Rückerstattung{rueckerstattungCount === 1 ? '' : 'en'} — bereits bezahlt, aber storniert, siehe unten</span>
+			</li>
+		{/if}
+		{#if inArbeitCount > 0}
+			<li>
+				<span class="icon icon-muted">
+					<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<circle cx="12" cy="12" r="9" />
+						<path d="M12 7v5l3.5 3.5" />
+					</svg>
+				</span>
+				<span>{inArbeitCount} Position{inArbeitCount === 1 ? '' : 'en'} noch in Zubereitung</span>
+			</li>
+		{/if}
+	</ul>
+{/if}
 
 <!-- Ganz oben, noch vor den offenen Bestellungen: hier liegt fremdes Geld.
      Storniert wird oft Minuten später und an anderer Stelle als bezahlt --
@@ -439,6 +506,62 @@
 	h1 {
 		margin: 0;
 		font-size: 1.4rem;
+	}
+
+	/* Legende: dieselben Zeichen/Farben wie am Bottom-Nav-Knopf
+	   ((bedienung)/+layout.svelte), hier mit Kurztext statt nur Symbol --
+	   siehe Begründung im Skript. Eigene Zeile je Eintrag statt einer Zeile
+	   mit Trennzeichen: Auf einem schmalen Gerät bricht eine lange Zeile
+	   sonst mitten im Text um, eine Liste bricht sauber zwischen den
+	   Einträgen. */
+	.legende {
+		list-style: none;
+		margin: 0 0 var(--space-3);
+		padding: 0 var(--space-4);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	.legende li {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		font-size: 0.85rem;
+		color: var(--color-text-muted);
+	}
+
+	.legende .badge,
+	.legende .icon {
+		flex-shrink: 0;
+		border-radius: 999px;
+		min-width: 1.5em;
+		height: 1.5em;
+		padding: 0 0.35em;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 0.78rem;
+		font-weight: 700;
+		line-height: 1;
+	}
+
+	.legende .badge {
+		background: var(--color-warn);
+		color: white;
+	}
+
+	.legende .icon-crit {
+		background: var(--color-crit-bg);
+		color: var(--color-crit);
+		border: 1px solid var(--color-crit);
+	}
+
+	.legende .icon-muted {
+		background: var(--color-bg);
+		color: var(--color-text-muted);
+		border: 1px solid var(--color-border);
+		font-weight: 600;
 	}
 
 	.history {

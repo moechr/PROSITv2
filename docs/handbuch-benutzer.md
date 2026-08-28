@@ -553,6 +553,36 @@ nicht da**. Das ist beim Aufbau die eigentliche Checkliste: Was dort steht, fehl
 
 Die Zuordnungen gehören zum **Festprofil** (Verwaltung → Sicherung) und ziehen mit ans nächste Fest.
 
+#### Auto-Provisionierung: eine Maschine einrichten, bevor sie da ist
+
+Die feste Ausgabestelle oben setzt voraus, dass sich schon **irgendjemand** an dem Gerät angemeldet
+hat. Bei einem frisch aufgesetzten Linux-Rechner (Ubuntu, Raspberry Pi) geht es noch einen Schritt
+früher los: Ein **Geräteprofil** legt am **Hostnamen** der Maschine fest, was sie werden soll —
+noch bevor sie zum ersten Mal eingeschaltet wurde.
+
+Unter **Auto-Provisionierung** (weiter unten auf derselben Seite):
+
+- **+ Neues Geräteprofil** — Hostname (wie die Maschine sich beim Aufsetzen selbst nennt, z. B.
+  `kueche-pi`), Ansicht, Ausgabestelle, ob dort ein **Druck-Agent** laufen soll, welche Drucker er
+  bedienen soll, und optional eine **Person fürs Auto-Login** — ohne die bleibt die Anmeldemaske
+  stehen und du meldest dich einmal von Hand an. Sinnvoll ist meist eine eigene, PIN-lose Person je
+  Ausgabestelle ("Küche") statt des Namens einer echten Person.
+- **Aufbaufenster öffnen** — ohne dieses Zeitfenster liefert der Server keine Profile aus. Das ist
+  Absicht: Eine frisch aufgesetzte Maschine hat noch keine Anmeldung, mit der sie sich ausweisen
+  könnte, also muss dieser eine Schritt bewusst freigeschaltet werden. Es schließt sich nach der
+  gewählten Zeit von selbst.
+
+Auf der Maschine selbst dann **ein einziger Befehl**, der in der Verwaltung angezeigt wird, sobald
+ein Profil existiert:
+
+```
+curl -fsSL http://<dieser-server>:3000/setup-station.sh | sudo bash
+```
+
+Der Befehl richtet Kiosk-Anzeige, Bildschirm-/Energieeinstellungen, bei Bedarf den Druck-Agenten und
+die Drucker-Warteschlangen komplett selbst ein. Danach: einschalten, fertig — die Maschine landet
+beim Start direkt in ihrer Ausgabestelle, wie unter „Feste Ausgabestelle" oben beschrieben.
+
 ### Personal
 
 Wer mitarbeitet und was diese Person darf: die **Rolle** schlägt beim Anmelden nur die Startansicht
