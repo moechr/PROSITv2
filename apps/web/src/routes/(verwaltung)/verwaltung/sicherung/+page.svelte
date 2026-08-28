@@ -505,7 +505,7 @@
 			{/if}
 		</p>
 	{/if}
-	<button class="danger" onclick={naechstesFest} disabled={festBusy}>
+	<button class="primary danger" onclick={naechstesFest} disabled={festBusy}>
 		{festBusy ? 'Wird vorbereitet…' : 'Nächstes Fest vorbereiten'}
 	</button>
 </section>
