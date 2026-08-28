@@ -599,7 +599,7 @@
 			{/if}
 
 			<div class="knopfreihe">
-				<button type="submit" class="haupt" disabled={profilSpeichert}>Profil speichern</button>
+				<button type="submit" class="primaer" disabled={profilSpeichert}>Profil speichern</button>
 				<button type="button" onclick={bearbeitungAbbrechen}>Abbrechen</button>
 			</div>
 		</form>
@@ -791,6 +791,41 @@
 		border-top: 1px solid var(--color-border);
 		padding-top: var(--space-4);
 		margin-bottom: var(--space-5);
+	}
+
+	/* Jeder Knopf in diesem Abschnitt explizit gestylt (hands-on gemeldet,
+	   2026-08-29: "die buttons sieht man im darkmode noch schlecht") --
+	   ohne eigene Regel fällt ein <button> auf den nackten Browser-Rahmen
+	   zurück, der im Dark Mode kaum Kontrast zum Seitenhintergrund hat.
+	   Gleiches Muster wie `.loesen` weiter unten, nur allgemeiner gefasst,
+	   damit auch neu hinzukommende Knöpfe automatisch mitgestylt sind. */
+	.provisionierung button {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+		font-size: 0.85rem;
+		cursor: pointer;
+	}
+
+	.provisionierung button:disabled {
+		opacity: 0.6;
+		cursor: default;
+	}
+
+	/* Die eine hervorgehobene Handlung je Formular (Speichern) -- dieselbe
+	   Farbgebung wie der bestehende "Speichern"-Knopf unten im Abschnitt
+	   "Name dieses Geräts" (`.namensfeld button`), nur unter eigenem Namen:
+	   `.haupt` war schon als Layout-Klasse für die Geräte-Infospalte
+	   vergeben, eine zweite Bedeutung hätte sich dort überschrieben. */
+	.provisionierung button.primaer {
+		border-color: transparent;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font-weight: 600;
 	}
 
 	.hint.klein {
