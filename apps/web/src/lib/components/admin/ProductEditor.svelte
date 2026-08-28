@@ -37,18 +37,25 @@
 	 * der Schritt -- der Typ ist dann längst durch die vorhandenen Werte
 	 * festgelegt, direkt die vollen Felder zeigen wie zuvor.
 	 */
-	type ProductType = 'produkt' | 'kombigericht' | 'mixgetraenk' | 'komponente';
+	// Werteliste bewusst allgemein benannt statt an ein Beispiel gebunden
+	// (hands-on gemeldet, 2026-08-29: "der produkttyp 'mixgetränk' war vom
+	// naming nur als beispiel gedacht ... allgemeinerer name") -- die
+	// Auswahlliste ist keineswegs auf Getränke beschränkt, ein Baukasten-
+	// Snack oder eine Pizza mit wählbaren Belägen funktioniert genauso.
+	type ProductType = 'produkt' | 'kombigericht' | 'zusammenstellbar' | 'komponente';
 	let creationType = $state<ProductType | null>(null);
 	let showTypeStep = $derived(product === null && creationType === null);
 
 	function chooseType(type: ProductType) {
 		creationType = type;
 		isPseudo = type === 'komponente';
-		isMixable = type === 'mixgetraenk';
-		// Sowohl Kombigericht als auch Mixgetränk brauchen die Zutatenliste --
-		// beim Kombigericht ist sie das feste Rezept, beim Mixgetränk die
-		// Auswahl, aus der die Bedienung zusammenstellt (Migration 0037).
-		if (type !== 'kombigericht' && type !== 'mixgetraenk') ingredientIds = new Set();
+		isMixable = type === 'zusammenstellbar';
+		// Sowohl Kombigericht als auch zusammenstellbares Produkt brauchen die
+		// Zutatenliste -- beim Kombigericht ist sie das feste Rezept, beim
+		// zusammenstellbaren Produkt die Auswahl, aus der die Bedienung
+		// zusammenstellt (Migration 0037, Feldname `isMixable` -- historisch,
+		// unverändert, weil an DB-Spalte/Export-Format hängend).
+		if (type !== 'kombigericht' && type !== 'zusammenstellbar') ingredientIds = new Set();
 	}
 
 	// svelte-ignore state_referenced_locally
@@ -83,7 +90,7 @@
 	let otherProducts = $derived(products.filter((p) => p.id !== product?.id));
 	/** Zutaten-Auswahl nur zeigen, wenn sie auch etwas bedeutet: beim Bearbeiten immer (der bisherige Typ ist offen), bei Neuanlage nur im Kombigericht-Zweig. */
 	let showIngredients = $derived(
-		product !== null || creationType === 'kombigericht' || creationType === 'mixgetraenk'
+		product !== null || creationType === 'kombigericht' || creationType === 'zusammenstellbar'
 	);
 	/**
 	 * Kategorie/Ausgabestelle sind der Speisekarte vorbehalten, Komponenten
@@ -171,11 +178,11 @@
 				<strong>Kombigericht</strong>
 				<span>Bestellbar, setzt sich aus mehreren Zutaten zusammen</span>
 			</button>
-			<button class="type-option" onclick={() => chooseType('mixgetraenk')}>
-				<strong>Mixgetränk</strong>
+			<button class="type-option" onclick={() => chooseType('zusammenstellbar')}>
+				<strong>Zusammenstellbares Produkt</strong>
 				<span>
 					Bestellbar zum festen Preis; die Bedienung stellt die Zutaten beim Bestellen selbst
-					zusammen (Cocktail, gemischter Schnaps)
+					zusammen -- z. B. Cocktail, gemischter Schnaps, Baukasten-Snack
 				</span>
 			</button>
 			<button class="type-option" onclick={() => chooseType('komponente')}>
@@ -261,11 +268,11 @@
 		{#if showIngredients && otherProducts.length > 0}
 			<div class="field">
 				<!-- Dieselbe Liste, zwei Bedeutungen (Migration 0037): beim
-				     Kombigericht ein festes Rezept, beim Mixgetränk die Auswahl,
-				     aus der die Bedienung zusammenstellt. Die Beschriftung muss
-				     das sagen, sonst hakt jemand hier Zutaten an und wundert
-				     sich, dass sie beim Bestellen abgefragt werden (oder eben
-				     nicht). -->
+				     Kombigericht ein festes Rezept, beim zusammenstellbaren
+				     Produkt die Auswahl, aus der die Bedienung zusammenstellt.
+				     Die Beschriftung muss das sagen, sonst hakt jemand hier
+				     Zutaten an und wundert sich, dass sie beim Bestellen
+				     abgefragt werden (oder eben nicht). -->
 				<span>{isMixable ? 'Auswahlliste (Bedienung wählt beim Bestellen)' : 'Zutaten (für Kombigerichte)'}</span>
 				<div class="ingredient-list">
 					{#each otherProducts as p (p.id)}

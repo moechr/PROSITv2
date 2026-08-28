@@ -185,6 +185,41 @@ export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ ev
 	const pizzaMargherita = await product('Pizza Margherita', catPizzen, 6.5, 10);
 	const pizzaSchinken = await product('Pizza Schinken', catPizzen, 7.5, 0); // Demo: ausverkauft
 
+	/**
+	 * Zusammenstellbare Produkte (Migration 0037, `is_mixable`) -- ohne diese
+	 * beiden Zeilen wäre die Demo/Werkbank der einzige Teil von PROSIT, an dem
+	 * sich der Baukasten-Weg nicht anfassen lässt: Wer eine Verwaltung zum
+	 * ersten Mal sieht, soll ihn sofort BESTELLEN können, nicht erst selbst
+	 * ein Produkt dafür anlegen müssen. Bewusst zwei sehr unterschiedliche
+	 * Beispiele -- eines mit Getränke-Zutaten, eines mit vorhandenen
+	 * Speise-Produkten als Auswahl -- damit auf den ersten Blick klar ist:
+	 * Der Mechanismus ist nicht auf Getränke beschränkt (hands-on gemeldet,
+	 * 2026-08-29, siehe Kommentar bei `ProductType` in ProductEditor.svelte).
+	 */
+	const mixProduct = (name: string, categoryId: string | null, price: number) =>
+		pool
+			.query<{ id: string }>(
+				'insert into products (event_id, name, category_id, price, stock, is_mixable) values ($1, $2, $3, $4, null, true) returning id',
+				[event.id, name, categoryId, price]
+			)
+			.then((r) => r.rows[0].id);
+
+	// Eigene, begrenzt vorrätige Komponenten -- damit sich auch das
+	// "eine Zutat wird knapp"-Verhalten aus dem Benutzerhandbuch (Abschnitt 7)
+	// in der Demo wirklich zeigen lässt, nicht nur behauptet wird.
+	const wodka = await product('Wodka', null, 0, 24, true);
+	const rum = await product('Rum', null, 0, 24, true);
+	const saft = await product('Orangensaft', null, 0, 40, true);
+	const cola = await product('Cola', null, 0, 40, true);
+
+	const cocktailNachWahl = await mixProduct('Cocktail nach Wahl', catGetraenke, 6.5);
+
+	// Auswahlliste aus schon vorhandenen, echten Speise-Produkten -- zeigt,
+	// dass ein zusammenstellbares Produkt keine eigenen Komponenten braucht:
+	// Pommes/Semmel bleiben ganz normal einzeln bestellbar UND stehen hier
+	// zusätzlich als Auswahl.
+	const beilagenNachWahl = await mixProduct('Beilagen-Teller nach Wahl', catBeilage, 5.5);
+
 	await pool.query(
 		`insert into product_ingredients (product_id, ingredient_id) values
 			($1, $2), ($1, $3),
@@ -203,6 +238,16 @@ export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ ev
 		]
 	);
 
+	// Auswahllisten der beiden zusammenstellbaren Produkte -- eigene Abfrage
+	// statt in die durchnummerierten Parameter oben gemischt, damit die schon
+	// unübersichtliche Positionsliste dort nicht noch mehr wird.
+	await pool.query(
+		`insert into product_ingredients (product_id, ingredient_id) values
+			($1, $2), ($1, $3), ($1, $4), ($1, $5),
+			($6, $7), ($6, $8), ($6, $9)`,
+		[cocktailNachWahl, wodka, rum, saft, cola, beilagenNachWahl, pommes, semmel, currywurst]
+	);
+
 	// Jedes bestellbare Produkt braucht eine Station (Ebene 7) — sonst taucht
 	// eine Bestellung dafür nirgendwo auf, auch nicht verzögert. Pommes/Semmel
 	// sind eigenständig bestellbar (nicht nur Zutat), brauchen also selbst
@@ -215,13 +260,21 @@ export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ ev
 	const assignStation = (productId: string, stationId: string) =>
 		pool.query('insert into product_stations (product_id, station_id) values ($1, $2)', [productId, stationId]);
 
-	for (const productId of [pommes, semmel, currywurstMitPommes, currywurstMitSemmel, schnitzelMitPommes, currywurstMitSemmelUndPommes]) {
+	for (const productId of [
+		pommes,
+		semmel,
+		currywurstMitPommes,
+		currywurstMitSemmel,
+		schnitzelMitPommes,
+		currywurstMitSemmelUndPommes,
+		beilagenNachWahl
+	]) {
 		await assignStation(productId, kueche.id);
 	}
 	for (const productId of [pizzaSalami, pizzaMargherita, pizzaSchinken]) {
 		await assignStation(productId, pizzaofen.id);
 	}
-	for (const productId of [bier, radler, weizen, spezi, wasser]) {
+	for (const productId of [bier, radler, weizen, spezi, wasser, cocktailNachWahl]) {
 		await assignStation(productId, theke.id);
 	}
 
@@ -242,6 +295,6 @@ export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ ev
 
 	return {
 		eventId: event.id,
-		summary: `${eventName} angelegt (event_id=${event.id}): 2 Räume, 10 Tische, 3 Stationen, 14 bestellbare Produkte.`
+		summary: `${eventName} angelegt (event_id=${event.id}): 2 Räume, 10 Tische, 3 Stationen, 16 bestellbare Produkte (davon 2 zusammenstellbar).`
 	};
 }

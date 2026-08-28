@@ -227,13 +227,20 @@ Bestellungen", die weiterhin steht, bis eine Entscheidung fällt. Drei Wege je b
 Wurde die Position bereits bezahlt, wird zusätzlich der **Rückerstattungsbetrag** angezeigt
 (`refundAck.ts`), damit an der Kasse nicht gerechnet werden muss.
 
-### Mixgetränke (Migration 0037)
+### Zusammenstellbare Produkte (Migration 0037)
 
-Cocktails und gemischte Schnäpse: Die Bedienung stellt beim Bestellen aus einer vordefinierten Liste
-zusammen, dazu ein Freitextfeld (`MixSheet.svelte`).
+Ursprünglich für Cocktails und gemischte Schnäpse gebaut, im Naming bewusst allgemeiner gehalten
+(hands-on gemeldet, 2026-08-29: "der produkttyp 'mixgetränk' war vom naming nur als beispiel
+gedacht") -- der Mechanismus ist nicht an Getränke gebunden, ein Baukasten-Snack funktioniert
+genauso. Die Bedienung stellt beim Bestellen aus einer vordefinierten Liste zusammen, dazu ein
+Freitextfeld (`MixSheet.svelte`, Dateiname historisch, siehe unten).
 
 Kein eigener Produkt-Typ im Sinne einer neuen Tabelle -- nur `products.is_mixable` plus eine andere
-Auslegung derselben `product_ingredients`-Kantenliste:
+Auslegung derselben `product_ingredients`-Kantenliste. **Bewusst NUR das sichtbare Naming
+umgestellt** (Verwaltungs-UI, Benutzerhandbuch), nicht die DB-Spalte/den TS-Feldnamen/den
+Export-Format-Schlüssel `isMixable` oder `MixSheet.svelte`: Eine Umbenennung dort würde eine neue
+Migration, alle Server-Queries, den Backup-Export/-Import und diverse Tests anfassen, ohne dass
+eine Bedienung davon je etwas sieht -- ein reiner interner Bezeichner, kein Grund für den Aufwand.
 
 | `is_mixable` | Bedeutung von `product_ingredients` |
 |---|---|

@@ -22,7 +22,7 @@ Wie das System innen funktioniert, steht im [technischen Handbuch](handbuch-tech
 4. [Der Ablauf in Kurzform](#4-der-ablauf-in-kurzform)
 5. [Tisch wählen](#5-tisch-wählen)
 6. [Artikel auswählen](#6-artikel-auswählen)
-7. [Mixgetränke zusammenstellen](#7-mixgetränke-zusammenstellen)
+7. [Ein Produkt zusammenstellen](#7-ein-produkt-zusammenstellen)
 8. [Absenden](#8-absenden)
 9. [Meine Bestellungen](#9-meine-bestellungen)
 10. [Ändern und stornieren](#10-ändern-und-stornieren)
@@ -173,11 +173,11 @@ berücksichtigt, wie viel gerade an der zuständigen Ausgabestelle wartet: Bei R
 Zu jeder Position lässt sich eine **Anmerkung** hinterlegen (»ohne Zwiebeln«). Häufig genutzte
 Anmerkungen merkt sich das Gerät und schlägt sie beim nächsten Mal vor.
 
-## 7. Mixgetränke zusammenstellen
+## 7. Ein Produkt zusammenstellen
 
-Manche Artikel sind **Mixgetränke** — Cocktails oder gemischte Schnäpse, bei denen erst am Tisch
-feststeht, was hineinkommt. Sie landen **nicht** direkt im Warenkorb: Beim Antippen geht ein Fenster
-auf, in dem du das Getränk zusammenstellst.
+Manche Artikel sind **zusammenstellbar** — zum Beispiel ein Cocktail, ein gemischter Schnaps oder
+ein Baukasten-Snack, bei denen erst am Tisch feststeht, was hineinkommt. Sie landen **nicht** direkt
+im Warenkorb: Beim Antippen geht ein Fenster auf, in dem du sie zusammenstellst.
 
 - **Zutaten antippen.** Jede Zutat aus der hinterlegten Liste lässt sich wählen. **Mehrfach tippen**
   macht daraus »2×« (doppelter Wodka). Mit **−** nimmst du wieder zurück.
@@ -187,15 +187,15 @@ auf, in dem du das Getränk zusammenstellst.
   Limette«. Auch hier schlägt das Gerät zuletzt Verwendetes vor.
 - Unten steht die Zusammenstellung noch einmal im Klartext, dann **In den Warenkorb**.
 
-Der **Preis ist der des Getränks** und ändert sich durch die Zutaten nicht — was ein »Cocktail«
+Der **Preis ist der des Produkts** und ändert sich durch die Zutaten nicht — was ein »Cocktail«
 kostet, legt die Verwaltung fest.
 
-**Mindestens eine Zutat ist Pflicht.** Ein Getränk ohne Angabe wäre für den Ausschank nur ein Name
-auf dem Bon. Wer nur eine Anmerkung braucht, nimmt einen normalen Artikel mit Anmerkung.
+**Mindestens eine Zutat ist Pflicht.** Ein Artikel ohne Angabe wäre für die Ausgabe nur ein Name auf
+dem Bon. Wer nur eine Anmerkung braucht, nimmt einen normalen Artikel mit Anmerkung.
 
-Zwei **unterschiedlich** gemischte Getränke bleiben getrennte Zeilen — im Warenkorb, auf dem Bon und
+Zwei **unterschiedlich** zusammengestellte Artikel bleiben getrennte Zeilen — im Warenkorb, auf dem Bon und
 in der Rechnung. Die Zutaten stehen überall dabei, sonst wären zwei »Cocktail« nicht auseinander zu
-halten. Zwei **gleich** gemischte werden zusammengezählt.
+halten. Zwei **gleich** zusammengestellte werden zusammengezählt.
 
 Die gewählten Zutaten ziehen ganz normal vom **Bestand** ab: 2× Wodka bucht zwei Wodka aus.
 
@@ -303,7 +303,7 @@ nur die eine Position.
 
 **War die Position schon bezahlt**, zeigt PROSIT dir den **Betrag, der zurückzuerstatten ist**.
 
-Bei einem **Mixgetränk** wird eine Zutat knapp: Ist sie leer, lässt sie sich beim Zusammenstellen
+Bei einem **zusammenstellbaren Produkt** wird eine Zutat knapp: Ist sie leer, lässt sie sich beim Zusammenstellen
 gar nicht erst wählen — die Ablehnung nach dem Absenden bleibt damit meist aus.
 
 ## 12. Kassieren
@@ -354,7 +354,7 @@ Die Ansicht hat zwei Listen:
 
 Sortieren lässt sich nach **Wartezeit**, **Anzahl** oder **Name**.
 
-Bei einem **Mixgetränk** stehen die gewählten **Zutaten** unter dem Namen — das ist deine
+Bei einem **zusammenstellbaren Produkt** stehen die gewählten **Zutaten** unter dem Namen — das ist deine
 Arbeitsanweisung. Eine Anmerkung des Gastes steht kursiv darunter.
 
 ### Abarbeiten
@@ -431,19 +431,19 @@ Beim Anlegen fragt PROSIT zuerst, **was** entstehen soll:
 |---|---|
 | **Produkt** | Normal bestellbar, z. B. ein Getränk. |
 | **Kombigericht** | Bestellbar, besteht aus mehreren Zutaten nach festem Rezept. |
-| **Mixgetränk** | Bestellbar zum festen Preis; die **Bedienung** stellt die Zutaten beim Bestellen selbst zusammen (Cocktail, gemischter Schnaps). |
+| **Zusammenstellbares Produkt** | Bestellbar zum festen Preis; die **Bedienung** stellt die Zutaten beim Bestellen selbst zusammen (z. B. Cocktail, gemischter Schnaps, Baukasten-Snack). |
 | **Komponente** | Nur Baustein, selbst nicht bestellbar, ohne eigene Kategorie/Ausgabestelle. |
 
 Bestände hängen an **Zutaten**, nicht am fertigen Gericht: Eine Bratwurst im Brötchen verbraucht eine
 Wurst und ein Brötchen. Wer keinen Bestand führen will (Fassbier), lässt das Feld leer.
 
-**Kombigericht und Mixgetränk nutzen dieselbe Zutatenliste, aber unterschiedlich:**
+**Kombigericht und zusammenstellbares Produkt nutzen dieselbe Zutatenliste, aber unterschiedlich:**
 
 - Beim **Kombigericht** ist sie das **feste Rezept** — es gilt immer.
-- Beim **Mixgetränk** ist sie die **Auswahlliste**, aus der die Bedienung wählt. Was tatsächlich
+- Beim **zusammenstellbaren Produkt** ist sie die **Auswahlliste**, aus der die Bedienung wählt. Was tatsächlich
   hineinkommt, entscheidet sich am Tisch, und genau das zieht dann vom Bestand ab.
 
-Lege die Zutaten eines Mixgetränks als **Komponenten** an (Wodka, Maracuja, Limette) und gib ihnen
+Lege die Zutaten eines zusammenstellbaren Produkts als **Komponenten** an (Wodka, Maracuja, Limette) und gib ihnen
 einen Bestand — dann sieht die Bedienung beim Zusammenstellen, was knapp wird.
 
 ### Bon-Layout
@@ -478,7 +478,7 @@ verschlüsselt. Der Strichcode kann nur Ziffern, Großbuchstaben und `-.$/+%`.
 **Papierbreite** (58 oder 80 mm) und **Schriftart des Geräts** stehen getrennt darüber — sie
 beschreiben den Drucker, nicht das Layout.
 
-Die **Zutaten eines Mixgetränks** erscheinen automatisch unter dem Artikelnamen — sie hängen am
+Die **Zutaten eines zusammenstellbaren Produkts** erscheinen automatisch unter dem Artikelnamen — sie hängen am
 Baustein *Artikel* und brauchen keinen eigenen Baustein. Bestehende Layouts zeigen sie damit ohne
 Zutun.
 

@@ -32,7 +32,29 @@ describe.skipIf(!process.env.DATABASE_URL)('seedDemoEvent', () => {
 		const {
 			rows: [{ count: productCount }]
 		} = await pool.query<{ count: string }>('select count(*) from products where event_id = $1 and is_pseudo = false', [eventId]);
-		expect(Number(productCount)).toBe(14);
+		expect(Number(productCount)).toBe(16);
+	});
+
+	/**
+	 * Hands-on gewünscht (2026-08-29): "füge in der demo immer auch ein paar
+	 * dieser produkte zur auswahl zum bestellen hinzu" -- ohne diesen Test
+	 * könnte ein künftiger Umbau des Seeds die beiden zusammenstellbaren
+	 * Produkte stillschweigend wieder verlieren, und in der Demo/Werkbank
+	 * gäbe es den Baukasten-Weg dann nirgends zum Ausprobieren.
+	 */
+	it('legt mindestens zwei bestellbare, zusammenstellbare Produkte mit Auswahlliste an', async () => {
+		const { eventId } = await seedDemoEvent(pool, eventName);
+
+		const { rows } = await pool.query<{ id: string; name: string }>(
+			'select id, name from products where event_id = $1 and is_pseudo = false and is_mixable = true',
+			[eventId]
+		);
+		expect(rows.length).toBeGreaterThanOrEqual(2);
+
+		for (const product of rows) {
+			const { rowCount } = await pool.query('select 1 from product_ingredients where product_id = $1', [product.id]);
+			expect(rowCount, `${product.name} hat keine Auswahlliste`).toBeGreaterThan(0);
+		}
 	});
 
 	it('läuft ein zweites Mal auf demselben Namen sauber durch (ersetzt statt zu duplizieren)', async () => {
