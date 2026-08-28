@@ -84,16 +84,26 @@
 						>€</span>
 					{/if}
 					{#if rueckerstattungCount > 0}
-						<!-- ↩ ("zurückgeben") statt erneut € -- sonst nicht von
-						     "unbezahlt" zu unterscheiden, obwohl es das Gegenteil
-						     bedeutet: hier schuldet der Verein dem Gast Geld, nicht
-						     umgekehrt. Bewusst ebenfalls "kritisch" eingefärbt (bleibt
-						     stehen, bis in Meine Bestellungen abgehakt -- echtes Geld,
-						     keine Kleinigkeit). -->
+						<!-- Rückgabe-Pfeil als eigenes SVG statt des ↩-Zeichens (hands-on
+						     gemeldet, 2026-08-29: "der Storno pfeil icon ist am handy noch
+						     furchtbar hässlich") -- Unicode-Pfeile hängen vom Gerätefont
+						     ab und sehen je nach Plattform grob oder verzerrt aus. Gleicher
+						     Grund und gleiche Technik wie beim Uhr-Icon unten: rendert
+						     überall exakt gleich, erbt `currentColor`. Bedeutet weiterhin
+						     "zurückgeben" statt erneut € -- sonst nicht von "unbezahlt" zu
+						     unterscheiden, obwohl es das Gegenteil bedeutet: hier schuldet
+						     der Verein dem Gast Geld, nicht umgekehrt. Bewusst ebenfalls
+						     "kritisch" eingefärbt (bleibt stehen, bis in Meine Bestellungen
+						     abgehakt -- echtes Geld, keine Kleinigkeit). -->
 						<span
 							class="icon icon-crit"
 							title="{rueckerstattungCount} offene Rückerstattung{rueckerstattungCount === 1 ? '' : 'en'} -- bereits bezahlt, aber storniert"
-						>↩</span>
+						>
+							<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<path d="M9 15 3 9l6-6" />
+								<path d="M3 9h12a5 5 0 0 1 0 10h-4" />
+							</svg>
+						</span>
 					{/if}
 					{#if inArbeitCount > 0}
 						<!-- Uhr als eigenes SVG statt Text/Emoji (hands-on gemeldet,
@@ -140,8 +150,12 @@
 		flex: 1;
 		/* Muss um denselben Betrag wachsen, um den die Leiste unten durch
 		   --safe-bottom höher wird -- sonst verschwindet der letzte Inhalt
-		   genau in dem neu entstandenen Zwischenraum. */
-		padding-bottom: calc(var(--nav-content-height) + var(--space-4) + var(--safe-bottom));
+		   genau in dem neu entstandenen Zwischenraum. Seit die Knöpfe eigene
+		   Rahmen bekamen (2026-08-29), trägt die Leiste zusätzlich ihr eigenes
+		   Innenpolster oben UND unten (je `--space-2`, siehe `.bottom-nav`) --
+		   beide gehören mit in die Reserve, sonst verschwindet der letzte
+		   Inhalt wieder ein Stück hinter der jetzt höheren Leiste. */
+		padding-bottom: calc(var(--nav-content-height) + (var(--space-2) * 2) + var(--space-4) + var(--safe-bottom));
 	}
 
 	.bottom-nav {
@@ -150,6 +164,13 @@
 		right: 0;
 		bottom: 0;
 		display: flex;
+		/* Lücke zwischen den beiden Knöpfen statt eines Trennstrichs durch eine
+		   durchgehende Leiste (hands-on gemeldet, 2026-08-29: "die beiden
+		   buttons sollen als solche auch besser optisch getrennt sein") --
+		   jeder Knopf bekommt unten seinen eigenen Rahmen/Hintergrund, das
+		   allein reicht als Trennung noch nicht, solange sie aneinanderkleben. */
+		gap: var(--space-2);
+		padding: var(--space-2) var(--space-3);
 		background: var(--color-surface);
 		border-top: 1px solid var(--color-border);
 		/* Wächst um die Aussparung unten (Home-Indicator-Streifen), statt die
@@ -157,20 +178,30 @@
 		   (hands-on gemeldet, 2026-08-25: "unten wird manchmal text
 		   beschnitten"). Der Hintergrund reicht damit bis in die Aussparung,
 		   kein sichtbarer Schnitt/Spalt am unteren Rand. */
-		padding-bottom: var(--safe-bottom);
+		padding-bottom: calc(var(--space-2) + var(--safe-bottom));
 	}
 
 	.bottom-nav a {
 		flex: 1;
+		/* Schmaler statt randlos auf halbe Bildschirmbreite gestreckt
+		   (hands-on gemeldet, 2026-08-29: "der tische und Meine Bestellungen
+		   button soll schmaler werden") -- auf einem Tablet/breiten Handy quer
+		   würden zwei 50%-Knöpfe sonst unnötig ausufern. */
+		max-width: 220px;
 		min-height: var(--nav-content-height);
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
 		gap: 0.2em;
-		border: none;
+		/* Eigener Rahmen + eigener Hintergrund je Knopf statt der früheren
+		   randlosen Fläche mit einem Trennstrich dazwischen -- macht aus
+		   "eine Leiste, zufällig zweigeteilt" zwei erkennbar eigenständige
+		   Knöpfe, unabhängig von der Lücke oben. */
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
 		text-decoration: none;
-		background: none;
+		background: var(--color-bg);
 		color: var(--color-text-muted);
 		font-weight: 600;
 		font-size: 0.95rem;
@@ -178,24 +209,10 @@
 		cursor: pointer;
 	}
 
-	/* Sichtbare Trennung zwischen den beiden Menü-Tabs. Das frühere dritte
-	   Element (Einstellungs-Icon) sitzt jetzt in der Topbar jeder Seite
-	   (AppMenuButton.svelte, hands-on gemeldet 2026-08-24/25) statt hier im
-	   Bottom-Nav -- es "sprang" sonst zwischen den Ansichten.
-	   Bewusst NICHT `var(--color-border)` (hands-on gemeldet, 2026-08-26: "im
-	   darkmode sieht man da sonst fast keinen unterschied") -- im Dark Mode
-	   liegen `--color-border` und der `--color-surface`-Hintergrund dahinter
-	   fast auf derselben Helligkeit, die Trennlinie verschwand praktisch.
-	   `color-mix` mit der Textfarbe hält den Kontrast in JEDEM Theme
-	   verlässlich sichtbar, ohne für Light/Dark zwei eigene Werte pflegen zu
-	   müssen (gleiche Technik schon in StationSummary.svelte im Einsatz). */
-	.bottom-nav a + a {
-		border-left: 1px solid color-mix(in srgb, var(--color-text) 20%, transparent);
-	}
-
 	.bottom-nav a.active {
 		color: var(--color-accent);
 		background: var(--color-accent-soft);
+		border-color: var(--color-accent);
 	}
 
 	/* Mehrere kleine Marker statt nur einer Zahl -- eng gepackt, damit sie bei

@@ -289,7 +289,16 @@
 		{/if}
 		{#if rueckerstattungCount > 0}
 			<li>
-				<span class="icon icon-crit">↩</span>
+				<!-- Dasselbe SVG wie am Bottom-Nav-Knopf statt des ↩-Zeichens
+				     (hands-on gemeldet, 2026-08-29: "der Storno pfeil icon ist am
+				     handy noch furchtbar hässlich") -- Unicode-Pfeile hängen vom
+				     Gerätefont ab. -->
+				<span class="icon icon-crit">
+					<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M9 15 3 9l6-6" />
+						<path d="M3 9h12a5 5 0 0 1 0 10h-4" />
+					</svg>
+				</span>
 				<span>{rueckerstattungCount} offene Rückerstattung{rueckerstattungCount === 1 ? '' : 'en'} — bereits bezahlt, aber storniert, siehe unten</span>
 			</li>
 		{/if}
