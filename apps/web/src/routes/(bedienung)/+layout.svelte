@@ -73,12 +73,12 @@
 			     ihre eigenen Bestellungen. -->
 			<span class="label">Bestellungen</span>
 			{#if irgendeinIcon}
-				<!-- Eigene Zeile UNTER dem Namen (nicht daneben schwebend) -- eine
-				     seitliche Platzierung neben dem ohnehin schon zweizeilig
-				     umbrechenden Namen sah uneinheitlich verrutscht aus (hands-on
-				     gemeldet, 2026-08-26: "das schaut komisch aus"). Nur gerendert,
-				     wenn wirklich etwas ansteht -- sonst bleiben beide Tabs exakt
-				     gleich hoch wie zuvor, keine leere Zeile aus reiner Vorsicht. -->
+				<!-- Direkt rechts neben dem Namen (hands-on gewünscht, 2026-08-29),
+				     siehe `flex-direction` bei `.bottom-nav a` für die Begründung,
+				     warum das die frühere zweizeilige Anordnung ablöst. Nur
+				     gerendert, wenn wirklich etwas ansteht -- ohne offene Punkte
+				     steht dort nur die Beschriftung, keine leere Fläche aus reiner
+				     Vorsicht. -->
 				<span class="status-icons">
 					{#if waitingCount > 0}
 						<span class="badge" title="Noch nicht beim Server angekommen oder braucht eine Entscheidung">{waitingCount}</span>
@@ -276,16 +276,41 @@
 		   `flex-grow`) noch auf 50% gepresst, nur die eigene Breite plus das
 		   Innenpolster unten. `min-width` sorgt trotzdem für eine anständige
 		   Tippfläche bei kurzen Texten wie "Tische". */
-		flex: 0 0 auto;
+		/* Wachsen weiterhin nein (kein `flex-grow` -- sonst wären beide wieder
+		   auf 50% gestreckt, siehe `.bottom-nav`), Schrumpfen aber JA: mit dem
+		   früheren `flex: 0 0 auto` blieb der Knopf auch dann auf seinen
+		   220px, wenn daneben gar kein Platz mehr war, und lief auf einem
+		   320px-Display seitlich aus der Leiste. Jetzt gibt er im Engpass
+		   nach, und das `flex-wrap` unten schiebt die Marker in eine zweite
+		   Zeile, statt die Beschriftung abzuschneiden. */
+		flex: 0 1 auto;
 		min-width: 6rem;
 		max-width: 220px;
 		padding: 0 var(--space-4);
 		min-height: var(--nav-content-height);
 		display: flex;
-		flex-direction: column;
+		/* Icons NEBEN der Beschriftung statt in einer zweiten Zeile darunter
+		   (hands-on gewünscht, 2026-08-29: "wenn es icons gibt diese direkt
+		   rechts neben 'Bestellungen' button ran, nicht als zweizeiler").
+		   Kehrt die Entscheidung vom 2026-08-26 um ("das schaut komisch aus")
+		   -- deren Begründung war die seitliche Platzierung NEBEN einem
+		   zweizeilig umbrechenden Namen; seit der Kürzung auf "Bestellungen"
+		   bricht der Name nicht mehr um, damit ist die Voraussetzung weg. Die
+		   Leiste wird dadurch nebenbei flacher, was zum ebenfalls gewünschten
+		   flacheren Knopf passt. */
+		flex-direction: row;
+		/* Notausgang für den engsten Fall: Auf einem 320px-Display (iPhone SE)
+		   mit allen vier Markern gleichzeitig passt "Bestellungen" + vier
+		   Zeichen nicht mehr in einer Zeile -- ohne `wrap` lief der Knopf dort
+		   seitlich aus der Leiste heraus (beim Nachmessen aufgefallen, nicht
+		   geschätzt). Mit `wrap` rutschen dann NUR die Marker in eine zweite
+		   Zeile, statt die Beschriftung abzuschneiden; im Normalfall (ab
+		   360px, oder mit weniger Markern) bleibt alles einzeilig wie
+		   gewünscht. */
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: center;
-		gap: 0.2em;
+		gap: 0.4em;
 		/* Eigener Rahmen + eigener Hintergrund je Knopf statt der früheren
 		   randlosen Fläche mit einem Trennstrich dazwischen -- macht aus
 		   "eine Leiste, zufällig zweigeteilt" zwei erkennbar eigenständige

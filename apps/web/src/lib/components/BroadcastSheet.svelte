@@ -126,14 +126,27 @@
 		font-size: 1.1rem;
 	}
 
+	/* Eingerahmt statt nur ein gedämpftes Zeichen auf der Sheet-Fläche
+	   (hands-on gemeldet, 2026-08-29: "bei den Nachrichten sieht man den
+	   schließen button 'x' schlecht. ggfs einrahmen") -- ohne Rahmen und
+	   Hintergrund war der einzige Weg aus dem Sheet kaum als Knopf zu
+	   erkennen. Die Tippfläche war schon vorher groß genug, sichtbar war sie
+	   nur nicht. Volle Textfarbe statt `--color-text-muted`: gedämpft
+	   signalisiert "nebensächlich", das trifft auf den Schließen-Knopf eines
+	   Dialogs nicht zu. */
 	.close {
-		border: none;
-		background: none;
-		font-size: 1.1rem;
-		cursor: pointer;
-		color: var(--color-text-muted);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		min-height: var(--tap-min);
 		min-width: var(--tap-min);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font-size: 1.1rem;
+		line-height: 1;
+		cursor: pointer;
 	}
 
 	.muted {

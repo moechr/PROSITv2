@@ -436,7 +436,20 @@
 		     Nachrichten-Knopf entfällt, "Nachrichten" steht im selben Menü
 		     dahinter. -->
 		<AppMenuButton />
-		<button class="back" onclick={() => goto('/tables')} aria-label="Zurück">&#8617;</button>
+		<!-- Eigenes SVG statt des Unicode-Zeichens ↩ (hands-on gemeldet,
+		     2026-08-29: "der zurück button bei der Gerichtauswahl um zu den
+		     tischen zurück zu kommen ist hässlich am iphone") -- derselbe
+		     Grund wie schon beim Storno-Marker im Bottom-Nav: Unicode-Pfeile
+		     hängen vom Gerätefont ab und sehen je nach Plattform grob oder
+		     verzerrt aus. Ein Chevron rendert überall gleich und erbt
+		     `currentColor`. Optik wie die übrigen Kopf-Knöpfe (eigener Rahmen,
+		     gleiche Tippfläche), nur zurückhaltend eingefärbt: Zurückgehen ist
+		     kein Hauptweg wie Status/Bezahlen/Warenkorb. -->
+		<button class="back" onclick={() => goto('/tables')} aria-label="Zurück zu den Tischen">
+			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M15 5 8 12l7 7" />
+			</svg>
+		</button>
 		<button
 			class="icon-toggle status-toggle"
 			class:active={statusExpanded}
@@ -851,8 +864,23 @@
 
 	/* Schiebt alles Folgende an den rechten Rand -- diese Aufgabe hatte vorher
 	   der Titelblock mit `flex: 1`, der jetzt eine eigene Zeile hat. */
+	/* Vorher ein nackter <button> ohne jede Regel -- also native Browser-Optik
+	   (grauer Kasten, eigene Schriftgröße), die auf einem iPhone deutlich aus
+	   der Reihe fiel. Jetzt dieselbe Grundform wie `.icon-toggle` daneben,
+	   aber in gedämpfter Flächenfarbe statt Akzent. */
 	.back {
 		margin-right: auto;
+		min-height: var(--tap-min);
+		min-width: var(--tap-min);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0 var(--space-3);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+		color: var(--color-text);
+		cursor: pointer;
 	}
 
 	.back,
