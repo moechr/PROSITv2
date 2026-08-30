@@ -278,7 +278,7 @@
 </header>
 </div>
 
-<div class="scroll-region">
+<div class="scroll-region scroll-shadows">
 
 <!-- Legende: dieselben Zeichen wie am Bottom-Nav-Knopf, hier mit Kurztext
      und Anzahl -- siehe Begründung bei `legendeSichtbar` oben. Nur
@@ -937,6 +937,19 @@
 		top: auto;
 		flex-shrink: 0;
 		z-index: 5;
+	}
+
+	/* .scroll-shadows (tokens.css) braucht den tatsaechlichen Hintergrund
+	   hinter der Liste als Deckflaeche, nicht die Sheet-Oberflaeche, die der
+	   Utility-Default annimmt -- Zeilen liegen hier direkt auf --color-bg,
+	   nicht auf --color-surface (hands-on gewuenscht, 2026-08-29: "wenn man
+	   in der scrollliste nicht ganz oben ist, eine kleine andeutung, dass es
+	   weiter oben noch was gibt"). Wirkt nur, wo diese Box selbst scrollt
+	   (Startbildschirm-Modus) -- im Browser-Tab scrollt das Dokument, die
+	   Verlaeufe bleiben dann unbewegt oben liegen und zeigen nichts, ohne
+	   etwas kaputtzumachen. */
+	.scroll-region {
+		--scroll-shadow-bg: var(--color-bg);
 	}
 
 	:global(html[data-standalone]) .scroll-region {

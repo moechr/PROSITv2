@@ -181,3 +181,33 @@ test('Startbildschirm: ein offenes Sheet sperrt die Liste dahinter und gibt sie 
 	await page.mouse.wheel(0, 1200);
 	await expect.poll(() => region.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 });
+
+test('Startbildschirm: der Andeutungs-Schatten oben nutzt den echten Listenhintergrund, nicht die Sheet-Fläche', async ({
+	page
+}) => {
+	// Hands-on gewünscht (2026-08-29): "wenn man in der scrollliste nicht ganz
+	// oben ist, eine kleine andeutung, dass es weiter oben noch was gibt." Die
+	// App hat dafür schon eine fertige, in Sheets bewährte CSS-Utility
+	// (`.scroll-shadows`, tokens.css) -- hier nur auf die Hauptlisten
+	// angewendet, mit `--scroll-shadow-bg` auf `--color-bg` umgebogen (der
+	// Utility-Default `--color-surface` passt nur auf Sheet-Flächen, die
+	// Listen liegen aber direkt auf der Seiten-Hintergrundfarbe).
+	//
+	// Reiner CSS-Mechanismus (background-attachment: local/scroll), von
+	// Playwright nicht pixelgenau prüfbar -- verifiziert werden die
+	// Voraussetzungen: die Utility ist angewendet, sie liest die richtige
+	// Hintergrundfarbe, und die Box ist tatsächlich die scrollende (sonst
+	// bliebe der Schatten-Layer regungslos oben liegen und der Effekt zeigt
+	// nie etwas).
+	await anmelden(page, true);
+	const region = page.locator('.scroll-region');
+	const bg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-bg').trim());
+	const d = await region.evaluate((el) => ({
+		hatKlasse: el.classList.contains('scroll-shadows'),
+		shadowBg: getComputedStyle(el).getPropertyValue('--scroll-shadow-bg').trim(),
+		scrollt: el.scrollHeight > el.clientHeight
+	}));
+	expect(d.hatKlasse).toBe(true);
+	expect(d.shadowBg).toBe(bg);
+	expect(d.scrollt, 'Box scrollt nicht -- der Andeutungs-Schatten könnte nie erscheinen').toBe(true);
+});

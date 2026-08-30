@@ -115,7 +115,15 @@
 	     Die beiden Wege schließen einander jetzt aus, statt übereinander zu
 	     liegen -- auf einem Handy ist der Platz für beides zusammen zu knapp,
 	     und wer die Nummer tippt, sucht nicht gleichzeitig in der Liste. -->
+	<!-- Als großer Schalter mit gleitendem Kissen statt zweier separater
+	     Flächen (hands-on gewünscht, 2026-08-29: "wäre es noch schön, wenn
+	     Tischliste und das Zahlenfeld als großer umschalt slider angelegt
+	     sind ... man kann ja immer nur eines haben") -- die Optik betont,
+	     dass es EIN Zustand mit zwei Ausprägungen ist, nicht zwei
+	     unabhängige Knöpfe. `role="tablist"`/`role="tab"` und die Klicks
+	     bleiben unverändert, nur das `<span>` für das Kissen ist neu. -->
 	<div class="modus" role="tablist" aria-label="Art der Tischauswahl">
+		<span class="modus-kissen" class:rechts={quickJumpOpen} aria-hidden="true"></span>
 		<button
 			role="tab"
 			aria-selected={!quickJumpOpen}
@@ -145,7 +153,7 @@
 	{/if}
 </div>
 
-<div class="scroll-region">
+<div class="scroll-region scroll-shadows">
 {#if quickJumpOpen}
 	<div class="quick-jump">
 		<NumericKeypad label="Tischnummer" maxLength={3} onConfirm={jumpToTable} />
@@ -262,30 +270,59 @@
 	}
 
 	/* Zwei gleich große Hälften über die volle Breite -- kein Zielen nötig. */
+	/* EINE Fläche (Track) statt zwei getrennter Knöpfe mit Lücke dazwischen --
+	   das gleitende Kissen darin macht sichtbar, dass es ein Zustand mit zwei
+	   Ausprägungen ist. `position: relative` als Bezugspunkt für das Kissen. */
 	.modus {
+		position: relative;
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: var(--space-2);
-		padding: 0 var(--space-4) var(--space-3);
+		margin: 0 var(--space-4) var(--space-3);
+		padding: var(--space-1);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+	}
+
+	/* Das gleitende Kissen selbst: exakt eine Hälfte breit (die feste
+	   Innenpolster-Randbreite `--space-1` links/rechts abgezogen), gleitet per
+	   `translateX(100%)` -- prozentual zu SEINER EIGENEN Breite, deshalb ohne
+	   JS-Breitenmessung exakt auf der zweiten Hälfte. */
+	.modus-kissen {
+		position: absolute;
+		top: var(--space-1);
+		bottom: var(--space-1);
+		left: var(--space-1);
+		width: calc(50% - var(--space-1));
+		border-radius: calc(var(--radius) - 2px);
+		background: var(--color-accent);
+		transition: transform 0.2s ease;
+	}
+
+	.modus-kissen.rechts {
+		transform: translateX(100%);
 	}
 
 	.modus button {
+		position: relative;
+		/* Über dem Kissen sichtbar (z-index), damit die Beschriftung beim
+		   Gleiten nicht verdeckt wird. */
+		z-index: 1;
 		min-height: 3rem;
-		border-radius: var(--radius);
-		border: 1px solid var(--color-border);
-		background: var(--color-surface);
+		border: none;
+		border-radius: calc(var(--radius) - 2px);
+		background: transparent;
 		color: var(--color-text-muted);
 		font: inherit;
 		font-weight: 700;
 		cursor: pointer;
+		/* Läuft synchron zum Kissen mit: sobald die Fläche darunter die
+		   Textfarbe erreicht, ist der Umschlag fertig, nicht vorher/nachher. */
+		transition: color 0.2s ease;
 	}
 
-	/* Deutlich gefüllt statt nur umrandet: welcher Weg gerade offen ist, muss
-	   im Vorbeigehen erkennbar sein. */
 	.modus button.active {
-		background: var(--color-accent);
 		color: var(--color-accent-contrast);
-		border-color: transparent;
 	}
 
 	.quick-jump {
@@ -423,6 +460,19 @@
 		top: auto;
 		flex-shrink: 0;
 		z-index: 5;
+	}
+
+	/* .scroll-shadows (tokens.css) braucht den tatsaechlichen Hintergrund
+	   hinter der Liste als Deckflaeche, nicht die Sheet-Oberflaeche, die der
+	   Utility-Default annimmt -- Zeilen liegen hier direkt auf --color-bg,
+	   nicht auf --color-surface (hands-on gewuenscht, 2026-08-29: "wenn man
+	   in der scrollliste nicht ganz oben ist, eine kleine andeutung, dass es
+	   weiter oben noch was gibt"). Wirkt nur, wo diese Box selbst scrollt
+	   (Startbildschirm-Modus) -- im Browser-Tab scrollt das Dokument, die
+	   Verlaeufe bleiben dann unbewegt oben liegen und zeigen nichts, ohne
+	   etwas kaputtzumachen. */
+	.scroll-region {
+		--scroll-shadow-bg: var(--color-bg);
 	}
 
 	:global(html[data-standalone]) .scroll-region {

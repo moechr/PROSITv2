@@ -150,6 +150,25 @@ body {
 	overscroll-behavior-y: none;
 }
 
+/*
+ * Sichtbarer Scrollbalken app-weit (hands-on gemeldet, 2026-08-29: "im
+ * hellen modus sieht man den scrollbalken eh nicht, da weiss in weiss") --
+ * ohne das übernehmen Chrome/Safari/Firefox einen hellgrauen
+ * System-Standard, der auf dem hellen `--color-bg` kaum Kontrast hat.
+ * `scrollbar-color` deckt Firefox und aktuelle Chromium-Versionen ab
+ * (Standard-Weg, kein `-webkit-`-Fallback mehr nötig); auf iOS Safari zeigt
+ * das System ohnehin seinen eigenen schwebenden Indikator, den diese Regel
+ * nicht betrifft. `auto` statt einer festen Breite: der native Wert je
+ * Plattform bleibt erhalten, nur die Farbe ändert sich.
+ */
+html {
+	/* `--color-text-muted`, nicht `--color-border`: Border ist bewusst
+	   hauchdünn für Trennlinien gedacht (im Hellen kaum mehr als der
+	   Hintergrund selbst) -- als Scrollbalken wäre das derselbe
+	   "weiß in weiß"-Fehler nur eine Nuance dunkler. */
+	scrollbar-color: var(--color-text-muted) transparent;
+}
+
 button {
 	font: inherit;
 	color: inherit;

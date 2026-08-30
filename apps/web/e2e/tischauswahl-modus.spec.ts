@@ -60,6 +60,36 @@ test('Einstellung "Zahlenfeld": die Tischauswahl geht mit dem Zahlenfeld auf, di
 	await page.waitForURL(/\/tables\/.+/);
 });
 
+test('Der Umschalter ist ein gleitender Schalter -- das Kissen sitzt hinter dem aktiven Tab, nicht daneben', async ({
+	page,
+	request
+}) => {
+	// Hands-on gewünscht (2026-08-29): "wäre es noch schön, wenn Tischliste
+	// und das Zahlenfeld als großer umschalt slider angelegt sind ... man
+	// kann ja immer nur eines haben" -- statt zweier optisch getrennter
+	// Knöpfe jetzt EINE Fläche mit einem gleitenden Kissen dahinter.
+	await setzeModus(request, 'liste');
+	await alsBedienungZurTischliste(page);
+
+	const kissen = page.locator('.modus-kissen');
+	const tischliste = page.getByRole('tab', { name: 'Tischliste' });
+	const zahlenfeld = page.getByRole('tab', { name: '# Zahlenfeld' });
+
+	// Links: das Kissen liegt unter "Tischliste", nicht unter "# Zahlenfeld".
+	let kissenBox = (await kissen.boundingBox())!;
+	let linksBox = (await tischliste.boundingBox())!;
+	let rechtsBox = (await zahlenfeld.boundingBox())!;
+	expect(Math.abs(kissenBox.x - linksBox.x)).toBeLessThan(10);
+	expect(Math.abs(kissenBox.x - rechtsBox.x)).toBeGreaterThan(50);
+
+	// Rechts: das Kissen wandert mit, ohne Sprung in der Breite.
+	await zahlenfeld.click();
+	await page.waitForTimeout(300); // Übergang abwarten (0.2s), s. CSS.
+	const kissenBoxNachher = (await kissen.boundingBox())!;
+	expect(Math.abs(kissenBoxNachher.x - rechtsBox.x)).toBeLessThan(10);
+	expect(kissenBoxNachher.width).toBeCloseTo(kissenBox.width, 0);
+});
+
 test('Der Schalter in der Verwaltung wirkt bis in die Bedienung durch', async ({ page, request }) => {
 	// Nicht nur die API: der Weg, den der Betreiber wirklich geht.
 	await setzeModus(request, 'liste');
