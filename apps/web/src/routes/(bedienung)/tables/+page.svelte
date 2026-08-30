@@ -84,74 +84,83 @@
      eine liste sind? [...] die naviagtionsleisten genauso fest machen wie
      die buttons unten am bildrand" -- am Beispiel Tischliste/Produkte).
      Gleiche Technik wie schon in tables/[id]/+page.svelte (dort
-     "sticky-head" genannt, hier derselbe Name für denselben Zweck):
-     `position: sticky; top: 0` statt `fixed` -- bleibt im normalen
-     Dokumentfluss (kein manuelles Nachrechnen der Höhe fürs Scroll-Padding
-     darunter nötig, anders als beim `position: fixed` Bottom-Nav) und
-     rastet einfach oben ein, sobald man daran vorbeigescrollt hätte. -->
-<div class="sticky-head">
-	<header class="topbar">
-		<!-- Menü-Icon + Verbindungsnotch direkt in der Topbar statt fest
-		     schwebend darüber (hands-on gewünscht, 2026-08-25: "bei der
-		     bestellungsansicht soll das hamburgermenü/online anzeiger in die
-		     topbar rein um platz zu sparen") -- der frühere Nachrichten-Knopf
-		     entfällt, "Nachrichten" steht im selben Menü dahinter. -->
-		<AppMenuButton />
-		<h1>Tische</h1>
-	</header>
+     "page-shell"/"scroll-region" genannt, hier derselbe Name für denselben
+     Zweck) -- eine echte Flex-Aufteilung (Kopf + eigene Scroll-Box), KEIN
+     `position: sticky` mehr (Nachtrag 2026-08-29, hands-on gemeldet, per
+     Screenshot: "wenn ich in der Liste nach unten scrolle, kann ich noch
+     immer den Header mit runter ziehen" -- ein sticky-Element bleibt Teil
+     DERSELBEN scrollenden Box und wird beim elastischen Überscrollen des
+     ganzen Dokuments (iOS "Rubber-Banding") trotzdem ein Stück mitgezogen).
+     Der Kopf lebt jetzt strukturell AUSSERHALB der scrollenden Box
+     (`.scroll-region`), kann also gar nicht mehr mitgezogen werden --
+     Voraussetzung dafür ist `(bedienung)/+layout.svelte`s `.shell`
+     (`height: 100dvh; overflow: hidden`, dieselbe Änderung), sonst hätte
+     `.scroll-region` nichts, wodurch sie begrenzt wäre. -->
+<div class="page-shell">
+	<div class="sticky-head">
+		<header class="topbar">
+			<!-- Menü-Icon + Verbindungsnotch direkt in der Topbar statt fest
+			     schwebend darüber (hands-on gewünscht, 2026-08-25: "bei der
+			     bestellungsansicht soll das hamburgermenü/online anzeiger in die
+			     topbar rein um platz zu sparen") -- der frühere Nachrichten-Knopf
+			     entfällt, "Nachrichten" steht im selben Menü dahinter. -->
+			<AppMenuButton />
+			<h1>Tische</h1>
+		</header>
 
-	<!-- Vollflächiger Umschalter statt des früheren schmalen "# Tischnummer"-
-	     Knopfes in der Ecke (hands-on gewünscht, 2026-08-13: "bei der tischauswahl
-	     soll vollflächig zwischen dem Zahlenfeld und der Scroll-Auswahl hin und
-	     her gewechselt werden können"). Zwei gleich große Hälften über die ganze
-	     Breite: mit einer Hand, im Gehen, ohne Zielen zu treffen.
+		<!-- Vollflächiger Umschalter statt des früheren schmalen "# Tischnummer"-
+		     Knopfes in der Ecke (hands-on gewünscht, 2026-08-13: "bei der tischauswahl
+		     soll vollflächig zwischen dem Zahlenfeld und der Scroll-Auswahl hin und
+		     her gewechselt werden können"). Zwei gleich große Hälften über die ganze
+		     Breite: mit einer Hand, im Gehen, ohne Zielen zu treffen.
 
-	     Die beiden Wege schließen einander jetzt aus, statt übereinander zu
-	     liegen -- auf einem Handy ist der Platz für beides zusammen zu knapp,
-	     und wer die Nummer tippt, sucht nicht gleichzeitig in der Liste. -->
-	<div class="modus" role="tablist" aria-label="Art der Tischauswahl">
-		<button
-			role="tab"
-			aria-selected={!quickJumpOpen}
-			class:active={!quickJumpOpen}
-			onclick={() => {
-				selbstUmgeschaltet = true;
-				quickJumpOpen = false;
-			}}
-		>
-			Tischliste
-		</button>
-		<button
-			role="tab"
-			aria-selected={quickJumpOpen}
-			class:active={quickJumpOpen}
-			onclick={() => {
-				selbstUmgeschaltet = true;
-				quickJumpOpen = true;
-			}}
-		>
-			# Zahlenfeld
-		</button>
-	</div>
+		     Die beiden Wege schließen einander jetzt aus, statt übereinander zu
+		     liegen -- auf einem Handy ist der Platz für beides zusammen zu knapp,
+		     und wer die Nummer tippt, sucht nicht gleichzeitig in der Liste. -->
+		<div class="modus" role="tablist" aria-label="Art der Tischauswahl">
+			<button
+				role="tab"
+				aria-selected={!quickJumpOpen}
+				class:active={!quickJumpOpen}
+				onclick={() => {
+					selbstUmgeschaltet = true;
+					quickJumpOpen = false;
+				}}
+			>
+				Tischliste
+			</button>
+			<button
+				role="tab"
+				aria-selected={quickJumpOpen}
+				class:active={quickJumpOpen}
+				onclick={() => {
+					selbstUmgeschaltet = true;
+					quickJumpOpen = true;
+				}}
+			>
+				# Zahlenfeld
+			</button>
+		</div>
 
-	{#if !quickJumpOpen}
-		<CategoryTabs tabs={roomTabs} activeId={activeRoomId} onSelect={(id) => (activeRoomId = id)} />
-	{/if}
-</div>
-
-{#if quickJumpOpen}
-	<div class="quick-jump">
-		<NumericKeypad label="Tischnummer" maxLength={3} onConfirm={jumpToTable} />
-		{#if quickJumpError}
-			<p class="error">{quickJumpError}</p>
+		{#if !quickJumpOpen}
+			<CategoryTabs tabs={roomTabs} activeId={activeRoomId} onSelect={(id) => (activeRoomId = id)} />
 		{/if}
 	</div>
-{:else}
 
-<div
-	class="list"
-	use:swipeTabs={{ tabs: roomTabs, activeId: activeRoomId, onSelect: (id) => (activeRoomId = id) }}
->
+	<div class="scroll-region">
+		{#if quickJumpOpen}
+			<div class="quick-jump">
+				<NumericKeypad label="Tischnummer" maxLength={3} onConfirm={jumpToTable} />
+				{#if quickJumpError}
+					<p class="error">{quickJumpError}</p>
+				{/if}
+			</div>
+		{:else}
+
+		<div
+			class="list"
+			use:swipeTabs={{ tabs: roomTabs, activeId: activeRoomId, onSelect: (id) => (activeRoomId = id) }}
+		>
 	{#if !catalog.loaded && catalog.error}
 		<!-- Kein endloses "Lädt…" mehr (am Handy gemeldet, 2026-08-13: "wenn die
 		     app offline gestartet wird, dann sehe ich immer noch das lädt bei den
@@ -217,14 +226,42 @@
 		{/each}
 	{/if}
 </div>
-{/if}
+		{/if}
+	</div>
+</div>
 
 <style>
+	.page-shell {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+	}
+
 	.sticky-head {
-		position: sticky;
-		top: 0;
-		z-index: 5;
+		flex-shrink: 0;
 		background: var(--color-bg);
+		/* `position: relative` + `z-index` NUR, damit der Kopf (Menü-Icon,
+		     Umschalter) über einem später im DOM stehenden Overlay-Backdrop
+		     (`position: fixed`, kein eigenes `z-index`) klickbar bleibt -- ein
+		     unpositioniertes Element verliert diesen Wettkampf immer,
+		     unabhängig von der DOM-Reihenfolge (echter Bug beim Umbau von
+		     `position: sticky` auf diese Flex-Aufteilung gefunden, 2026-08-29:
+		     der Warenkorb-Knopf im Kopf ließ sich bei offenem Warenkorb nicht
+		     mehr zum Schließen antippen). Kein `top`/`sticky` mehr nötig -- der
+		     Kopf liegt jetzt strukturell außerhalb der scrollenden Box. */
+		position: relative;
+		z-index: 5;
+	}
+
+	.scroll-region {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior-y: contain;
+		/* Dieselbe Reserve, die früher auf `.content` in
+		   (bedienung)/+layout.svelte lag -- gehört jetzt hierher, seit diese
+		   Box (nicht mehr die ganze Seite) die tatsächlich scrollende ist. */
+		padding-bottom: calc(var(--bottom-nav-total-height) + var(--space-4));
 	}
 
 	.topbar {
