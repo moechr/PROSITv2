@@ -139,40 +139,22 @@
 	.shell {
 		display: flex;
 		flex-direction: column;
-		/* War `min-height: 100vh` -- damit konnte `.shell` über die Bildschirmhöhe
-		   hinauswachsen, und es war am Ende die Seite (html/body) selbst, die
-		   scrollte. Genau das trieb zwei echte Fehler (hands-on gemeldet,
-		   2026-08-29): (1) ein per `position: sticky` fixierter Kopfbereich
-		   ließ sich beim Herunterziehen über den Seitenanfang hinaus (iOS-
-		   "Rubber-Banding" des ganzen Dokuments) trotzdem ein Stück mitziehen
-		   -- sticky bleibt Teil DERSELBEN scrollenden Box, die da elastisch
-		   nachgibt. (2) `scrollLock.ts` sperrte `document.body`, was nichts
-		   half, sobald ein einzelnes `<div>` (z. B. eine spätere `.list`) sein
-		   eigenes Scrollen bekäme, statt an body zu hängen.
-		   Jetzt fest auf Bildschirmhöhe geklemmt (`overflow: hidden` fängt
-		   jeden Rest ab) -- die Seite selbst scrollt nie mehr. Jede Ansicht
-		   bekommt stattdessen ihren eigenen, klar begrenzten `.scroll-region`
-		   (siehe z. B. tables/+page.svelte), außerhalb dessen der Kopfbereich
-		   liegt -- der kann dadurch gar nicht mehr mitgezogen werden, ganz ohne
-		   sticky/Elastizität, und `scrollLock` kann genau diese eine Box
-		   sperren statt der ganzen Seite. */
-		height: 100vh;
-		height: 100dvh;
-		overflow: hidden;
+		min-height: 100vh;
 		/* EINE Zahl an EINER Stelle statt zweimal getrennt gepflegt (echter Bug,
 		   hands-on gemeldet 2026-08-26: "die beiden button unten doch wieder
 		   weiter runter beim iphone" -- `.content`s Reserve unten rechnete noch
 		   mit der alten, kürzeren `--tap-min`-Höhe, während die Nav-Leiste
 		   durch die neue Status-Icons-Zeile schon höher war. Jetzt reserviert
-		   `.content` genau so viel, wie `.bottom-nav a` tatsächlich hoch ist.
-		   War 76px (großzügig für zwei Zeilen "Meine Bestellungen" PLUS die
-		   Icon-Zeile darunter bemessen) -- seit der Beschriftung "Bestellungen"
-		   (kürzer, 2026-08-29) bricht der Name nicht mehr um, der zweizeilige
-		   Fall existiert also gar nicht mehr. Auf `--tap-min` zurückgesetzt
-		   (hands-on gewünscht, 2026-08-29: "die beiden unteren buttons bitte
-		   noch flacher machen") -- derselbe Mindest-Tippbereich wie jeder
-		   andere Knopf in der App, `min-height` lässt die Icon-Zeile trotzdem
-		   noch etwas darüber hinaus wachsen, wenn sie da ist. */
+		   `.content` genau so viel, wie `.bottom-nav a` tatsächlich hoch ist --
+		   War 76px -- großzügig für zwei Zeilen "Meine Bestellungen" PLUS die
+		   Icon-Zeile darunter bemessen, per Playwright am schmalsten Fall
+		   (390px, alle fünf Marker gleichzeitig) nachgemessen. Seit der
+		   Kürzung auf "Bestellungen" (2026-08-29) bricht der Name nicht mehr
+		   um, der zweizeilige Fall existiert also gar nicht mehr. Deshalb auf
+		   `--tap-min` zurück (hands-on gewünscht, 2026-08-29: "die beiden
+		   unteren buttons bitte noch flacher machen") -- derselbe
+		   Mindest-Tippbereich wie jeder andere Knopf der App; `min-height`
+		   lässt die Icon-Zeile trotzdem darüber hinauswachsen, wenn sie da ist. */
 		--nav-content-height: var(--tap-min);
 		/*
 		 * Wie viel Platz die fixe Bottom-Nav tatsächlich auf dem Bildschirm
@@ -199,17 +181,15 @@
 	}
 
 	.content {
-		/* Reines Passthrough mit fester (nicht wachsender) Höhe -- `min-height:
-		   0` ist hier das Entscheidende: ohne das würde ein Flex-Kind niemals
-		   kleiner als sein Inhalt, `.content` wüchse also trotzdem über den
-		   Bildschirm hinaus, genau das Problem, das `.shell` oben eigentlich
-		   löst. `overflow: hidden` als Sicherheitsnetz; die eigentliche
-		   Scroll-Grenze zieht jede Ansicht selbst über ihren `.scroll-region`
-		   (padding-bottom für die Bottom-Nav-Reserve gehört jetzt dorthin,
-		   nicht mehr hierher -- siehe dortiger Kommentar). */
 		flex: 1;
-		min-height: 0;
-		overflow: hidden;
+		/* Muss um denselben Betrag wachsen, um den die Leiste unten durch
+		   --safe-bottom höher wird -- sonst verschwindet der letzte Inhalt
+		   genau in dem neu entstandenen Zwischenraum. Seit die Knöpfe eigene
+		   Rahmen bekamen (2026-08-29), trägt die Leiste zusätzlich ihr eigenes
+		   Innenpolster oben UND unten (je `--space-2`, siehe `.bottom-nav`) --
+		   beide gehören mit in die Reserve, sonst verschwindet der letzte
+		   Inhalt wieder ein Stück hinter der jetzt höheren Leiste. */
+		padding-bottom: calc(var(--nav-content-height) + (var(--space-2) * 2) + var(--space-4) + var(--safe-bottom));
 	}
 
 	.bottom-nav {
@@ -237,15 +217,14 @@
 		background: var(--color-surface);
 		border-top: 1px solid var(--color-border);
 		/* Unten nur noch die Aussparung selbst (Home-Indicator-Streifen), ohne
-		   das zusätzliche `--space-2`-Polster obendrauf (hands-on gewünscht,
-		   2026-08-29: "gerne doch wieder ohne abstand unten ran, wenn die
-		   Buttons schmal sind ist es kein Problem mehr") -- die flachere
-		   `--nav-content-height` (s.o.) macht den zusätzlichen Puffer
-		   entbehrlich. `--safe-bottom` bleibt Pflicht: nur DAS schützt vor der
-		   Beschriftung unter dem Home-Indicator-Streifen (hands-on gemeldet,
-		   2026-08-25: "unten wird manchmal text beschnitten") -- auf Geräten
-		   ohne Aussparung ist der Wert 0, dann sitzt die Leiste tatsächlich
-		   randlos. */
+		   das frühere zusätzliche `--space-2`-Polster (hands-on gewünscht,
+		   2026-08-29: "gerne doch wieder ohne abstand unten ran. wenn diese
+		   schmal sind, dann ist es beim display mit der abrundung kein problem
+		   mehr") -- die flachere `--nav-content-height` (s. o.) macht den
+		   Puffer entbehrlich. `--safe-bottom` bleibt Pflicht: nur DAS verhindert
+		   die Beschriftung unter dem Home-Indicator-Streifen (hands-on gemeldet,
+		   2026-08-25: "unten wird manchmal text beschnitten"); auf Geräten ohne
+		   Aussparung ist der Wert 0, dort sitzt die Leiste dann wirklich randlos. */
 		padding-bottom: var(--safe-bottom);
 	}
 

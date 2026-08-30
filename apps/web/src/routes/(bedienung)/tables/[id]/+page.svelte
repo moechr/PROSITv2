@@ -420,21 +420,13 @@
 {#if !table}
 	<p class="missing">Tisch nicht gefunden. <a href="/tables">Zurück zu den Tischen</a></p>
 {:else}
-	<!-- Fester Kopf (wer/wo) bleibt beim Scrollen durch Bestellungen/Gerichte
-	     stehen (hands-on gewünscht, 2026-08-19), seit 2026-08-29 als echte
-	     Flex-Aufteilung (`.page-shell` + `.scroll-region`) statt `position:
-	     sticky` -- ein sticky-Kopf blieb Teil derselben scrollenden Box und
-	     ließ sich beim elastischen Überscrollen des ganzen Dokuments (iOS
-	     "Rubber-Banding") trotzdem mitziehen (hands-on gemeldet, per
-	     Screenshot: "wenn ich in der Liste nach unten scrolle, kann ich noch
-	     immer den Header mit runter ziehen"), siehe (bedienung)/+layout.svelte
-	     für die dafür nötige `.shell`-Änderung. Die "Gerade abgeschickt"-Zeile
+	<!-- Sticky: Kopf (wer/wo) bleibt beim Scrollen durch Bestellungen/Gerichte
+	     stehen (hands-on gewünscht, 2026-08-19). Die "Gerade abgeschickt"-Zeile
 	     bleibt bewusst AUSSERHALB dieses Kopfs und damit im scrollenden Bereich
 	     -- sie steht ohnehin schon direkt darunter (siehe deren eigener
 	     Kommentar, 2026-08-13), ein zusätzlicher fester Block würde bei
 	     mehreren offenen Bestellungen unnötig viel Bildschirmfläche dauerhaft
 	     belegen. -->
-	<div class="page-shell">
 	<div class="sticky-head">
 		<header class="topbar">
 		<!-- Menü-Icon + Verbindungsnotch direkt in der Topbar statt fest
@@ -539,8 +531,6 @@
 		/>
 	{/if}
 	</div>
-
-	<div class="scroll-region">
 
 	<!-- Direkt unter dem Tischnamen statt unter der langen Artikelliste
 	     (hands-on gemeldet, 2026-08-13: "das gerade abgeschickt feld
@@ -680,9 +670,6 @@
 		</div>
 	{/if}
 
-	</div>
-	</div>
-
 	{#if editingLine}
 		<LineEditor
 			line={editingLine}
@@ -719,10 +706,10 @@
 	{#if cartOpen}
 		<!-- use:scrollLock (hands-on gemeldet, 2026-08-29: "auch wenn zb der
 		     Warenkorb ... zu sehen sind bewegt sich im Hintergrund die Liste
-		     beim Scrollen mit") -- fehlte hier bisher komplett, anders als bei
-		     jedem anderen Sheet dieser App (LineEditor/PaymentDialog/...), die
-		     alle über ihre eigene backdrop-Direktive sperren. Vermutlich der
-		     Grund, warum genau der Warenkorb als Erstes auffiel. -->
+		     beim Scrollen mit") -- fehlte hier als einzigem Overlay der App
+		     komplett, jedes andere Sheet (LineEditor/PaymentDialog/MixSheet/...)
+		     sperrt über seine eigene backdrop-Direktive. Genau deshalb fiel der
+		     Warenkorb zuerst auf. -->
 		<div class="cart-backdrop" use:scrollLock onclick={() => (cartOpen = false)} role="presentation"></div>
 		<div class="cart-drawer scroll-shadows">
 			<h2>Warenkorb</h2>
@@ -813,38 +800,11 @@
 		padding: var(--space-4);
 	}
 
-	.page-shell {
-		display: flex;
-		flex-direction: column;
-		height: 100%;
-	}
-
 	.sticky-head {
-		flex-shrink: 0;
-		background: var(--color-bg);
-		/* `position: relative` + `z-index` NUR, damit der Kopf (Menü-Icon,
-		     Zurück/Status/Bezahlen/Warenkorb-Knöpfe) über einem später im DOM
-		     stehenden Overlay-Backdrop (`position: fixed`, kein eigenes
-		     `z-index`) klickbar bleibt -- ein unpositioniertes Element verliert
-		     diesen Wettkampf immer, unabhängig von der DOM-Reihenfolge (echter
-		     Bug beim Umbau von `position: sticky` auf diese Flex-Aufteilung
-		     gefunden, 2026-08-29: der Warenkorb-Knopf im Kopf ließ sich bei
-		     offenem Warenkorb nicht mehr zum Schließen antippen). Kein
-		     `top`/`sticky` mehr nötig -- der Kopf liegt jetzt strukturell
-		     außerhalb der scrollenden Box. */
-		position: relative;
+		position: sticky;
+		top: 0;
 		z-index: 5;
-	}
-
-	.scroll-region {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		overscroll-behavior-y: contain;
-		/* Dieselbe Reserve, die früher auf `.content` in
-		   (bedienung)/+layout.svelte lag -- gehört jetzt hierher, seit diese
-		   Box (nicht mehr die ganze Seite) die tatsächlich scrollende ist. */
-		padding-bottom: calc(var(--bottom-nav-total-height) + var(--space-4));
+		background: var(--color-bg);
 	}
 
 	.topbar {

@@ -264,27 +264,12 @@
 	}
 </script>
 
-<!-- Fester Kopf + eigene Scroll-Box für alles darunter (hands-on gemeldet,
-     2026-08-29: "geh das für alle überlagerte Fenster bei der Bedienung an"
-     -- damit `scrollLock.ts` beim Öffnen eines Sheets/Dialogs (z. B.
-     ErsatzSheet) etwas Konkretes zum Sperren hat, statt sich auf das
-     inzwischen gar nicht mehr scrollende `document.body` zu verlassen,
-     siehe (bedienung)/+layout.svelte). Gleiches Muster wie tables/+page.svelte
-     und tables/[id]/+page.svelte: `.page-shell` (Kopf + Scroll-Box) statt
-     `position: sticky`, damit der Kopf strukturell außerhalb der scrollenden
-     Box liegt und beim elastischen Überscrollen (iOS "Rubber-Banding") gar
-     nicht erst mitgezogen werden kann. -->
-<div class="page-shell">
-<div class="sticky-head">
 <header class="topbar">
 	<AppMenuButton />
 	<!-- Gekürzt von "Meine Bestellungen" (hands-on gewünscht, 2026-08-29,
 	     siehe Kommentar am Bottom-Nav-Knopf in +layout.svelte). -->
 	<h1>Bestellungen</h1>
 </header>
-</div>
-
-<div class="scroll-region">
 
 <!-- Legende: dieselben Zeichen wie am Bottom-Nav-Knopf, hier mit Kurztext
      und Anzahl -- siehe Begründung bei `legendeSichtbar` oben. Nur
@@ -517,41 +502,7 @@
 	/>
 </section>
 
-</div>
-</div>
-
 <style>
-	.page-shell {
-		display: flex;
-		flex-direction: column;
-		height: 100%;
-	}
-
-	.sticky-head {
-		flex-shrink: 0;
-		background: var(--color-bg);
-		/* `position: relative` + `z-index` NUR, damit der Kopf (Menü-Icon) über
-		     einem später im DOM stehenden Overlay-Backdrop (`position: fixed`,
-		     kein eigenes `z-index`) klickbar bleibt -- ein unpositioniertes
-		     Element verliert diesen Wettkampf immer, unabhängig von der
-		     DOM-Reihenfolge (echter Bug beim Umbau von `position: sticky` auf
-		     diese Flex-Aufteilung gefunden, 2026-08-29, siehe tables/[id] für
-		     den ausführlicheren Fall). */
-		position: relative;
-		z-index: 5;
-	}
-
-	.scroll-region {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		overscroll-behavior-y: contain;
-		/* Dieselbe Reserve, die früher auf `.content` in
-		   (bedienung)/+layout.svelte lag -- gehört jetzt hierher, seit diese
-		   Box (nicht mehr die ganze Seite) die tatsächlich scrollende ist. */
-		padding-bottom: calc(var(--bottom-nav-total-height) + var(--space-4));
-	}
-
 	.topbar {
 		display: flex;
 		align-items: center;

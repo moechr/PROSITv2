@@ -118,7 +118,23 @@ body {
 	line-height: 1.4;
 	font-variant-numeric: tabular-nums;
 	-webkit-tap-highlight-color: transparent;
-	overscroll-behavior-y: contain;
+	/*
+	 * `none` statt `contain` (hands-on gemeldet, 2026-08-29, per Screenshot:
+	 * "wenn ich in der Liste nach unten scrolle, dann kann ich noch immer den
+	 * Header mit runter ziehen"). `contain` verhindert nur das Weiterreichen
+	 * an ein übergeordnetes Scroll-Element, NICHT den Gummiband-Effekt des
+	 * Dokuments selbst -- und genau der zieht einen `position: sticky`-Kopf
+	 * mit, weil sticky Teil derselben scrollenden Box bleibt.
+	 *
+	 * Bewusst hier statt über einen Umbau auf eine bildschirmfeste Shell
+	 * (`height: 100dvh; overflow: hidden` + eigene Scroll-Box je Ansicht):
+	 * Der Umbau war am 2026-08-29 kurzzeitig drin und wurde zurückgenommen,
+	 * weil er auf dem iPhone Schlimmeres auslöste als er behob -- sobald das
+	 * Dokument gar nicht mehr scrollt, klappt iOS Safari seine Leisten nie
+	 * wieder weg, die untere Adressleiste legte sich dauerhaft über die
+	 * fixierte Bottom-Nav, und "Tische" war nicht mehr antippbar.
+	 */
+	overscroll-behavior-y: none;
 }
 
 button {
