@@ -83,12 +83,18 @@
      wenn in der bestellansicht nur die bereiche gescrollt werden, die auch
      eine liste sind? [...] die naviagtionsleisten genauso fest machen wie
      die buttons unten am bildrand" -- am Beispiel Tischliste/Produkte).
-     Gleiche Technik wie schon in tables/[id]/+page.svelte (dort
-     "sticky-head" genannt, hier derselbe Name für denselben Zweck):
-     `position: sticky; top: 0` statt `fixed` -- bleibt im normalen
-     Dokumentfluss (kein manuelles Nachrechnen der Höhe fürs Scroll-Padding
-     darunter nötig, anders als beim `position: fixed` Bottom-Nav) und
-     rastet einfach oben ein, sobald man daran vorbeigescrollt hätte. -->
+     Zwei Wege, je nach Startart (siehe CSS unten): im Browser-Tab
+     `position: sticky; top: 0` -- bleibt im Dokumentfluss und rastet oben
+     ein; vom Startbildschirm eine echte Flex-Aufteilung mit eigener
+     Scroll-Box. -->
+<!-- Kopf und Liste getrennt, damit die Ansicht im Startbildschirm-Modus eine
+     eigene Scroll-Box bekommt (siehe (bedienung)/+layout.svelte): Der graue
+     Scroll-Indikator gehört dann genau der Liste, statt über den festen Kopf
+     und hinter die Bedienleiste zu laufen (hands-on gemeldet, 2026-08-29:
+     "die scrolleiste ist auch ausserhalb des bereichs in dem überhaupt
+     gescrollt wird"). Im Browser-Tab bleibt `.sticky-head` sticky und das
+     Dokument scrollt wie bisher. -->
+<div class="page-shell">
 <div class="sticky-head">
 	<header class="topbar">
 		<!-- Menü-Icon + Verbindungsnotch direkt in der Topbar statt fest
@@ -139,6 +145,7 @@
 	{/if}
 </div>
 
+<div class="scroll-region">
 {#if quickJumpOpen}
 	<div class="quick-jump">
 		<NumericKeypad label="Tischnummer" maxLength={3} onConfirm={jumpToTable} />
@@ -218,6 +225,8 @@
 	{/if}
 </div>
 {/if}
+</div>
+</div>
 
 <style>
 	.sticky-head {
@@ -390,5 +399,40 @@
 	.empty {
 		padding: var(--space-4);
 		color: var(--color-text-muted);
+	}
+
+	/* Startbildschirm-Modus: Kopf steht fest, gescrollt wird nur die Box
+	   darunter -- Begründung und Abgrenzung zum Browser-Tab in
+	   (bedienung)/+layout.svelte. Im Browser-Tab greift nichts davon, dort
+	   bleibt es beim Dokument-Scroll mit sticky-Kopf. */
+	:global(html[data-standalone]) .page-shell {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+	}
+
+	:global(html[data-standalone]) .sticky-head {
+		/* `relative` statt `sticky`: der Kopf liegt hier strukturell außerhalb
+		   der scrollenden Box, muss also gar nicht mehr kleben. `z-index`
+		   bleibt nötig, damit er über einem später im DOM stehenden
+		   Overlay-Backdrop (`position: fixed`, ohne eigenes `z-index`)
+		   klickbar bleibt -- ein unpositioniertes Element verliert diesen
+		   Wettkampf immer (2026-08-29 genau so passiert: der Warenkorb-Knopf
+		   war bei offenem Warenkorb nicht mehr antippbar). */
+		position: relative;
+		top: auto;
+		flex-shrink: 0;
+		z-index: 5;
+	}
+
+	:global(html[data-standalone]) .scroll-region {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior-y: contain;
+		/* KEINE Nav-Reserve nötig: die Leiste steht hier im Fluss (siehe
+		   (bedienung)/+layout.svelte), diese Box endet also ohnehin exakt an
+		   ihr. Nur etwas Luft, damit die letzte Zeile nicht anstößt. */
+		padding-bottom: var(--space-4);
 	}
 </style>

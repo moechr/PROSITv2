@@ -41,6 +41,27 @@
 	// im (bedienung)-Layout, hatte also für die Login-Ansicht (außerhalb
 	// dieser Route-Gruppe) gar keinen Slot.
 	onMount(() => {
+		/**
+		 * Markiert am <html>, ob die App vom Startbildschirm aus läuft (also
+		 * ohne jede Browser-Leiste) -- das entscheidet über das Scroll-Modell
+		 * der Bedienung, siehe (bedienung)/+layout.svelte.
+		 *
+		 * Warum ein Attribut und keine reine `@media (display-mode: ...)`-
+		 * Regel: `navigator.standalone` ist auf iOS das verlässliche Signal
+		 * (die App startet dort über `apple-mobile-web-app-capable`, nicht
+		 * über das Manifest), und ältere iOS-Versionen melden `display-mode`
+		 * nicht zuverlässig. Zweiter, ebenso wichtiger Grund: ein Attribut
+		 * lässt sich im Test beidseitig erzwingen -- `display-mode` kann
+		 * Playwright nicht emulieren, der Standalone-Fall wäre also gar nicht
+		 * prüfbar. Genau das hat beim ersten Anlauf gefehlt und den Fehler
+		 * erst auf dem Gerät auffliegen lassen.
+		 */
+		const standalone =
+			(navigator as Navigator & { standalone?: boolean }).standalone === true ||
+			window.matchMedia('(display-mode: standalone)').matches ||
+			window.matchMedia('(display-mode: fullscreen)').matches;
+		if (standalone) document.documentElement.dataset.standalone = '';
+
 		document.addEventListener('gesturestart', preventGesture, { passive: false });
 		document.addEventListener('gesturechange', preventGesture, { passive: false });
 		document.addEventListener('touchmove', preventPinchMove, { passive: false });

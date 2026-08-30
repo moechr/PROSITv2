@@ -20,7 +20,25 @@
 	onMount(() => {
 		outbox.init();
 		waiterHistory.init();
-		return initWakeLock();
+
+		/**
+		 * Markiert, dass GERADE die Bedienung offen ist -- nur dann darf das
+		 * Dokument festgesetzt werden (siehe `.bedienung-fest` im CSS unten).
+		 *
+		 * Warum eine Klasse und nicht einfach `:global(html[data-standalone])`
+		 * allein: Component-CSS wird gebündelt ausgeliefert und bleibt nach dem
+		 * Wegnavigieren geladen. Eine Regel, die `body` festsetzt, würde sonst
+		 * in der Verwaltung weiterwirken -- und die muss scrollen. Die Klasse
+		 * verschwindet beim Verlassen der Route und macht die Regel damit
+		 * zuverlässig wirkungslos.
+		 */
+		document.documentElement.classList.add('bedienung-fest');
+
+		const wakeLockAufraeumen = initWakeLock();
+		return () => {
+			document.documentElement.classList.remove('bedienung-fest');
+			wakeLockAufraeumen();
+		};
 	});
 
 	let waitingCount = $derived(outbox.orders.filter((o) => o.state !== 'bestaetigt').length);
@@ -56,9 +74,45 @@
 	let irgendeinIcon = $derived(
 		waitingCount > 0 || unbezahltCount > 0 || rueckerstattungCount > 0 || inArbeitCount > 0
 	);
+
+	/**
+	 * Messanzeige für Layout-Fragen, die sich nur auf dem echten Gerät zeigen
+	 * (`/tables?messen=1`). Reines Diagnosewerkzeug, im Normalbetrieb nicht
+	 * vorhanden -- angelegt, nachdem mehrere Anläufe am iPhone-Layout blind
+	 * geraten waren, weil Playwright weder Browser-Leisten noch
+	 * Standalone-Modus nachstellt. Ein Screenshot davon ersetzt eine ganze
+	 * Runde Rätselraten.
+	 */
+	let messen = $derived($page.url.searchParams.get('messen') === '1');
+	let messwerte = $state('');
+	$effect(() => {
+		if (!messen) return;
+		const lesen = () => {
+			const stil = getComputedStyle(document.documentElement);
+			const shell = document.querySelector('.shell')?.getBoundingClientRect();
+			const nav = document.querySelector('.bottom-nav')?.getBoundingClientRect();
+			const sicher = (seite: string) =>
+				stil.getPropertyValue(`--safe-${seite}`).trim() || '?';
+			messwerte = [
+				`standalone=${document.documentElement.hasAttribute('data-standalone')}`,
+				`innerH=${window.innerHeight} screenH=${window.screen.height}`,
+				`visualH=${Math.round(window.visualViewport?.height ?? -1)}`,
+				`bodyH=${Math.round(document.body.getBoundingClientRect().height)} pos=${getComputedStyle(document.body).position}`,
+				`shellH=${shell ? Math.round(shell.height) : '?'} top=${shell ? Math.round(shell.top) : '?'}`,
+				`navTop=${nav ? Math.round(nav.top) : '?'} navBot=${nav ? Math.round(nav.bottom) : '?'} navH=${nav ? Math.round(nav.height) : '?'}`,
+				`safeTop=${sicher('top')} safeBottom=${sicher('bottom')}`
+			].join('\n');
+		};
+		lesen();
+		window.addEventListener('resize', lesen);
+		return () => window.removeEventListener('resize', lesen);
+	});
 </script>
 
 <div class="shell">
+	{#if messen}
+		<pre class="messwerte">{messwerte}</pre>
+	{/if}
 	<div class="content">
 		{@render children()}
 	</div>
@@ -136,6 +190,23 @@
 <SoldOutAlert />
 
 <style>
+	/* Nur mit `?messen=1` im Bild -- siehe `messwerte` im Skript oben. */
+	.messwerte {
+		position: fixed;
+		top: 0;
+		left: 0;
+		z-index: 99;
+		margin: 0;
+		padding: 4px 6px;
+		background: rgb(0 0 0 / 80%);
+		color: #0f0;
+		font-family: monospace;
+		font-size: 11px;
+		line-height: 1.35;
+		white-space: pre;
+		pointer-events: none;
+	}
+
 	.shell {
 		display: flex;
 		flex-direction: column;
@@ -260,15 +331,116 @@
 	 * wie gewünscht. Diese Regel kostet also nichts im echten Betrieb, macht
 	 * aber das Ausprobieren im Browser wieder bedienbar.
 	 */
-	@media (display-mode: browser) {
-		.shell {
-			/* Über die Variable, nicht direkt an `.bottom-nav`: sonst wüchse die
-			   Leiste, aber weder `.content`s Reserve noch der Andockpunkt der
-			   Sheets (`--bottom-nav-total-height`) zögen mit -- und der
-			   "Bestellung senden"-Knopf verschwände wieder unter der Leiste
-			   (derselbe Fehler wie am 2026-08-29 schon einmal). */
-			--nav-pad-bottom: calc(var(--space-5) + var(--safe-bottom));
-		}
+	/* Nur im Browser-Tab (NICHT vom Startbildschirm): dort gehört der untere
+	   Bildschirmrand Safari -- bei eingeklappter Leiste fängt ein Tipp dort
+	   die Leiste wieder auf, statt ihn an den Knopf durchzureichen. Über die
+	   Variable, nicht direkt an `.bottom-nav`: sonst wüchse die Leiste, aber
+	   weder `.content`s Reserve noch der Andockpunkt der Sheets
+	   (`--bottom-nav-total-height`) zögen mit -- und der "Bestellung
+	   senden"-Knopf verschwände wieder darunter (derselbe Fehler wie am
+	   2026-08-29 schon einmal, per Gegenprobe bestätigt).
+	   `html:not([data-standalone])` statt `@media (display-mode: browser)`:
+	   dasselbe Ergebnis, aber im Test beidseitig erzwingbar -- `display-mode`
+	   kann Playwright nicht emulieren (siehe routes/+layout.svelte). */
+	:global(html:not([data-standalone])) .shell {
+		--nav-pad-bottom: calc(var(--space-5) + var(--safe-bottom));
+	}
+
+	/*
+	 * Startbildschirm-Modus: die Seite steht fest, gescrollt wird nur noch
+	 * INNERHALB der jeweiligen Ansicht (deren `.scroll-region`). Damit gehört
+	 * der graue Scroll-Indikator genau dem Bereich, der auch wirklich scrollt,
+	 * statt über den festen Kopf und hinter die Leiste zu laufen (hands-on
+	 * gemeldet, 2026-08-29: "die scrolleiste ist auch ausserhalb des bereichs
+	 * in dem überhaupt gescrollt wird").
+	 *
+	 * Bewusst NUR hier und nicht generell: Im Safari-Tab hängt das Einklappen
+	 * der Browser-Leisten daran, dass das DOKUMENT scrollt. Genau daran ist
+	 * der erste Anlauf gescheitert (Commit 6dfbb9e, zurückgenommen mit
+	 * 10379c7): Safaris Leisten blieben dauerhaft stehen und die untere
+	 * Adressleiste lag über der Bedienleiste, "Tische" war nicht mehr
+	 * antippbar. Vom Startbildschirm gestartet gibt es diese Leisten gar
+	 * nicht -- dort ist die Ursache des damaligen Fehlers strukturell weg.
+	 *
+	 * `.content` gibt seine Reserve unten ab: die trägt jetzt die
+	 * `.scroll-region` der Ansicht, sonst läge sie doppelt an.
+	 */
+	/*
+	 * Das Dokument selbst festsetzen, nicht nur "nichts zu scrollen" lassen
+	 * (hands-on gemeldet, 2026-08-29: "der sticky head ist aber noch nicht
+	 * festgetackert ... das gesamte fenster kann verschoben werden").
+	 *
+	 * `.shell` bildschirmhoch zu machen reicht dafür NICHT: iOS lässt das
+	 * Dokument trotzdem am Gummiband mitziehen, sobald eine Geste auf einer
+	 * nicht scrollbaren Fläche beginnt -- der Kopf wandert dann mit, obwohl es
+	 * gar nichts zu scrollen gibt. `overscroll-behavior` allein hilft hier
+	 * ebenfalls nicht zuverlässig. Ein festgesetzter `body` schon: was
+	 * `position: fixed` ist, kann nicht mitgezogen werden.
+	 *
+	 * Die `.bedienung-fest`-Klasse (gesetzt/entfernt in onMount oben) ist
+	 * dabei kein Beiwerk: ohne sie wirkte diese Regel nach dem Wegnavigieren
+	 * weiter und würde die Verwaltung unscrollbar machen.
+	 */
+	:global(html[data-standalone].bedienung-fest),
+	:global(html[data-standalone].bedienung-fest body) {
+		overflow: hidden;
+		overscroll-behavior: none;
+	}
+
+	:global(html[data-standalone].bedienung-fest body) {
+		position: fixed;
+		inset: 0;
+	}
+
+	:global(html[data-standalone]) .shell {
+		/* `100%` (also: genau so hoch wie der oben festgesetzte `body`) statt
+		   `100dvh` -- hands-on gemeldet (2026-08-29): "das bottom-nav ist nun
+		   halb abgeschnitten". `100dvh` ist auf iOS im Startbildschirm-Modus
+		   mit `viewport-fit=cover` nicht verlässlich deckungsgleich mit der
+		   tatsächlich sichtbaren Fläche; war die Shell auch nur ein paar Pixel
+		   zu hoch, rutschte die Leiste als letztes Kind unten heraus. `body`
+		   ist durch `position: fixed; inset: 0` per Definition exakt der
+		   sichtbare Bereich -- daran gemessen kann nichts mehr überstehen. */
+		height: 100%;
+		/*
+		 * `min-height` MUSS hier zurückgenommen werden: die Grundregel oben
+		 * setzt `min-height: 100vh`, und `min-height` schlägt `height`. Auf
+		 * iOS ist `100vh` die GROSSE Variante der Viewport-Höhe (rechnet
+		 * Browser-/Systemleisten heraus, als wären sie eingeklappt) -- also
+		 * mehr als der `body`, an dem wir uns hier messen. Die Shell wurde
+		 * dadurch höher als der sichtbare Bereich und schob die Leiste als
+		 * letztes Kind unten hinaus (hands-on gemeldet, 2026-08-29: "die
+		 * buttons unten sind abgeschnitten"). In Chromium sind beide Werte
+		 * gleich, deshalb war davon in den Tests nichts zu sehen.
+		 */
+		min-height: 0;
+		overflow: hidden;
+	}
+
+	:global(html[data-standalone]) .content {
+		min-height: 0;
+		overflow: hidden;
+		padding-bottom: 0;
+	}
+
+	/*
+	 * Leiste als normales Flex-Element statt `position: fixed`: `.shell` ist
+	 * hier ohnehin exakt bildschirmhoch, die Leiste sitzt als letztes Kind
+	 * also von selbst unten -- und `.content` bekommt genau den Rest.
+	 *
+	 * Das ist der Punkt, an dem der Scroll-Indikator endlich stimmt: Bliebe
+	 * die Leiste `fixed`, wäre sie aus dem Fluss, `.scroll-region` liefe bis
+	 * zur Bildschirmunterkante weiter -- also wieder hinter die Leiste, genau
+	 * der gemeldete Fehler. Nebenbei entfällt die Reserve unten komplett: was
+	 * im Fluss steht, muss nicht mehr freigehalten werden.
+	 *
+	 * `--bottom-nav-total-height` (Andockpunkt der Sheets, die weiterhin
+	 * `fixed` sind) bleibt richtig: die Leiste belegt unverändert dieselbe
+	 * Höhe am unteren Bildschirmrand.
+	 */
+	:global(html[data-standalone]) .bottom-nav {
+		position: static;
+		flex-shrink: 0;
 	}
 
 	.bottom-nav a {
