@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { SvelteKitPWA } from '@vite-pwa/sveltekit';
 
 /**
@@ -55,6 +55,75 @@ function gitSha(): string | null {
 const buildZeit = new Date();
 const buildKennung = `${buildZeit.toISOString().slice(0, 16).replace('T', ' ')} · ${gitSha() ?? shellRevision}`;
 
+/**
+ * Als eigene Konstante, weil es an ZWEI Stellen gebraucht wird: vom
+ * SvelteKitPWA-Plugin für den echten Build und vom Dev-Server-Plugin darunter.
+ */
+const manifest = {
+	name: 'PROSIT',
+	short_name: 'PROSIT',
+	description: 'Robustes Bestellsystem für Vereinsfeste',
+	theme_color: '#0f5c4f',
+	background_color: '#0f5c4f',
+	display: 'fullscreen' as const,
+	orientation: 'portrait' as const,
+	start_url: '/',
+	/**
+	 * Ausdrücklich gesetzt, obwohl der Standardwert (Verzeichnis von
+	 * `start_url`, also "/") derselbe wäre -- das ist der Bereich, den eine
+	 * vom Startbildschirm gestartete App noch SELBST anzeigt. Alles außerhalb
+	 * reicht iOS an Safari weiter (hands-on gemeldet, 2026-08-29: "beim tippen
+	 * auf bestellungen geht nun die safari navigation auf"), und ohne
+	 * Manifest -- der bisherige Zustand im Dev-Server, siehe Plugin unten --
+	 * rät iOS den Bereich aus der Seite, von der aus hinzugefügt wurde: Wer
+	 * das auf `/tables` tat, bekam `/tables/` als Bereich, und `/my-orders`
+	 * fiel prompt heraus. Ein geratener Bereich ist genau die Art stiller
+	 * Annahme, die man einmal debuggt und danach lieber festschreibt.
+	 */
+	scope: '/',
+	lang: 'de',
+	// Erzeugt von tools/generate-icons.mts. Die beiden hier verwiesenen
+	// Dateien gab es schlicht nicht (404) -- und ohne ein Icon ab
+	// 192 px bietet Chrome "Zum Startbildschirm hinzufügen" gar nicht
+	// erst an, also den vorgesehenen Weg auf die Geräte (Ebene 9).
+	icons: [
+		{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+		{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+		// Android beschneidet Icons frei (Kreis/Squircle) -- ohne eigenes
+		// maskierbares Icon legt es das quadratische in einen weißen Kreis.
+		{ src: '/icon-512-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+	]
+};
+
+/**
+ * Liefert das Manifest AUCH im Dev-Server aus.
+ *
+ * Vorher tat das nur der Build, `/manifest.webmanifest` war unter `npm run
+ * dev` ein 404. Damit verhielt sich ausgerechnet die Umgebung, in der man am
+ * Handy ausprobiert, in einem entscheidenden Punkt anders als der echte
+ * Betrieb -- und der Unterschied fiel erst auf, als eine vom Startbildschirm
+ * gestartete Dev-Instanz beim Wechsel auf "Bestellungen" nach Safari
+ * heraussprang (hands-on gemeldet, 2026-08-29). Ein Fehler, den man am
+ * Schreibtisch nicht sehen kann, weil er nur auf einem iPhone auftritt.
+ *
+ * Bewusst NUR das Manifest und nicht `devOptions` des PWA-Plugins: das würde
+ * zusätzlich den Service Worker im Dev-Betrieb aktivieren und dessen Caching
+ * gegen den HMR-Betrieb laufen lassen. Gebraucht wird hier nur die eine
+ * Datei, die iOS für den Geltungsbereich liest.
+ */
+function manifestImDev(): Plugin {
+	return {
+		name: 'prosit-manifest-dev',
+		apply: 'serve',
+		configureServer(server) {
+			server.middlewares.use('/manifest.webmanifest', (_req, res) => {
+				res.setHeader('Content-Type', 'application/manifest+json');
+				res.end(JSON.stringify(manifest));
+			});
+		}
+	};
+}
+
 export default defineConfig({
 	define: {
 		__BUILD_KENNUNG__: JSON.stringify(buildKennung),
@@ -86,6 +155,7 @@ export default defineConfig({
 		allowedHosts: ['prosit.moehome.de']
 	},
 	plugins: [
+		manifestImDev(),
 		sveltekit(),
 		SvelteKitPWA({
 			/**
@@ -103,29 +173,10 @@ export default defineConfig({
 			 * Gefragt wird trotzdem nichts.
 			 */
 			registerType: 'prompt',
-			manifest: {
-				name: 'PROSIT',
-				short_name: 'PROSIT',
-				description: 'Robustes Bestellsystem für Vereinsfeste',
-				theme_color: '#0f5c4f',
-				background_color: '#0f5c4f',
-				display: 'fullscreen',
-				orientation: 'portrait',
-				start_url: '/',
-				lang: 'de',
-				// Erzeugt von tools/generate-icons.mts. Die beiden hier verwiesenen
-				// Dateien gab es schlicht nicht (404) -- und ohne ein Icon ab
-				// 192 px bietet Chrome "Zum Startbildschirm hinzufügen" gar nicht
-				// erst an, also den vorgesehenen Weg auf die Geräte (Ebene 9). Im
-				// Dev-Server unsichtbar, dort wird kein Manifest ausgeliefert.
-				icons: [
-					{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
-					{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
-					// Android beschneidet Icons frei (Kreis/Squircle) -- ohne eigenes
-					// maskierbares Icon legt es das quadratische in einen weißen Kreis.
-					{ src: '/icon-512-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
-				]
-			},
+			// Definiert oben, weil der Dev-Server dasselbe Manifest ausliefert
+			// (siehe `manifestImDev`) -- zwei Kopien wären genau die Art
+			// Dopplung, die hier schon einmal auseinandergelaufen ist.
+			manifest,
 			workbox: {
 				/**
 				 * Muss hier stehen, seit `registerType` auf 'prompt' liegt:
