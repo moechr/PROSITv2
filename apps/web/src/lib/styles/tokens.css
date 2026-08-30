@@ -101,7 +101,20 @@ html,
 body {
 	margin: 0;
 	padding: 0;
-	height: 100%;
+	/*
+	 * KEIN `height: 100%` mehr (stand hier seit dem ersten UI-Gerüst,
+	 * 2026-07-28). Es nagelte das Wurzelelement auf exakt eine
+	 * Fensterhöhe fest, obwohl der Inhalt darüber hinauswächst und das
+	 * Dokument selbst scrollt -- eine widersprüchliche Vorgabe, an der iOS
+	 * den grauen Scroll-Indikator falsch aufhängte: er endete oberhalb des
+	 * tatsächlich scrollbaren Bereichs (hands-on gemeldet, 2026-08-29:
+	 * "die position vom scrollbalken ist noch komisch ... dieser steht höher
+	 * als der scrollbare bereich").
+	 *
+	 * Nichts hängt daran: Die einzige Ansicht mit einer
+	 * Prozenthöhen-Kette (Station, `.columns section`/`.panel`) beginnt bei
+	 * ihrem eigenen `.station { height: 100vh }` -- geprüft, nicht vermutet.
+	 */
 	/* Kiosk-Charakter: Pinch-/Doppeltipp-Zoom soll sich nicht versehentlich
 	   mitten im Bestellvorgang auslösen lassen. Deckt Chrome/Firefox/die
 	   meisten iOS-Safari-Versionen ab; die viewport-meta-Einstellung allein
