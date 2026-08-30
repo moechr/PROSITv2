@@ -177,7 +177,18 @@
 		 * dieselbe Klasse Bug wie der bei `.content` oben, nur an einer
 		 * zweiten, unabhängig gepflegten Stelle.
 		 */
-		--bottom-nav-total-height: calc(var(--nav-content-height) + (var(--space-2) * 2) + var(--safe-bottom));
+		/*
+		 * Unteres Innenpolster der Leiste, als eigene Variable, weil es an DREI
+		 * Stellen zusammenpassen muss (Leiste selbst, `.content`-Reserve,
+		 * `--bottom-nav-total-height` unten) und im Browser-Tab einen anderen
+		 * Wert braucht als vom Startbildschirm aus -- siehe die
+		 * `@media (display-mode: browser)`-Regel weiter unten. Genau diese
+		 * "eine Zahl, drei Stellen"-Konstellation ist in dieser Datei schon
+		 * zweimal als echter Fehler aufgeschlagen (2026-08-26 und 2026-08-29),
+		 * beide Male weil eine der Stellen nicht mitgezogen wurde.
+		 */
+		--nav-pad-bottom: var(--safe-bottom);
+		--bottom-nav-total-height: calc(var(--nav-content-height) + var(--space-2) + var(--nav-pad-bottom));
 	}
 
 	.content {
@@ -186,10 +197,11 @@
 		   --safe-bottom höher wird -- sonst verschwindet der letzte Inhalt
 		   genau in dem neu entstandenen Zwischenraum. Seit die Knöpfe eigene
 		   Rahmen bekamen (2026-08-29), trägt die Leiste zusätzlich ihr eigenes
-		   Innenpolster oben UND unten (je `--space-2`, siehe `.bottom-nav`) --
-		   beide gehören mit in die Reserve, sonst verschwindet der letzte
-		   Inhalt wieder ein Stück hinter der jetzt höheren Leiste. */
-		padding-bottom: calc(var(--nav-content-height) + (var(--space-2) * 2) + var(--space-4) + var(--safe-bottom));
+		   Innenpolster oben UND unten mit (siehe `--bottom-nav-total-height`,
+		   das genau das zusammenrechnet) -- sonst verschwindet der letzte
+		   Inhalt wieder ein Stück hinter der Leiste. `--space-4` obendrauf als
+		   Luft, damit die letzte Zeile nicht bündig an der Leiste klebt. */
+		padding-bottom: calc(var(--bottom-nav-total-height) + var(--space-4));
 	}
 
 	.bottom-nav {
@@ -225,7 +237,38 @@
 		   die Beschriftung unter dem Home-Indicator-Streifen (hands-on gemeldet,
 		   2026-08-25: "unten wird manchmal text beschnitten"); auf Geräten ohne
 		   Aussparung ist der Wert 0, dort sitzt die Leiste dann wirklich randlos. */
-		padding-bottom: var(--safe-bottom);
+		padding-bottom: var(--nav-pad-bottom);
+	}
+
+	/*
+	 * NUR im normalen Browser-Tab (nicht vom Startbildschirm gestartet):
+	 * zusätzlicher Abstand nach unten (hands-on gemeldet, 2026-08-29, per
+	 * Screenshot: "drücke ich auf Tische geht die Safari Navigation nach wie
+	 * vor auf").
+	 *
+	 * Der Grund liegt nicht in der App: In einem Safari-Tab gehört der untere
+	 * Bildschirmrand Safari. Ist dessen Leiste eingeklappt (was beim Scrollen
+	 * passiert), fängt ein Tipp in diesem Streifen die Leiste wieder AUF,
+	 * statt an die Seite darunter durchzureichen -- der erste Tipp auf
+	 * "Tische" ging also an Safari, nicht an den Knopf. Randlos unten (siehe
+	 * oben) legt die Knöpfe genau dorthin.
+	 *
+	 * `display-mode: browser` trifft ausschließlich den Tab-Fall. Vom
+	 * Startbildschirm gestartet (`apple-mobile-web-app-capable`, siehe
+	 * app.html -- der vorgesehene Weg auf die Geräte, Ebene 9) gibt es keine
+	 * Safari-Leiste und damit auch keinen Grabbereich: dort bleibt es randlos
+	 * wie gewünscht. Diese Regel kostet also nichts im echten Betrieb, macht
+	 * aber das Ausprobieren im Browser wieder bedienbar.
+	 */
+	@media (display-mode: browser) {
+		.shell {
+			/* Über die Variable, nicht direkt an `.bottom-nav`: sonst wüchse die
+			   Leiste, aber weder `.content`s Reserve noch der Andockpunkt der
+			   Sheets (`--bottom-nav-total-height`) zögen mit -- und der
+			   "Bestellung senden"-Knopf verschwände wieder unter der Leiste
+			   (derselbe Fehler wie am 2026-08-29 schon einmal). */
+			--nav-pad-bottom: calc(var(--space-5) + var(--safe-bottom));
+		}
 	}
 
 	.bottom-nav a {
