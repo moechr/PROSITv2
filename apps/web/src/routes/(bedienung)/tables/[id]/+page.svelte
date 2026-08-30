@@ -455,19 +455,28 @@
 			class:active={statusExpanded}
 			onclick={() => (statusExpanded = !statusExpanded)}
 			aria-expanded={statusExpanded}
+			aria-label={statusExpanded ? 'Status schließen' : 'Status öffnen'}
 		>
 			{#if statusExpanded}
 				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 					<path d="M6 6l12 12M18 6L6 18" />
 				</svg>
-				<span>Status schließen</span>
+				<!-- Sichtbar nur "Status", die Richtung sagt das Icon daneben (×
+				     bzw. Klemmbrett) -- hands-on gemeldet (2026-08-29): "das
+				     'schließen' von status schließen ist sehr knapp im rahmen des
+				     buttons". Verbreitern war keine Option: die Topbar endet bei
+				     390px exakt am Rand und lief bei 360/320px schon vorher über
+				     (nachgemessen). Die vollständige Bedeutung steckt im
+				     `aria-label` oben, bleibt also für Screenreader und die
+				     e2e-Tests erhalten. -->
+				<span>Status</span>
 			{:else}
 				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 					<rect x="5" y="4" width="14" height="17" rx="2" />
 					<path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1Z" />
 					<path d="M9 12l2 2 4-4" />
 				</svg>
-				<span>Status öffnen</span>
+				<span>Status</span>
 				{#if openCount > 0}
 					<span class="badge">{openCount}</span>
 				{/if}
@@ -866,21 +875,13 @@
 	   der Titelblock mit `flex: 1`, der jetzt eine eigene Zeile hat. */
 	/* Vorher ein nackter <button> ohne jede Regel -- also native Browser-Optik
 	   (grauer Kasten, eigene Schriftgröße), die auf einem iPhone deutlich aus
-	   der Reihe fiel. Jetzt dieselbe Grundform wie `.icon-toggle` daneben,
-	   aber in gedämpfter Flächenfarbe statt Akzent. */
+	   der Reihe fiel. Jetzt exakt dieselbe Optik wie die übrigen Kopf-Knöpfe
+	   inklusive Akzentfläche (hands-on gewünscht, 2026-08-29: "Der neue zurück
+	   button ggfs genauso blau hinterlegen wie die andern button?") -- kehrt
+	   die zunächst gewählte gedämpfte Variante um, die den Knopf zwar bewusst
+	   als Nebenweg auswies, in der Reihe aber als Fremdkörper wirkte. */
 	.back {
 		margin-right: auto;
-		min-height: var(--tap-min);
-		min-width: var(--tap-min);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		padding: 0 var(--space-3);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius);
-		background: var(--color-surface);
-		color: var(--color-text);
-		cursor: pointer;
 	}
 
 	.back,
@@ -899,6 +900,15 @@
 	   bringen ihre eigene, plattformabhängige Farbgebung mit — auf der
 	   dunklen Akzentfläche kaum zu erkennen. `currentColor` garantiert
 	   denselben (bewusst hohen) Kontrast wie der Rest des Buttons. */
+	/* `.back` hier mit aufgenommen statt in einer eigenen Regel weiter oben
+	   (hands-on gewünscht, 2026-08-29: "Der neue zurück button ggfs genauso
+	   blau hinterlegen wie die andern button?"). Muss genau HIER stehen: die
+	   Sammelregel `.back, .icon-toggle` darüber setzt `background:
+	   var(--color-surface)`, und bei gleicher Spezifität gewinnt die spätere
+	   Regel -- ein eigener `.back`-Block oberhalb wurde davon still
+	   überschrieben und ergab weißen Chevron auf weißer Fläche (genau so
+	   passiert und im Browser nachgemessen, nicht am Bild geraten). */
+	.back,
 	.icon-toggle {
 		position: relative;
 		display: inline-flex;
@@ -934,8 +944,14 @@
 		flex-direction: column;
 		justify-content: center;
 		gap: 0.15em;
-		width: 5.2em;
-		padding: var(--space-1) 0;
+		/* `min-width` statt fester `width` plus echtes seitliches Innenpolster:
+		   vorher stand hier `padding: var(--space-1) 0`, die Beschriftung
+		   klebte also bündig am Rahmen (hands-on gemeldet, 2026-08-29: "sehr
+		   knapp im rahmen des buttons"). Mit `min-width` behalten beide
+		   Knöpfe ihre gemeinsame Grundbreite, dürfen für einen längeren Text
+		   (der Betrag bei "Bezahlen") aber wachsen, statt ihn zu quetschen. */
+		min-width: 5.2em;
+		padding: var(--space-1) var(--space-2);
 		font-size: 0.7rem;
 		line-height: 1.1;
 		text-align: center;
