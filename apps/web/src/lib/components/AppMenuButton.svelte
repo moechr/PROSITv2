@@ -30,7 +30,11 @@
 			<span class="unread-dot"></span>
 		{/if}
 	</button>
-	<ConnectionNotch />
+	<!-- compact: diese Topbar teilt sich die Zeile mit Seitentitel und
+	     weiteren Aktionen -- hier bleibt es beim knappen Punkt (Rot weiterhin
+	     mit "Offline"-Wort, siehe ConnectionNotch.svelte), damit online/
+	     instabil keinen neuen Platz beanspruchen. -->
+	<ConnectionNotch compact />
 </div>
 
 {#if settingsOpen}

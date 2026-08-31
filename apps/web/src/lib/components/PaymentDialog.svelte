@@ -13,8 +13,8 @@
 	import { subscribeToEvents } from '$lib/sse';
 
 	/**
-	 * Zahldialog (Ebene 1), überarbeitet nach dem Bassist-Vorbild (Manual
-	 * S.20-25) für Tempo: Positionen antippen wählt Mengen aus. Standard ist
+	 * Zahldialog (Ebene 1), auf Tempo überarbeitet: Positionen antippen wählt
+	 * Mengen aus. Standard ist
 	 * bewusst **nichts** vorausgewählt (0,00 € pro Zeile) — ein vorausgefüllter
 	 * Betrag, der auch längst liegengebliebene fremde Positionen mitzählt,
 	 * wäre ein unerklärter Eurobetrag über dem Bestätigen-Button. Für den
@@ -370,8 +370,8 @@
 	}
 
 	/**
-	 * Optionale Rückfrage vor dem eigentlichen Buchen (Ebene 11, Bassist-
-	 * Vorbild `payment.confirm`, hands-on gemeldet 2026-08-08: "was ist mit
+	 * Optionale Rückfrage vor dem eigentlichen Buchen (Ebene 11,
+	 * hands-on gemeldet 2026-08-08: "was ist mit
 	 * dem bestätigen vor Barzahlung gemeint? baue es einfach mal ein.") --
 	 * global über die Verwaltung ein-/ausschaltbar (`catalog.eventSettings.
 	 * confirmBeforePayment`), gegen Fehltipps beim schnellen Kassieren.
@@ -421,7 +421,10 @@
 			     Bedienung im Fehlerfall nur eine unerklärte "Failed to
 			     fetch"-Meldung, ohne zu wissen, DASS das Gerät gerade offline
 			     ist. -->
-			<ConnectionNotch />
+			<!-- compact: teilt sich die Kopfzeile mit Titel/Tischlabel und dem
+			     Schließen-Kreuz -- bleibt beim knappen Punkt (Rot weiterhin
+			     mit "Offline"-Wort). -->
+			<ConnectionNotch compact />
 			<button class="close-x" onclick={onClose} aria-label="Schließen">
 				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="M6 6l12 12M18 6L6 18" />

@@ -39,11 +39,36 @@
 	});
 	let stufe = $derived(connectionStatus.stufe(now));
 
+	/**
+	 * `compact` (hands-on gewünscht, 2026-09-01: "zum 'offline' text an den
+	 * stellen wo platz ist ... ein 'online' dazu und noch einen passenden
+	 * text für orange") -- Standard AUS: Grün/Orange bekommen jetzt ebenfalls
+	 * ein Wort, nicht nur Rot. Die drei Einbindungen mit wenig umgebendem
+	 * Platz (AppMenuButton -- jede Topbar teilt sich die Zeile mit
+	 * Menü-Icon/Broadcast-Punkt; PaymentDialog -- Kopfzeile neben dem
+	 * Schließen-Kreuz) setzen `compact` weiterhin explizit, damit dort beim
+	 * genau DIESEM Umbau kein neuer Layout-Sprung entsteht -- die ursprüngliche
+	 * Begründung dafür (keine Breitenänderung zwischen online/offline) gilt in
+	 * diesen beiden engen Stellen unverändert weiter. Nur die ruhige,
+	 * alleinstehende Statuszeile der Anmeldeseite bekommt den vollen Text.
+	 */
+	let { compact = false }: { compact?: boolean } = $props();
+
 	const beschriftung: Record<typeof stufe, string> = {
 		ok: 'Verbindung zum Server steht',
 		instabil: 'Verbindung wackelt gerade -- wird automatisch weiterversucht',
 		gestoert: 'Keine Verbindung zum Server'
 	};
+
+	const wort: Record<typeof stufe, string> = {
+		ok: 'Online',
+		instabil: 'Verbinde …',
+		gestoert: 'Offline'
+	};
+
+	// Im knappen Modus (siehe oben) bleibt es beim bisherigen Verhalten: nur
+	// Rot bekommt ein Wort dazu, Grün/Orange bleiben reiner Punkt.
+	let zeigeWort = $derived(!compact || stufe === 'gestoert');
 </script>
 
 <span class="notch-group">
@@ -53,8 +78,8 @@
 		aria-label="Verbindung zum Server: {stufe === 'ok' ? 'online' : stufe === 'instabil' ? 'instabil' : 'offline'}"
 		title={beschriftung[stufe]}
 	></span>
-	{#if stufe === 'gestoert'}
-		<span class="notch-label">Offline</span>
+	{#if zeigeWort}
+		<span class="notch-label {stufe}">{wort[stufe]}</span>
 	{/if}
 </span>
 
@@ -93,11 +118,24 @@
 
 	/* Farbe allein ist im Sonnenlicht am Zelt nicht immer verlässlich zu
 	   unterscheiden (gleiche Überlegung wie in ConnectionBanner.svelte) --
-	   deshalb zusätzlich als Wort, nicht nur als title/aria-label. */
+	   deshalb zusätzlich als Wort, nicht nur als title/aria-label. Farbe
+	   folgt derselben Ampel wie der Punkt (siehe .status-notch oben), damit
+	   Wort und Punkt nie Unterschiedliches behaupten. */
 	.notch-label {
 		font-size: 0.75rem;
 		font-weight: 700;
-		color: var(--color-crit);
 		white-space: nowrap;
+	}
+
+	.notch-label.ok {
+		color: var(--color-ok);
+	}
+
+	.notch-label.instabil {
+		color: var(--color-warn);
+	}
+
+	.notch-label.gestoert {
+		color: var(--color-crit);
 	}
 </style>
