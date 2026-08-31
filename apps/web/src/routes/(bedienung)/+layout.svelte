@@ -75,44 +75,9 @@
 		waitingCount > 0 || unbezahltCount > 0 || rueckerstattungCount > 0 || inArbeitCount > 0
 	);
 
-	/**
-	 * Messanzeige für Layout-Fragen, die sich nur auf dem echten Gerät zeigen
-	 * (`/tables?messen=1`). Reines Diagnosewerkzeug, im Normalbetrieb nicht
-	 * vorhanden -- angelegt, nachdem mehrere Anläufe am iPhone-Layout blind
-	 * geraten waren, weil Playwright weder Browser-Leisten noch
-	 * Standalone-Modus nachstellt. Ein Screenshot davon ersetzt eine ganze
-	 * Runde Rätselraten.
-	 */
-	let messen = $derived($page.url.searchParams.get('messen') === '1');
-	let messwerte = $state('');
-	$effect(() => {
-		if (!messen) return;
-		const lesen = () => {
-			const stil = getComputedStyle(document.documentElement);
-			const shell = document.querySelector('.shell')?.getBoundingClientRect();
-			const nav = document.querySelector('.bottom-nav')?.getBoundingClientRect();
-			const sicher = (seite: string) =>
-				stil.getPropertyValue(`--safe-${seite}`).trim() || '?';
-			messwerte = [
-				`standalone=${document.documentElement.hasAttribute('data-standalone')}`,
-				`innerH=${window.innerHeight} screenH=${window.screen.height}`,
-				`visualH=${Math.round(window.visualViewport?.height ?? -1)}`,
-				`bodyH=${Math.round(document.body.getBoundingClientRect().height)} pos=${getComputedStyle(document.body).position}`,
-				`shellH=${shell ? Math.round(shell.height) : '?'} top=${shell ? Math.round(shell.top) : '?'}`,
-				`navTop=${nav ? Math.round(nav.top) : '?'} navBot=${nav ? Math.round(nav.bottom) : '?'} navH=${nav ? Math.round(nav.height) : '?'}`,
-				`safeTop=${sicher('top')} safeBottom=${sicher('bottom')}`
-			].join('\n');
-		};
-		lesen();
-		window.addEventListener('resize', lesen);
-		return () => window.removeEventListener('resize', lesen);
-	});
 </script>
 
 <div class="shell">
-	{#if messen}
-		<pre class="messwerte">{messwerte}</pre>
-	{/if}
 	<div class="content">
 		{@render children()}
 	</div>
@@ -190,23 +155,6 @@
 <SoldOutAlert />
 
 <style>
-	/* Nur mit `?messen=1` im Bild -- siehe `messwerte` im Skript oben. */
-	.messwerte {
-		position: fixed;
-		top: 0;
-		left: 0;
-		z-index: 99;
-		margin: 0;
-		padding: 4px 6px;
-		background: rgb(0 0 0 / 80%);
-		color: #0f0;
-		font-family: monospace;
-		font-size: 11px;
-		line-height: 1.35;
-		white-space: pre;
-		pointer-events: none;
-	}
-
 	.shell {
 		display: flex;
 		flex-direction: column;
