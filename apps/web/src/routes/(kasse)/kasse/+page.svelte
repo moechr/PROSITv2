@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import BanknoteSuggestions from '$lib/components/BanknoteSuggestions.svelte';
 	import LineEditor from '$lib/components/LineEditor.svelte';
@@ -13,7 +14,7 @@
 	import { catalog, isLowStock } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import { newId } from '$lib/id';
-	import { fetchTableBill, payTable } from '$lib/orderstate/api';
+	import { cancelLine, fetchTableBill, payTable } from '$lib/orderstate/api';
 	import { session } from '$lib/session.svelte';
 	import { submitOrder } from '$lib/api';
 
@@ -117,6 +118,8 @@
 	let givenText = $state('');
 	let paying = $state(false);
 	let payError = $state('');
+	let stornoLaufend = $state(false);
+	let stornoFehler = $state('');
 
 	/**
 	 * Beide Schritte an der POS-Kasse gehen bewusst direkt (ohne Outbox) an den
@@ -223,7 +226,37 @@
 		}
 	}
 
-	function newSale() {
+	/**
+	 * Echter Bug, hands-on gefunden (2026-08-29): "wie kann es sein, dass ein
+	 * DV nicht abkassiert wurde? bei DV wird ja immer abkassiert." Ursache:
+	 * "Abbrechen" während des Kassierens setzte bisher NUR den lokalen
+	 * Zustand zurück (cart/step/ticketTableId etc.) -- die bereits gebuchten
+	 * Zeilen blieben serverseitig stehen: gebucht, aber nie bezahlt, für
+	 * immer. Ein Direktverkauf ist serverseitig nichts Besonderes (siehe
+	 * direktverkauf.ts: "eine ganz normale Tisch-Bestellung, die der Client
+	 * direkt im Anschluss vollständig bezahlt") -- diese Zusicherung galt
+	 * bisher nur so lange, wie niemand auf "Abbrechen" tippte.
+	 *
+	 * Fix: erst wirklich stornieren (derselbe Weg wie überall sonst in der
+	 * App, `cancelLine`/POST .../cancel), dann erst den lokalen Zustand
+	 * zurücksetzen. `allSettled` statt `all`: schlägt eine Zeile fehl, bleibt
+	 * sie in `bookedLines` stehen (Zustand also NICHT verloren) und lässt
+	 * sich erneut versuchen, ohne die bereits erfolgreich stornierten
+	 * nochmal anzufassen.
+	 */
+	async function newSale() {
+		if (bookedLines.length > 0) {
+			stornoLaufend = true;
+			stornoFehler = '';
+			const ergebnisse = await Promise.allSettled(bookedLines.map((l) => cancelLine(l.lineId)));
+			const fehlgeschlagen = bookedLines.filter((_, i) => ergebnisse[i].status === 'rejected');
+			bookedLines = fehlgeschlagen;
+			stornoLaufend = false;
+			if (fehlgeschlagen.length > 0) {
+				stornoFehler = `${fehlgeschlagen.length} Position${fehlgeschlagen.length === 1 ? '' : 'en'} konnte${fehlgeschlagen.length === 1 ? '' : 'n'} nicht storniert werden -- bitte erneut versuchen.`;
+				return;
+			}
+		}
 		cart = [];
 		step = 'idle';
 		bookError = '';
@@ -232,7 +265,37 @@
 		ticketTableId = '';
 		bookedLines = [];
 		givenText = '';
+		stornoFehler = '';
 	}
+
+	/**
+	 * Zweite Absicherung gegen denselben Bug (s. Kommentar bei `newSale`):
+	 * neben dem kaputten "Abbrechen" konnte auch ein Wegnavigieren oder
+	 * Schließen mitten in der Kassierphase eine gebuchte, unbezahlte
+	 * Direktverkauf-Position zurücklassen -- ohne jede Warnung. Gleiches
+	 * Muster wie SpeicherLeiste.svelte: `beforeNavigate` für Klicks
+	 * innerhalb der App, `beforeunload` für Tab schließen/neu laden (dort
+	 * bestimmt der Browser Text/Aussehen der Rückfrage, nicht wir).
+	 */
+	let offeneBuchung = $derived(step === 'checkout' && bookedLines.length > 0);
+	beforeNavigate((navigation) => {
+		if (!offeneBuchung) return;
+		if (
+			!confirm(
+				`Noch nicht bezahlt: ${ticketLabel}. Beim Verlassen bleibt der Bon offen, bis er hier storniert oder bezahlt wird.\n\nOK = trotzdem verlassen, Abbrechen = hierbleiben.`
+			)
+		) {
+			navigation.cancel();
+		}
+	});
+	onMount(() => {
+		const warnen = (e: BeforeUnloadEvent) => {
+			if (!offeneBuchung) return;
+			e.preventDefault();
+		};
+		window.addEventListener('beforeunload', warnen);
+		return () => window.removeEventListener('beforeunload', warnen);
+	});
 </script>
 
 <svelte:head>
@@ -348,8 +411,11 @@
 				{#if payError}
 					<p class="error">{payError}</p>
 				{/if}
+				{#if stornoFehler}
+					<p class="error">{stornoFehler}</p>
+				{/if}
 
-				<button class="primary" onclick={confirmPayment} disabled={paying}>
+				<button class="primary" onclick={confirmPayment} disabled={paying || stornoLaufend}>
 					{#if paying}
 						<Spinner size={15} />
 						{slowPaying.value ? 'Wird gebucht … dauert länger als gewöhnlich' : 'Wird gebucht…'}
@@ -357,7 +423,14 @@
 						Als bezahlt markieren
 					{/if}
 				</button>
-				<button class="secondary" onclick={newSale} disabled={paying}>Abbrechen</button>
+				<button class="secondary" onclick={newSale} disabled={paying || stornoLaufend}>
+					{#if stornoLaufend}
+						<Spinner size={15} />
+						Wird storniert…
+					{:else}
+						Abbrechen
+					{/if}
+				</button>
 
 				<!-- Direkt eingebettet statt als Overlay (hands-on gemeldet,
 				     2026-08-10: "das zahlenfeld so integrieren, dass man beim

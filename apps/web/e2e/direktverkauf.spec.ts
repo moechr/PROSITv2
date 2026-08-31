@@ -109,6 +109,53 @@ test('Direktverkauf: Bon verkaufen, an der Ausgabestelle mit Prioritäts-Badge s
 	await expect(line).not.toBeVisible();
 });
 
+/**
+ * Deckt einen echten Bug ab (hands-on gemeldet, 2026-08-29): "wie kann es
+ * sein, dass ein DV nicht abkassiert wurde? bei DV wird ja immer
+ * abkassiert." Ursache: "Abbrechen" während des Kassierens setzte bisher
+ * nur den lokalen Zustand zurück -- die bereits gebuchte Position blieb
+ * serverseitig stehen, gebucht und unbezahlt, für immer (siehe
+ * Kommentar bei `newSale` in kasse/+page.svelte).
+ */
+test('Direktverkauf: "Abbrechen" während des Kassierens storniert wirklich -- kein unbezahlter Rest', async ({
+	page,
+	request
+}) => {
+	await setDirektverkauf(request, true);
+
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/tables');
+
+	await page.getByRole('button', { name: 'Menü' }).click();
+	await page.getByRole('link', { name: 'POS-Kasse', exact: true }).click();
+	await page.waitForURL('**/kasse');
+
+	await page.getByRole('button', { name: PRODUCT, exact: true }).click();
+	await page.getByRole('button', { name: /Kassieren/ }).click();
+	await expect(page.getByText(/^Bon\s/)).toBeVisible({ timeout: 10000 });
+	const ticketText = await page.locator('.ticket-hint').innerText();
+	const ticketLabel = ticketText.replace('Bon ', '').trim();
+
+	// Statt zu bezahlen: abbrechen.
+	await page.getByRole('button', { name: 'Abbrechen' }).click();
+	await expect(page.getByRole('button', { name: 'Als bezahlt markieren' })).toHaveCount(0);
+
+	// Serverseitig prüfen, nicht über die Oberfläche: Genau DIESE Liste hat der
+	// Nutzer gesehen ("habe einen eintrag bei den bestellungen gesehen"), und
+	// eine Abwesenheits-Prüfung im UI wäre wertlos -- sie trifft sofort zu,
+	// bevor überhaupt Daten geladen sind (beim ersten Anlauf genau so
+	// hineingelaufen: der Test war grün, auch mit ausgebautem Fix).
+	const verlauf = (await request
+		.get(`${API_BASE}/waiters/Manuel/orders`)
+		.then((r) => r.json())) as { tableLabel: string; lines: { status: string }[] }[];
+	const bon = verlauf.find((o) => o.tableLabel === ticketLabel);
+	const offen = bon?.lines.filter((l) => l.status !== 'storniert') ?? [];
+	expect(offen, `Bon ${ticketLabel} hat nach "Abbrechen" noch offene, unbezahlte Positionen`).toEqual([]);
+});
+
 test('Direktverkauf: Kasse-Zugang ist unsichtbar, solange in der Verwaltung nicht eingeschaltet', async ({ page, request }) => {
 	await setDirektverkauf(request, false);
 
