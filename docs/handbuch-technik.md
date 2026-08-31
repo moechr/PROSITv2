@@ -838,7 +838,7 @@ npm run test:e2e:build                 # gegen den Produktionsbau (PWA/Offline)
 cd d:/dev/escpos-emulator && cargo test
 ```
 
-Vier Fallstricke, die Zeit kosten, wenn man sie nicht kennt:
+Fünf Fallstricke, die Zeit kosten, wenn man sie nicht kennt:
 
 1. **Die Server-Tests brauchen die Datenbank für sich.** Läuft der Entwicklungsserver parallel, greifen
    Spooler und Verfallslogik in dieselben Zeilen, und Tests schlagen scheinbar zufällig fehl. Erst den
@@ -847,14 +847,33 @@ Vier Fallstricke, die Zeit kosten, wenn man sie nicht kennt:
    Tischauswahl-Modus), muss den vorgefundenen Stand wiederherstellen — sonst fallen fremde Tests um.
    Die Bon-Editor-Tests machen das in `beforeEach`/`afterEach` vor.
 3. **Testläufe hinterlassen Karteileichen**, und die summieren sich. Specs, die ihre Fixtures nicht
-   wieder abräumen, haben in der Entwicklungsdatenbank schon Hunderte `e2e-…`-Produkte und -Tische
-   angehäuft. Das ist nicht nur unordentlich: Zwei dauerhaft wackelnde Specs
-   (`ausgabe-textbreite`, `nachrueckpause`) liefen genau deshalb unzuverlässig — die Ansicht, die sie
-   prüfen, war mit Fremdeinträgen überfüllt. Vor der Fehlersuche an einem „flackernden" Test lohnt
-   also der Blick, wie voll die Tabellen sind. Zurücksetzen mit `npm run seed` in `apps/server`
-   (legt `Dev-Fest` neu an) — Achtung, das nimmt auch eingerichtete Drucker und
-   Agent-Kopplungen mit.
-4. **Playwright sieht die Browser-Leisten nicht.** Alles, was mit dem sichtbaren Bereich am Handy zu
+   wieder abräumen, hatten in der Entwicklungsdatenbank bis 2026-08-31 rund 150 `e2e-…`-Produkte,
+   über 800 Tische (statt 10) und 4300 Altbestellungen angehäuft. Zwei dauerhaft wackelnde Specs
+   (`ausgabe-textbreite`, `nachrueckpause`) liefen genau deshalb unzuverlässig und langsam — die
+   Ansichten, die sie prüfen, waren mit Fremdeinträgen überfüllt. Nach dem Neuaufbau laufen beide in
+   zusammen 10 Sekunden durch. Vor der Fehlersuche an einem „flackernden" Test lohnt also der Blick,
+   wie voll die Tabellen sind. Zurücksetzen mit `npm run seed` in `apps/server` (legt `Dev-Fest` neu
+   an) — Achtung, das nimmt auch eingerichtete Drucker und Agent-Kopplungen mit.
+
+   **Der Müll versteckte dabei einen echten Mangel der Suite.** Mehrere Specs hatten sich bewusst
+   Tischnummern außerhalb des Seeds gesucht („um keiner anderen Zahl-Spec ins Gehege zu kommen"),
+   diese Tische aber nie angelegt — sie lebten davon, dass ein *anderer* Testlauf sie nebenbei
+   erzeugt hatte. Dasselbe bei der Testperson „Heino". Gegen eine frisch aufgebaute Datenbank fielen
+   dadurch neun Specs um, und die Meldung lautete „Tisch 7 nicht gefunden" statt „diese Spec baut
+   ihren Ausgangszustand nicht selbst auf". **Regel daraus:** Was nur der Test braucht, legt der Test
+   an — dafür gibt es `e2e/testDaten.ts` (`stelleTischSicher`, `stellePersonSicher`, idempotent und
+   nebenläufig benutzbar). Der Seed bleibt schlank: Demodaten sollen aussehen wie ein Fest, nicht wie
+   ein Testaufbau.
+4. **Ein frisch geseedetes Event hat andere Schalterstellungen als ein altes.** Seit Migration 0036
+   (2026-08-25) stehen Sofortabrechnung, Bestätigen-vor-dem-Kassieren und die Halte-Pause als
+   Spalten-Default auf **an**, aber nur für **neu angelegte** Events. Eine lange gewachsene
+   Entwicklungsdatenbank von davor hat sie aus — und ein Teil der Suite ist gegen diesen alten Stand
+   geschrieben. Nach `npm run seed` scheitert deshalb z. B. `nachrueckpause`: Mit Sofortabrechnung
+   geht direkt nach dem Senden der Zahldialog auf und verdeckt die Artikelliste. Der Testlauf meldet
+   dann „Klick abgefangen", nicht „Schalter steht anders". **Vor einem Suite-Lauf also die
+   Event-Flags auf den erwarteten Stand bringen** — und auf Dauer besser: jede Spec setzt sich die
+   Flags, auf die sie sich verlässt, selbst (`beforeEach`/`afterEach`), statt sie vorzufinden.
+5. **Playwright sieht die Browser-Leisten nicht.** Alles, was mit dem sichtbaren Bereich am Handy zu
    tun hat (Bedienleiste, feste Kopfzeile, Scrollbereiche), kann im Testlauf grün sein und am Gerät
    trotzdem kaputt. Siehe Abschnitt 14, „Startbildschirm-Modus".
 

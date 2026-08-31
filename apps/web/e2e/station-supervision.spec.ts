@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { stelleTischSicher } from './testDaten.js';
 import { thekeOhneAenderungsfenster } from './thekeFenster.js';
 
 /**
@@ -26,6 +27,12 @@ const SLOW_PRODUCT = 'Schnitzel mit Pommes';
 const NOTE = `e2e-supervision-${Date.now()}`;
 
 const API_BASE = 'http://localhost:3000';
+
+// Der Seed legt nur Festzelt 1-6 und Biergarten 10-13 an -- diese Nummer
+// gehört bewusst nicht dazu (siehe testDaten.ts), also selbst anlegen.
+test.beforeEach(async ({ request }) => {
+	await stelleTischSicher(request, 15);
+});
 
 /**
  * Sorgt dafür, dass das Küchengericht überhaupt bestellbar ist.

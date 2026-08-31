@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { stelleTischSicher } from './testDaten.js';
 
 /**
  * Deckt den neuen Auswertungen-Reiter ab (Ebene 11, hands-on gemeldet,
@@ -15,6 +16,12 @@ import { expect, test } from './fixtures';
 
 const TABLE = 'Tisch 16';
 const PRODUCT = 'Wasser 0,5l';
+
+// Der Seed legt nur Festzelt 1-6 und Biergarten 10-13 an -- diese Nummer
+// gehört bewusst nicht dazu (siehe testDaten.ts), also selbst anlegen.
+test.beforeEach(async ({ request }) => {
+	await stelleTischSicher(request, 16);
+});
 
 test('Auswertung: eine bezahlte Bestellung taucht in Mengen/Erlös/Kasseneingängen auf', async ({ page }) => {
 	await page.goto('/');

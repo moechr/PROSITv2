@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { stellePersonSicher } from './testDaten.js';
 
 /**
  * Feste Geräte-Zuordnung (Ebene 11, Festprofil).
@@ -12,6 +13,19 @@ import { expect, test } from './fixtures';
  * Weg über die Liste bleibt trotzdem erreichbar (sonst käme man nie mehr an
  * eine andere Station).
  */
+
+/**
+ * "Heino" ist eine reine Test-Fixture, kein Teil des Demo-Seeds -- die Spec
+ * braucht eine Person, deren Anmeldung sie umstellen darf, ohne die drei
+ * Demo-Personen zu verbiegen, auf die andere Specs bauen. Bis 2026-08-31 lag
+ * sie zufällig in der geteilten Entwicklungsdatenbank herum, angelegt von
+ * einem früheren Lauf; gegen eine frisch aufgebaute Datenbank fiel die Spec
+ * deshalb um. Siehe testDaten.ts.
+ */
+test.beforeEach(async ({ request }) => {
+	await stellePersonSicher(request, 'Heino', ['bedienung', 'station'], 'station');
+});
+
 test('Ein zugeordnetes Gerät öffnet seine Ausgabestelle von selbst', async ({ page, browser, request }) => {
 	// Mehr Zeit als der Standard: Der Test fährt bewusst den ganzen Weg ab --
 	// zwei Geräte anmelden, in der Verwaltung zuordnen, das Display zweimal

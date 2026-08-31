@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { stellePersonSicher } from './testDaten.js';
 
 /**
  * Hands-on gewünscht (2026-08-13): "Bei mobilen Endgeräten soll zwischen der
@@ -17,6 +18,18 @@ import { expect, test } from './fixtures';
  */
 
 const HANDY = { width: 390, height: 844 };
+
+/**
+ * "Heino" ist eine reine Test-Fixture, kein Teil des Demo-Seeds -- die Spec
+ * braucht eine Person, deren Anmeldung sie umstellen darf, ohne die drei
+ * Demo-Personen zu verbiegen, auf die andere Specs bauen. Bis 2026-08-31 lag
+ * sie zufällig in der geteilten Entwicklungsdatenbank herum, angelegt von
+ * einem früheren Lauf; gegen eine frisch aufgebaute Datenbank fiel die Spec
+ * deshalb um. Siehe testDaten.ts.
+ */
+test.beforeEach(async ({ request }) => {
+	await stellePersonSicher(request, 'Heino', ['bedienung', 'station'], 'station');
+});
 
 async function zurTheke(page: import('@playwright/test').Page) {
 	await page.goto('/');

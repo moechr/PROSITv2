@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { stelleTischSicher } from './testDaten.js';
 
 /**
  * Deckt einen echten, hands-on gemeldeten Fehler ab (2026-08-29): "auch wenn
@@ -20,6 +21,12 @@ import { expect, test } from './fixtures';
 
 const TABLE = 'Tisch 7';
 const PRODUCT = 'Bier 0,5l';
+
+// Der Seed legt nur Festzelt 1-6 und Biergarten 10-13 an -- diese Nummer
+// gehört bewusst nicht dazu (siehe testDaten.ts), also selbst anlegen.
+test.beforeEach(async ({ request }) => {
+	await stelleTischSicher(request, 7);
+});
 
 test('Der offene Warenkorb sperrt das Scrollen dahinter -- und gibt es danach wieder frei', async ({ page }) => {
 	// Schmal genug, dass die Produktliste sicher über den Bildschirm hinausgeht.

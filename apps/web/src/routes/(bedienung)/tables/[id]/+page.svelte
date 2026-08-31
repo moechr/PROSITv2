@@ -816,8 +816,6 @@
 			{/if}
 			<!-- `sending` sperrt den Knopf schon während des Absendens, nicht erst
 			     wenn der Warenkorb leer ist -- siehe Kommentar bei `sending`. -->
-			<!-- `sending` sperrt den Knopf schon während des Absendens, nicht erst
-			     wenn der Warenkorb leer ist -- siehe Kommentar bei `sending`. -->
 			<Button disabled={cart.length === 0 || sending} onclick={sendOrder}>
 				{sending ? 'Wird gesendet …' : 'Bestellung senden'}
 			</Button>

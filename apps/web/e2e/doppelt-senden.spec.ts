@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { stelleTischSicher } from './testDaten.js';
 
 /**
  * Hands-on gemeldet mit Screenshot (2026-08-27): "wenn ich offline die
@@ -23,6 +24,12 @@ import { expect, test } from './fixtures';
 
 const TISCH = 'Tisch 9';
 const PRODUKT = 'Bier 0,5l';
+
+// Der Seed legt nur Festzelt 1-6 und Biergarten 10-13 an -- diese Nummer
+// gehört bewusst nicht dazu (siehe testDaten.ts), also selbst anlegen.
+test.beforeEach(async ({ request }) => {
+	await stelleTischSicher(request, 9);
+});
 
 test('Ein Doppeltipp auf "Bestellung senden" erzeugt nur EINE Bestellung', async ({ page, context }) => {
 	await page.goto('/');

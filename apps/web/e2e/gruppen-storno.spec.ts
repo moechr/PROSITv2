@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from './fixtures';
+import { stelleTischSicher } from './testDaten.js';
 
 /**
  * Hands-on gewünscht (2026-08-27): "ein storno auch für die zusammengefassten
@@ -19,6 +20,12 @@ import { expect, test, type APIRequestContext } from './fixtures';
 
 const API_BASE = 'http://localhost:3000';
 const TISCH = 'Tisch 16';
+
+// Der Seed legt nur Festzelt 1-6 und Biergarten 10-13 an -- diese Nummer
+// gehört bewusst nicht dazu (siehe testDaten.ts), also selbst anlegen.
+test.beforeEach(async ({ request }) => {
+	await stelleTischSicher(request, 16);
+});
 
 async function legeProduktAn(request: APIRequestContext, name: string): Promise<void> {
 	const kategorien = await request.get(`${API_BASE}/categories`).then((r) => r.json());

@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { stellePersonSicher } from './testDaten.js';
 
 /**
  * Geräte-Übersicht (Ebene 11) -- der letzte fehlende Verwaltungsbereich,
@@ -10,6 +11,18 @@ import { expect, test } from './fixtures';
  * zweiten, echten Browser-Sitzung -- nicht mit einem erfundenen Eintrag.
  */
 
+
+/**
+ * "Heino" ist eine reine Test-Fixture, kein Teil des Demo-Seeds -- die Spec
+ * braucht eine Person, deren Anmeldung sie umstellen darf, ohne die drei
+ * Demo-Personen zu verbiegen, auf die andere Specs bauen. Bis 2026-08-31 lag
+ * sie zufällig in der geteilten Entwicklungsdatenbank herum, angelegt von
+ * einem früheren Lauf; gegen eine frisch aufgebaute Datenbank fiel die Spec
+ * deshalb um. Siehe testDaten.ts.
+ */
+test.beforeEach(async ({ request }) => {
+	await stellePersonSicher(request, 'Heino', ['bedienung', 'station'], 'station');
+});
 test('Ein zweites Gerät in der Bedienung taucht in der Verwaltung als online auf', async ({ page, browser }) => {
 	// Zweites Gerät: eigener Kontext, damit es eine eigene Geräte-Kennung
 	// bekommt (die hängt am Browser-Speicher).

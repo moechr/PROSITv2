@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { stelleTischSicher } from './testDaten.js';
 
 /**
  * Hands-on gewünscht (2026-08-27): "praktisch wäre es noch aus meine
@@ -16,6 +17,12 @@ import { expect, test } from './fixtures';
 
 const TISCH = 'Tisch 14';
 const PRODUKT = 'Bier 0,5l';
+
+// Der Seed legt nur Festzelt 1-6 und Biergarten 10-13 an -- diese Nummer
+// gehört bewusst nicht dazu (siehe testDaten.ts), also selbst anlegen.
+test.beforeEach(async ({ request }) => {
+	await stelleTischSicher(request, 14);
+});
 
 test('Aus "Meine Bestellungen" direkt in den Zahldialog des Tisches', async ({ page }) => {
 	await page.goto('/');
