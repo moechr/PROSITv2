@@ -313,7 +313,14 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			// (siehe routes/demo.ts), deshalb hier nur ausgelesen statt in der obigen
 			// Query mitgeführt. Der Client braucht sie nur, um zu wissen, ob der
 			// "Demodaten füllen"-Knopf in der Sicherung-Seite überhaupt einen Sinn hat.
-			demoModeEnabled: process.env.DEMO_MODE === 'true'
+			demoModeEnabled: process.env.DEMO_MODE === 'true',
+			// Ebenso eine reine Umgebungsvariable (Ebene 12, öffentliche
+			// Vorführung, `auth/requireAuth.ts`). Der eigentliche Schutz sitzt
+			// dort serverseitig -- hier nur, damit die Verwaltung die
+			// entsprechenden Reiter (Personal, Drucker, Geräte, Sicherung) gar
+			// nicht erst anzeigt, statt Besucher in eine 403-Meldung laufen zu
+			// lassen.
+			publicDemoEnabled: process.env.PUBLIC_DEMO === 'true'
 		});
 	});
 

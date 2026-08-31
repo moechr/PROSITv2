@@ -1,10 +1,7 @@
 import type { FastifyInstance } from 'fastify';
-import { seedDemoEvent } from '../admin/seedDemo.js';
+import { DEMO_EVENT_NAME, seedDemoEvent } from '../admin/seedDemo.js';
 import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
-
-/** Vom nächtlichen Deploy übernommen (`infra/demo-deploy.sh`, bis 2026-08-24) -- selbes Event, jetzt nur noch manuell ausgelöst. */
-const DEMO_EVENT_NAME = 'Demo-Fest';
 
 /**
  * Manueller Demo-Reset über die Verwaltung (Ebene 12, hands-on gewünscht

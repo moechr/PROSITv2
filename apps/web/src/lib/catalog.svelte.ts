@@ -175,6 +175,14 @@ export interface EventSettings {
 	 * Preisfeld gar nicht erst (kein `disabled`, ein `{#if}`). Default aus.
 	 */
 	priceOverrideEnabled: boolean;
+	/**
+	 * Reine Server-Umgebungsvariable (`PUBLIC_DEMO`, Ebene 12, öffentliche
+	 * Vorführung, siehe auth/requireAuth.ts), kein DB-Feld. Der eigentliche
+	 * Schutz sitzt serverseitig -- hier nur, damit die Verwaltung die
+	 * betroffenen Reiter (Personal, Drucker, Geräte, Sicherung) gar nicht
+	 * erst anzeigt, statt Besucher in eine 403-Meldung laufen zu lassen.
+	 */
+	publicDemoEnabled: boolean;
 }
 
 const DEFAULT_EVENT_SETTINGS: EventSettings = {
@@ -190,7 +198,8 @@ const DEFAULT_EVENT_SETTINGS: EventSettings = {
 	posKasseReceiptMode: 'aus',
 	posKassePrintInstanceId: null,
 	showPrepTimeOnMenu: false,
-	priceOverrideEnabled: false
+	priceOverrideEnabled: false,
+	publicDemoEnabled: false
 };
 
 /**
@@ -291,7 +300,8 @@ class Catalog {
 				posKasseReceiptMode: event.posKasseReceiptMode,
 				posKassePrintInstanceId: event.posKassePrintInstanceId,
 				showPrepTimeOnMenu: event.showPrepTimeOnMenu,
-				priceOverrideEnabled: event.priceOverrideEnabled
+				priceOverrideEnabled: event.priceOverrideEnabled,
+				publicDemoEnabled: event.publicDemoEnabled
 			};
 			this.error = null;
 			this.loaded = true;
@@ -350,7 +360,8 @@ class Catalog {
 				posKasseReceiptMode: event.posKasseReceiptMode,
 				posKassePrintInstanceId: event.posKassePrintInstanceId,
 				showPrepTimeOnMenu: event.showPrepTimeOnMenu,
-				priceOverrideEnabled: event.priceOverrideEnabled
+				priceOverrideEnabled: event.priceOverrideEnabled,
+				publicDemoEnabled: event.publicDemoEnabled
 			};
 			this.persistCache();
 		} catch {

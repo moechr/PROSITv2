@@ -359,11 +359,18 @@
 			posSaving = false;
 		}
 	}
+	import OeffentlicheDemoGesperrt from '$lib/components/OeffentlicheDemoGesperrt.svelte';
+
+	let gesperrt = $derived(catalog.eventSettings.publicDemoEnabled);
 </script>
 
 <svelte:head>
 	<title>Verwaltung · Drucker</title>
 </svelte:head>
+
+{#if gesperrt}
+	<OeffentlicheDemoGesperrt />
+{:else}
 
 <section>
 	<h2>Drucker</h2>
@@ -685,6 +692,8 @@
 			</div>
 		{/if}
 	</section>
+{/if}
+
 {/if}
 
 <style>

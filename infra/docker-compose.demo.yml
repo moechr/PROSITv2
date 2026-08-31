@@ -2,8 +2,7 @@
 # Stack, getrennt von der lokalen Dev-Postgres (docker-compose.yml im
 # Projekt-Root) UND vom echten Produktivsystem (das läuft nativ auf der
 # Vereinsheim-Hardware, nicht containerisiert). Gedacht für eine Synology
-# NAS (Container Manager) oder jeden anderen Docker-fähigen Host, den man
-# nur per VPN erreicht -- kein Port-Forwarding/öffentliche IP nötig. TLS für
+# NAS (Container Manager) oder jeden anderen Docker-fähigen Host. TLS für
 # {$DEMO_DOMAIN} läuft über das echte `*.moehome.de`-Wildcard-Zertifikat,
 # das DSMs eigener Zertifikatsmanager auf dieser NAS ohnehin schon pflegt/
 # erneuert (read-only gemountet über DEMO_CERT_DIR, siehe unten) -- kein
@@ -15,6 +14,19 @@
 # Start: `docker compose -f infra/docker-compose.demo.yml --env-file infra/.env.demo up -d --build`
 # (siehe infra/.env.demo.example für die nötigen Werte, infra/demo-deploy.sh
 # für den automatisierten nächtlichen Ablauf).
+#
+# **Zwei Vertrauensstufen, EIN Stack, per Umgebungsvariable unterschieden**
+# (Ebene 12, hands-on gewünscht 2026-08-31: "eine Demo für die Öffentlichkeit
+# deployen"): Ursprünglich nur per VPN gedacht (kein Port-Forwarding, keine
+# öffentliche IP nötig) -- dort genügt dasselbe Vertrauensmodell wie beim
+# echten Fest-WLAN. Wer diesen Stack stattdessen wirklich öffentlich
+# erreichbar macht (Port-Forwarding/öffentliche DNS-Auflösung auf dem
+# Router, außerhalb dieses Repos), MUSS zusätzlich `PUBLIC_DEMO=true` setzen
+# -- das schaltet in `auth/requireAuth.ts` eine zusätzliche, harte Sperre für
+# die gefährliche Handvoll Routen scharf (DB-Wiederherstellung, Backup-
+# Download, Logs, Personal-/Geräteverwaltung, Drucker-Konfiguration) und
+# startet den automatischen Datenreset (`admin/scheduledDemoReset.ts`) --
+# ohne PUBLIC_DEMO bleibt alles wie bisher.
 services:
   postgres:
     image: postgres:17-alpine
@@ -63,7 +75,30 @@ services:
       # Sicherung) -- NUR auf dieser Demo-Instanz gesetzt. Auf einer echten
       # Festival-Instanz fehlt diese Zeile, der Endpunkt existiert dort
       # deshalb strukturell gar nicht (siehe app.ts/routes/demo.ts).
+      #
+      # Bleibt hier unverändert `true` -- der manuelle Reset-Knopf ist
+      # trotzdem sicher, wenn PUBLIC_DEMO zusätzlich gesetzt ist: `app.ts`
+      # registriert `routes/demo.ts` dann strukturell gar nicht erst
+      # (unabhängig von dieser Variable hier), statt sich auf eine korrekt
+      # koordinierte .env-Datei zu verlassen. Siehe app.ts für die
+      # Begründung ("Sicherheitsgrenze muss vor der Route liegen").
       DEMO_MODE: 'true'
+      # Öffentliche Vorführung (Ebene 12) -- leer/unset lässt alles beim
+      # bisherigen, nur-per-VPN gedachten Verhalten. Siehe die ausführliche
+      # Begründung im Kopfkommentar dieser Datei und in
+      # auth/requireAuth.ts (GESPERRT_IM_OEFFENTLICHEN_DEMO).
+      PUBLIC_DEMO: ${PUBLIC_DEMO:-}
+      # Reset-Abstand für PUBLIC_DEMO (Minuten). Ohne Angabe alle 4 Stunden
+      # (admin/scheduledDemoReset.ts) -- ein fälliger Reset wird zusätzlich
+      # übersprungen, solange es noch eine kürzliche Bestellung im Demo-Event
+      # gibt (derselbe Schutz, der den früheren nächtlichen Auto-Reset
+      # 2026-08-24 zum manuellen Knopf gemacht hatte, siehe seedDemo.ts).
+      PUBLIC_DEMO_RESET_INTERVAL_MINUTES: ${PUBLIC_DEMO_RESET_INTERVAL_MINUTES:-}
+      # Nur bei PUBLIC_DEMO relevant, aber unschädlich, wenn schon vorher
+      # gesetzt: schränkt CORS auf den öffentlichen Domainnamen ein statt der
+      # sonst üblichen `origin: true` (siehe app.ts). Leer = unverändertes
+      # Verhalten.
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
     depends_on:
       postgres:
         condition: service_healthy

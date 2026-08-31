@@ -661,7 +661,7 @@ Verwaltung → Sicherung (`routes/backup.ts`) bündelt fünf unabhängige Dinge:
 | Automatische Sicherung | `GET /backup-status`, `POST /backup-now` | `pg_dump` im Intervall aus dem Serverprozess (`backup/scheduledBackup.ts`). Standardmäßig AUS -- schaltet sich erst mit `BACKUP_DIR` ein, dazu `BACKUP_INTERVAL_MINUTES` (60) und `BACKUP_KEEP` (48). Atomar geschrieben (`.part` → `rename`) und erst nach `pg_dump`s Exit-Code gültig, damit nie eine halbe Datei wie eine gültige Sicherung aussieht. Erfolg UND Fehler stehen sichtbar in der Verwaltung: Eine still fehlschlagende Sicherung ist schlimmer als gar keine. Läuft nur auf dem aktiven Knoten (`PROSIT_STANDBY`). |
 | Konfigurations-Export/-Import | `GET /export`, `POST /import` | Speisekarte/Räume/Stationen/Personal/Bon-Layout zwischen Systemen übertragen, per Namen referenziert (portabel). Import lehnt ab, sobald schon Bestellungen existieren. |
 | Vollständige DB-Sicherung | `GET /database-backup` | `pg_dump` (`--clean --if-exists`, `--no-owner --no-privileges`) -- 1:1-Schnappschuss inkl. Bestellhistorie, für Disaster Recovery. |
-| DB-Wiederherstellung | `POST /database-restore` | Kehrseite dazu -- Upload + `psql -v ON_ERROR_STOP=1` serverseitig, siehe `backup/databaseRestore.ts`. **Bewusst ohne echte Auth** (Sicherheitsabwägung dort ausführlich dokumentiert): verweigert jeden Versuch, sobald die Zieldatenbank schon Bestellungen hat (`assertDatabaseEmpty()`), nur für ein frisches System vor dem Fest gedacht. |
+| DB-Wiederherstellung | `POST /database-restore` | Kehrseite dazu -- Upload + `psql -v ON_ERROR_STOP=1` serverseitig, siehe `backup/databaseRestore.ts`. Verlangt ein Verwaltungs-Token (`NUR_VERWALTUNG`, seit der Anmeldung Ebene 11 -- vorher gab es dort keine echte Auth, die Zeile hier stammt aus dieser Zeit). Verweigert zusätzlich jeden Versuch, sobald die Zieldatenbank schon Bestellungen hat (`assertDatabaseEmpty()`), nur für ein frisches System vor dem Fest gedacht -- und auf einer öffentlichen Vorführung (siehe unten) unabhängig vom Token komplett gesperrt, weil `psql` jede Anweisung in der Datei mit vollen Rechten des DB-Nutzers ausführt (RCE-Risiko). |
 | Logs | `GET /server-log`, `GET /action-log` | Siehe unten. |
 
 **Die Sicherung gehört von der Maschine herunter** — eine Sicherung auf demselben Rechner überlebt
@@ -672,6 +672,37 @@ Verzeichnis des Hosts (USB-Stick, Netzlaufwerk), nicht auf ein Docker-Volume; si
 **Nicht abgedeckt (bewusst):** `.env`, Caddy-Konfiguration, Compose-Dateien -- Bereitstellungs-
 Artefakte des jeweiligen Rechners, kein Anwendungszustand. Das Event-Profil steckt in der Datenbank
 und ist damit vollständig mitgesichert.
+
+### Öffentliche Vorführung
+
+`PUBLIC_DEMO=true` (Ebene 12, ausführliche Begründung in `architecture.md`, Abschnitt „Öffentliche
+Vorführung") ist eine eigene, von `DEMO_MODE` unabhängige Umgebungsvariable für eine Instanz, die
+wirklich jeder im Internet erreicht -- nicht nur per VPN. Drei Wirkungen:
+
+1. **Zusätzliche Sperre unabhängig vom Token** (`auth/requireAuth.ts`,
+   `GESPERRT_IM_OEFFENTLICHEN_DEMO`): DB-Wiederherstellung/-Backup, Server-/Transaktionslog,
+   Personal-Verwaltung, Geräteliste und die komplette Drucker-Schreibfläche (Host/Port frei
+   editierbar plus `test-print` -- SSRF-Risiko) liefern 403, **auch mit einem sonst gültigen
+   Verwaltungs-Token**. Greift vor jeder anderen Prüfung.
+2. **`/demo/reset` bleibt strukturell nicht registriert** -- unabhängig davon, ob `DEMO_MODE`
+   ebenfalls gesetzt ist (`app.ts` prüft beide Variablen gemeinsam). Der Reset läuft stattdessen
+   automatisch:
+3. **Automatischer Reset** (`admin/scheduledDemoReset.ts`, gleiches Muster wie die automatische
+   Sicherung oben): alle `PUBLIC_DEMO_RESET_INTERVAL_MINUTES` (Standard 240 = 4 Stunden) wird das
+   Demo-Event neu angelegt. Ein fälliger Reset wird übersprungen, solange es im Demo-Event eine
+   Bestellung der letzten 10 Minuten gibt -- ein Besucher, der gerade aktiv bestellt, soll nicht
+   mitten im Vorgang den Boden unter den Füßen verlieren.
+
+Zusätzlich, **nur unter `PUBLIC_DEMO`** registriert (nicht global -- ein e2e-Testlauf gegen den
+Entwicklungsserver überschreitet routinemäßig weit mehr als 240 Anfragen/Minute, ein immer aktives
+Limit hätte den eigenen Testbetrieb gebrochen): ein Rate-Limit (`@fastify/rate-limit`,
+240 Anfragen/Minute; `POST /login` zusätzlich auf 20/Minute begrenzt, weil die -- absichtlich ohne
+PIN erreichbare -- Personenliste sonst durchprobierbar wäre). `CORS_ORIGIN` (kommagetrennt, ebenfalls
+unabhängig von `PUBLIC_DEMO` nutzbar) schränkt CORS auf die öffentliche Domain ein, Default bleibt
+`origin: true`.
+
+Die Verwaltung blendet Personal/Drucker/Geräte/Sicherung aus der Reiterleiste aus, wenn
+`GET /event` `publicDemoEnabled: true` meldet -- reine Höflichkeit, der Schutz sitzt serverseitig.
 
 ### Logs
 

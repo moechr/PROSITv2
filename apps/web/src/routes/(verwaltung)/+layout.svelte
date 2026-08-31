@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/stores';
+	import { catalog } from '$lib/catalog.svelte';
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import AnsichtSperre from '$lib/components/AnsichtSperre.svelte';
 
@@ -31,7 +32,7 @@
 	// erst nach Klick auf "Stationen" zeigt, hätte diese Tests brechen
 	// lassen. "Drucker" bleibt dabei unter `/verwaltung` (Startseite) --
 	// reine Nav-Optik, keine Routenänderung.
-	const tabGroups = [
+	const ALLE_TAB_GRUPPEN = [
 		[
 			{ href: '/verwaltung/speisekarte', label: 'Speisekarte' },
 			{ href: '/verwaltung/zuordnung', label: 'Zuordnung' }
@@ -48,6 +49,34 @@
 		[{ href: '/verwaltung/geraete', label: 'Geräte' }],
 		[{ href: '/verwaltung/sicherung', label: 'Sicherung' }]
 	];
+
+	/**
+	 * Öffentliche Vorführung (Ebene 12, hands-on abgestimmt 2026-08-31,
+	 * tabweise durchgegangen): Personal, Geräte und Sicherung komplett raus
+	 * (Rechteänderung, Besucher-Metadaten, DB-Wiederherstellung/-Backup/
+	 * -Logs), Drucker aus der Stationen-Gruppe raus (SSRF-Risiko über frei
+	 * editierbaren Host/Port, "drucker auf jeden fall sperren"). Speisekarte,
+	 * Zuordnung, Räume & Tische, Stationen, Bon-Layout, Event und Auswertung
+	 * bleiben -- genau die Reiter, die weder Zugriffsrechte verschieben noch
+	 * eine Verbindung nach außen öffnen. Der eigentliche Schutz sitzt
+	 * serverseitig (`GESPERRT_IM_OEFFENTLICHEN_DEMO` in auth/requireAuth.ts);
+	 * das Ausblenden hier verhindert nur, dass ein Besucher auf einen Reiter
+	 * tippt, der ohnehin nur eine 403-Meldung zeigen würde.
+	 */
+	const GESPERRTE_HREFS_IM_OEFFENTLICHEN_DEMO = new Set([
+		'/verwaltung/personal',
+		'/verwaltung', // Drucker
+		'/verwaltung/geraete',
+		'/verwaltung/sicherung'
+	]);
+
+	let tabGroups = $derived(
+		catalog.eventSettings.publicDemoEnabled
+			? ALLE_TAB_GRUPPEN.map((group) => group.filter((tab) => !GESPERRTE_HREFS_IM_OEFFENTLICHEN_DEMO.has(tab.href))).filter(
+					(group) => group.length > 0
+				)
+			: ALLE_TAB_GRUPPEN
+	);
 </script>
 
 <AnsichtSperre view="verwaltung" titel="Verwaltung">

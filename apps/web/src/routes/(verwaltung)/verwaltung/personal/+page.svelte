@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { catalog } from '$lib/catalog.svelte';
 	import Loading from '$lib/components/Loading.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import {
@@ -183,11 +184,18 @@ Diese Person muss sich danach auf JEDEM Gerät neu anmelden. Ein Gerät, das ger
 			error = friendlyError(err, 'Person konnte nicht gelöscht werden');
 		}
 	}
+	import OeffentlicheDemoGesperrt from '$lib/components/OeffentlicheDemoGesperrt.svelte';
+
+	let gesperrt = $derived(catalog.eventSettings.publicDemoEnabled);
 </script>
 
 <svelte:head>
 	<title>Verwaltung · Personal</title>
 </svelte:head>
+
+{#if gesperrt}
+	<OeffentlicheDemoGesperrt />
+{:else}
 
 <section>
 	<h2>Personal</h2>
@@ -334,6 +342,8 @@ Diese Person muss sich danach auf JEDEM Gerät neu anmelden. Ein Gerät, das ger
 		</form>
 	{/if}
 </section>
+
+{/if}
 
 <style>
 	section {

@@ -92,6 +92,91 @@ const AGENT_ROUTEN: RegExp[] = [
 ];
 
 /**
+ * Zusätzliche Sperre für eine ÖFFENTLICHE Vorführinstanz (`PUBLIC_DEMO=true`,
+ * hands-on gewünscht 2026-08-31: "eine Demo für die Öffentlichkeit
+ * deployen"). Greift VOR jeder anderen Prüfung -- auch vor einem gültigen
+ * Verwaltungs-Token -- weil genau das der Unterschied zum bisherigen
+ * Vertrauensmodell ist: Bislang war "im LAN/per VPN" gleichbedeutend mit
+ * "vertrauenswürdig genug für die Verwaltung". Auf einer öffentlich
+ * erreichbaren Instanz ist JEDER Besucher potenziell in der Verwaltung
+ * angemeldet (die Personenliste ist bewusst ohne PIN erreichbar, siehe
+ * `POST /login`), also darf kein einzelnes Personen-Token mehr genügen, um
+ * an diese Routen zu kommen.
+ *
+ * Bewusst eine eigene Liste statt eine Verschärfung von `NUR_VERWALTUNG`:
+ * Die Regeln dort beschreiben "wer darf das", diese hier beschreibt "das
+ * darf auf einer öffentlichen Vorführung niemand" -- zwei verschiedene
+ * Fragen, die sich nicht sauber in eine Regex-Liste pressen ließen, ohne
+ * dass eine künftige Änderung an der einen versehentlich die andere mit
+ * verändert.
+ *
+ * `method: null` heißt "jede Methode", nicht nur schreibende -- bei
+ * `/devices` etwa ist schon das reine LESEN das Problem (Metadaten anderer
+ * gerade verbundener Besucher).
+ */
+const GESPERRT_IM_OEFFENTLICHEN_DEMO: { method: string | null; pfad: RegExp; grund: string }[] = [
+	{
+		method: null,
+		pfad: /^\/database-backup$/,
+		grund: 'kompletter DB-Dump -- auf einer öffentlichen Instanz für niemanden bestimmt'
+	},
+	{
+		method: null,
+		pfad: /^\/database-restore$/,
+		grund: 'führt hochgeladenes SQL über psql aus -- echtes RCE-Risiko, siehe databaseRestore.ts'
+	},
+	{ method: null, pfad: /^\/server-log$/, grund: 'technische Interna des Servers' },
+	{ method: null, pfad: /^\/action-log$/, grund: 'Transaktionsprotokoll aller Besucher' },
+	{ method: null, pfad: /^\/import$/, grund: 'überschreibt die komplette Konfiguration' },
+	{ method: null, pfad: /^\/naechstes-fest$/, grund: 'löscht die Bestellhistorie' },
+	{ method: null, pfad: /^\/device-profiles/, grund: 'Bauplan des Aufbaus, siehe GESCHUETZTE_LESEZUGRIFFE' },
+	{ method: null, pfad: /^\/provisioning-window$/, grund: 'öffnet das Auto-Provisionierungsfenster für echte Hardware' },
+	{
+		method: null,
+		pfad: /^\/provision\/[a-z0-9-]+\/agent$/,
+		grund: 'für die öffentliche Demo ohnehin inert (kein offenes Fenster), zusätzlich hart zu, statt sich allein auf provisioning_until zu verlassen'
+	},
+	{
+		method: null,
+		pfad: /^\/devices/,
+		grund: 'zeigt Geräte-IDs/Rollen aller gerade verbundenen Besucher -- deren Metadaten, nicht die eigenen'
+	},
+	{ method: 'POST', pfad: /^\/staff$/, grund: 'neues Personal anlegen, z. B. mit Verwaltungsrecht' },
+	{ method: 'PATCH', pfad: /^\/staff\/[^/]+$/, grund: 'Rechte/PIN einer bestehenden Person ändern' },
+	{ method: 'POST', pfad: /^\/staff\/[^/]+\/revoke-sessions$/, grund: 'Personal-Verwaltung, siehe oben' },
+	// Drucker (hands-on ausdrücklich bestätigt, 2026-08-31: "drucker auf jeden
+	// fall sperren"): `PATCH /print-instances/:id` nimmt Host/Port als freien
+	// Text ohne Allowlist entgegen, `test-print` löst SOFORT eine echte
+	// TCP-Verbindung zum eingetragenen Ziel aus -- ein Besucher könnte den
+	// Server damit gegen eine beliebige Adresse (auch intern) verbinden
+	// lassen (SSRF). GET bleibt offen: rein informativ, kein Seiteneffekt.
+	{ method: 'PATCH', pfad: /^\/print-instances\/[^/]+$/, grund: 'Host/Port frei editierbar -- SSRF-Risiko' },
+	{ method: 'POST', pfad: /^\/print-instances$/, grund: 'neue Druckerinstanz anlegen' },
+	{ method: 'POST', pfad: /^\/print-instances\/[^/]+\/test-print$/, grund: 'löst sofort eine echte TCP-Verbindung aus' },
+	{ method: 'DELETE', pfad: /^\/print-instances\/[^/]+$/, grund: 'Drucker-Verwaltung, siehe oben' },
+	{ method: 'POST', pfad: /^\/print-agents\/pairing-code$/, grund: 'stellt einen Kopplungscode für einen echten Agenten aus' },
+	{ method: 'DELETE', pfad: /^\/print-agents\/[^/]+$/, grund: 'Agent-Verwaltung, siehe oben' },
+	// `DELETE /print-jobs/:id` ist unabhängig von alldem schon heute OHNE
+	// jedes Token erreichbar (bekannte, dokumentierte Restlücke, siehe
+	// AGENT_ROUTEN oben) -- auf der öffentlichen Instanz zusätzlich hart zu,
+	// statt sich darauf zu verlassen, dass sie niemand findet.
+	{ method: 'DELETE', pfad: /^\/print-jobs\/[^/]+$/, grund: 'bislang komplett ungeschützte Route, siehe AGENT_ROUTEN' },
+	{
+		method: null,
+		pfad: /^\/demo\//,
+		grund:
+			'manueller Reset-Knopf bleibt zu -- auf der öffentlichen Instanz löst ein Intervall im Serverprozess selbst ' +
+			'aus (scheduledDemoReset.ts), ein von außen erreichbarer Reset-Knopf ließe sich sonst als Störung gegen ' +
+			'andere gerade aktive Besucher missbrauchen'
+	}
+];
+
+/** Ist diese Anfrage auf einer öffentlichen Vorführinstanz (`PUBLIC_DEMO=true`) hart gesperrt? */
+export function istGesperrtImOeffentlichenDemo(method: string, pfad: string): boolean {
+	return GESPERRT_IM_OEFFENTLICHEN_DEMO.some((r) => (r.method === null || r.method === method) && r.pfad.test(pfad));
+}
+
+/**
  * Lesezugriffe, die trotz `GET` eine Anmeldung brauchen -- alles, was über den
  * reinen Betrieb hinaus Auskunft gibt oder Daten aus dem Haus trägt.
  */
@@ -280,13 +365,39 @@ export function resetPersonalMerker(): void {
  * Hängt den Prüfer global ein. Wird aus `buildApp()` aufgerufen, damit auch
  * Tests über `app.inject()` durch dieselbe Sperre gehen wie der echte Betrieb
  * -- eine Auth, die im Test umgangen wird, prüft nichts.
+ *
+ * `publicDemo` wird EINMALIG beim Bau der App gelesen (Parameter statt
+ * `process.env.PUBLIC_DEMO` direkt im Hook), genau wie `DEMO_MODE` schon bei
+ * der Routenregistrierung in `app.ts` -- nicht bei jeder einzelnen Anfrage
+ * neu. Der erste Entwurf las die Umgebungsvariable direkt im Hook, also bei
+ * JEDER Anfrage neu; das brach real reproduzierbar im vollen Testlauf: Vitest
+ * führt mehrere Testdateien im selben Prozess aus, und `process.env` ist
+ * prozessweit geteilt -- ein Test, der `PUBLIC_DEMO` kurz auf `'true'` setzt,
+ * beeinflusste dadurch für den Bruchteil einer Sekunde auch Anfragen einer
+ * völlig anderen, gleichzeitig laufenden Testdatei (gefunden, weil der volle
+ * Testlauf zwei sonst grüne Dateien riss, obwohl beide isoliert bestehen).
+ * Ein einmaliger Schnappschuss beim Bau der jeweiligen App-Instanz macht das
+ * strukturell unmöglich, statt nur unwahrscheinlich.
  */
-export function registerAuthHook(app: FastifyInstance): void {
+export function registerAuthHook(app: FastifyInstance, options: { publicDemo: boolean } = { publicDemo: false }): void {
+	const { publicDemo } = options;
 	app.addHook('preHandler', async (request, reply) => {
 		// `routerPath` wäre die Musterform ("/tables/:id"); hier bewusst der
 		// echte Pfad, damit die Regeln oben lesbar bleiben und nicht von
 		// Fastify-Interna abhängen. Query-Teil abschneiden.
 		const pfad = request.url.split('?')[0];
+
+		// Greift VOR allem anderen -- auch vor einer sonst öffentlichen Route
+		// (z. B. /provision/:hostname/agent) und vor einem gültigen Token,
+		// siehe Begründung bei GESPERRT_IM_OEFFENTLICHEN_DEMO.
+		if (publicDemo && istGesperrtImOeffentlichenDemo(request.method, pfad)) {
+			reply.code(403).send({
+				error: 'not_available_in_public_demo',
+				message: 'Diese Funktion ist in der öffentlichen Vorführung nicht verfügbar.'
+			});
+			return;
+		}
+
 		if (!brauchtAnmeldung(request.method, pfad)) return;
 
 		if (await frischeInstallation()) {

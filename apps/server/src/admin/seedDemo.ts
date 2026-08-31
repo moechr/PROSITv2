@@ -1,6 +1,15 @@
 import type { Pool } from 'pg';
 
 /**
+ * Name des Demo-Events. Hier statt in `routes/demo.ts`, weil seit
+ * `scheduledDemoReset.ts` (Ebene 12, öffentliche Vorführung) **zwei**
+ * Aufrufer denselben Namen brauchen -- der manuelle Reset-Knopf UND der
+ * automatische Intervall-Reset. Eine Konstante statt zwei getrennter
+ * String-Literale, die auseinanderlaufen könnten.
+ */
+export const DEMO_EVENT_NAME = 'Demo-Fest';
+
+/**
  * Demo-/Dev-Datensatz anlegen -- herausgelöst aus db/seed.ts (Ebene 12,
  * hands-on gewünscht 2026-08-24: "wäre es geschickt in der verwaltung ein
  * 'demodaten füllen' bzw. komplett reset funktion zu ergänzen und das aus

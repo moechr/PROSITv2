@@ -3,11 +3,15 @@
 # docker-compose.demo.yml), deshalb Service-Namen (`server`/`web`) statt
 # `localhost` als Proxy-Ziel.
 #
-# Bewusst NUR per VPN erreichbar (siehe docs/architecture.md, Ebene 12,
-# Demo-Abschnitt) -- {$DEMO_DOMAIN} zeigt (falls per DNS aufgelöst) auf die
-# private VPN-/LAN-IP der NAS, {$DEMO_LAN_IP} ist dieselbe IP nochmal direkt
-# als zweiter erlaubter Name -- kein Port-Forwarding am Router, kein
-# öffentlicher Zugriff.
+# Ursprünglich NUR per VPN erreichbar gedacht (siehe docs/architecture.md,
+# Ebene 12, Demo-Abschnitt) -- {$DEMO_DOMAIN} zeigt dann (falls per DNS
+# aufgelöst) auf die private VPN-/LAN-IP der NAS, {$DEMO_LAN_IP} ist dieselbe
+# IP nochmal direkt als zweiter erlaubter Name. Ob {$DEMO_DOMAIN} tatsächlich
+# eine private oder eine öffentliche Adresse ist, entscheidet sich rein am
+# Router (Port-Forwarding ja/nein) UND an der DNS-Auflösung, beides außerhalb
+# dieses Repos -- an diesem Caddyfile selbst ändert sich für eine öffentliche
+# Vorführung nichts. Was sich ändert: `PUBLIC_DEMO=true` auf dem `server`-
+# Container (siehe docker-compose.demo.yml, dort ausführlich begründet).
 #
 # TLS-Historie (siehe docs/architecture.md für Details): erst DNS-01 über
 # Hetzner versucht -- `caddy-dns/hetzner` v2 hat einen real bestätigten,
@@ -25,6 +29,30 @@
 # IP-Zugriff ohne DNS. `common`-Snippet hält die eigentliche Proxy-Logik an
 # einer Stelle, damit sie nicht zweimal gepflegt werden muss.
 (common) {
+	# Ein paar Standard-Schutzmaßnahmen für einen Origin, den jetzt potenziell
+	# jeder im Internet erreicht -- keine dieser vier schränkt die App selbst
+	# ein, sie betreffen nur, wie der BROWSER die Antwort behandelt.
+	# `Content-Security-Policy` bewusst NICHT dabei: Eine zu enge Policy blind
+	# gesetzt bricht eher etwas (Inline-Styles/Skripte der App ungeprüft), als
+	# dass sie hier ohne echten Test etwas gewinnt.
+	header {
+		# Zwingt HTTPS für ein Jahr, auch bei einem künftigen Aufruf über
+		# reines http:// -- ohne eigene Wirkung, wo ohnehin nur https:// (wie
+		# hier) beantwortet wird, aber die Absicherung dagegen, dass ein
+		# Browser sich je auf eine unverschlüsselte Verbindung zu dieser
+		# Domain einlässt.
+		Strict-Transport-Security "max-age=31536000"
+		# Verhindert, dass diese Seite in einem fremden <iframe> eingebettet
+		# wird (Clickjacking) -- kein legitimer Anwendungsfall dafür bekannt.
+		X-Frame-Options "DENY"
+		# Ein Browser darf eine Antwort nicht "erraten" und z. B. eine
+		# JSON-Antwort als HTML ausführen, nur weil der Inhalt danach aussieht.
+		X-Content-Type-Options "nosniff"
+		# Beim Verlassen der Seite (externer Link) geht nur der Origin mit,
+		# nicht der volle Pfad (könnte Tisch-/Bestell-IDs enthalten).
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
 	# /api/events ausgenommen -- SSE ist ein offener Dauerstream einzelner
 	# kleiner Events, Encoding würde hier nur puffern/verzögern (dasselbe
 	# Argument wie im echten Produktivsystem, siehe infra/Caddyfile).

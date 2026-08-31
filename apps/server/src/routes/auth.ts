@@ -21,41 +21,51 @@ export function registerAuthRoutes(app: FastifyInstance) {
 		pin: z.string().optional()
 	});
 
-	app.post('/login', async (request, reply) => {
-		const body = loginBody.safeParse(request.body);
-		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+	app.post(
+		'/login',
+		// Enger als das globale Limit aus app.ts (Ebene 12, öffentliche
+		// Vorführung): Die Personenliste ist absichtlich ohne PIN erreichbar
+		// (siehe Kommentar oben), `/login` ist damit die Route, an der ein
+		// PIN durchprobiert werden könnte. 20 Versuche/Minute reichen für
+		// jeden echten Tippfehler bei weitem, machen ein Durchprobieren aber
+		// spürbar langsam.
+		{ config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+		async (request, reply) => {
+			const body = loginBody.safeParse(request.body);
+			if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
 
-		const pool = getPool();
-		const { rows } = await pool.query<{
-			id: string;
-			name: string;
-			role: 'kellner' | 'station' | 'admin';
-			allowed_views: string[];
-			pin_hash: string | null;
-			token_version: number;
-		}>('select id, name, role, allowed_views, pin_hash, token_version from staff where id = $1', [body.data.staffId]);
-		const staff = rows[0];
-		if (!staff) return reply.code(404).send({ error: 'not_found', message: 'Diese Person ist nicht (mehr) angelegt.' });
+			const pool = getPool();
+			const { rows } = await pool.query<{
+				id: string;
+				name: string;
+				role: 'kellner' | 'station' | 'admin';
+				allowed_views: string[];
+				pin_hash: string | null;
+				token_version: number;
+			}>('select id, name, role, allowed_views, pin_hash, token_version from staff where id = $1', [body.data.staffId]);
+			const staff = rows[0];
+			if (!staff) return reply.code(404).send({ error: 'not_found', message: 'Diese Person ist nicht (mehr) angelegt.' });
 
-		if (staff.pin_hash) {
-			if (!body.data.pin) return reply.code(401).send({ error: 'pin_required', message: 'Für diese Person ist ein PIN hinterlegt.' });
-			const ok = await verifyPin(body.data.pin, staff.pin_hash);
-			if (!ok) return reply.code(403).send({ error: 'invalid_pin', message: 'PIN stimmt nicht.' });
+			if (staff.pin_hash) {
+				if (!body.data.pin) return reply.code(401).send({ error: 'pin_required', message: 'Für diese Person ist ein PIN hinterlegt.' });
+				const ok = await verifyPin(body.data.pin, staff.pin_hash);
+				if (!ok) return reply.code(403).send({ error: 'invalid_pin', message: 'PIN stimmt nicht.' });
+			}
+
+			const token = issueToken({
+				staffId: staff.id,
+				name: staff.name,
+				role: staff.role,
+				allowedViews: staff.allowed_views,
+				tokenVersion: staff.token_version
+			});
+
+			return reply.send({
+				token,
+				staff: { id: staff.id, name: staff.name, role: staff.role, allowedViews: staff.allowed_views }
+			});
 		}
-
-		const token = issueToken({
-			staffId: staff.id,
-			name: staff.name,
-			role: staff.role,
-			allowedViews: staff.allowed_views,
-			tokenVersion: staff.token_version
-		});
-
-		return reply.send({
-			token,
-			staff: { id: staff.id, name: staff.name, role: staff.role, allowedViews: staff.allowed_views }
-		});
-	});
+	);
 
 	/**
 	 * Widerruf: erhöht `token_version`, alle zuvor ausgestellten Tokens dieser

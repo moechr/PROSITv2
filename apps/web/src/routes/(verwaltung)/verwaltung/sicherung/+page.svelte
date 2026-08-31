@@ -398,11 +398,18 @@
 			backupNowLoading = false;
 		}
 	}
+	import OeffentlicheDemoGesperrt from '$lib/components/OeffentlicheDemoGesperrt.svelte';
+
+	let gesperrt = $derived(catalog.eventSettings.publicDemoEnabled);
 </script>
 
 <svelte:head>
 	<title>Verwaltung · Sicherung</title>
 </svelte:head>
+
+{#if gesperrt}
+	<OeffentlicheDemoGesperrt />
+{:else}
 
 {#if demoModeEnabled}
 	<section>
@@ -635,6 +642,8 @@
 		{logLoading ? 'Wird geladen…' : 'Server-Log herunterladen'}
 	</button>
 </section>
+
+{/if}
 
 <style>
 	section {

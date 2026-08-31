@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { catalog } from '$lib/catalog.svelte';
 	import { apiBase } from '$lib/api';
 	import {
 		clearDeviceRole,
@@ -306,7 +307,14 @@
 	function zeitpunkt(ms: number): string {
 		return new Date(ms).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 	}
+	import OeffentlicheDemoGesperrt from '$lib/components/OeffentlicheDemoGesperrt.svelte';
+
+	let gesperrt = $derived(catalog.eventSettings.publicDemoEnabled);
 </script>
+
+{#if gesperrt}
+	<OeffentlicheDemoGesperrt />
+{:else}
 
 <h2>Geräte</h2>
 <p class="hint">
@@ -629,6 +637,8 @@
 		<p class="gespeichert">Gespeichert — wirkt beim nächsten Verbindungsaufbau.</p>
 	{/if}
 </section>
+
+{/if}
 
 <style>
 	h2 {

@@ -693,6 +693,12 @@ export interface AdminEvent {
 	 * gar nicht registriert, dieses Flag hier ist nur die Anzeige-Seite davon.
 	 */
 	demoModeEnabled: boolean;
+	/**
+	 * Reine Server-Umgebungsvariable (`PUBLIC_DEMO`, Ebene 12, öffentliche
+	 * Vorführung, siehe auth/requireAuth.ts), kein DB-Feld -- steuert, ob
+	 * Personal/Drucker/Geräte/Sicherung in der Verwaltung angezeigt werden.
+	 */
+	publicDemoEnabled: boolean;
 }
 
 /**

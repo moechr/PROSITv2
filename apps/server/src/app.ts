@@ -1,5 +1,6 @@
 import compress from '@fastify/compress';
 import cors from '@fastify/cors';
+import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyBaseLogger } from 'fastify';
 import pino from 'pino';
 import { fileLogStream } from './logging/fileLog.js';
@@ -64,11 +65,55 @@ export async function buildApp() {
 	// (Sicherung/Auswertung) den vom Server vorgeschlagenen Dateinamen nie
 	// wirklich aus (fallen auf ihren eigenen Fallback-Namen zurück, statt
 	// zu scheitern -- aber eben nur mit generischem statt hilfreichem Namen).
+	// `origin: true` (jeder Origin erlaubt) ist der langjährige Standard hier
+	// und bleibt es für alle bisherigen Betriebsarten (Fest-WLAN, VPN-Demo) --
+	// die Anmeldung dieser App trägt ihr Token per `Authorization`-Header aus
+	// dem `localStorage`, nicht per Cookie, ein fremder Origin kommt an dieses
+	// Token also ohnehin nicht heran, CORS ist hier also eher Absicherung
+	// gegen unbeabsichtigten Missbrauch offener Lesezugriffe als die
+	// tragende Schranke. Für eine ÖFFENTLICHE Vorführung (Ebene 12,
+	// `CORS_ORIGIN`, kommagetrennt) trotzdem einschränkbar: Auf einer
+	// Instanz, die buchstäblich jeder im Internet erreicht, soll wenigstens
+	// nicht jede beliebige fremde Seite per Skript unbemerkt gegen die API
+	// reden können. Ohne gesetztes `CORS_ORIGIN` unverändert `origin: true`.
+	const corsOrigin = process.env.CORS_ORIGIN
+		? process.env.CORS_ORIGIN.split(',')
+				.map((o) => o.trim())
+				.filter(Boolean)
+		: true;
 	await app.register(cors, {
-		origin: true,
+		origin: corsOrigin,
 		methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
 		exposedHeaders: ['X-Finished-History-Hours', 'X-Finished-History-Limit', 'Content-Disposition']
 	});
+
+	// Rate-Limit (Ebene 12, öffentliche Vorführung): Ohne das könnte jemand
+	// `POST /login` gegen die -- absichtlich ohne PIN erreichbare -- Namens-
+	// liste durchprobieren, oder die Instanz einfach mit Anfragen fluten. Ein
+	// einziges globales Limit statt einer Route-für-Route-Konfiguration, aus
+	// demselben Grund wie der globale Auth-Hook: eine künftig neue Route ist
+	// automatisch mitgeschützt, statt vergessen werden zu können.
+	//
+	// Bewusst NUR unter `PUBLIC_DEMO` registriert, NICHT immer aktiv -- ein
+	// erster Entwurf hatte das global gemacht ("kostet auf dem Festserver
+	// nichts"), das stimmt fürs Fest-WLAN, aber nicht für diesen Entwicklungs-
+	// server: Der volle e2e-Testlauf dieses Projekts (`npx playwright test`)
+	// feuert routinemäßig weit mehr als 240 Anfragen/Minute gegen genau diese
+	// `buildApp()`-Instanz -- reale Regression, beim Verifizieren dieser
+	// Änderung selbst aufgefallen (`429` auf `GET /staff`, mehrere e2e-Specs
+	// dadurch rot). Auf dem echten Festserver bliebe es unauffällig, aber
+	// "unauffällig in Produktion" ist kein Ersatz dafür, den eigenen
+	// Entwicklungs-/Testbetrieb tatsächlich laufen zu lassen.
+	if (process.env.PUBLIC_DEMO === 'true') {
+		await app.register(rateLimit, {
+			max: 240,
+			timeWindow: '1 minute',
+			// SSE (`/events`) ist ein absichtlich langlebiger Dauerstream -- ein
+			// einzelner Verbindungsaufbau, kein wiederholter Aufruf, zählt hier
+			// deshalb nicht wie ein normaler Request.
+			allowList: (request) => request.url.split('?')[0] === '/events'
+		});
+	}
 
 	// Antwortkompression (hands-on gefragt, 2026-08-10: "mit gzip sollte es ja
 	// dann auch schneller laufen?" -- ja, deutlich). Gemessen am realen
@@ -115,7 +160,7 @@ export async function buildApp() {
 	// VOR allen Routen: sperrt standardmäßig alles Schreibende, Ausnahmen
 	// stehen ausdrücklich in auth/requireAuth.ts. Damit ist eine künftig
 	// hinzugefügte Route automatisch geschützt, statt versehentlich offen.
-	registerAuthHook(app);
+	registerAuthHook(app, { publicDemo: process.env.PUBLIC_DEMO === 'true' });
 
 	registerAuthRoutes(app);
 	registerOrderRoutes(app);
@@ -133,7 +178,18 @@ export async function buildApp() {
 	// Nur auf einer Demo-/Vorführinstanz registriert (siehe routes/demo.ts) --
 	// auf einer echten Festival-Instanz existiert /demo/reset strukturell
 	// gar nicht, statt nur zur Laufzeit verboten zu sein.
-	if (process.env.DEMO_MODE === 'true') registerDemoRoutes(app);
+	//
+	// Zusätzlich NIE bei `PUBLIC_DEMO=true`, selbst wenn `DEMO_MODE` (aus
+	// welchem Grund auch immer, z. B. falsch koordinierter .env-Datei) dort
+	// ebenfalls gesetzt ist: Ein von außen erreichbarer manueller Reset-Knopf
+	// ließe sich sonst gegen andere gerade aktive Besucher als Störung
+	// missbrauchen (siehe scheduledDemoReset.ts). Bewusst hier als
+	// strukturelle Bedingung statt sich darauf zu verlassen, dass
+	// `infra/docker-compose.demo.yml` die beiden Variablen immer richtig
+	// zueinander setzt -- dieselbe Linie wie bei
+	// `GESPERRT_IM_OEFFENTLICHEN_DEMO`: die Sicherheitsgrenze muss vor der
+	// Route liegen, nicht in ihr.
+	if (process.env.DEMO_MODE === 'true' && process.env.PUBLIC_DEMO !== 'true') registerDemoRoutes(app);
 
 	return app;
 }

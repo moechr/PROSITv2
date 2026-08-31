@@ -1,4 +1,5 @@
 import { buildApp } from './app.js';
+import { startScheduledDemoReset } from './admin/scheduledDemoReset.js';
 import { startScheduledBackup } from './backup/scheduledBackup.js';
 import { getPool } from './db.js';
 import { startSpooler } from './printing/spooler.js';
@@ -41,6 +42,17 @@ if (process.env.PROSIT_STANDBY === 'true') {
 	// die Sicherung automatisch mit -- `ha-failover.sh` entfernt
 	// PROSIT_STANDBY und startet den Dienst neu.
 	startScheduledBackup(process.env.DATABASE_URL, {
+		info: (msg) => app.log.info(msg),
+		error: (msg) => app.log.error(msg)
+	});
+
+	// Automatischer Datenreset auf einer öffentlichen Vorführinstanz (siehe
+	// admin/scheduledDemoReset.ts) -- aus denselben zwei Gründen hier statt in
+	// `buildApp()`: eigener Timer und echte Schreibvorgänge in der Datenbank.
+	// Ebenfalls nur auf dem aktiven Knoten, gleiche Begründung wie beim
+	// Backup-Tick oben (eine öffentliche Demo läuft zwar in der Praxis kaum
+	// im HA-Betrieb, aber die Guard-Klausel kostet hier nichts).
+	startScheduledDemoReset(getPool(), {
 		info: (msg) => app.log.info(msg),
 		error: (msg) => app.log.error(msg)
 	});
