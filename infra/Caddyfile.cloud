@@ -14,14 +14,6 @@
 # ist Caddys Standardverhalten, sobald es einen echten Domainnamen statt
 # einer nackten IP sieht.
 #
-# {$ACME_EMAIL} ist optional -- ohne sie funktioniert die
-# Zertifikatsausstellung trotzdem, Let's Encrypt kann dann nur nicht per
-# E-Mail vor einem drohenden Ablauf warnen (bei Caddys automatischer
-# Erneuerung praktisch nie relevant, aber kostenlos zu haben).
-{
-	email {$ACME_EMAIL}
-}
-
 (common) {
 	# Dieselben vier Standard-Schutzmaßnahmen wie in Caddyfile.demo -- siehe
 	# dortiger Kommentar für die Begründung je Header.

@@ -88,7 +88,6 @@ services:
     restart: unless-stopped
     environment:
       CLOUD_DOMAIN: ${CLOUD_DOMAIN:?CLOUD_DOMAIN muss gesetzt sein -- Let's Encrypt braucht einen echten Domainnamen}
-      ACME_EMAIL: ${ACME_EMAIL:-}
     ports:
       # Beide Standardports frei -- anders als bei der NAS (dort belegt DSMs
       # eigener Dienst 443, siehe DEMO_HTTPS_PORT in docker-compose.demo.yml).
