@@ -140,9 +140,10 @@ export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ ev
 			.then((r) => r.rows[0].id);
 
 	const catGetraenke = await category('Getränke', 0);
-	const catBeilage = await category('Beilage', 1);
-	const catGerichte = await category('Gerichte', 2);
-	const catPizzen = await category('Pizzen', 3);
+	const catCocktails = await category('Cocktails', 1);
+	const catBeilage = await category('Beilage', 2);
+	const catGerichte = await category('Gerichte', 3);
+	const catPizzen = await category('Pizzen', 4);
 
 	const product = (name: string, categoryId: string | null, price: number, stock: number | null, isPseudo = false) =>
 		pool
@@ -206,13 +207,37 @@ export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ ev
 
 	// Eigene, begrenzt vorrätige Komponenten -- damit sich auch das
 	// "eine Zutat wird knapp"-Verhalten aus dem Benutzerhandbuch (Abschnitt 7)
-	// in der Demo wirklich zeigen lässt, nicht nur behauptet wird.
+	// in der Demo wirklich zeigen lässt, nicht nur behauptet wird. Die
+	// Spirituosen sind knapper bemessen als die Filler: so läuft in der Demo
+	// zuerst eine Zutat leer, die in MEHREREN Cocktails steckt -- genau der
+	// Fall, den ein einzelnes Produkt mit eigenem Bestand nie zeigen kann.
 	const wodka = await product('Wodka', null, 0, 24, true);
 	const rum = await product('Rum', null, 0, 24, true);
+	const gin = await product('Gin', null, 0, 18, true);
+	const tequila = await product('Tequila', null, 0, 12, true);
 	const saft = await product('Orangensaft', null, 0, 40, true);
+	const maracuja = await product('Maracujasaft', null, 0, 30, true);
 	const cola = await product('Cola', null, 0, 40, true);
+	const tonic = await product('Tonic Water', null, 0, 30, true);
+	const bitterLemon = await product('Bitter Lemon', null, 0, 30, true);
+	const grenadine = await product('Grenadine', null, 0, 20, true);
+	const limette = await product('Limette', null, 0, 25, true);
+	const minze = await product('Minze', null, 0, 25, true);
 
-	const cocktailNachWahl = await mixProduct('Cocktail nach Wahl', catGetraenke, 6.5);
+	/**
+	 * Eigene Cocktail-Karte (hands-on gewünscht, 2026-08-31). Alle drei
+	 * Einträge sind bewusst zusammenstellbar und nicht als feste Rezepte
+	 * angelegt: Ein "Cuba Libre" wäre ein ganz normales Produkt mit fester
+	 * Zutatenliste -- den Weg zeigt die Demo mit "Currywurst mit Pommes"
+	 * schon. Was sie bis jetzt nur an einem einzigen Beispiel zeigte, ist der
+	 * Fall "der Gast entscheidet an der Theke". Drei Karten statt einer,
+	 * weil erst der Vergleich den Zuschnitt sichtbar macht: derselbe
+	 * Mechanismus trägt eine kurze Auswahl (Longdrink), eine lange
+	 * (Cocktail) und eine ganz ohne Alkohol.
+	 */
+	const cocktailNachWahl = await mixProduct('Cocktail nach Wahl', catCocktails, 6.5);
+	const longdrinkNachWahl = await mixProduct('Longdrink nach Wahl', catCocktails, 5.5);
+	const alkoholfreierCocktail = await mixProduct('Alkoholfreier Cocktail', catCocktails, 4.5);
 
 	// Auswahlliste aus schon vorhandenen, echten Speise-Produkten -- zeigt,
 	// dass ein zusammenstellbares Produkt keine eigenen Komponenten braucht:
@@ -238,15 +263,40 @@ export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ ev
 		]
 	);
 
-	// Auswahllisten der beiden zusammenstellbaren Produkte -- eigene Abfrage
-	// statt in die durchnummerierten Parameter oben gemischt, damit die schon
-	// unübersichtliche Positionsliste dort nicht noch mehr wird.
-	await pool.query(
-		`insert into product_ingredients (product_id, ingredient_id) values
-			($1, $2), ($1, $3), ($1, $4), ($1, $5),
-			($6, $7), ($6, $8), ($6, $9)`,
-		[cocktailNachWahl, wodka, rum, saft, cola, beilagenNachWahl, pommes, semmel, currywurst]
-	);
+	// Auswahllisten der zusammenstellbaren Produkte -- eigene Abfragen statt
+	// in die durchnummerierten Parameter oben gemischt, damit die schon
+	// unübersichtliche Positionsliste dort nicht noch mehr wird. Aus dem
+	// gleichen Grund hier je Produkt eine Zeile mit benannten Zutaten:
+	// genau in so einer langen Positionsliste hat sich in diesem Seed schon
+	// einmal eine vertauschte Zuordnung versteckt (siehe assignStation).
+	const auswahl = (produkt: string, zutaten: string[]) =>
+		pool.query(
+			`insert into product_ingredients (product_id, ingredient_id)
+			 select $1, unnest($2::uuid[])`,
+			[produkt, zutaten]
+		);
+
+	await auswahl(beilagenNachWahl, [pommes, semmel, currywurst]);
+	// Kurze Auswahl: Spirituose und Filler, mehr braucht ein Longdrink nicht.
+	await auswahl(longdrinkNachWahl, [wodka, rum, gin, cola, saft, tonic, bitterLemon]);
+	// Lange Auswahl -- zeigt, dass die Baukasten-Ansicht auch mit zweistelliger
+	// Zutatenzahl noch bedienbar ist (der Fall, der am Handy zuerst kippt).
+	await auswahl(cocktailNachWahl, [
+		wodka,
+		rum,
+		gin,
+		tequila,
+		saft,
+		maracuja,
+		cola,
+		grenadine,
+		limette,
+		minze
+	]);
+	// Ohne Alkohol: für Kinder und Fahrer, und zugleich der Beleg, dass eine
+	// Auswahlliste sich mit anderen überschneiden darf -- die Säfte stecken
+	// in mehreren Karten, der Bestand wird trotzdem nur einmal geführt.
+	await auswahl(alkoholfreierCocktail, [saft, maracuja, bitterLemon, tonic, grenadine, limette, minze]);
 
 	// Jedes bestellbare Produkt braucht eine Station (Ebene 7) — sonst taucht
 	// eine Bestellung dafür nirgendwo auf, auch nicht verzögert. Pommes/Semmel
@@ -274,7 +324,16 @@ export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ ev
 	for (const productId of [pizzaSalami, pizzaMargherita, pizzaSchinken]) {
 		await assignStation(productId, pizzaofen.id);
 	}
-	for (const productId of [bier, radler, weizen, spezi, wasser, cocktailNachWahl]) {
+	for (const productId of [
+		bier,
+		radler,
+		weizen,
+		spezi,
+		wasser,
+		cocktailNachWahl,
+		longdrinkNachWahl,
+		alkoholfreierCocktail
+	]) {
 		await assignStation(productId, theke.id);
 	}
 
@@ -295,6 +354,6 @@ export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ ev
 
 	return {
 		eventId: event.id,
-		summary: `${eventName} angelegt (event_id=${event.id}): 2 Räume, 10 Tische, 3 Stationen, 16 bestellbare Produkte (davon 2 zusammenstellbar).`
+		summary: `${eventName} angelegt (event_id=${event.id}): 2 Räume, 10 Tische, 3 Stationen, 18 bestellbare Produkte (davon 4 zusammenstellbar, inkl. Cocktail-Karte).`
 	};
 }

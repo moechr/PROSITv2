@@ -32,7 +32,42 @@ describe.skipIf(!process.env.DATABASE_URL)('seedDemoEvent', () => {
 		const {
 			rows: [{ count: productCount }]
 		} = await pool.query<{ count: string }>('select count(*) from products where event_id = $1 and is_pseudo = false', [eventId]);
-		expect(Number(productCount)).toBe(16);
+		expect(Number(productCount)).toBe(18);
+	});
+
+	/**
+	 * Eigene Cocktail-Karte (hands-on gewünscht, 2026-08-31). Geprüft wird
+	 * nicht nur, DASS sie existiert, sondern dass ihre Einträge auch wirklich
+	 * bestellbar sind: eine Auswahlliste UND eine Ausgabestelle. Genau die
+	 * Kombination fehlte hier schon einmal -- ein bestellbares Produkt ohne
+	 * Stationszuordnung taucht in keiner Stationsansicht auf, dauerhaft.
+	 */
+	it('legt eine Cocktail-Karte an, deren Einträge alle zusammenstellbar und bestellbar sind', async () => {
+		const { eventId } = await seedDemoEvent(pool, eventName);
+
+		const { rows } = await pool.query<{ id: string; name: string; is_mixable: boolean; station: string | null }>(
+			`select p.id, p.name, p.is_mixable, s.name as station
+			 from products p
+			 join categories c on c.id = p.category_id
+			 left join product_stations ps on ps.product_id = p.id
+			 left join stations s on s.id = ps.station_id
+			 where p.event_id = $1 and c.name = 'Cocktails'
+			 order by p.name`,
+			[eventId]
+		);
+
+		expect(rows.map((r) => r.name)).toEqual([
+			'Alkoholfreier Cocktail',
+			'Cocktail nach Wahl',
+			'Longdrink nach Wahl'
+		]);
+
+		for (const cocktail of rows) {
+			expect(cocktail.is_mixable, `${cocktail.name} ist kein zusammenstellbares Produkt`).toBe(true);
+			expect(cocktail.station, `${cocktail.name} hat keine Ausgabestelle`).toBe('Theke');
+			const { rowCount } = await pool.query('select 1 from product_ingredients where product_id = $1', [cocktail.id]);
+			expect(rowCount, `${cocktail.name} hat keine Auswahlliste`).toBeGreaterThan(0);
+		}
 	});
 
 	/**

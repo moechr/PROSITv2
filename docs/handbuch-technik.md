@@ -158,6 +158,28 @@ Wichtig an dieser Kette:
 3. **Das Ereignis wird erst beim Commit veröffentlicht** (`commitAndPublish`). Ein Rollback
    veröffentlicht nichts — die Ausgabe sieht nie eine Bestellung, die es nicht gibt.
 
+### Anmerkungen: Gedächtnis und Geltungsbereich
+
+Zwei Feinheiten im Positionseditor (`LineEditor.svelte`), beide 2026-08-29 nachgeschärft:
+
+**Das Gedächtnis** (`noteMemory.svelte.ts`) führt zwei Töpfe statt einer flachen Liste: bis zu
+**drei Vorschläge zum jeweiligen Produkt** (`MAX_PRODUCT_ENTRIES`) und bis zu **drei allgemeine**
+(`MAX_OTHER_ENTRIES`), produktbezogene zuerst, textgleiche entfallen. Vorher war es eine
+undifferenzierte Liste, die schnell so lang wurde, dass Suchen länger dauerte als Tippen — und bei
+der Bratwurst „ohne Eis" vom Cocktail vorschlug. Gespeichert werden intern bis zu
+`MAX_STORED_ENTRIES` (60) Einträge; `loadInitial()` überführt das alte `string[]`-Format in
+produktlose Einträge, damit ein Gerät mit Altbestand nicht leer startet.
+
+**Der Geltungsbereich** (`splitOne`) steht auf **`true`** als Vorgabe: Eine Anmerkung an einer Zeile
+mit Menge > 1 spaltet standardmäßig **eine** Einheit ab (`scope: 'one'`, Knopf „Für 1 übernehmen").
+Der häufigere Fall ist, dass ein einzelner Gast etwas anders will, nicht die ganze Runde. Umschalten
+über einen Schalter im Editor; bei Menge 1 blendet `showSplitUi = splitOne && qty > 1` die gesamte
+Umschaltung aus, weil es dort nichts abzuspalten gäbe.
+
+> Beim Umbau des Schalters auf eine Kippschalter-Optik schluckten die dafür nötigen `<span>`-Elemente
+> die Klicks, weil sie im DOM **nach** dem `<input>` stehen. `pointer-events: none` auf der Bahn
+> gibt sie wieder frei — ein Fehler, der ohne Antippen am Gerät unsichtbar bleibt.
+
 ### Nachträglich anhängen
 
 `POST /orders/:id/lines` hängt Positionen an eine **bestehende** Bestellung. Das ist der Weg für den
@@ -273,6 +295,17 @@ Mischungen verschwindet lautlos.
 kein bestehendes kennt einen neuen Baustein. Sonst wären die Zutaten auf allen schon eingerichteten
 Druckern still verschwunden.
 
+**Im Demo-Datensatz** liegt seit 2026-08-31 eine eigene Kategorie **Cocktails** mit drei
+zusammenstellbaren Einträgen (*Cocktail nach Wahl*, *Longdrink nach Wahl*, *Alkoholfreier Cocktail*),
+dazu ein vierter unter Beilagen. Die drei sind bewusst unterschiedlich zugeschnitten -- kurze
+Auswahl, lange Auswahl, ohne Alkohol --, weil erst der Vergleich zeigt, dass derselbe Mechanismus
+alle drei trägt. Feste Rezepte (ein „Cuba Libre" als gewöhnliches Produkt mit Zutatenliste)
+demonstriert der Seed schon über *Currywurst mit Pommes*; die Cocktail-Karte deckt den anderen Fall
+ab: der Gast entscheidet an der Theke. Die Spirituosen haben knappere Bestände als die Filler,
+damit sich das „eine Zutat wird knapp"-Verhalten an einer Zutat zeigen lässt, die in **mehreren**
+Karten steckt. Abgesichert durch `seedDemo.test.ts` (jeder Eintrag: zusammenstellbar, Auswahlliste
+vorhanden, Ausgabestelle gesetzt).
+
 ## 7. Ausgabestellen
 
 Eine **Station** ist eine Ausgabestelle: Küche, Grill, Ausschank. Produkte werden ihr über
@@ -357,6 +390,25 @@ teilweise abdecken.
 Ist `direktverkauf_enabled` gesetzt, gibt es einen Verkauf ohne Tisch: Der Gast steht vor der
 Ausgabe. Mit `prioritize_direktverkauf` rücken solche Positionen in der Stationsansicht nach vorn —
 der Gast wartet dort, während eine Tischbestellung erst noch ausgetragen werden muss.
+
+**Der Abbruch eines angefangenen Verkaufs** ist der heikle Teil und war bis 2026-08-30 fehlerhaft.
+Ablauf: `/kasse` bucht die Bestellung schon beim Übergang nach `step = 'checkout'`, damit die
+Ausgabestellen sofort arbeiten können, während der Gast noch zahlt. „Neuer Verkauf" setzte danach
+**nur den lokalen Zustand** zurück (`cart = []`, `bookedLines = []`) — serverseitig blieb eine
+gebuchte, unbezahlte Bestellung stehen.
+
+Das fiel deshalb so lange nicht auf, weil ein solcher Beleg praktisch unsichtbar ist: Direktverkaufs-
+Räume sind aus `GET /sitzplan` ausgenommen, `catalog.tableById()` findet den Tisch also nie, und ein
+Antippen in „Meine Bestellungen" führt ins Leere („findet keinen Punkt"). Ein DV gilt per Definition
+als bezahlt — ein unbezahlter DV ist ein Widerspruch, den keine Ansicht vorsah.
+
+`newSale()` storniert die gebuchten Positionen jetzt aktiv über `cancelLine()`
+(`Promise.allSettled`, damit ein einzelner Fehlschlag die übrigen nicht verhindert). **Schlägt das
+Stornieren fehl, bricht der Verkauf nicht ab**: Die fehlgeschlagenen Positionen bleiben in
+`bookedLines` stehen, ein roter Hinweis erscheint, und es lässt sich erneut versuchen. Ein Abbruch,
+der bei Netzverlust nur die Anzeige leert, würde genau den Geisterbeleg wieder erzeugen, den der Fix
+beseitigen soll. Dazu sichern `beforeNavigate` und `beforeunload` denselben Zustand
+(`offeneBuchung = step === 'checkout' && bookedLines.length > 0`) gegen Wegnavigieren ab.
 
 ## 9. Drucken
 
@@ -474,6 +526,30 @@ Die Uhr der Geräte wird gegen die Serverzeit abgeglichen (`clockSync.svelte.ts`
 `Date`-Header jeder Antwort). Ohne das würde ein Gerät mit falsch gestellter Uhr „zuletzt erreichbar
 vor 3 Stunden" anzeigen, obwohl der Drucker gerade eben gedruckt hat.
 
+### Verbindungszustand: eine Quelle, zwei Anzeigen
+
+`connectionStatus.svelte.ts` liefert **einen** abgeleiteten Zustand, aus dem sich sowohl der Punkt in
+der Kopfzeile als auch der Hinweisstreifen speisen:
+
+| `stufe()` | Bedingung | Punkt | Streifen (`bannerFaellig()`) |
+|---|---|---|---|
+| `gestoert` | `!online` oder eine schwere Warnung | rot + „Offline" | sofort |
+| `instabil` | SSE getrennt oder letzter Aufruf fehlgeschlagen | orange | erst nach `INSTABIL_BANNER_MS` (15 s) |
+| `ok` | sonst | grün | nie |
+
+Beide Komponenten (`ConnectionNotch.svelte`, `ConnectionBanner.svelte`) tickern im Sekundentakt gegen
+diesen Zustand. Vorher rechnete **jede Komponente ihre eigene Variante** — mit dem Risiko, dass Punkt
+und Streifen Unterschiedliches behaupten.
+
+Die Staffelung ist eine Betriebsentscheidung, keine Kosmetik: Im Zelt ist ein kurzer WLAN-Hüpfer der
+Normalfall, und ein Streifen kostet eine Bildschirmzeile. Der Punkt reagiert deshalb sofort, der
+platzraubende Streifen erst, wenn es wirklich länger klemmt.
+
+> **Testfalle:** `connectionStatus` ist ein Modul-Singleton, und `subscribeToEvents` hält seine
+> Verbindung ebenfalls modulweit (`if (!source) connect()`); `init()` setzt `sseConnected` nicht
+> zurück. Ein „alles in Ordnung"-Test kann deshalb nur **vor** dem SSE-Block stehen, sonst hängt sein
+> Ergebnis an der Testreihenfolge.
+
 ## 12. Datenmodell
 
 Die tragenden Tabellen:
@@ -516,6 +592,12 @@ Global, in `events`, gesetzt unter Verwaltung → Event:
 | Überverkauf erlauben | Buchen trotz zu geringem Bestand | aus |
 | Tischauswahl öffnet mit | Zahlenfeld oder Scroll-Liste | Liste |
 | Geschätzte Zubereitungsdauer an der Kachel zeigen | „dauert normalerweise ~X Min" schon beim Bestellen, nicht erst im Status | aus |
+| Preis pro Position darf angepasst werden (`price_override_enabled`, Migration 0043) | Blendet im Positionseditor ein Preisfeld ein | aus |
+
+Beim **Preisfeld** ist die Umsetzung bewusst „gar nicht da" statt „vorhanden, aber gesperrt"
+(hands-on gewünscht, 2026-08-29: *„Die Option soll dann einfach gar nicht angezeigt werden wenn
+nicht konfiguriert"*). Ein sichtbares, aber totes Feld erzeugt an der Theke die Frage, warum es
+nicht geht; ein fehlendes Feld erzeugt gar keine.
 
 Die drei "an"-Defaults kommen seit Migration 0036 (2026-08-25) als Spalten-Default von `events`,
 nicht aus dem Anwendungscode -- ein `insert into events (name) values (...)` ohne diese drei Spalten
@@ -664,6 +746,45 @@ Zusammengestellt wird ein Fest weiterhin in der **echten** Verwaltung -- auf ein
 PROSIT-Instanz auf dem Notebook, der „Werkbank" (`infra/docker-compose.werkbank.yml`, ohne Caddy,
 da nur `localhost` genutzt wird). Details: `apps/zentrale/README.md`, `architecture.md` Ebene 11.
 
+### Startbildschirm-Modus: zwei Scroll-Architekturen
+
+Die Bedienansicht verhält sich **absichtlich unterschiedlich**, je nachdem, ob sie vom
+Startbildschirm oder in einem Browser-Tab läuft. Das ist keine Nachlässigkeit, sondern ein
+erzwungener Kompromiss.
+
+- **Vom Startbildschirm** (`html[data-standalone]`): feste Shell. `body` ist eine Flex-Spalte mit
+  `position: fixed`, die Bedienleiste ist ein `static` gesetztes Flex-Kind, gescrollt wird nur die
+  `.scroll-region` unterhalb des stehenden Kopfbereichs. Damit bleibt die Leiste immer im Bild und
+  die Seite hüpft nicht.
+- **Im Browser-Tab**: normaler Dokument-Scroll, wie zuvor. **Ohne** Dokument-Scroll klappt Safari
+  seine eigenen Leisten nämlich nie ein — die Adressleiste legt sich dann dauerhaft über die
+  Bedienleiste. Ein früherer Versuch, die feste Shell überall zu erzwingen, machte genau deshalb die
+  Navigation am iPhone unbenutzbar und wurde komplett zurückgenommen (`10379c7`).
+
+Der Modus wird in `routes/+layout.svelte` erkannt (`navigator.standalone`, `display-mode:
+standalone|fullscreen`) und als **Attribut** am `<html>` gesetzt, nicht als Media Query abgefragt.
+Grund ist die Testbarkeit: **Playwright kann `display-mode` nicht emulieren** und zeigt auch keine
+Browser-Leisten. Über das Attribut lassen sich beide Architekturen im Test ansteuern
+(`bedienung-scrollbereich.spec.ts`, 8 Fälle über beide Modi).
+
+> **Die eigentliche Lehre dieser Runde:** Die e2e-Tests waren grün, während die Funktion am Gerät
+> kaputt war. Was der Browser an Leisten dazurechnet, sieht der Testlauf nicht. Für iOS-Layoutfragen
+> ist ein Messwerkzeug auf dem echten Gerät der schnellere Weg als eine weitere Vermutung.
+
+Drei iOS-Merksätze, die hier je einen halben Tag gekostet haben:
+
+- `min-height: 100vh` schlägt `height: 100%` — und `100vh` ist auf iOS der **große** Viewport,
+  größer als der sichtbare Bereich. Die Bedienleiste landete dadurch unter dem Bildschirmrand; der
+  Gegenmittel heißt `min-height: 0` am Flex-Kind.
+- `overscroll-behavior` allein stoppt das Gummiband nicht. Nur ein `position: fixed` gesetzter `body`
+  tut das.
+- Ohne ausgeliefertes Manifest **rät iOS den Geltungsbereich** aus dem Pfad der hinzugefügten Seite.
+  Wer `/tables` hinzufügt, bekommt beim Wechsel auf `/my-orders` plötzlich Safari. Deshalb liefert
+  `vite.config.ts` das Manifest mit ausdrücklichem `scope: '/'` **auch im Dev-Server** aus.
+
+Dazu app-weit `viewport-fit=cover` plus `env(safe-area-inset-*)`, damit an Notch und
+Home-Indicator nichts abgeschnitten wird.
+
 ### App aktualisieren
 
 Die PWA hält sich **von selbst aktuell** — es gibt keinen Knopf dafür (`appUpdate.ts`).
@@ -717,7 +838,7 @@ npm run test:e2e:build                 # gegen den Produktionsbau (PWA/Offline)
 cd d:/dev/escpos-emulator && cargo test
 ```
 
-Zwei Fallstricke, die Zeit kosten, wenn man sie nicht kennt:
+Vier Fallstricke, die Zeit kosten, wenn man sie nicht kennt:
 
 1. **Die Server-Tests brauchen die Datenbank für sich.** Läuft der Entwicklungsserver parallel, greifen
    Spooler und Verfallslogik in dieselben Zeilen, und Tests schlagen scheinbar zufällig fehl. Erst den
@@ -725,6 +846,17 @@ Zwei Fallstricke, die Zeit kosten, wenn man sie nicht kennt:
 2. **Die e2e-Tests teilen sich eine Datenbank.** Wer für einen Versuch Einstellungen ändert (Bon-Layout,
    Tischauswahl-Modus), muss den vorgefundenen Stand wiederherstellen — sonst fallen fremde Tests um.
    Die Bon-Editor-Tests machen das in `beforeEach`/`afterEach` vor.
+3. **Testläufe hinterlassen Karteileichen**, und die summieren sich. Specs, die ihre Fixtures nicht
+   wieder abräumen, haben in der Entwicklungsdatenbank schon Hunderte `e2e-…`-Produkte und -Tische
+   angehäuft. Das ist nicht nur unordentlich: Zwei dauerhaft wackelnde Specs
+   (`ausgabe-textbreite`, `nachrueckpause`) liefen genau deshalb unzuverlässig — die Ansicht, die sie
+   prüfen, war mit Fremdeinträgen überfüllt. Vor der Fehlersuche an einem „flackernden" Test lohnt
+   also der Blick, wie voll die Tabellen sind. Zurücksetzen mit `npm run seed` in `apps/server`
+   (legt `Dev-Fest` neu an) — Achtung, das nimmt auch eingerichtete Drucker und
+   Agent-Kopplungen mit.
+4. **Playwright sieht die Browser-Leisten nicht.** Alles, was mit dem sichtbaren Bereich am Handy zu
+   tun hat (Bedienleiste, feste Kopfzeile, Scrollbereiche), kann im Testlauf grün sein und am Gerät
+   trotzdem kaputt. Siehe Abschnitt 14, „Startbildschirm-Modus".
 
 Der Produktionsbau schreibt nach `build/`, der e2e-Bau nach `build-e2e/` — sonst schießt ein Testlauf
 den laufenden Server ab.

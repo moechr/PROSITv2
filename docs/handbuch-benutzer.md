@@ -47,6 +47,29 @@ Wie das System innen funktioniert, steht im [technischen Handbuch](handbuch-tech
 
 ## 1. Anmelden
 
+### Vorher einmal: zum Startbildschirm hinzufügen
+
+**Auf dem Handy solltest du PROSIT zum Startbildschirm hinzufügen, bevor du loslegst.** Das ist kein
+Schönheitsdetail — es ändert, wie sich die App bedienen lässt:
+
+- Die **Bedienleiste unten bleibt immer sichtbar**. Im normalen Browser-Tab schiebt sich Safaris
+  eigene Leiste davor, und der Knopf, den du treffen willst, liegt darunter.
+- Der **Kopfbereich bleibt stehen**, gescrollt wird nur die Liste darunter. Kein Verrutschen der
+  ganzen Seite mehr beim Wischen.
+- Kein Adressfeld, das beim Scrollen auf- und zuklappt und dabei den Platz ändert.
+
+**So geht es (iPhone/iPad):** Adresse in **Safari** öffnen → **Teilen** (Kästchen mit Pfeil nach
+oben) → **Zum Home-Bildschirm**. Danach immer über das neue Symbol starten, nicht mehr über Safari.
+**Android/Chrome:** Menü (⋮) → **App installieren** bzw. **Zum Startbildschirm hinzufügen**.
+
+> **Wichtig beim iPhone:** Füge die **Startseite** hinzu (die Adresse ohne alles dahinter, also
+> `http://…:5183/` und nicht `…/tables`). iOS leitet sonst aus der Unterseite ab, was noch zur App
+> gehört — und beim Wechsel auf einen anderen Bereich springt plötzlich Safari auf.
+
+Im Browser-Tab funktioniert alles genauso, nur eben mit den Leisten des Browsers dazwischen.
+
+### Anmelden
+
 ![Anmeldung](bilder/01-anmeldung.png)
 
 Zwei Angaben, mehr nicht:
@@ -66,8 +89,9 @@ Verbindung — danach nicht mehr: Dasselbe Gerät meldet dieselbe Person auch oh
 Bestellen funktioniert offline weiter wie gewohnt. Melde die Geräte deshalb **beim Aufbau** einmal
 an, solange das Netz sicher steht, nicht erst wenn die Tore offen sind.
 
-Unter dem Titel steht ein **Verbindungspunkt** (grün/rot). Steht er auf **Offline**, ist die
-Personalliste womöglich veraltet oder leer — dann liegt es am Netz, nicht an der App.
+Unter dem Titel steht ein **Verbindungspunkt** (grün/orange/rot, siehe Abschnitt 2). Steht er auf
+**Offline**, ist die Personalliste womöglich veraltet oder leer — dann liegt es am Netz, nicht an
+der App.
 
 ## 2. Das Menü und der Verbindungspunkt
 
@@ -77,7 +101,12 @@ Direkt daneben der **Verbindungspunkt**.
 | Anzeige | Bedeutung |
 |---|---|
 | **grüner Punkt** | Verbindung zum Server steht. |
+| **oranger Punkt** | Die Verbindung wackelt gerade. Alles funktioniert weiter — im Zelt ist das der Normalfall und meist nach ein paar Sekunden vorbei. |
 | **roter Punkt + „Offline"** | Keine Verbindung. Bestellen geht weiter, Zahlen nicht. |
+
+Der orange Punkt ist bewusst nur ein Punkt und kein Hinweisstreifen: Ein kurzer WLAN-Hüpfer soll
+dir keine Zeile vom Bildschirm wegnehmen. Bleibt es länger als etwa **15 Sekunden** dabei, kommt
+zusätzlich der Streifen aus Abschnitt 3 — dann lohnt sich ein Blick.
 
 Im Menü findest du:
 
@@ -102,6 +131,17 @@ passiert nie etwas.
 
 Fällt das WLAN aus, erscheint oben ein Hinweisstreifen. Über **„Was heißt das gerade?"** bekommst du
 an jeder Stelle im Klartext erklärt, was in **dieser** Ansicht gerade gilt.
+
+Der Streifen kommt **gestaffelt**, damit er nicht bei jedem Wackler im Weg ist:
+
+| Lage | Punkt | Streifen |
+|---|---|---|
+| Netz ist ganz weg | rot | sofort |
+| Verbindung wackelt | orange | erst nach etwa 15 Sekunden |
+| Alles in Ordnung | grün | nie |
+
+Die Bedienleiste am unteren Rand bleibt dabei immer vollständig sichtbar — der Streifen schiebt sie
+nicht mehr aus dem Bild.
 
 **Das geht weiter:**
 
@@ -171,7 +211,18 @@ normalerweise ~X Min"** — praktisch, wenn der Gast schon beim Bestellen fragt.
 berücksichtigt, wie viel gerade an der zuständigen Ausgabestelle wartet: Bei Rückstau steigt sie.
 
 Zu jeder Position lässt sich eine **Anmerkung** hinterlegen (»ohne Zwiebeln«). Häufig genutzte
-Anmerkungen merkt sich das Gerät und schlägt sie beim nächsten Mal vor.
+Anmerkungen merkt sich das Gerät und schlägt sie beim nächsten Mal vor — **bis zu drei zum
+jeweiligen Artikel** und **bis zu drei allgemeine**. Die artikelbezogenen stehen oben: Bei der
+Bratwurst willst du »ohne Senf« vorgeschlagen bekommen, nicht »ohne Eis« vom Cocktail. Die Liste
+bleibt dadurch kurz genug, um sie mit einem Blick zu erfassen.
+
+**Betrifft die Anmerkung nur eine Einheit?** Hast du eine Position mehrfach im Warenkorb (»3×
+Bratwurst«) und trägst eine Anmerkung ein, gilt sie standardmäßig für **eine** davon — die Position
+teilt sich dann in »1× Bratwurst ohne Senf« und »2× Bratwurst«, der Knopf heißt entsprechend **„Für
+1 übernehmen"**. Das ist der häufigere Fall: Meist will genau ein Gast am Tisch etwas anders.
+Schaltest du **„Nur eine Einheit mit diesen Angaben abspalten"** aus, gilt die Anmerkung für alle
+drei. Bei einer Position mit Menge 1 taucht der Schalter gar nicht erst auf — dort gäbe es nichts
+abzuspalten.
 
 ## 7. Ein Produkt zusammenstellen
 
@@ -269,8 +320,13 @@ rechts filterst du zusätzlich auf einen einzelnen Tisch.
 ## 10. Ändern und stornieren
 
 Solange eine Position **noch nicht an der Ausgabestelle sichtbar** ist, lässt sie sich ändern
-(Anmerkung, Preis) — das Zeitfenster dafür stellt die Verwaltung je Ausgabestelle ein. Danach steht
-*„schon an der Station · nur stornierbar"*: Ändern geht nicht mehr, **stornieren** schon.
+(Anmerkung, und — falls freigeschaltet — der Preis) — das Zeitfenster dafür stellt die Verwaltung je
+Ausgabestelle ein. Danach steht *„schon an der Station · nur stornierbar"*: Ändern geht nicht mehr,
+**stornieren** schon.
+
+Das **Preisfeld** ist standardmäßig **gar nicht da**. Es erscheint erst, wenn in der Verwaltung
+*Preis pro Position darf angepasst werden* eingeschaltet ist (Verwaltung → Event). Wo das Feld nicht
+gebraucht wird, soll es auch nicht zum Vertippen einladen.
 
 Jede Stornierung fragt vorher nach. War die Position schon bezahlt, steht der **zurückzugebende
 Betrag** in der Abfrage — das ist der Moment, in dem jemand ans Portemonnaie denken muss.
@@ -401,6 +457,20 @@ bekommt nur ihre Positionen) oder ein einzelner Bon über die ganze Bestellung.
 
 Die Kasse erscheint nur, wenn **Direktverkauf** in der Verwaltung eingeschaltet ist.
 
+**Einen angefangenen Verkauf abbrechen.** Sobald du auf **Kassieren** gehst, ist die Bestellung
+bereits gebucht — die Ausgabestellen sehen sie, damit schon gearbeitet werden kann, während der Gast
+zahlt. Brichst du danach über **Neuer Verkauf** ab, werden die gebuchten Positionen deshalb aktiv
+**storniert** und nicht nur vom Bildschirm geräumt. Der Knopf zeigt so lange *„Wird storniert …"*.
+
+Klappt das Stornieren nicht (typisch: Netz gerade weg), **bleibt der Verkauf stehen** und du
+bekommst einen roten Hinweis. Das ist Absicht: Ein Abbruch, der nur die Anzeige leert, hinterlässt
+sonst einen unbezahlten Direktverkauf in der Datenbank, den vor Ort niemand mehr findet — genau
+dieser Fall ist am 30.08.2026 aufgetreten. Warte kurz und versuche es erneut, sobald der
+Verbindungspunkt wieder grün ist.
+
+Aus demselben Grund fragt die Kasse nach, wenn du die Ansicht mit einem angefangenen Verkauf
+verlassen oder das Fenster schließen willst.
+
 ---
 
 # Teil E — Verwaltung
@@ -416,6 +486,24 @@ Auf jeder Seite mit einem Speichern-Knopf erscheint bei jeder Änderung unten ei
 **„Ungespeicherte Änderungen"** — samt Speichern-Knopf, egal von welcher Scrollposition aus.
 Versuchst du wegzunavigieren oder das Fenster zu schließen, fragt PROSIT extra nach, statt die
 Änderung stillschweigend zu verwerfen.
+
+**Die Reiterleiste** ist nach Häufigkeit sortiert: Was während des Fests gebraucht wird (Speisekarte,
+Bestände) steht vorn, was einmal beim Aufbau eingerichtet wird, dahinter. Zusammengehörige Reiter
+liegen dabei sichtbar auf einem gemeinsamen Feld:
+
+| Gruppe | Reiter |
+|---|---|
+| Was verkauft wird | **Speisekarte**, **Zuordnung** |
+| Wer arbeitet | **Personal** |
+| Wo | **Räume & Tische** |
+| Wohin die Bons gehen | **Stationen**, **Drucker**, **Bon-Layout** |
+| Der Rest | **Event**, **Auswertung**, **Geräte**, **Sicherung** |
+
+Es bleibt eine **einstufige** Leiste — jeder Reiter ist mit einem Tipp erreichbar, es klappt nichts
+auf oder zu. Die Gruppierung hilft beim Wiederfinden, kostet aber keinen zusätzlichen Handgriff.
+
+Überall dort, wo Daten geladen werden, steht ein kleiner **Ladeanzeiger** neben dem Text „Lädt …" —
+damit ein hängender Aufruf nicht wie eine leere Seite aussieht.
 
 ### Speisekarte
 
@@ -603,7 +691,8 @@ Die letzte Person mit Verwaltungsrecht lässt sich nicht aussperren — PROSIT l
 
 Unter **Auswertung** stehen Mengen, Erlöse und Kasseneingänge.
 
-Unter **Sicherung** stehen fünf unabhängige Dinge:
+Unter **Sicherung** stehen fünf unabhängige Dinge (auf einer Demo-Instanz kommt ein sechster dazu,
+siehe unten):
 
 - **Automatische Sicherung** — ganz oben steht, ob sie läuft und wann zuletzt gesichert wurde, samt
   Zielverzeichnis und Anzahl aufbewahrter Stände. **Ein Fehler steht genauso deutlich dort** — eine
@@ -631,6 +720,16 @@ Unter **Sicherung** stehen fünf unabhängige Dinge:
   Transaktionsprotokoll zeigt, **wer was getan hat** (bestellt, storniert, bezahlt) — meist der
   hilfreichere erste Blick bei einer Reklamation. Das Server-Log zeigt technische Ereignisse.
 
+**Nur auf einer Demo-Instanz: „Demodaten füllen".** Setzt den Beispiel-Datensatz zurück — zwei
+Räume mit zehn Tischen, drei Ausgabestellen, eine Speisekarte samt Cocktail-Karte und drei
+Demo-Personen. Praktisch, um vor einer Vorführung wieder bei null anzufangen.
+
+Der Knopf **ersetzt alles** und ist deshalb auf einem echten Festsystem nicht nur gesperrt, sondern
+**gar nicht vorhanden** — dort gibt es die Funktion serverseitig überhaupt nicht. Früher lief dieser
+Reset nachts automatisch; das wurde abgestellt, nachdem eine zu diesem Zeitpunkt noch auf einem
+Handy wartende Bestellung danach auf einen Tisch zeigte, den es nicht mehr gab. Jetzt entscheidet
+das, wer vor Ort ist.
+
 ### Mehrere Systeme im Blick: die Zentrale
 
 Wer denselben Hardware-Satz über mehrere Feste mitnimmt, richtet nicht jedes Mal alles neu ein.
@@ -657,7 +756,8 @@ bewusst **keine eigene Einrichtungsoberfläche**: Es gibt nur eine, und das ist 
 
 | Beobachtung | Was los ist | Was zu tun ist |
 |---|---|---|
-| Oben steht „Verbindung instabil" | Das Gerät hat gerade kein Netz. | Weiterarbeiten. Bestellungen gehen von allein raus. |
+| Der Punkt oben ist **orange** | Die Verbindung wackelt. Meist nach Sekunden vorbei. | Nichts. Erst wenn zusätzlich der Streifen kommt, lohnt ein Blick aufs WLAN. |
+| Oben steht „Verbindung instabil" | Das Gerät hat gerade kein Netz — oder seit mindestens 15 Sekunden keine stabile Verbindung. | Weiterarbeiten. Bestellungen gehen von allein raus. |
 | Bestellung steht auf **Wartend** | Sie liegt auf dem Gerät und wartet aufs Netz. | Nichts. **Nicht** erneut eingeben. |
 | Bestellung ist **Abgelehnt** | Etwas war ausverkauft. | Stornieren oder Ersatz buchen. |
 | Im Zahldialog steht „Keine Verbindung zum Server" | Ohne Netz kann nicht kassiert werden. | Warten, bis der Punkt oben wieder grün ist. |
@@ -672,3 +772,6 @@ bewusst **keine eigene Einrichtungsoberfläche**: Es gibt nur eine, und das ist 
 | Anmelden geht nicht, „braucht einmalig Netz" | Dieses Gerät hat sich hier noch nie angemeldet. | Kurz ins WLAN bringen und einmal anmelden. Danach geht es auch offline. |
 | Ausgabeliste zeigt nichts | Falsche Ausgabestelle gewählt, oder es ist wirklich nichts offen. | Oben die Station prüfen. |
 | Zwei Geräte zeigen Verschiedenes | Womöglich hängen sie an verschiedenen Servern oder Ständen. | Menü → **Stand dieser App**: Kennung und Server vergleichen. |
+| Beim Umschalten (z. B. auf **Bestellungen**) springt am iPhone plötzlich Safari auf | Beim Hinzufügen zum Startbildschirm war eine Unterseite geöffnet; iOS hält nur diese für „die App". | Symbol löschen und neu anlegen — dabei die **Startseite** öffnen (Adresse ohne alles dahinter), siehe Abschnitt 1. |
+| Die Knöpfe unten sind halb abgeschnitten oder von einer Browserleiste verdeckt | Die App läuft im normalen Safari-Tab statt vom Startbildschirm. | Zum Startbildschirm hinzufügen und von dort starten (Abschnitt 1). |
+| Ein Direktverkauf steht als **unbezahlt** in der Liste und lässt sich nicht antippen | Ein angefangener Verkauf wurde abgebrochen, während das Netz weg war. | Sollte seit 30.08.2026 nicht mehr vorkommen — die Kasse bricht jetzt nur noch ab, wenn das Stornieren wirklich durchging. Altfälle bereinigt die Verwaltung. |
