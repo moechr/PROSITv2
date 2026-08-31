@@ -720,6 +720,10 @@ Gebaut 2026-08-31 (hands-on: „möchte nun eine demo für die öffentlichkeit d
 
 **Bewusst NICHT Teil dieser Runde:** ein Content-Security-Policy-Header (eine blind gesetzte, ungetestete Policy bricht eher etwas als dass sie gewinnt) und die generelle Behebung der `DELETE /print-jobs/:id`-Lücke (bleibt bekannte Restlücke fürs echte Produktivsystem, für die öffentliche Demo separat über die neue Sperrliste geschlossen).
 
+**Zweites Deployment-Ziel: eine echte Cloud-VM statt der Synology-NAS.** Hands-on gewünscht 2026-08-31, direkt im Anschluss: „lass uns das nun in die oracle cloud bringen" — `infra/docker-compose.cloud.yml` + `infra/Caddyfile.cloud`, als eigene, für sich lauffähige Dateien nach demselben Muster wie `ha.yml`/`werkbank.yml`/`demo.yml` (dieses Projekt schichtet Deployment-Varianten nicht über Compose-Override-Dateien, jede Zieldatei bleibt die ganze Wahrheit für ihr Ziel). Server/Web/Postgres-Dienste sind praktisch identisch zur NAS-Variante — der einzige echte Unterschied ist TLS: Eine Cloud-VM hat eine echte öffentliche IP und eine echte öffentliche DNS-Auflösung, Caddy holt sich sein Zertifikat deshalb vollautomatisch per Let's-Encrypt-ACME (HTTP-01) statt über eine gemountete Zertifikatsdatei aus DSMs Verwaltung. `PUBLIC_DEMO` steht in dieser Datei standardmäßig auf `true` (nicht leer wie in `docker-compose.demo.yml`) — der ganze Zweck einer Cloud-VM ist die öffentliche Erreichbarkeit, ein vergessener Eintrag in der `.env`-Datei soll die harte Sperre nicht stillschweigend auslassen.
+
+Ampere-A1-Shape empfohlen (Oracle Cloud „Always Free", arm64, bis zu 4 OCPU/24 GB im Gratis-Kontingent) statt der x86-Micro-Shape (nur je 1/8 OCPU/1 GB) — geprüft: Alle drei Basis-Images (`node:20-alpine`, `postgres:17-alpine`, `caddy:2-alpine`) sind offizielle Multi-Arch-Images, arm64 läuft ohne jede Anpassung an den bestehenden Dockerfiles.
+
 ## Abgleich mit einem realen System: minlux Bassist
 
 Screenshots, HAR-Netzwerkmitschnitte und das komplette Benutzerhandbuch eines vergleichbaren, im Einsatz befindlichen Systems (minlux Bassist) wurden ausgewertet.

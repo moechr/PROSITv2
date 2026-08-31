@@ -1,0 +1,111 @@
+# Cloud-Deployment (Ebene 12, siehe docs/architecture.md) -- eigenständiger
+# Stack für eine echte öffentliche VM (hands-on gewünscht 2026-08-31: "lass
+# uns das nun in die oracle cloud bringen"), getrennt von der NAS-Variante
+# (docker-compose.demo.yml) und vom echten Produktivsystem (läuft nativ auf
+# der Vereinsheim-Hardware, nicht containerisiert).
+#
+# Eigenständige Datei statt eine Variable in docker-compose.demo.yml, weil
+# TLS grundverschieden funktioniert (siehe Caddyfile.cloud) und weil dieses
+# Projekt für jedes Deployment-Ziel eine eigene, für sich lauffähige
+# Compose-Datei führt (ha.yml, werkbank.yml, demo.yml) statt Varianten über
+# Compose-Override-Dateien zu schichten -- eine Datei ist immer die ganze
+# Wahrheit für ihr Ziel, nichts muss man sich aus zwei Dateien zusammenreimen.
+#
+# Ampere-A1-Shape empfohlen (Oracle Cloud "Always Free", arm64, bis zu
+# 4 OCPU/24 GB im Gratis-Kontingent) statt der x86-Micro-Shape (nur je
+# 1/8 OCPU/1 GB) -- alle drei Basis-Images hier (node:20-alpine,
+# postgres:17-alpine, caddy:2-alpine) sind offizielle Multi-Arch-Images,
+# arm64 läuft ohne jede Anpassung an den Dockerfiles.
+#
+# Start: `docker compose -f infra/docker-compose.cloud.yml --env-file infra/.env.cloud up -d --build`
+# (siehe infra/.env.cloud.example für die nötigen Werte).
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    # `synchronous_commit=off` -- dieselbe Abwägung wie in
+    # docker-compose.demo.yml (dort ausführlich begründet): der Datensatz
+    # wird ohnehin regelmäßig automatisch zurückgesetzt
+    # (admin/scheduledDemoReset.ts), volle fsync-Durability kostet dafür
+    # spürbar Latenz ohne echten Gewinn.
+    command: postgres -c synchronous_commit=off
+    environment:
+      POSTGRES_USER: prosit
+      POSTGRES_PASSWORD: ${DEMO_POSTGRES_PASSWORD}
+      POSTGRES_DB: prosit
+    volumes:
+      - prosit-cloud-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U prosit -d prosit']
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  server:
+    build:
+      context: ../apps/server
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://prosit:${DEMO_POSTGRES_PASSWORD}@postgres:5432/prosit
+      PORT: 3000
+      # Ohne eigenes Geheimnis startet der Server nicht (auth/token.ts) -- ein
+      # Server mit dem im Quelltext stehenden Standardwert nähme jedes selbst
+      # gebaute Token an, die Anmeldung wäre eine Attrappe.
+      AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?AUTH_TOKEN_SECRET muss gesetzt sein}
+      DEMO_MODE: 'true'
+      # Anders als in docker-compose.demo.yml Standard TRUE, nicht leer: Der
+      # ganze Zweck dieser Datei ist eine öffentlich erreichbare Instanz --
+      # ein vergessenes PUBLIC_DEMO in der .env-Datei soll nicht bedeuten,
+      # dass die harte Sperre (auth/requireAuth.ts,
+      # GESPERRT_IM_OEFFENTLICHEN_DEMO) und der automatische Reset stillschweigend
+      # ausbleiben. Ausdrücklich auf 'false' setzbar, falls diese VM je NICHT
+      # öffentlich, sondern nur intern erreichbar sein sollte.
+      PUBLIC_DEMO: ${PUBLIC_DEMO:-true}
+      PUBLIC_DEMO_RESET_INTERVAL_MINUTES: ${PUBLIC_DEMO_RESET_INTERVAL_MINUTES:-}
+      # Default leer wie in docker-compose.demo.yml (dann `origin: true`) --
+      # aber hier eher sinnvoll zu setzen, siehe .env.cloud.example.
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ../apps/web
+      args:
+        # Same-Origin über Caddy (Pfad /api/*, siehe Caddyfile.cloud) --
+        # kein Portsuffix nötig: anders als bei der NAS-Variante (dort
+        # DEMO_HTTPS_PORT wegen DSMs eigenem Login-Portal auf 443) hört Caddy
+        # hier ganz normal auf dem Standardport 443.
+        VITE_API_BASE_URL: https://${CLOUD_DOMAIN}/api
+        GIT_SHA: ${GIT_SHA:-}
+    restart: unless-stopped
+    environment:
+      PORT: 5183
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      CLOUD_DOMAIN: ${CLOUD_DOMAIN:?CLOUD_DOMAIN muss gesetzt sein -- Let's Encrypt braucht einen echten Domainnamen}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    ports:
+      # Beide Standardports frei -- anders als bei der NAS (dort belegt DSMs
+      # eigener Dienst 443, siehe DEMO_HTTPS_PORT in docker-compose.demo.yml).
+      # Port 80 zusätzlich zu 443 nötig: Let's Encrypts HTTP-01-Challenge
+      # braucht ihn zur Domainbestätigung, danach leitet Caddy http
+      # automatisch auf https um.
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./Caddyfile.cloud:/etc/caddy/Caddyfile:ro
+      - prosit-cloud-caddy-data:/data
+      - prosit-cloud-caddy-config:/config
+    depends_on:
+      - server
+      - web
+
+volumes:
+  prosit-cloud-postgres-data:
+  prosit-cloud-caddy-data:
+  prosit-cloud-caddy-config:

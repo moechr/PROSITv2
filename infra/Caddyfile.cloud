@@ -1,0 +1,52 @@
+# Cloud-Gegenstück zu Caddyfile.demo (Synology-NAS-Variante) -- gedacht für
+# eine echte öffentliche VM (Ebene 12, hands-on gewünscht 2026-08-31: "lass
+# uns das nun in die oracle cloud bringen"). Läuft selbst als Container im
+# Cloud-Compose-Stack (siehe docker-compose.cloud.yml), deshalb Service-Namen
+# (`server`/`web`) statt `localhost` als Proxy-Ziel.
+#
+# Der einzige wirkliche Unterschied zur NAS-Variante: TLS. Dort gab es keine
+# echte öffentliche Adresse -- das Zertifikat kam aus DSMs eigener
+# Verwaltung, per Datei in den Container gemountet. Hier gibt es eine echte
+# öffentliche IP UND eine echte öffentliche DNS-Auflösung (Voraussetzung,
+# siehe unten) -- Caddy holt sich sein Zertifikat deshalb vollautomatisch
+# per Let's-Encrypt-ACME (HTTP-01, braucht Port 80 erreichbar), ganz ohne
+# Zertifikatsdatei/-pflege. Kein `tls`-Direktive im Site-Block nötig -- das
+# ist Caddys Standardverhalten, sobald es einen echten Domainnamen statt
+# einer nackten IP sieht.
+#
+# {$ACME_EMAIL} ist optional -- ohne sie funktioniert die
+# Zertifikatsausstellung trotzdem, Let's Encrypt kann dann nur nicht per
+# E-Mail vor einem drohenden Ablauf warnen (bei Caddys automatischer
+# Erneuerung praktisch nie relevant, aber kostenlos zu haben).
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	# Dieselben vier Standard-Schutzmaßnahmen wie in Caddyfile.demo -- siehe
+	# dortiger Kommentar für die Begründung je Header.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	# /api/events ausgenommen -- SSE ist ein offener Dauerstream einzelner
+	# kleiner Events, Encoding würde hier nur puffern/verzögern (dasselbe
+	# Argument wie im echten Produktivsystem, siehe infra/Caddyfile).
+	@compressible not path /api/events
+	encode @compressible zstd gzip
+
+	handle_path /api/* {
+		reverse_proxy server:3000 {
+			flush_interval -1
+		}
+	}
+
+	reverse_proxy web:5183
+}
+
+{$CLOUD_DOMAIN} {
+	import common
+}

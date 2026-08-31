@@ -1,9 +1,16 @@
 #!/bin/sh
-# Nächtlicher Demo-Deploy (Ebene 12, siehe docs/architecture.md) -- rollt
-# ausschließlich Code aus (aktueller master-Stand). Als Synology
-# DSM-Aufgabenplaner-Skript gedacht (Systemsteuerung -> Aufgabenplaner ->
-# Erstellen -> Geplante Aufgabe -> Benutzerdefiniertes Skript), läuft aber
-# überall, wo `docker`/`docker compose`/`git` verfügbar sind.
+# Deploy-Skript (Ebene 12, siehe docs/architecture.md) -- rollt
+# ausschließlich Code aus (aktueller master-Stand). Ursprünglich als
+# Synology DSM-Aufgabenplaner-Skript gedacht (Systemsteuerung ->
+# Aufgabenplaner -> Erstellen -> Geplante Aufgabe -> Benutzerdefiniertes
+# Skript), läuft aber überall, wo `docker`/`docker compose`/`git` verfügbar
+# sind -- z. B. per Cronjob auf einer Cloud-VM.
+#
+# COMPOSE_FILE/ENV_FILE per Umgebungsvariable überschreibbar (Standard
+# weiterhin die NAS-Demo, siehe unten) -- eine Quelle statt eines zweiten,
+# fast identischen Skripts für docker-compose.cloud.yml:
+#   COMPOSE_FILE=infra/docker-compose.cloud.yml ENV_FILE=infra/.env.cloud \
+#     sh infra/demo-deploy.sh
 #
 # Fasst den Demo-Datensatz NICHT MEHR an (bis 2026-08-24 lief hier zusätzlich
 # `npm run seed`, jede Nacht um 03:00 Uhr) -- ein echter Vorfall zeigte, dass
@@ -25,8 +32,8 @@
 set -e
 
 REPO_DIR="${REPO_DIR:-/volume1/docker/prosit}"
-COMPOSE_FILE="infra/docker-compose.demo.yml"
-ENV_FILE="infra/.env.demo"
+COMPOSE_FILE="${COMPOSE_FILE:-infra/docker-compose.demo.yml}"
+ENV_FILE="${ENV_FILE:-infra/.env.demo}"
 
 cd "$REPO_DIR"
 
