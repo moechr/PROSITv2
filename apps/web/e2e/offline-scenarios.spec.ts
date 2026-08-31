@@ -91,7 +91,19 @@ test('Verbindungs-Warnung erscheint auch dann, wenn navigator.onLine fälschlich
 	// statt auf den nächsten zufälligen Verbindungsabbruch zu warten.
 	await page.evaluate(() => window.dispatchEvent(new Event('online')));
 
-	await expect(page.getByText('Verbindung instabil')).toBeVisible({ timeout: 10000 });
+	// Gestaffelt seit 2026-08-30 (hands-on gewünscht): Ein Aussetzer meldet
+	// sich SOFORT am orangen Ampelpunkt, aber noch nicht als Streifen -- der
+	// beanspruchte Platz und schob im Startbildschirm-Modus die Bedienleiste
+	// aus dem Bild. Erst wenn die Störung anhält, kommt er dazu.
+	await expect(page.locator('.status-notch.instabil').first()).toBeVisible({ timeout: 10000 });
+	await expect(page.getByText('Verbindung instabil')).toHaveCount(0);
+
+	// ... und dann, wenn es eben nicht nur ein Hüpfer war, doch.
+	// Timeout über INSTABIL_BANNER_MS (15s) -- der Punkt allein wäre als
+	// Nachweis zu schwach: Genau dieser iPhone-Fall soll am Ende auch in
+	// Worten dastehen, nicht nur als Farbe.
+	await expect(page.getByText('Verbindung instabil')).toBeVisible({ timeout: 25000 });
+
 	// navigator.onLine wurde an keiner Stelle angerührt -- die Warnung kommt
 	// ausschließlich vom SSE-Signal, nicht von einem (hier nie fehlgeschlagenen) Sendeversuch.
 	expect(await page.evaluate(() => navigator.onLine)).toBe(true);

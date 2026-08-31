@@ -23,6 +23,22 @@ import { subscribeToEvents } from './sse';
  */
 export const STUCK_ORDER_WARNING_MS = 10 * 60 * 1000; // 10 Minuten Standard — noch nicht per UI konfigurierbar
 
+/**
+ * Ab wann eine Störung nicht mehr nur als Punkt, sondern zusätzlich als
+ * Streifen gezeigt wird (hands-on gewünscht, 2026-08-29/30: gestaffelt --
+ * "kurze Aussetzer: nur der Punkt wird orange; hält die Störung länger an
+ * oder ist es echtes Offline: zusätzlich der Streifen").
+ *
+ * Vorher erschien der Streifen sofort bei jedem Aussetzer und beanspruchte
+ * dabei Platz -- im Startbildschirm-Modus schob er die Bedienleiste aus dem
+ * Bild. Ein kurzer WLAN-Hüpfer ist im Zelt der Normalfall und rechtfertigt
+ * das nicht; 15s trennt "hüpft kurz" von "ist wirklich weg".
+ */
+export const INSTABIL_BANNER_MS = 15 * 1000;
+
+/** Wie die Verbindung gerade dargestellt wird -- eine Quelle für Punkt UND Streifen, damit beide nie auseinanderlaufen. */
+export type Verbindungsstufe = 'ok' | 'instabil' | 'gestoert';
+
 class ConnectionStatus {
 	online = $state(true);
 	sseConnected = $state(true);
@@ -64,6 +80,40 @@ class ConnectionStatus {
 		const orderAge = this.oldestStuckOrderAgeMs(now);
 		const sseAge = this.sseDownAgeMs(now);
 		return (orderAge !== null && orderAge >= thresholdMs) || (sseAge !== null && sseAge >= thresholdMs);
+	}
+
+	/** Eine Bestellung hat schon mindestens einen echten Sendeversuch hinter sich, der fehlschlug. */
+	private hatFehlversuch(): boolean {
+		return outbox.orders.some((o) => o.state === 'wartend' && o.attempts > 0);
+	}
+
+	/**
+	 * Der eine Zustand, aus dem sich sowohl der Ampelpunkt (ConnectionNotch)
+	 * als auch der Streifen (ConnectionBanner) speisen -- vorher rechnete
+	 * jede Komponente ihre eigene Variante aus "online/sseConnected/
+	 * Fehlversuch" zusammen, mit der Gefahr, dass beide Unterschiedliches
+	 * behaupten.
+	 *
+	 * 'gestoert' meint "eindeutig kaputt" (Netz ganz weg oder seit Minuten
+	 * hängend), 'instabil' meint "der Server antwortet gerade nicht, das Netz
+	 * selbst ist aber da" -- genau der Fall, der im Zelt ständig kurz auftritt.
+	 */
+	stufe(now = Date.now()): Verbindungsstufe {
+		if (!this.online || this.hasSevereWarning(STUCK_ORDER_WARNING_MS, now)) return 'gestoert';
+		if (!this.sseConnected || this.hatFehlversuch()) return 'instabil';
+		return 'ok';
+	}
+
+	/**
+	 * Ob zusätzlich zum Punkt der Streifen gezeigt wird. Echtes Offline und
+	 * die alte Schwerwiegend-Regel schlagen sofort durch (beides eindeutig);
+	 * eine bloß wacklige Serververbindung erst, wenn sie anhält.
+	 */
+	bannerFaellig(now = Date.now(), schwelleMs = INSTABIL_BANNER_MS): boolean {
+		if (!this.online) return true;
+		if (this.hasSevereWarning(STUCK_ORDER_WARNING_MS, now)) return true;
+		const sseAge = this.sseDownAgeMs(now);
+		return sseAge !== null && sseAge >= schwelleMs;
 	}
 }
 

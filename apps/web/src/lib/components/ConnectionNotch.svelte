@@ -22,18 +22,38 @@
 	 * Breite nicht zwischen online/offline (kein Layout-Sprung); der Text
 	 * kommt nur bei Offline dazu -- genau dann, wenn er gebraucht wird.
 	 */
-	let online = $derived(connectionStatus.online && connectionStatus.sseConnected);
+	/**
+	 * Drei Stufen statt zwei (hands-on gewünscht, 2026-08-29/30): Grün, Orange
+	 * für "wackelt gerade", Rot für "eindeutig weg". Orange ist der leise
+	 * Kanal -- kurze Aussetzer sollen SICHTBAR sein, ohne dass deshalb ein
+	 * Streifen aufgeht und Platz beansprucht (der kommt erst, wenn die
+	 * Störung anhält, siehe `bannerFaellig` in connectionStatus.svelte.ts).
+	 *
+	 * Sekündlich neu bewertet: `stufe()` hängt an Zeitschwellen, ohne Ticker
+	 * bliebe der Punkt sonst auf dem Stand des letzten Zustandswechsels stehen.
+	 */
+	let now = $state(Date.now());
+	$effect(() => {
+		const timer = setInterval(() => (now = Date.now()), 1000);
+		return () => clearInterval(timer);
+	});
+	let stufe = $derived(connectionStatus.stufe(now));
+
+	const beschriftung: Record<typeof stufe, string> = {
+		ok: 'Verbindung zum Server steht',
+		instabil: 'Verbindung wackelt gerade -- wird automatisch weiterversucht',
+		gestoert: 'Keine Verbindung zum Server'
+	};
 </script>
 
 <span class="notch-group">
 	<span
-		class="status-notch"
-		class:online
+		class="status-notch {stufe}"
 		role="status"
-		aria-label={online ? 'Verbindung zum Server: online' : 'Verbindung zum Server: offline'}
-		title={online ? 'Verbindung zum Server steht' : 'Keine Verbindung zum Server'}
+		aria-label="Verbindung zum Server: {stufe === 'ok' ? 'online' : stufe === 'instabil' ? 'instabil' : 'offline'}"
+		title={beschriftung[stufe]}
 	></span>
-	{#if !online}
+	{#if stufe === 'gestoert'}
 		<span class="notch-label">Offline</span>
 	{/if}
 </span>
@@ -55,8 +75,20 @@
 		flex-shrink: 0;
 	}
 
-	.status-notch.online {
+	.status-notch.ok {
 		background: var(--color-ok);
+	}
+
+	/* Dritte Ampelfarbe für "wackelt gerade" (hands-on gewünscht,
+	   2026-08-29/30) -- bewusst dieselbe Warnfarbe wie der frühere dezente
+	   Streifen, damit derselbe Zustand nicht plötzlich anders aussieht, nur
+	   weil er jetzt am Punkt statt im Streifen hängt. */
+	.status-notch.instabil {
+		background: var(--color-warn);
+	}
+
+	.status-notch.gestoert {
+		background: var(--color-crit);
 	}
 
 	/* Farbe allein ist im Sonnenlicht am Zelt nicht immer verlässlich zu

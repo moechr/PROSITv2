@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { connectionStatus, STUCK_ORDER_WARNING_MS } from './connectionStatus.svelte';
+import { connectionStatus, INSTABIL_BANNER_MS, STUCK_ORDER_WARNING_MS } from './connectionStatus.svelte';
 import { outbox } from './outbox/outbox.svelte';
 import type { OutboxOrder } from './outbox/types';
 
@@ -32,6 +32,18 @@ function fakeOrder(state: OutboxOrder['state'], ageMs: number): OutboxOrder {
 describe('connectionStatus', () => {
 	afterEach(() => {
 		outbox.orders = [];
+	});
+
+	/**
+	 * Bewusst VOR dem SSE-Block: `connectionStatus` ist ein Modul-Singleton
+	 * und `subscribeToEvents` hält seine Verbindung ebenfalls modulweit
+	 * (`if (!source) connect()`), `init()` setzt `sseConnected` nicht zurück.
+	 * Ein "alles in Ordnung"-Test kann deshalb nur dort stehen, wo noch
+	 * niemand eine Störung ausgelöst hat -- sonst hinge er an der Reihenfolge.
+	 */
+	it('meldet ok, solange nichts hängt und die Verbindung steht', () => {
+		expect(connectionStatus.stufe()).toBe('ok');
+		expect(connectionStatus.bannerFaellig()).toBe(false);
 	});
 
 	it('meldet keine hängende Bestellung ohne wartende Einträge', () => {
@@ -92,6 +104,50 @@ describe('connectionStatus', () => {
 			expect(
 				connectionStatus.hasSevereWarning(STUCK_ORDER_WARNING_MS, realNow + STUCK_ORDER_WARNING_MS + 60_000)
 			).toBe(true);
+		});
+
+		/**
+		 * Gestaffelte Anzeige (hands-on gewünscht, 2026-08-29/30): Ein kurzer
+		 * Aussetzer soll NUR den Ampelpunkt orange färben; der Streifen -- der
+		 * Platz beansprucht und im Startbildschirm-Modus die Bedienleiste aus
+		 * dem Bild schob -- kommt erst, wenn die Störung anhält.
+		 */
+		describe('gestaffelte Anzeige', () => {
+			it('ist bei kurzem Aussetzer instabil, zeigt aber noch keinen Streifen', () => {
+				const jetzt = Date.now();
+				instances[0].onerror?.();
+
+				expect(connectionStatus.stufe(jetzt)).toBe('instabil');
+				expect(connectionStatus.bannerFaellig(jetzt)).toBe(false);
+			});
+
+			it('zeigt den Streifen, sobald dieselbe Störung lange genug anhält', () => {
+				const jetzt = Date.now();
+				instances[0].onerror?.();
+
+				expect(connectionStatus.bannerFaellig(jetzt + INSTABIL_BANNER_MS - 1_000)).toBe(false);
+				expect(connectionStatus.bannerFaellig(jetzt + INSTABIL_BANNER_MS + 1_000)).toBe(true);
+			});
+
+			it('behandelt echtes Offline sofort als gestört, ohne Wartezeit', () => {
+				connectionStatus.online = false;
+				try {
+					expect(connectionStatus.stufe()).toBe('gestoert');
+					expect(connectionStatus.bannerFaellig()).toBe(true);
+				} finally {
+					connectionStatus.online = true;
+				}
+			});
+
+			it('färbt den Punkt auch bei einem gescheiterten Sendeversuch orange, ohne Streifen', () => {
+				const wartend = fakeOrder('wartend', 5_000);
+				wartend.attempts = 2;
+				outbox.orders = [wartend];
+
+				expect(connectionStatus.stufe()).toBe('instabil');
+				expect(connectionStatus.bannerFaellig()).toBe(false);
+			});
+
 		});
 	});
 });

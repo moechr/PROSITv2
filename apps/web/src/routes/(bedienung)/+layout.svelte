@@ -390,6 +390,20 @@
 	:global(html[data-standalone].bedienung-fest body) {
 		position: fixed;
 		inset: 0;
+		display: flex;
+		flex-direction: column;
+		/*
+		 * Flex-Spalte, damit ein Geschwister VOR der Shell (der
+		 * Verbindungs-Streifen aus dem Root-Layout, ConnectionBanner.svelte)
+		 * seinen Platz bekommt und die Shell entsprechend schrumpft, statt
+		 * die Bedienleiste unten aus dem Bild zu drücken (hands-on gemeldet,
+		 * 2026-08-29: "die verbindung instabil meldung ... schiebt nun auch
+		 * die bottom-nav raus").
+		 *
+		 * Der `display: contents`-Wrapper aus app.html erzeugt selbst keine
+		 * Box -- Streifen und `.shell` werden dadurch direkt zu Flex-Kindern
+		 * von `body`, ohne dass dort etwas angepasst werden müsste.
+		 */
 	}
 
 	:global(html[data-standalone]) .shell {
@@ -401,7 +415,14 @@
 		   zu hoch, rutschte die Leiste als letztes Kind unten heraus. `body`
 		   ist durch `position: fixed; inset: 0` per Definition exakt der
 		   sichtbare Bereich -- daran gemessen kann nichts mehr überstehen. */
-		height: 100%;
+		/*
+		 * `flex: 1` statt `height: 100%`: `body` ist jetzt eine Flex-Spalte
+		 * (s. o.), damit der Verbindungs-Streifen davor seinen Platz bekommen
+		 * kann. `height: 100%` würde die volle Body-Höhe beanspruchen und den
+		 * Streifen wieder nach unten hinausdrücken -- `flex: 1` nimmt genau
+		 * den Rest.
+		 */
+		flex: 1;
 		/*
 		 * `min-height` MUSS hier zurückgenommen werden: die Grundregel oben
 		 * setzt `min-height: 100vh`, und `min-height` schlägt `height`. Auf

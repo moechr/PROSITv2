@@ -211,3 +211,23 @@ test('Startbildschirm: der Andeutungs-Schatten oben nutzt den echten Listenhinte
 	expect(d.shadowBg).toBe(bg);
 	expect(d.scrollt, 'Box scrollt nicht -- der Andeutungs-Schatten könnte nie erscheinen').toBe(true);
 });
+
+test('Startbildschirm: die Verbindungs-Warnung schiebt die Bedienleiste nicht mehr aus dem Bild', async ({ page }) => {
+	// Der ursprünglich gemeldete Fehler (2026-08-29): "die verbindung instabil
+	// meldung ... schiebt nun auch die bottom-nav raus". Ursache war, dass der
+	// Streifen im Root-Layout VOR der Shell steht und im Startbildschirm-Modus
+	// zusätzlich Platz beanspruchte, während die Shell weiterhin die volle
+	// Body-Höhe belegte. Behoben, indem `body` dort eine Flex-Spalte ist und
+	// die Shell nur noch den Rest nimmt (siehe (bedienung)/+layout.svelte).
+	await anmelden(page, true);
+
+	// Echtes Offline löst den Streifen sofort aus (die 15s-Staffelung gilt nur
+	// für die wacklige Serververbindung, siehe connectionStatus.svelte.ts).
+	await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+	await expect(page.locator('.banner').first()).toBeVisible({ timeout: 10000 });
+
+	const nav = (await page.locator('.bottom-nav').boundingBox())!;
+	expect(Math.round(nav.y + nav.height), 'Bedienleiste ragt trotz Warnung unten heraus').toBeLessThanOrEqual(700);
+	expect(nav.height, 'Bedienleiste ist gestaucht').toBeGreaterThanOrEqual(56);
+	await expect(page.getByRole('link', { name: /Tische/ })).toBeVisible();
+});

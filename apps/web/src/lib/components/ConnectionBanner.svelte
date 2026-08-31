@@ -3,23 +3,35 @@
 	import { catalog } from '$lib/catalog.svelte';
 	import { connectionStatus, STUCK_ORDER_WARNING_MS } from '$lib/connectionStatus.svelte';
 	import { erklaerungFuer } from '$lib/offlineErklaerung';
-	import { outbox } from '$lib/outbox/outbox.svelte';
 
-	// Minütlich reicht — hier geht es um Minuten, nicht Sekunden.
+	/**
+	 * Sekündlich statt alle 15s: Seit der Streifen gestaffelt erscheint
+	 * (erst ab `INSTABIL_BANNER_MS`, siehe connectionStatus.svelte.ts), hängt
+	 * sein Auftauchen selbst an einer Sekundenschwelle -- mit einem
+	 * 15s-Ticker käme er verspätet und ginge verspätet wieder weg.
+	 */
 	let now = $state(Date.now());
 	$effect(() => {
-		const timer = setInterval(() => (now = Date.now()), 15000);
+		const timer = setInterval(() => (now = Date.now()), 1000);
 		return () => clearInterval(timer);
 	});
 
-	// navigator.onLine erkennt "WLAN weg" zuverlässig, aber nicht "WLAN da,
-	// Server tot" (auf iOS praktisch nie zuverlässig) — der SSE-Kanal ist die
-	// echte, eigene Verbindung zum Server und greift sofort, unabhängig davon,
-	// ob gerade überhaupt eine Bestellung unterwegs ist. Ein Outbox-Eintrag
-	// mit echten fehlgeschlagenen Versuchen bleibt als zusätzliches Signal.
-	let hasFailedAttempt = $derived(outbox.orders.some((o) => o.state === 'wartend' && o.attempts > 0));
-	let subtle = $derived(!connectionStatus.online || !connectionStatus.sseConnected || hasFailedAttempt);
+	/**
+	 * Gestaffelt (hands-on gewünscht, 2026-08-29/30): Ein kurzer Aussetzer
+	 * zeigt sich NUR noch am orangen Ampelpunkt (ConnectionNotch) -- der
+	 * Streifen hier kommt erst, wenn die Störung anhält oder eindeutig ist.
+	 * Vorher erschien er sofort bei jedem Hüpfer und beanspruchte dabei
+	 * Platz; im Startbildschirm-Modus schob er die Bedienleiste aus dem Bild
+	 * (hands-on gemeldet: "diese schiebt nun auch die bottom-nav raus").
+	 *
+	 * Die Entscheidung, WANN etwas gilt, liegt bewusst komplett in
+	 * connectionStatus (`stufe`/`bannerFaellig`) -- vorher rechnete diese
+	 * Komponente ihre eigene Variante davon aus, mit der Gefahr, dass Punkt
+	 * und Streifen Unterschiedliches behaupten.
+	 */
+	let faellig = $derived(connectionStatus.bannerFaellig(now));
 	let severe = $derived(connectionStatus.hasSevereWarning(STUCK_ORDER_WARNING_MS, now));
+	let subtle = $derived(faellig && !severe);
 
 	let stuckOrderMinutes = $derived.by(() => {
 		const age = connectionStatus.oldestStuckOrderAgeMs(now);
