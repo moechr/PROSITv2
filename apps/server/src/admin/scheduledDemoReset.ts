@@ -151,9 +151,37 @@ export function startScheduledDemoReset(pool: Pool | undefined, log: Logger): ()
 
 	log.info(`[demo-reset] öffentliche Vorführung: automatischer Reset alle ${status.intervalMinutes} min.`);
 
-	// Bewusst NICHT sofort beim Start (anders als der Backup-Tick): Ein
-	// Serverneustart mitten im Betrieb soll nicht selbst schon einen Reset
-	// auslösen, nur weil der Prozess gerade neu hochgekommen ist.
+	// Erststart-Ausnahme (hands-on real aufgefallen, 2026-09-01, direkt nach
+	// dem allerersten erfolgreichen Start einer frischen Cloud-Instanz:
+	// "es gibt kein personal", GET /staff lieferte 404 "no_event"): Existiert
+	// das Demo-Event noch GAR NICHT, wäre eine frisch aufgesetzte Instanz
+	// sonst bis zu `PUBLIC_DEMO_RESET_INTERVAL_MINUTES` (Standard 4 Stunden)
+	// lang komplett leer -- der manuelle "Demodaten füllen"-Knopf existiert
+	// unter PUBLIC_DEMO absichtlich nicht (siehe app.ts), also gibt es sonst
+	// keinen Weg, das schneller zu füllen als abzuwarten.
+	//
+	// Die "nicht sofort"-Regel unten gilt weiterhin für den NORMALEN Fall
+	// (ein Neustart einer schon laufenden, schon befüllten Demo -- dort
+	// wäre ein ungefragter Reset unerwünscht). Diese Ausnahme trifft
+	// ausschließlich den einen Fall, in dem es namentlich noch gar nichts
+	// zu verlieren gibt.
+	pool
+		.query<{ exists: boolean }>('select exists(select 1 from events where name = $1) as exists', [DEMO_EVENT_NAME])
+		.then(({ rows }) => {
+			if (!rows[0].exists) {
+				log.info('[demo-reset] noch kein Demo-Datensatz vorhanden -- lege ihn beim Erststart sofort an, statt bis zum ersten Intervall zu warten.');
+				void runDemoResetOnce(pool, log);
+			}
+		})
+		.catch((err) =>
+			log.error(`[demo-reset] Erststart-Prüfung fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`)
+		);
+
+	// Für den allgemeinen Fall bewusst NICHT sofort (anders als der
+	// Backup-Tick): Ein Serverneustart mitten im Betrieb (z. B. ein Deploy)
+	// soll nicht selbst schon einen Reset auslösen, nur weil der Prozess
+	// gerade neu hochgekommen ist. Die Erststart-Ausnahme oben deckt den
+	// einzigen Fall ab, in dem das anders sein soll.
 	const timer = setInterval(() => void runDemoResetOnce(pool, log), status.intervalMinutes * 60_000);
 	timer.unref?.();
 	return () => clearInterval(timer);

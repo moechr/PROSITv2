@@ -76,7 +76,14 @@ describe.skipIf(!process.env.DATABASE_URL)('automatischer Demo-Reset', () => {
 		expect(rowCount).toBe(1);
 	});
 
-	it('meldet PUBLIC_DEMO_RESET_INTERVAL_MINUTES im Status', () => {
+	it('meldet PUBLIC_DEMO_RESET_INTERVAL_MINUTES im Status', async () => {
+		// Vorab seeden: startScheduledDemoReset() löst bei fehlendem
+		// Demo-Event jetzt selbst einen Reset aus (siehe Test weiter unten) --
+		// ohne das würde dieser Test einen eigenen, hier unerwünschten
+		// Hintergrund-Reset lostreten, der über das Ende des Tests hinaus
+		// nachläuft.
+		await runDemoResetOnce(pool, stillesLog);
+
 		process.env.PUBLIC_DEMO = 'true';
 		process.env.PUBLIC_DEMO_RESET_INTERVAL_MINUTES = '30';
 		// Beide Variablen werden ausschließlich synchron innerhalb dieses einen
@@ -88,5 +95,38 @@ describe.skipIf(!process.env.DATABASE_URL)('automatischer Demo-Reset', () => {
 
 		expect(getDemoResetStatus().intervalMinutes).toBe(30);
 		stop();
+	});
+
+	/**
+	 * Der reale Vorfall, der diese Ausnahme ausgelöst hat (hands-on gemeldet
+	 * 2026-09-01, direkt nach dem allerersten Start einer frischen
+	 * Cloud-Instanz): "es gibt kein personal" -- GET /staff lieferte 404
+	 * "no_event", weil der automatische Reset ohne diese Ausnahme bis zu
+	 * PUBLIC_DEMO_RESET_INTERVAL_MINUTES (Standard 4 Stunden) gewartet hätte,
+	 * und der manuelle "Demodaten füllen"-Knopf unter PUBLIC_DEMO absichtlich
+	 * nicht existiert.
+	 */
+	it('legt den Demo-Datensatz beim Erststart sofort an, statt bis zum ersten Intervall zu warten', async () => {
+		const { rowCount: vorher } = await pool.query('select 1 from events where name = $1', [DEMO_EVENT_NAME]);
+		expect(vorher, 'Vorbedingung: noch kein Demo-Event').toBe(0);
+
+		process.env.PUBLIC_DEMO = 'true';
+		const stop = startScheduledDemoReset(pool, stillesLog);
+		delete process.env.PUBLIC_DEMO;
+		// Intervall sofort wieder stoppen -- geprüft wird ausschließlich der
+		// Erststart-Zweig, nicht das eigentliche Intervall (das deckt der
+		// Test oben ab). Die bereits angestoßene Erststart-Prüfung läuft
+		// unabhängig vom Timer weiter.
+		stop();
+
+		await expect
+			.poll(
+				async () => {
+					const { rowCount } = await pool.query('select 1 from events where name = $1', [DEMO_EVENT_NAME]);
+					return rowCount;
+				},
+				{ timeout: 5000 }
+			)
+			.toBe(1);
 	});
 });

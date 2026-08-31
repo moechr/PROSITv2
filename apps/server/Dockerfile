@@ -23,6 +23,21 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
 COPY db ./db
+# `db/seed.ts` importiert `../src/admin/seedDemo.js` -- bewusst dieselbe
+# Implementierung wie `routes/demo.ts` (manueller "Demodaten füllen"-Knopf)
+# und `admin/scheduledDemoReset.ts` (automatischer Reset auf einer
+# öffentlichen Vorführung, Ebene 12), eine Quelle der Wahrheit statt
+# mehrerer Kopien -- siehe Kommentar in seed.ts. Ohne diese Zeile fehlt
+# `src/` im Runtime-Image komplett (nur `dist/` und `db/` waren bislang
+# hier), `npm run seed` scheitert dann mit `ERR_MODULE_NOT_FOUND` --
+# real aufgefallen 2026-09-01 beim ersten Einsatz auf einer frischen
+# Cloud-Instanz (Ebene 12), wo `npm run migrate` (liest nur eigene
+# `*.sql`-Dateien, importiert nichts aus `src/`) klaglos durchlief, aber
+# `npm run seed` genau hieran scheiterte. tsx (siehe unten) löst den
+# `.js`-Importpfad zur Laufzeit auf die passende `.ts`-Quelldatei auf,
+# ganz ohne eigenen Build-Schritt für dieses Verzeichnis -- dieselbe
+# Mechanik, mit der auch migrate.ts/seed.ts selbst laufen.
+COPY src ./src
 # migrate.ts/seed.ts laufen per `tsx` (siehe package.json) -- eine
 # devDependency, die `npm ci --omit=dev` oben bewusst ausgelassen hat.
 # `npm install tsx` HIER als Nachbesserung schlug fehl (real getestet, per
