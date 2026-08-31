@@ -46,7 +46,7 @@ test('Mit eingeschalteter Einstellung zeigt die Kachel die geschätzte Dauer', a
 	await setShowPrepTime(request, true);
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
@@ -61,7 +61,7 @@ test('Standardmäßig (aus) zeigt die Kachel keine Dauer, obwohl der Wert existi
 	await setShowPrepTime(request, false);
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
@@ -154,7 +154,7 @@ test('Die Kachel-Schätzung berücksichtigt die aktuelle Warteschlange an der St
 
 		// Und sie kommt auch tatsächlich an der Kachel an.
 		await page.goto('/');
-		await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+		await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 		await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 		await page.getByRole('button', { name: 'Einloggen' }).click();
 		await page.waitForURL('**/tables');

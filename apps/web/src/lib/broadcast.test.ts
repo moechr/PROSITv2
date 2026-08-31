@@ -24,7 +24,7 @@ function mockFetchOnce(broadcasts: { id: string; senderName: string; message: st
 	);
 }
 
-const msg = (id: string, createdAt = Date.now()) => ({ id, senderName: 'Manuel', message: `Nachricht ${id}`, createdAt });
+const msg = (id: string, createdAt = Date.now()) => ({ id, senderName: 'Christoph', message: `Nachricht ${id}`, createdAt });
 
 describe('broadcast (Toast-Erkennung)', () => {
 	beforeEach(() => {

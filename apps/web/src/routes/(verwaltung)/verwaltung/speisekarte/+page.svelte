@@ -21,7 +21,7 @@
 	import { scrollLock } from '$lib/scrollLock';
 
 	/**
-	 * Speisekarten-Verwaltung (Ebene 11, aus OrderSprinter/Bassist-Abgleich,
+	 * Speisekarten-Verwaltung (Ebene 11, aus dem OrderSprinter-Abgleich,
 	 * siehe docs/architecture.md) -- eigene Admin-Sicht (`fetchProductsAdmin`,
 	 * inkl. Zutaten-Basisprodukten) statt der schon vorhandenen, für die
 	 * Bestellansicht gefilterten `catalog.products`. Kategorien kommen direkt
@@ -123,7 +123,7 @@
 		}
 	}
 
-	/** Farbcodierung wie bei Bassists Warenbestandsansicht, aber an PROSITs eigene Bestandsschwelle angelehnt statt Bassists festem ">10" (siehe LOW_STOCK_THRESHOLD, schon anderswo für "nur noch N×" in der Bestellansicht genutzt). */
+	/** An PROSITs eigene Bestandsschwelle angelehnt (siehe LOW_STOCK_THRESHOLD, schon anderswo für "nur noch N×" in der Bestellansicht genutzt). */
 	function stockVariant(stock: number | null): 'unlimited' | 'ok' | 'low' | 'out' {
 		if (stock === null) return 'unlimited';
 		if (stock <= 0) return 'out';
@@ -196,7 +196,7 @@
 		}
 	}
 
-	// Schneller Bestands-Editor (hands-on-Vorbild Bassist: Zahl antippen, mit
+	// Schneller Bestands-Editor (Zahl antippen, mit
 	// dem ohnehin vorhandenen NumericKeypad statt eines vollen
 	// Bearbeiten-Dialogs nur fürs Nachjustieren des Bestands während des
 	// Fests) -- reine Ziffern, kein `formatDisplay` nötig (Bestand ist immer

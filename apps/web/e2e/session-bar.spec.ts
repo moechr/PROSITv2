@@ -15,13 +15,13 @@ test('Menü zeigt den aktuellen Namen, Abmelden führt zurück zur Rollenwahl un
 	page
 }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
 
 	await page.getByRole('button', { name: 'Menü' }).click();
-	await expect(page.getByText('Manuel')).toBeVisible();
+	await expect(page.getByText('Christoph')).toBeVisible();
 
 	await page.getByRole('button', { name: 'Abmelden' }).click();
 	await page.waitForURL((url) => url.pathname === '/');
@@ -32,7 +32,7 @@ test('Menü zeigt den aktuellen Namen, Abmelden führt zurück zur Rollenwahl un
 
 test('Das Menü-Icon ist auch in der Ausgabestellen-Rolle vorhanden', async ({ page }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Ausgabestelle' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/station');

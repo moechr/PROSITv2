@@ -22,7 +22,7 @@ const PRODUCT = 'Spezi 0,5l';
 
 test('Links wie rechts steht "alle" -- unterscheidbar bleiben sie über ihr aria-label', async ({ page }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

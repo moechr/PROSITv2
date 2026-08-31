@@ -148,7 +148,7 @@ export interface EventSettings {
 	allowOversell: boolean;
 	/** Wartende Gäste (Direktverkauf) beim Abarbeiten vorziehen -- siehe StationSummary. */
 	prioritizeDirektverkauf: boolean;
-	/** Bestätigungsdialog vor "Als bezahlt markieren" (Ebene 11, Bassist-Vorbild `payment.confirm`, hands-on gemeldet 2026-08-08) -- gegen Fehltipps beim Kassieren. */
+	/** Bestätigungsdialog vor "Als bezahlt markieren" (Ebene 11, hands-on gemeldet 2026-08-08) -- gegen Fehltipps beim Kassieren. */
 	confirmBeforePayment: boolean;
 	/** Direktverkauf/Bon-Verkauf (Ebene 11, hands-on gemeldet 2026-08-08) -- blendet den Kasse-Zugang in der Bedienung erst ein, wenn hier eingeschaltet. */
 	direktverkaufEnabled: boolean;

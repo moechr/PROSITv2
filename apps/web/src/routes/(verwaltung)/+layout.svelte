@@ -17,7 +17,7 @@
 	// live nachjustieren) zuerst, "einmalig vor dem Fest eingerichtet und
 	// selten wieder angefasst" (Personal/Räume/Stationen/Drucker/Bon-Layout/
 	// Event) danach (hands-on gemeldet, 2026-08-07/08: "orientiere dich an
-	// vielen Settings aus dem OrderSprinter und dem Bassist. Ich möchte auch
+	// vielen Settings aus vergleichbaren Systemen. Ich möchte auch
 	// alles Mögliche konfigurieren können").
 	//
 	// Zusätzlich in thematische Gruppen gefasst (hands-on gewünscht,

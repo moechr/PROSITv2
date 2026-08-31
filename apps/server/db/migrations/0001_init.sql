@@ -64,7 +64,7 @@ create table staff (
 	id uuid primary key default gen_random_uuid(),
 	event_id uuid not null references events(id) on delete cascade,
 	name text not null,
-	-- Rollen aus Ebene 3/Bassist-Abgleich: simples "welche Ansicht bin ich",
+	-- Rollen aus Ebene 3: simples "welche Ansicht bin ich",
 	-- kein Kassen-Login, kein Passwort-Hashing-Aufwand.
 	role text not null check (role in ('kellner', 'station', 'admin')),
 	pin text

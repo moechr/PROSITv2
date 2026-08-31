@@ -10,7 +10,7 @@ const ARBEITSBON = [
 	'--------------------------------',
 	'**Spezi 0,5l**',
 	'3.00 EUR',
-	'#897D · Manuel',
+	'#897D · Christoph',
 	'bestellt 09.08., 20:10',
 	'gedruckt 10.08., 08:59',
 	'--------------------------------',
@@ -25,13 +25,13 @@ describe('parseBon', () => {
 			ticket: 'TISCH 101',
 			product: 'Spezi 0,5l',
 			shortId: '897D',
-			waiter: 'Manuel'
+			waiter: 'Christoph'
 		});
 	});
 
 	it('kommt ohne Bedienung zurecht', () => {
-		expect(parseBon(ARBEITSBON.replace(' · Manuel', '')).waiter).toBeNull();
-		expect(parseBon(ARBEITSBON.replace(' · Manuel', '')).shortId).toBe('897D');
+		expect(parseBon(ARBEITSBON.replace(' · Christoph', '')).waiter).toBeNull();
+		expect(parseBon(ARBEITSBON.replace(' · Christoph', '')).shortId).toBe('897D');
 	});
 
 	it('liefert für unbekanntes Layout lauter null statt zu werfen', () => {
@@ -43,7 +43,7 @@ describe('parseBon', () => {
 
 describe('summarizeBon', () => {
 	it('baut eine lesbare Protokollzeile', () => {
-		expect(summarizeBon(ARBEITSBON, 'dbbb95fa-1234')).toBe('TISCH 101 · Spezi 0,5l · #897D · Manuel');
+		expect(summarizeBon(ARBEITSBON, 'dbbb95fa-1234')).toBe('TISCH 101 · Spezi 0,5l · #897D · Christoph');
 	});
 
 	it('fällt auf die Job-Kennung zurück, wenn sich nichts auswerten lässt', () => {

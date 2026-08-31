@@ -26,7 +26,7 @@ test.beforeEach(async ({ request }) => {
 
 test('Aus "Meine Bestellungen" direkt in den Zahldialog des Tisches', async ({ page }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

@@ -30,13 +30,13 @@ test('Ein zweites Gerät in der Bedienung taucht in der Verwaltung als online au
 	const tablet = await zweitesGeraet.newPage();
 	try {
 		await tablet.goto('/');
-		await tablet.getByLabel('Personal').selectOption({ label: 'Manuel' });
+		await tablet.getByLabel('Personal').selectOption({ label: 'Christoph' });
 		await tablet.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 		await tablet.getByRole('button', { name: 'Einloggen' }).click();
 		await tablet.waitForURL('**/tables');
 
 		await page.goto('/');
-		await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+		await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 		await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
 		await page.getByRole('button', { name: 'Einloggen' }).click();
 		await page.waitForURL('**/verwaltung');
@@ -71,7 +71,7 @@ test('Ein verschwundenes Gerät wird als weg geführt, statt einfach zu fehlen',
 	await tablet.waitForURL('**/station');
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');

@@ -27,7 +27,7 @@ zum Zusehen, nicht nur als Zahl in einem Report.
 
 Voraussetzung: `apps/server` (Port 3000) und `apps/web` (Port 5183) laufen
 bereits (`npm run dev` in beiden), gegen eine Dev-Datenbank mit dem üblichen
-Seed (`db/seed.ts` -- Personal Manuel/Christian/Andrea, Räume Festzelt/
+Seed (`db/seed.ts` -- Personal Christoph/Hermine/Anna, Räume Festzelt/
 Biergarten, Stationen Küche/Pizza-Ofen/Theke).
 
 ```

@@ -1,8 +1,8 @@
 import { expect, test } from './fixtures';
 
 /**
- * Deckt die Bassist-inspirierte Überarbeitung des Zahldialogs ab (Manual
- * S.20-25): Positionen antippen wählt Mengen für einen Teilbetrag aus (statt
+ * Deckt die Überarbeitung des Zahldialogs auf Tempo ab: Positionen antippen
+ * wählt Mengen für einen Teilbetrag aus (statt
  * immer nur die ganze Rechnung), plus das Trinkgeld-Feld ("erhalten" minus
  * ausgewähltem Betrag). "Tisch 12"/Biergarten, um nicht mit den anderen
  * Zahl-Specs (Tisch 10/11) zu kollidieren.
@@ -62,7 +62,7 @@ test.afterEach(async ({ request }) => {
 
 test('Zahldialog: Teilbetrag antippen, Trinkgeld eintragen, in zwei Runden fertig kassieren', async ({ page }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

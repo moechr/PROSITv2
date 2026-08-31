@@ -35,7 +35,7 @@ import { serviceSpecs, startServices, stopServices, type StartedService } from '
 const options = parseArgs(process.argv.slice(2));
 const execFileAsync = promisify(execFile);
 
-const STAFF_FALLBACK = ['Manuel', 'Christian', 'Andrea'];
+const STAFF_FALLBACK = ['Christoph', 'Hermine', 'Anna'];
 
 interface OpenWindow {
 	spec: WindowSpec;

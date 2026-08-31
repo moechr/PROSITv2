@@ -11,7 +11,7 @@ const baseData: ReceiptData = {
 		{ productName: 'Currywurst mit Pommes', note: 'ohne Zwiebeln', unitPrice: 7.5, qty: 1 }
 	],
 	total: 15.5,
-	waiterName: 'Manuel',
+	waiterName: 'Christoph',
 	createdAt: new Date('2026-08-10T18:02:00')
 };
 
@@ -49,8 +49,8 @@ describe('renderReceipt', () => {
 	it('showWaiter=false lässt den Kellnernamen weg', () => {
 		const withWaiter = renderPreviewText(renderReceipt(baseData, { ...DEFAULT_BON_SETTINGS, showWaiter: true }));
 		const withoutWaiter = renderPreviewText(renderReceipt(baseData, { ...DEFAULT_BON_SETTINGS, showWaiter: false }));
-		expect(withWaiter).toContain('Manuel');
-		expect(withoutWaiter).not.toContain('Manuel');
+		expect(withWaiter).toContain('Christoph');
+		expect(withoutWaiter).not.toContain('Christoph');
 	});
 
 	it('Kopf-/Fußtext aus den Einstellungen erscheinen, wenn gesetzt', () => {

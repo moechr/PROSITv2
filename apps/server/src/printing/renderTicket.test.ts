@@ -8,7 +8,7 @@ const baseData: TicketData = {
 	note: null,
 	unitPrice: 6.5,
 	tableLabel: 'Tisch 4',
-	waiterName: 'Manuel',
+	waiterName: 'Christoph',
 	shortLineId: 'A3F2',
 	orderedAt: new Date('2026-08-05T20:02:00'),
 	printedAt: new Date('2026-08-05T20:15:00')
@@ -43,8 +43,8 @@ describe('renderTicket', () => {
 	it('showWaiter=false lässt den Kellnernamen in der Metazeile weg', () => {
 		const withWaiter = renderPreviewText(renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, showWaiter: true }));
 		const withoutWaiter = renderPreviewText(renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, showWaiter: false }));
-		expect(withWaiter).toContain('Manuel');
-		expect(withoutWaiter).not.toContain('Manuel');
+		expect(withWaiter).toContain('Christoph');
+		expect(withoutWaiter).not.toContain('Christoph');
 	});
 
 	it('Kopf-/Fußtext aus den Einstellungen erscheinen, wenn gesetzt', () => {

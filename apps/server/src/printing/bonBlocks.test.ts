@@ -17,8 +17,8 @@ const daten: BlockDaten = {
 	artikel: 'Currywurst',
 	anmerkung: 'Anmerkung: extra scharf',
 	preis: '6.50 EUR',
-	kennung: '#A3F2 · Manuel',
-	bedienung: 'Manuel',
+	kennung: '#A3F2 · Christoph',
+	bedienung: 'Christoph',
 	bestellzeit: 'bestellt 13.08., 20:00',
 	druckzeit: 'gedruckt 13.08., 20:05',
 	code: 'A3F2'
@@ -29,7 +29,7 @@ const ticket: TicketData = {
 	note: null,
 	unitPrice: 6.5,
 	tableLabel: 'Tisch 7',
-	waiterName: 'Manuel',
+	waiterName: 'Christoph',
 	shortLineId: 'A3F2',
 	orderedAt: new Date('2026-08-13T18:00:00Z'),
 	printedAt: new Date('2026-08-13T18:05:00Z')
@@ -154,7 +154,7 @@ describe('Bon-Bausteine', () => {
 			expect(zeilen[1]).toBe('-'.repeat(32));
 			expect(zeilen[2]).toBe('**Currywurst**');
 			expect(zeilen[3]).toBe('6.50 EUR');
-			expect(zeilen[4]).toBe('#A3F2 · Manuel');
+			expect(zeilen[4]).toBe('#A3F2 · Christoph');
 			expect(zeilen[5]).toContain('bestellt');
 			expect(zeilen[6]).toContain('gedruckt');
 		});

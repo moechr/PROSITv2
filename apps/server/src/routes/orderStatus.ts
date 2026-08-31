@@ -840,7 +840,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 
 	/**
 	 * "Als bezahlt markieren" — kassiert eine konkrete Auswahl an
-	 * Positionen/Mengen (Ebene 1, Bassist-Vorbild S.20-25: Teilbeträge
+	 * Positionen/Mengen (Ebene 1: Teilbeträge
 	 * möglich, nicht nur die ganze Rechnung auf einmal). Trinkgeld optional,
 	 * gehört zu diesem einen Kassiervorgang.
 	 */
@@ -892,7 +892,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 
 	/**
 	 * Auf-einen-Blick-Übersicht für die Tischliste (Ebene 1): offener Betrag
-	 * (Direktzugriff in den Zahldialog, Bassist-Vorbild) + Anzahl noch in
+	 * (Direktzugriff in den Zahldialog) + Anzahl noch in
 	 * Bearbeitung befindlicher Positionen je Tisch, für alle Tische auf einmal.
 	 */
 	app.get('/tables/overview', async (_request, reply) => {

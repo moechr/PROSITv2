@@ -417,8 +417,8 @@ export async function previewBonSettings(settings: Partial<BonSettings>): Promis
 }
 
 /**
- * Räume & Tische (Ebene 11) -- entspricht OrderSprinters "Raumplan"/
- * Bassists `seats`. Nutzt bewusst dieselben `Room`/`Table`-Formen wie
+ * Räume & Tische (Ebene 11) -- entspricht OrderSprinters "Raumplan".
+ * Nutzt bewusst dieselben `Room`/`Table`-Formen wie
  * `catalog.svelte.ts` (kein eigenes Admin-Objekt nötig, anders als bei
  * Produkten/Stationen) -- die Seite liest/zeigt direkt `catalog.rooms` und
  * ruft nach jeder Mutation `catalog.refreshCatalog()`, gleiches Muster wie

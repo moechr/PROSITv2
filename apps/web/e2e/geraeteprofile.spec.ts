@@ -19,7 +19,7 @@ test('Aufbaufenster öffnen und schließen', async ({ page, request }) => {
 	await request.post('http://localhost:3000/provisioning-window', { data: { minutes: 0 } });
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');
@@ -37,7 +37,7 @@ test('Ein Geräteprofil anlegen, wiederfinden, bearbeiten und löschen', async (
 	const hostname = `e2e-station-${Date.now()}`;
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');

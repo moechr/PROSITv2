@@ -80,7 +80,7 @@ async function bucheOffenePosition(request: APIRequestContext, tableId: string, 
 
 async function alsVerwaltung(page: Page) {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');

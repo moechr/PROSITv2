@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
 	// Desktop-Ansicht wäre der Effekt derselbe, nur schwerer im Screenshot zu erkennen.
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

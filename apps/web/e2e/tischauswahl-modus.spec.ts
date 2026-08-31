@@ -31,7 +31,7 @@ test.afterEach(async ({ request }) => {
 
 async function alsBedienungZurTischliste(page: import('@playwright/test').Page) {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
@@ -95,7 +95,7 @@ test('Der Schalter in der Verwaltung wirkt bis in die Bedienung durch', async ({
 	await setzeModus(request, 'liste');
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');

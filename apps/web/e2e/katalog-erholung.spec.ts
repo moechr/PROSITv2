@@ -27,7 +27,7 @@ test('Ohne Katalog sagt die Tischliste, was los ist -- statt ewig "Lädt…" zu 
 	for (const muster of BLOCKIERT) await page.route(muster, (route) => route.abort());
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
@@ -66,7 +66,7 @@ test('Ein hängender erster Abruf blockiert die Liste nicht dauerhaft', async ({
 	}
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
@@ -79,7 +79,7 @@ test('Der Knopf holt den Katalog sofort, ohne auf den nächsten Versuch zu warte
 	for (const muster of BLOCKIERT) await page.route(muster, (route) => route.abort());
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

@@ -60,7 +60,7 @@ test('Direktverkauf: Bon verkaufen, an der Ausgabestelle mit Prioritäts-Badge s
 	await setDirektverkauf(request, true);
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
@@ -124,7 +124,7 @@ test('Direktverkauf: "Abbrechen" während des Kassierens storniert wirklich -- k
 	await setDirektverkauf(request, true);
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
@@ -149,7 +149,7 @@ test('Direktverkauf: "Abbrechen" während des Kassierens storniert wirklich -- k
 	// bevor überhaupt Daten geladen sind (beim ersten Anlauf genau so
 	// hineingelaufen: der Test war grün, auch mit ausgebautem Fix).
 	const verlauf = (await request
-		.get(`${API_BASE}/waiters/Manuel/orders`)
+		.get(`${API_BASE}/waiters/Christoph/orders`)
 		.then((r) => r.json())) as { tableLabel: string; lines: { status: string }[] }[];
 	const bon = verlauf.find((o) => o.tableLabel === ticketLabel);
 	const offen = bon?.lines.filter((l) => l.status !== 'storniert') ?? [];
@@ -160,7 +160,7 @@ test('Direktverkauf: Kasse-Zugang ist unsichtbar, solange in der Verwaltung nich
 	await setDirektverkauf(request, false);
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

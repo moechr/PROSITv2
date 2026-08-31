@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
-	 * Schnellvorschläge fürs "erhalten"-Feld -- echte Scheinwerte (Bassist-
-	 * Vorbild S.23: dort eine eigene Barzahlungs-Ansicht mit Schein-Buttons).
+	 * Schnellvorschläge fürs "erhalten"-Feld -- echte Scheinwerte statt
+	 * gerundeter Beträge.
 	 * Ursprünglich nur in PaymentDialog.svelte, hierher extrahiert (hands-on
 	 * gemeldet, 2026-08-10: "die euro schein schnelltippeingabe soll auch in
 	 * die POS Kasse mit rein") -- unverändertes Verhalten, jetzt an beiden

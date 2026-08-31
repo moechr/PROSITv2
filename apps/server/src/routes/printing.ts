@@ -22,7 +22,7 @@ function sampleTicket(): TicketData {
 		note: 'extra scharf',
 		unitPrice: 6.5,
 		tableLabel: 'Tisch 7',
-		waiterName: 'Manuel',
+		waiterName: 'Christoph',
 		shortLineId: 'A3F2',
 		// "bestellt" ein paar Minuten vor "gedruckt", damit die Vorschau auch
 		// zeigt, dass beide Zeiten unterschiedlich sein können, nicht nur zwei

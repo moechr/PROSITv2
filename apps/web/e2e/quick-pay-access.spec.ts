@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 
 /**
- * Deckt die Übersicht in der Tischliste ab (Ebene 1, Bassist-Vorbild S.20):
+ * Deckt die Übersicht in der Tischliste ab (Ebene 1):
  * ein Tisch mit offenem Betrag ist in der Liste **erkennbar** -- ohne ihn
  * öffnen zu müssen.
  *
@@ -39,7 +39,7 @@ test('Tischliste: offener Betrag ist an der Zeile erkennbar, Zahldialog bleibt e
 	page
 }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

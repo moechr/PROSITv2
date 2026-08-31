@@ -38,7 +38,7 @@ test('Halte-Pause: die Fläche behält ihre Höhe, statt sofort zu schrumpfen', 
 		// eine zweite darunter steht, die nachrücken könnte.
 		const note = `pause-${Date.now()}`;
 		await page.goto('/');
-		await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+		await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 		await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 		await page.getByRole('button', { name: 'Einloggen' }).click();
 		await page.waitForURL('**/tables');

@@ -47,7 +47,7 @@ function rowNames(page: import('@playwright/test').Page) {
 
 test('Produkte innerhalb einer Kategorie: Auf/Ab verschieben und alphabetisch sortieren', async ({ page }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');

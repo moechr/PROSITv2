@@ -70,9 +70,9 @@ describe('immer ersetzt, unabhängig von der Einstellung', () => {
 
 describe('eigene Trennzeichen des Bons', () => {
 	it('macht aus dem Mittelpunkt einen Bindestrich statt eines Fragezeichens', () => {
-		// renderTicket.ts setzt "#A3F2 · Manuel" zusammen -- ohne eigene Regel
+		// renderTicket.ts setzt "#A3F2 · Christoph" zusammen -- ohne eigene Regel
 		// stünde ausgerechnet auf unserem eigenen Bon ein Fehlerzeichen.
-		expect(sanitizeForPrinter('#A3F2 · Manuel', ascii)).toBe('#A3F2 - Manuel');
-		expect(sanitizeForPrinter('#A3F2 · Manuel', cp1252)).toBe('#A3F2 - Manuel');
+		expect(sanitizeForPrinter('#A3F2 · Christoph', ascii)).toBe('#A3F2 - Christoph');
+		expect(sanitizeForPrinter('#A3F2 · Christoph', cp1252)).toBe('#A3F2 - Christoph');
 	});
 });

@@ -14,8 +14,7 @@
 	} from '$lib/admin/api';
 
 	/**
-	 * Personal-Verwaltung (Ebene 11) -- entspricht OrderSprinters "Benutzer"
-	 * und Bassists `users`.
+	 * Personal-Verwaltung (Ebene 11) -- entspricht OrderSprinters "Benutzer".
 	 *
 	 * Seit Migration 0031 auch die Zugriffssteuerung (hands-on gewünscht,
 	 * 2026-08-16): Je Person steht hier, welche Ansichten sie öffnen darf und

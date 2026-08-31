@@ -13,7 +13,7 @@ import { expect, test, type Page } from './fixtures';
 
 async function anmelden(page: Page, ansicht: 'Bedienung' | 'Ausgabestelle') {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: ansicht });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 }

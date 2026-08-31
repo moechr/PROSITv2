@@ -27,7 +27,7 @@ test.beforeEach(async ({ request }) => {
 
 test('Zahldialog fasst zwei getrennte Bestellungen desselben Artikels zu einer Zeile zusammen', async ({ page }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

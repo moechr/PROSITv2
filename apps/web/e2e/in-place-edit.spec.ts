@@ -19,7 +19,7 @@ const PRODUCT = 'Portion Pommes';
 
 test('Eine noch nicht freigegebene Position lässt sich in-place bearbeiten (Sonderwunsch)', async ({ page }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

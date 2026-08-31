@@ -1,8 +1,8 @@
 import { expect, test } from './fixtures';
 
 /**
- * Deckt den neuen Speisekarten-Teil der Verwaltung ab (Ebene 11, aus
- * OrderSprinter/Bassist-Abgleich): ein in der Verwaltung angelegtes Produkt
+ * Deckt den neuen Speisekarten-Teil der Verwaltung ab (Ebene 11, aus dem
+ * OrderSprinter-Abgleich): ein in der Verwaltung angelegtes Produkt
  * muss bis zur Bestellansicht der Bedienung durchschlagen, nicht nur in der
  * Verwaltung selbst sichtbar sein -- das ist der eigentliche Nachweis, dass
  * die neuen Schreib-Routen wirklich mit der schon bestehenden Leseseite
@@ -23,7 +23,7 @@ test.afterEach(async ({ request }) => {
 
 test('Verwaltung: neu angelegtes Produkt erscheint in der Bestellansicht der Bedienung', async ({ page }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');
@@ -62,7 +62,7 @@ test('Verwaltung: neu angelegtes Produkt erscheint in der Bestellansicht der Bed
 	await page.getByRole('button', { name: 'Abmelden' }).click();
 	await page.waitForURL((url) => url.pathname === '/');
 
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

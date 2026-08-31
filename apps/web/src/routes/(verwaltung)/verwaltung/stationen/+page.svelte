@@ -11,7 +11,7 @@
 	import { fetchStationLines } from '$lib/orderstate/api';
 
 	/**
-	 * Stationen-Stammdaten (Ebene 11) -- entspricht OrderSprinters/Bassists
+	 * Stationen-Stammdaten (Ebene 11) -- entspricht OrderSprinters
 	 * "Departments". Name, Bon-Druck und Änderungsfenster (Ebene 1/5:
 	 * release_delay_seconds, siehe 0005_release_delay_and_storno.sql). Die
 	 * Drucker-*Zuordnung* einer Station bleibt bewusst auf der bestehenden

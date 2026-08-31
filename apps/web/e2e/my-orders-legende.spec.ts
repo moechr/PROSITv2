@@ -10,7 +10,7 @@ import { expect, test } from './fixtures';
  * um "hier steht was an" zu signalisieren, zu wenig für einen Laien ohne
  * Erklärung.
  *
- * Eigene Person statt einer bestehenden (Andrea/Manuel): Der Verlauf ist auf
+ * Eigene Person statt einer bestehenden (Anna/Christoph): Der Verlauf ist auf
  * 50 Bestellungen gedeckelt (`GET /waiters/:name/orders`), und über viele
  * Sitzungen hinweg stehen für die üblichen Testpersonen weit mehr als 50
  * offene Positionen aus früheren Läufen. Eine neue Bestellung verdrängt dann

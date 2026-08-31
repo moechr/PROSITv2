@@ -1,4 +1,4 @@
--- Teilzahlung + Trinkgeld (Ebene 1, Bassist-Vorbild S.20-25): eine
+-- Teilzahlung + Trinkgeld (Ebene 1): eine
 -- order_line kann jetzt in mehreren Schritten bezahlt werden (verschiedene
 -- Gäste am selben Tisch), nicht mehr nur "ganz oder gar nicht".
 --

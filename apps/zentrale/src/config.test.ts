@@ -9,7 +9,7 @@ describe('Konfiguration der Zentrale', () => {
 		const config = parseConfig(
 			JSON.stringify({
 				systeme: [
-					{ id: 'a', name: 'Fest', url: 'http://10.0.0.5:3000/', token: 't', personName: 'Manuel' },
+					{ id: 'a', name: 'Fest', url: 'http://10.0.0.5:3000/', token: 't', personName: 'Christoph' },
 					{ id: 'b', name: 'Ohne Adresse' },
 					{ name: 'Ohne Kennung', url: 'http://x' }
 				]

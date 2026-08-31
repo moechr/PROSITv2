@@ -28,7 +28,7 @@ test('Ohne Netz öffnet die Verwaltung sofort -- kein Netzaufruf blockiert mehr 
 	page,
 	context
 }) => {
-	await alsBedienungAnmelden(page); // Manuel: Rolle 'admin', alle vier Ansichten erlaubt.
+	await alsBedienungAnmelden(page); // Christoph: Rolle 'admin', alle vier Ansichten erlaubt.
 	await warteAufServiceWorker(page);
 
 	await context.setOffline(true);
@@ -55,9 +55,9 @@ test('Ohne Netz bleibt eine Person ohne Verwaltungsrechte ausgesperrt -- lokal e
 	page,
 	context
 }) => {
-	// Andrea darf laut Personalverwaltung nur "Bedienung" -- auch das steht
+	// Anna darf laut Personalverwaltung nur "Bedienung" -- auch das steht
 	// bereits lokal, ganz ohne Netzaufruf zur Prüfzeit.
-	await alsBedienungAnmelden(page, 'Andrea');
+	await alsBedienungAnmelden(page, 'Anna');
 	await warteAufServiceWorker(page);
 
 	await context.setOffline(true);

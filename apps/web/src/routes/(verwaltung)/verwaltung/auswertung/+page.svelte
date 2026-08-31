@@ -14,7 +14,7 @@
 	 * Zahlen werden serverseitig bei jedem Aufruf frisch berechnet
 	 * (reports/buildReportSummary.ts). Deckt die genannten Kennzahlen mit
 	 * fertigen Tabellen ab; ein CSV-Rohdatenexport (eine Zeile pro
-	 * Bestellposition, Bassist-Vorbild Kapitel 7) fängt alles auf, was hier
+	 * Bestellposition) fängt alles auf, was hier
 	 * nicht vorgefertigt dargestellt ist.
 	 */
 	let summary = $state<ReportSummary | null>(null);

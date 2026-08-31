@@ -36,7 +36,7 @@ test('Bestellung erscheint per SSE fast live an der Station, nicht erst nach dem
 }) => {
 	const waiterCtx = await browser.newContext();
 	const waiter = await waiterCtx.newPage();
-	await loginAsBedienung(waiter, 'Manuel');
+	await loginAsBedienung(waiter, 'Christoph');
 	await waiter.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await waiter.waitForURL(/\/tables\/.+/);
 
@@ -101,7 +101,7 @@ test('Bestellung erscheint per SSE fast live an der Station, nicht erst nach dem
 });
 
 test('Warenkorb-Entwurf und Kellnername überleben einen Reload', async ({ page }) => {
-	await loginAsBedienung(page, 'Christian');
+	await loginAsBedienung(page, 'Hermine');
 	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 
@@ -123,7 +123,7 @@ test('Warenkorb-Entwurf und Kellnername überleben einen Reload', async ({ page 
 	await page.getByRole('button', { name: 'Bestellung senden' }).click();
 	await page.getByRole('button', { name: /Status öffnen/ }).click();
 	// .first(): wiederholte Testläufe häufen an Stammtisch mehrere
-	// Christian-Bestellungen an, hier reicht der Nachweis, dass mindestens
+	// Hermine-Bestellungen an, hier reicht der Nachweis, dass mindestens
 	// eine mit dem persistierten Namen erscheint.
-	await expect(page.getByText('Christian').first()).toBeVisible();
+	await expect(page.getByText('Hermine').first()).toBeVisible();
 });

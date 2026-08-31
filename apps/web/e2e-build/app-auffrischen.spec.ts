@@ -126,7 +126,7 @@ test('Noch nicht zugestellte Bestellungen überstehen einen Neustart der App', a
 					.catch(() => null),
 			{ timeout: 30000 }
 		)
-		.toEqual({ angemeldet: 'Manuel', geraeteId: expect.any(String) });
+		.toEqual({ angemeldet: 'Christoph', geraeteId: expect.any(String) });
 
 	await expect(page.getByText('wird gesendet')).toBeVisible({ timeout: 20000 });
 });

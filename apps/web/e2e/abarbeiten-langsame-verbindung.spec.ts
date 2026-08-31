@@ -32,7 +32,7 @@ test('Abgearbeitete Position bleibt verschwunden, auch wenn die Verbindung langs
 	const note = `langsam-${Date.now()}`;
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

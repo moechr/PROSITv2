@@ -14,7 +14,7 @@ test('Abgeschickte Bestellung erscheint im Verlauf von "Meine Bestellungen" und 
 	page
 }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Andrea' });
+	await page.getByLabel('Personal').selectOption({ label: 'Anna' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

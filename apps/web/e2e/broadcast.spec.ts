@@ -22,7 +22,7 @@ test('Broadcast-Nachricht kommt auf einem zweiten Gerät an und markiert sich do
 
 	const senderCtx = await browser.newContext();
 	const sender = await senderCtx.newPage();
-	await loginAsBedienung(sender, 'Manuel');
+	await loginAsBedienung(sender, 'Christoph');
 
 	await sender.getByRole('button', { name: 'Menü' }).click();
 	// `.messages-entry` statt eines Rollen-/Namens-Locators (hands-on-Regression
@@ -41,7 +41,7 @@ test('Broadcast-Nachricht kommt auf einem zweiten Gerät an und markiert sich do
 	// markieren, ohne dass irgendetwas manuell aktualisiert wird.
 	const receiverCtx = await browser.newContext();
 	const receiver = await receiverCtx.newPage();
-	await loginAsBedienung(receiver, 'Christian');
+	await loginAsBedienung(receiver, 'Hermine');
 
 	const menuButton = receiver.getByRole('button', { name: 'Menü' });
 	await expect(menuButton.locator('.unread-dot')).toBeVisible({ timeout: 10000 });
@@ -51,11 +51,11 @@ test('Broadcast-Nachricht kommt auf einem zweiten Gerät an und markiert sich do
 	await expect(messagesEntry.locator('.unread-badge')).toBeVisible();
 	await messagesEntry.click();
 	// Der Dev-Fest-Seed sammelt über wiederholte Testläufe weitere
-	// "Manuel"-Nachrichten an -- auf die konkrete, eindeutige Nachricht
+	// "Christoph"-Nachrichten an -- auf die konkrete, eindeutige Nachricht
 	// scopen statt global nach dem Absendernamen zu suchen.
 	const ownMessage = receiver.locator('.message', { hasText: message });
 	await expect(ownMessage).toBeVisible();
-	await expect(ownMessage.locator('.sender')).toHaveText('Manuel');
+	await expect(ownMessage.locator('.sender')).toHaveText('Christoph');
 	await receiver.getByRole('button', { name: 'Nachrichten schließen' }).click();
 
 	// Inbox war offen -> als gelesen markiert, der Punkt auf dem Menü-Icon

@@ -62,7 +62,7 @@ test.afterEach(async ({ request }) => {
 
 test('Tischliste: Badge zeigt Anzahl noch offener Positionen, verschwindet sobald fertig', async ({ page, request }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	// Die Übersicht wird asynchron nachgeladen (fetchTableOverview) -- ohne
 	// hierauf zu warten, kann die Baseline-Messung fälschlich 0 lesen (noch

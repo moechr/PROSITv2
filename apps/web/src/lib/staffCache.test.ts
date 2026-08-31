@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { cacheStaff, loadCachedStaff } from './staffCache';
 import type { AdminStaff } from './admin/api';
 
-const MANUEL: AdminStaff = { id: 'a', name: 'Manuel', role: 'kellner', allowedViews: ['bedienung'], pinSet: false };
+const MANUEL: AdminStaff = { id: 'a', name: 'Christoph', role: 'kellner', allowedViews: ['bedienung'], pinSet: false };
 const HEINO: AdminStaff = { id: 'b', name: 'Heino', role: 'station', allowedViews: ['bedienung'], pinSet: true };
 
 describe('Personal-Zwischenspeicher', () => {
@@ -15,7 +15,7 @@ describe('Personal-Zwischenspeicher', () => {
 	it('behält Namen und Rolle über einen Neustart hinweg', () => {
 		cacheStaff([MANUEL, HEINO]);
 		const gelesen = loadCachedStaff();
-		expect(gelesen.map((p) => p.name)).toEqual(['Manuel', 'Heino']);
+		expect(gelesen.map((p) => p.name)).toEqual(['Christoph', 'Heino']);
 		expect(gelesen[1].role).toBe('station');
 	});
 
@@ -42,7 +42,7 @@ describe('Personal-Zwischenspeicher', () => {
 
 	it('wirft unbrauchbare Einträge einer sonst gültigen Liste weg', () => {
 		localStorage.setItem('prosit-staff-cache', JSON.stringify([MANUEL, null, { name: 'ohne id' }]));
-		expect(loadCachedStaff().map((p) => p.name)).toEqual(['Manuel']);
+		expect(loadCachedStaff().map((p) => p.name)).toEqual(['Christoph']);
 	});
 
 	it('wirft einen Eintrag von VOR Migration 0031 ohne `allowedViews` weg, statt die Anmeldung abstürzen zu lassen', () => {

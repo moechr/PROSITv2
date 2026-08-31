@@ -22,7 +22,7 @@ test('Navigation zu einer in dieser Sitzung noch nie besuchten Route funktionier
 	page,
 	context
 }) => {
-	await loginAsBedienung(page, 'Manuel');
+	await loginAsBedienung(page, 'Christoph');
 	// Bewusst NICHT vorher Tisch oder "Meine Bestellungen" geöffnet -- genau
 	// der gemeldete Fall. root +layout.svelte lädt den Routen-Code beider
 	// Ziele per preloadCode() schon beim App-Start vor, unabhängig davon,
@@ -47,7 +47,7 @@ test('Bestellung bleibt während eines WLAN-Abbruchs sendbar (Outbox) und wird n
 	page,
 	context
 }) => {
-	await loginAsBedienung(page, 'Manuel');
+	await loginAsBedienung(page, 'Christoph');
 	await page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) }).click();
 	await page.waitForURL(/\/tables\/.+/);
 	await page.waitForTimeout(300);
@@ -79,7 +79,7 @@ test('Verbindungs-Warnung erscheint auch dann, wenn navigator.onLine fälschlich
 	// nicht erreichbar). Nachgebildet, indem gezielt nur /events blockiert
 	// wird, ohne den Rest des Netzwerks anzufassen -- navigator.onLine bleibt
 	// dabei unberührt, die SSE-Verbindung bricht trotzdem weg.
-	await loginAsBedienung(page, 'Manuel');
+	await loginAsBedienung(page, 'Christoph');
 
 	const onLineBeforeBlock = await page.evaluate(() => navigator.onLine);
 	expect(onLineBeforeBlock).toBe(true);

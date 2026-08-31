@@ -98,7 +98,7 @@ test.afterEach(async ({ request }) => {
 
 async function buyAtPosKasse(page: import('@playwright/test').Page, products: string[]) {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
@@ -118,7 +118,7 @@ async function buyAtPosKasse(page: import('@playwright/test').Page, products: st
 
 async function openQueue(page: import('@playwright/test').Page, instanceName: string) {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');

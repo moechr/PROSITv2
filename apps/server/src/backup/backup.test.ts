@@ -61,7 +61,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 
 		await pool.query('insert into staff (event_id, name, role, allowed_views) values ($1, $2, $3, $4)', [
 			eventId,
-			'Manuel',
+			'Christoph',
 			'kellner',
 			['bedienung', 'verwaltung']
 		]);
@@ -106,7 +106,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 		// Der PIN gehört bewusst NICHT ins Profil (Migration 0031): Ein
 		// Zugriffsgeheimnis hat in einer Datei nichts verloren, die
 		// weitergereicht und für Folgefeste geklont wird.
-		expect(p.staff).toEqual([{ name: 'Manuel', role: 'kellner', allowedViews: ['bedienung', 'verwaltung'] }]);
+		expect(p.staff).toEqual([{ name: 'Christoph', role: 'kellner', allowedViews: ['bedienung', 'verwaltung'] }]);
 		expect(p.bonSettings).toEqual({
 			headerText: 'Vereinsfest',
 			footerText: 'Danke!',

@@ -52,7 +52,7 @@ test('Aus einer zusammengefassten Position gezielt einzelne Einheiten stornieren
 	await legeProduktAn(request, produkt);
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

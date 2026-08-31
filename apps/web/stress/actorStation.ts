@@ -30,7 +30,7 @@ export async function runStationLoop({ id, page, context, target, isStopped }: A
 	// auf der Login-Seite ist nur ein Startpunkt-Vorschlag, kein Zugriffsschutz.
 	setActorState(id, 'startet');
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables', { timeout: 15000 });

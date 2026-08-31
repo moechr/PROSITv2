@@ -322,7 +322,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 	});
 
 	// ── Räume & Tische (Ebene 11) ────────────────────────────────────────
-	// Entspricht OrderSprinters "Raumplan"/Bassists `seats`. `PATCH
+	// Entspricht OrderSprinters "Raumplan". `PATCH
 	// /tables/:tableId/billing-mode` (weiter unten) bleibt unverändert und
 	// weiterhin der einzige Weg, den Abrechnungsmodus umzuschalten -- hier nur
 	// Stammdaten (Label/Tischnummer/Raum-Zuordnung).
@@ -617,7 +617,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 	});
 
 	/**
-	 * Speisekarten-Verwaltung (Ebene 11, aus OrderSprinter/Bassist-Abgleich):
+	 * Speisekarten-Verwaltung (Ebene 11, aus dem OrderSprinter-Abgleich):
 	 * Produkte waren bisher nur über `db/seed.ts` anlegbar. `stationId` ist
 	 * hier bewusst ein einzelnes Feld (nicht die volle m:n-Möglichkeit aus
 	 * `product_stations`) -- dieselbe Vereinfachung, die `catalog.svelte.ts`

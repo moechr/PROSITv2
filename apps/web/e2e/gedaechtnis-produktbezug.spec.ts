@@ -18,7 +18,7 @@ const PRODUCT_B = 'Radler 0,5l';
 
 test('Sonderwunsch-Gedächtnis schlägt eigene Einträge zuerst vor, danach die aus anderen Produkten', async ({ page }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

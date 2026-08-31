@@ -3,7 +3,7 @@ import { issueToken, verifyToken } from './token.js';
 
 const claims = {
 	staffId: '11111111-1111-1111-1111-111111111111',
-	name: 'Manuel',
+	name: 'Christoph',
 	role: 'kellner' as const,
 	allowedViews: ['bedienung'],
 	tokenVersion: 0
@@ -15,7 +15,7 @@ describe('issueToken/verifyToken', () => {
 		const payload = verifyToken(token);
 		expect(payload).not.toBeNull();
 		expect(payload?.staffId).toBe(claims.staffId);
-		expect(payload?.name).toBe('Manuel');
+		expect(payload?.name).toBe('Christoph');
 		expect(payload?.role).toBe('kellner');
 		expect(payload?.allowedViews).toEqual(['bedienung']);
 	});

@@ -86,10 +86,9 @@ export async function getTableBill(client: PoolClient, tableId: string): Promise
 }
 
 /**
- * Kassiert eine konkrete Auswahl an Positionen/Mengen (Ebene 1, Bassist-
- * Vorbild S.20-25: "Teilbetrag" antippen statt immer nur die ganze
- * Rechnung). Jede Auswahl wird gegen die aktuell wirklich offene Menge
- * geprüft und per-Zeile gesperrt (`for update of ol`), bevor irgendetwas
+ * Kassiert eine konkrete Auswahl an Positionen/Mengen (Ebene 1: "Teilbetrag"
+ * antippen statt immer nur die ganze Rechnung). Jede Auswahl wird gegen die
+ * aktuell wirklich offene Menge geprüft und per-Zeile gesperrt (`for update of ol`), bevor irgendetwas
  * geschrieben wird -- zwei gleichzeitige Kassiervorgänge auf dieselbe Zeile
  * (zwei Geräte, ein hastiger Doppel-Tap) können sich so nie gegenseitig
  * überbuchen. Trinkgeld hängt am gesamten Vorgang, nicht an einer Zeile.
@@ -195,7 +194,7 @@ export interface TableOverview {
 
 /**
  * Auf-einen-Blick-Übersicht je Tisch für die Tischliste (Ebene 1): offener
- * Betrag (Direktzugriff aus dem Sitzplan, Bassist-Vorbild) und Anzahl noch
+ * Betrag (Direktzugriff aus dem Sitzplan) und Anzahl noch
  * in Bearbeitung befindlicher Positionen, in einer Abfrage statt zwei --
  * beide Kennzahlen sind unabhängig voneinander (eine Sofortabrechnung kann
  * z. B. schon bezahlt, aber noch nicht fertig sein).

@@ -32,7 +32,7 @@ test('Der offene Warenkorb sperrt das Scrollen dahinter -- und gibt es danach wi
 	// Schmal genug, dass die Produktliste sicher über den Bildschirm hinausgeht.
 	await page.setViewportSize({ width: 390, height: 700 });
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

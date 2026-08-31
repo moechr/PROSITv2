@@ -1,8 +1,8 @@
 import { expect, test } from './fixtures';
 
 /**
- * Deckt die Bestätigungsrückfrage vor dem Kassieren ab (Ebene 11, Bassist-
- * Vorbild `payment.confirm`, hands-on gemeldet 2026-08-08: "was ist mit dem
+ * Deckt die Bestätigungsrückfrage vor dem Kassieren ab (Ebene 11,
+ * hands-on gemeldet 2026-08-08: "was ist mit dem
  * bestätigen vor Barzahlung gemeint? baue es einfach mal ein.") -- eine
  * globale Event-Einstellung (`events.confirm_before_payment`), zeigt vor
  * "Als bezahlt markieren" ein eigenes In-App-Popup mit dem Betrag (bis
@@ -35,7 +35,7 @@ test.afterEach(async ({ request }) => {
 
 test('Zahldialog: Rückfrage vor dem Kassieren -- Abbrechen bucht nichts, Bestätigen schon', async ({ page }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

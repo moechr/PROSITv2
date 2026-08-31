@@ -1,18 +1,16 @@
 import type { Pool } from 'pg';
 
 /**
- * Rohdaten-Export als CSV, eine Zeile pro Bestellposition (Ebene 11,
- * Bassist-Vorbild Kapitel 7: genau dasselbe Prinzip -- "was die
- * vorgefertigten Auswertungen (buildReportSummary.ts) nicht abdecken,
- * deckt diese Datei ab", zum freien Weiterrechnen in Excel/Calc). Semikolon
- * als Trennzeichen + UTF-8-BOM, damit Excel die Datei ohne den manuellen
- * "Aus Text/CSV importieren"-Umweg direkt mit korrekten Umlauten öffnet
- * (Bassist-Manual warnt an genau dieser Stelle vor dem Gegenteil).
+ * Rohdaten-Export als CSV, eine Zeile pro Bestellposition (Ebene 11):
+ * "was die vorgefertigten Auswertungen (buildReportSummary.ts) nicht
+ * abdecken, deckt diese Datei ab", zum freien Weiterrechnen in Excel/Calc.
+ * Semikolon als Trennzeichen + UTF-8-BOM, damit Excel die Datei ohne den
+ * manuellen "Aus Text/CSV importieren"-Umweg direkt mit korrekten Umlauten
+ * öffnet.
  *
  * PROSIT unterscheidet bewusst nicht bar/Karte (siehe docs/architecture.md,
- * "keine Zahlungsarten-Matrix") -- anders als Bassists ZAHLUNGSART-Spalte
- * gibt es hier keine entsprechende Spalte, nur OB/wann/von wem bezahlt
- * wurde.
+ * "keine Zahlungsarten-Matrix") -- es gibt hier keine eigene
+ * Zahlungsarten-Spalte, nur OB/wann/von wem bezahlt wurde.
  */
 
 interface CsvRow {
@@ -63,7 +61,7 @@ function csvField(value: string | number | null | undefined): string {
 	return text;
 }
 
-/** ISO-8601 wie im Bassist-Vorbild -- Excel erkennt das direkt als Datum/Uhrzeit, keine Umrechnung nötig. */
+/** ISO-8601 -- Excel erkennt das direkt als Datum/Uhrzeit, keine Umrechnung nötig. */
 function isoOrEmpty(date: Date | null): string {
 	return date ? date.toISOString() : '';
 }

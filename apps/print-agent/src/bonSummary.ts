@@ -29,7 +29,7 @@ export interface BonSummary {
 
 export function parseBon(preview: string): BonSummary {
 	const bold = [...preview.matchAll(BOLD)].map((m) => m[1].trim()).filter(Boolean);
-	// "#A3F2 · Manuel" -- Kennung und Bedienung stehen in einer Zeile.
+	// "#A3F2 · Christoph" -- Kennung und Bedienung stehen in einer Zeile.
 	const idLine = /#([0-9A-Za-z]{3,8})(?:\s*·\s*(.+?))?\s*$/m.exec(preview);
 	return {
 		ticket: bold[0] ?? null,

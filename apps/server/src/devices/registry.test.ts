@@ -11,10 +11,10 @@ describe('Geräte-Register', () => {
 	beforeEach(() => deviceRegistry.leeren());
 
 	it('führt ein verbundenes Gerät mit Rolle und Namen', () => {
-		deviceRegistry.verbinde(verbindung(), { id: 'tablet-1', name: 'Manuel', rolle: 'bedienung' });
+		deviceRegistry.verbinde(verbindung(), { id: 'tablet-1', name: 'Christoph', rolle: 'bedienung' });
 		const [geraet] = deviceRegistry.liste();
 		expect(geraet.id).toBe('tablet-1');
-		expect(geraet.name).toBe('Manuel');
+		expect(geraet.name).toBe('Christoph');
 		expect(geraet.rolle).toBe('bedienung');
 		expect(geraet.online).toBe(true);
 	});
@@ -23,8 +23,8 @@ describe('Geräte-Register', () => {
 		// Sonst stünde ein zweiter Tab in der Übersicht wie ein zweites Tablet.
 		const a = verbindung();
 		const b = verbindung();
-		deviceRegistry.verbinde(a, { id: 'tablet-1', name: 'Manuel', rolle: 'bedienung' });
-		deviceRegistry.verbinde(b, { id: 'tablet-1', name: 'Manuel', rolle: 'bedienung' });
+		deviceRegistry.verbinde(a, { id: 'tablet-1', name: 'Christoph', rolle: 'bedienung' });
+		deviceRegistry.verbinde(b, { id: 'tablet-1', name: 'Christoph', rolle: 'bedienung' });
 		expect(deviceRegistry.liste()).toHaveLength(1);
 		expect(deviceRegistry.liste()[0].verbindungen).toBe(2);
 	});

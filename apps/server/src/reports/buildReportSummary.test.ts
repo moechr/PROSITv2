@@ -54,7 +54,7 @@ describe.skipIf(!process.env.DATABASE_URL)('buildReportSummary', () => {
 			orderId,
 			eventId,
 			tableId,
-			'Manuel'
+			'Christoph'
 		]);
 		const lineIdPaid = '00000000-0000-0000-0000-000000000002';
 		const lineIdOpen = '00000000-0000-0000-0000-000000000003';
@@ -72,7 +72,7 @@ describe.skipIf(!process.env.DATABASE_URL)('buildReportSummary', () => {
 		const paymentId = (
 			await pool.query<{ id: string }>(
 				'insert into payments (table_id, amount, tip_amount, waiter_name) values ($1, $2, $3, $4) returning id',
-				[tableId, 12, 1.5, 'Manuel']
+				[tableId, 12, 1.5, 'Christoph']
 			)
 		).rows[0].id;
 		// Bezahlte Menge über beide Zeilen hinweg: 2 (ganz) + 1 (halb) = 3 Einheiten à 4€ = 12€, passt zum Zahlungsbetrag oben.
@@ -97,7 +97,7 @@ describe.skipIf(!process.env.DATABASE_URL)('buildReportSummary', () => {
 			{ productId, productName: 'Bier 0,5l', categoryName: 'Getränke', qty: 4 }
 		]);
 
-		expect(summary.cashierTotals).toEqual([{ waiterName: 'Manuel', amount: 12, tipAmount: 1.5, paymentCount: 1 }]);
+		expect(summary.cashierTotals).toEqual([{ waiterName: 'Christoph', amount: 12, tipAmount: 1.5, paymentCount: 1 }]);
 
 		expect(summary.throughput).toEqual([{ productId, productName: 'Bier 0,5l', stationName: 'Theke', avgPrepSeconds: 42 }]);
 
@@ -122,7 +122,7 @@ describe.skipIf(!process.env.DATABASE_URL)('buildReportSummary', () => {
 		await pool.query(
 			`insert into orders (id, event_id, table_id, waiter_name, created_at)
 			 values ($1, $2, $3, $4, now() - interval '10 minutes')`,
-			[orderId, eventId, tableId, 'Manuel']
+			[orderId, eventId, tableId, 'Christoph']
 		);
 		// Vorhersage 300s (5 Min), tatsächlich 600s (10 Min) -- bestellt vor 10
 		// Minuten, gerade eben fertig geworden. Abweichung: 300s.

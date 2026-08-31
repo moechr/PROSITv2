@@ -19,7 +19,7 @@ test('Sicherung: Export lädt eine gültige Konfigurationsdatei herunter, Import
 	page
 }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');
@@ -70,7 +70,7 @@ test('Sicherung: Export lädt eine gültige Konfigurationsdatei herunter, Import
  */
 test('Sicherung: vollständige DB-Sicherung zeigt eine klare Fehlermeldung, wenn pg_dump auf dem Server fehlt', async ({ page }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');
@@ -96,7 +96,7 @@ test('Sicherung: Datenbank-Wiederherstellung wird bei bestehender Bestellhistori
 	page
 }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');
@@ -127,7 +127,7 @@ test('Sicherung: Datenbank-Wiederherstellung wird bei bestehender Bestellhistori
  */
 test('Sicherung: Transaktionsprotokoll enthält eine Zeile für eine tatsächlich aufgegebene Bestellung', async ({ page }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
@@ -140,7 +140,7 @@ test('Sicherung: Transaktionsprotokoll enthält eine Zeile für eine tatsächlic
 	await expect(page.getByRole('button', { name: 'Warenkorb' })).not.toHaveText(/[1-9]/, { timeout: 15000 });
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');
@@ -171,7 +171,7 @@ test('Sicherung: Transaktionsprotokoll enthält eine Zeile für eine tatsächlic
  */
 test('Sicherung: Server-Log lädt eine nichtleere Datei mit echten Log-Zeilen', async ({ page }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');

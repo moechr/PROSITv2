@@ -25,7 +25,7 @@ test.beforeEach(async ({ request }) => {
 
 test('Auswertung: eine bezahlte Bestellung taucht in Mengen/Erlös/Kasseneingängen auf', async ({ page }) => {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
@@ -58,7 +58,7 @@ test('Auswertung: eine bezahlte Bestellung taucht in Mengen/Erlös/Kasseneingän
 	await expect(mengenSection.getByRole('row', { name: new RegExp(PRODUCT) })).toBeVisible({ timeout: 10000 });
 
 	const kasseSection = page.locator('section', { has: page.getByRole('heading', { name: 'Kasseneingänge pro Bedienung', exact: true }) });
-	await expect(kasseSection.getByRole('row', { name: /Manuel/ })).toBeVisible();
+	await expect(kasseSection.getByRole('row', { name: /Christoph/ })).toBeVisible();
 
 	// Erlös pro Produkt steckt hinter <details> -- erst aufklappen.
 	const erloesSection = page.locator('section', { has: page.getByRole('heading', { name: 'Erlöse', exact: true }) });

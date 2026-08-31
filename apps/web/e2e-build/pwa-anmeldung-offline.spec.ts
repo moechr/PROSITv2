@@ -22,20 +22,20 @@ test('Anmeldebildschirm zeigt das Personal auch beim Neustart ohne Netz -- ohne 
 	await page.goto('/');
 	await warteAufServiceWorker(page);
 	// Einmal online gesehen -- ab jetzt muss die Liste lokal vorliegen.
-	await expect(page.getByLabel('Personal')).toContainText('Manuel', { timeout: 15_000 });
+	await expect(page.getByLabel('Personal')).toContainText('Christoph', { timeout: 15_000 });
 
 	await context.setOffline(true);
 	await page.reload({ waitUntil: 'domcontentloaded' });
 
 	// Der springende Punkt: die Namen stehen da, und zwar zügig. Ohne
 	// Zeitgrenze im Netzaufruf blieb hier dauerhaft "Lädt…" stehen.
-	await expect(page.getByLabel('Personal')).toContainText('Manuel', { timeout: 15_000 });
+	await expect(page.getByLabel('Personal')).toContainText('Christoph', { timeout: 15_000 });
 	await expect(page.getByText('Lädt…')).toHaveCount(0);
 	// Und die App sagt ehrlich, woher die Liste kommt.
 	await expect(page.getByText('Ohne Verbindung -- zuletzt bekannte Liste.')).toBeVisible();
 
 	// Und man kommt damit auch wirklich weiter, nicht nur bis zur Anzeige.
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

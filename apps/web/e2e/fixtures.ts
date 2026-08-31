@@ -29,7 +29,7 @@ export type { APIRequestContext, Dialog, Page } from '@playwright/test';
 const API_BASE = 'http://localhost:3000';
 
 /** Holt ein echtes Token -- derselbe Weg, den auch die Anmeldeseite geht. */
-async function holeToken(staffName = 'Manuel'): Promise<string> {
+async function holeToken(staffName = 'Christoph'): Promise<string> {
 	const ctx = await playwrightRequest.newContext();
 	try {
 		const { staff } = await ctx.get(`${API_BASE}/staff`).then((r) => r.json());

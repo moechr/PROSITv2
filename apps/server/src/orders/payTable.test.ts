@@ -135,7 +135,7 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 				tableId,
 				lineIds.map((lineId) => ({ lineId, qty: 1 })),
 				1.5,
-				'Manuel'
+				'Christoph'
 			);
 			await client.query('commit');
 			expect(result.amount).toBe(10);
@@ -157,7 +157,7 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 		expect(paymentRows).toHaveLength(1);
 		expect(Number(paymentRows[0].amount)).toBe(10);
 		expect(Number(paymentRows[0].tip_amount)).toBe(1.5);
-		expect(paymentRows[0].waiter_name).toBe('Manuel');
+		expect(paymentRows[0].waiter_name).toBe('Christoph');
 
 		// Zweiter Kassiervorgang mit derselben Zeile (voll bezahlt): nicht mehr genug offene Menge -> Ablehnung.
 		const client2 = await pool.connect();

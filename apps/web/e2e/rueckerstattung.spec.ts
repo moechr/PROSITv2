@@ -35,13 +35,13 @@ async function bezahlteUndStornierteZeile(request: APIRequestContext): Promise<{
 		data: {
 			id: crypto.randomUUID(),
 			tableId,
-			waiterName: 'Manuel',
+			waiterName: 'Christoph',
 			lines: [{ id: lineId, productId: produkt.id, name: produkt.name, price: produkt.price, qty: 1 }]
 		}
 	});
 
 	const bezahlt = await request.post(`${API_BASE}/tables/${tableId}/pay`, {
-		data: { lines: [{ lineId, qty: 1 }], waiterName: 'Manuel' }
+		data: { lines: [{ lineId, qty: 1 }], waiterName: 'Christoph' }
 	});
 	expect(bezahlt.ok(), await bezahlt.text()).toBe(true);
 
@@ -54,7 +54,7 @@ async function bezahlteUndStornierteZeile(request: APIRequestContext): Promise<{
 test('Der Server nennt zu einer stornierten, bereits bezahlten Position den Rückgabebetrag', async ({ request }) => {
 	const { lineId, preis } = await bezahlteUndStornierteZeile(request);
 
-	const bestellungen = await request.get(`${API_BASE}/waiters/Manuel/orders`).then((r) => r.json());
+	const bestellungen = await request.get(`${API_BASE}/waiters/Christoph/orders`).then((r) => r.json());
 	const zeile = (bestellungen as { lines: { lineId: string; status: string; paidAmount?: number }[] }[])
 		.flatMap((o) => o.lines)
 		.find((l) => l.lineId === lineId);
@@ -69,7 +69,7 @@ test('Meine Bestellungen führt die offene Rückgabe mit Betrag und lässt sie a
 	const { preis } = await bezahlteUndStornierteZeile(request);
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

@@ -27,7 +27,7 @@ test('Insgesamt herzustellen: mehrfaches "1×" bei langsamer Verbindung trifft j
 }) => {
 	// Genug Einheiten anlegen, damit mehrfaches Tippen überhaupt möglich ist.
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

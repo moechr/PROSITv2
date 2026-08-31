@@ -71,7 +71,7 @@ async function bestelleUndLassEsAusgehen(
 	produktName: string
 ) {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
@@ -105,7 +105,7 @@ interface WaiterOrder {
 }
 
 async function bestellungenVon(request: APIRequestContext): Promise<WaiterOrder[]> {
-	return request.get(`${API_BASE}/waiters/Manuel/orders`).then((r) => r.json());
+	return request.get(`${API_BASE}/waiters/Christoph/orders`).then((r) => r.json());
 }
 
 test('Ausverkauft: Ersatz landet in DERSELBEN Bestellung, nicht in einer zweiten', async ({ page, request }) => {

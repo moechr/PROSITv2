@@ -18,7 +18,7 @@ function line(overrides: Partial<ServerLine> = {}): ServerLine {
 }
 
 function order(lines: ServerLine[]): ServerOrder {
-	return { id: 'o1', tableId: 't1', tableLabel: 'Tisch 1', waiterName: 'Manuel', createdAt: Date.now(), lines };
+	return { id: 'o1', tableId: 't1', tableLabel: 'Tisch 1', waiterName: 'Christoph', createdAt: Date.now(), lines };
 }
 
 describe('offeneZubereitung', () => {

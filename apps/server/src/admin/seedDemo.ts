@@ -64,16 +64,16 @@ export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ ev
 	// funktioniert also auch so, aber drei Demo-Personen sind der
 	// realistischere Startzustand). Namen bewusst identisch zur alten
 	// $lib/data/mock.ts-Fixture, auf die die ganze e2e-Suite ohnehin schon
-	// verweist (Manuel/Christian in mehreren Specs).
+	// verweist (Christoph/Hermine in mehreren Specs).
 	await pool.query(
 		// Rechte gleich mitgeben (Migration 0031): Ohne sie greift die
 		// Vorgabe 'bedienung', und niemand käme an Ausgabe oder Verwaltung.
-		// Manuel deckt alles ab (die e2e-Suite meldet sich als er in jeder
+		// Christoph deckt alles ab (die e2e-Suite meldet sich als er in jeder
 		// Ansicht an), die anderen bekommen einen realistischen Zuschnitt.
 		`insert into staff (event_id, name, role, allowed_views) values
-			($1, 'Manuel', 'admin', array['bedienung','kasse','station','verwaltung']),
-			($1, 'Christian', 'kellner', array['bedienung','kasse']),
-			($1, 'Andrea', 'kellner', array['bedienung'])`,
+			($1, 'Christoph', 'admin', array['bedienung','kasse','station','verwaltung']),
+			($1, 'Hermine', 'kellner', array['bedienung','kasse']),
+			($1, 'Anna', 'kellner', array['bedienung'])`,
 		[event.id]
 	);
 

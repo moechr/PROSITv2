@@ -41,7 +41,7 @@ async function frischerTisch(request: APIRequestContext): Promise<{ id: string; 
 /** Bestellt, bezahlt und öffnet die Statusansicht. */
 async function bestellenUndBezahlen(page: Page, tableNumber: number) {
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

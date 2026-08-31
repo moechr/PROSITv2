@@ -5,8 +5,8 @@
 	import { fetchEvent, saveEvent, type AdminEvent } from '$lib/admin/api';
 
 	/**
-	 * Event-Profil (Ebene 11) -- entspricht Bassists `info`/Betriebs-
-	 * einstellungen, bewusst minimal gehalten (kein Kassenbon-Impressum-Feld
+	 * Event-Profil (Ebene 11) -- die Betriebseinstellungen des Fests,
+	 * bewusst minimal gehalten (kein Kassenbon-Impressum-Feld
 	 * nötig, das deckt bon_settings/bon.ts bereits frei ab). Ein deployter
 	 * Server bedient genau ein laufendes Fest, deshalb kein Auswahl-Dropdown,
 	 * nur ein einzelnes Formular für "das aktuelle Event".

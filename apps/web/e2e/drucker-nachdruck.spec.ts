@@ -65,7 +65,7 @@ test('Druckerfehler erscheint an der Ausgabestelle und lässt sich nachdrucken',
 	// Eine Bestellung aufgeben und an der Theke abschließen -- erzeugt einen
 	// Druck-Job, den der (hier nicht laufende) Agent nie abholt.
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');

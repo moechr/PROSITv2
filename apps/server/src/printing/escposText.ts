@@ -78,7 +78,7 @@ const ALWAYS_REPLACE: Record<string, string> = {
 	'…': '...',
 	' ': ' ', // geschütztes Leerzeichen
 	'•': '*',
-	// Trennzeichen aus renderTicket.ts ("#A3F2 · Manuel"). Ohne eigene Regel
+	// Trennzeichen aus renderTicket.ts ("#A3F2 · Christoph"). Ohne eigene Regel
 	// würde daraus im ASCII-Weg ein "?" -- also ausgerechnet auf unserem
 	// eigenen Bon ein Fehlerzeichen.
 	'·': '-',

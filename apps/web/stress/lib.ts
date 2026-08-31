@@ -13,4 +13,4 @@ export function randomDelay(cfg: StressConfig): number {
 }
 
 /** Dieselben drei Namen wie im Dev-Fest-Seed (db/seed.ts) -- die Personalauswahl beim Login ist ein fester Dropdown aus der `staff`-Tabelle, kein Freitext. */
-export const STAFF_NAMES = ['Manuel', 'Christian', 'Andrea'];
+export const STAFF_NAMES = ['Christoph', 'Hermine', 'Anna'];

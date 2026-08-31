@@ -42,7 +42,7 @@ function line(overrides: { id: string; direkt: boolean; ordered: number; name?: 
 			id: `order-${overrides.id}`,
 			tableId: `table-${overrides.id}`,
 			tableLabel: overrides.direkt ? 'DV-9097' : 'Tisch 10',
-			waiterName: 'Manuel',
+			waiterName: 'Christoph',
 			createdAt: overrides.ordered
 		}
 	};

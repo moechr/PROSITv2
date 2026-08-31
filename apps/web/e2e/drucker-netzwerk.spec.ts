@@ -90,7 +90,7 @@ test('Netzwerkdrucker: der Server druckt den Abholschein von selbst, ohne manuel
 
 		// Verkauf an der POS-Kasse -- derselbe Weg wie in direktverkauf.spec.ts.
 		await page.goto('/');
-		await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+		await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 		await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 		await page.getByRole('button', { name: 'Einloggen' }).click();
 		await page.waitForURL('**/tables');
@@ -149,7 +149,7 @@ test('Netzwerkdrucker aus: Job bleibt erhalten und der Fehler steht in der Verwa
 	});
 
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
@@ -179,7 +179,7 @@ test('Netzwerkdrucker aus: Job bleibt erhalten und der Fehler steht in der Verwa
 
 	// Und die Verwaltung zeigt den Fehler auch an.
 	await page.goto('/');
-	await page.getByLabel('Personal').selectOption({ label: 'Manuel' });
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');

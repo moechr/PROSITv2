@@ -32,8 +32,8 @@
 	});
 
 	// Auf-einen-Blick-Übersicht pro Tisch (Ebene 1): offener Betrag als Chip
-	// (Bassist-Vorbild S.20, ein Tap springt direkt in den Zahldialog statt
-	// erst über Status öffnen -> Bezahlen) und eine Positionszahl-Badge für
+	// (ein Tap springt direkt in den Zahldialog statt erst über Status
+	// öffnen -> Bezahlen) und eine Positionszahl-Badge für
 	// noch in Bearbeitung befindliche Bestellungen, damit die Bedienung nicht
 	// jeden Tisch einzeln öffnen muss, um zu sehen, wo noch was los ist.
 	let overview = $state<Record<string, TableOverview>>({});

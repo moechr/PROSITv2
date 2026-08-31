@@ -25,12 +25,12 @@ describe('actionLog', () => {
 
 	it('schreibt eine lesbare Zeile mit Zeitstempel, Typ und den mitgegebenen Feldern', async () => {
 		const { logAction, readCombinedActionLog } = await import(/* @vite-ignore */ `./actionLog.js?t=${Date.now()}-1`);
-		logAction('bestellt', { staff: 'Manuel', table: 'Tisch 3', product: 'Bier 0,5l', qty: 2 });
+		logAction('bestellt', { staff: 'Christoph', table: 'Tisch 3', product: 'Bier 0,5l', qty: 2 });
 
 		expect(existsSync(join(dir, 'actions.log'))).toBe(true);
 		const combined = readCombinedActionLog();
 		expect(combined).toContain('bestellt');
-		expect(combined).toContain('Manuel');
+		expect(combined).toContain('Christoph');
 		expect(combined).toContain('Tisch 3');
 		expect(combined).toContain('2× Bier 0,5l');
 		// ISO-Zeitstempel am Zeilenanfang.
@@ -39,7 +39,7 @@ describe('actionLog', () => {
 
 	it('formatiert einen Geldbetrag mit zwei Nachkommastellen und Euro-Zeichen', async () => {
 		const { logAction, readCombinedActionLog } = await import(/* @vite-ignore */ `./actionLog.js?t=${Date.now()}-2`);
-		logAction('bezahlt', { staff: 'Manuel', table: 'Tisch 3', amount: 12.5 });
+		logAction('bezahlt', { staff: 'Christoph', table: 'Tisch 3', amount: 12.5 });
 
 		expect(readCombinedActionLog()).toContain('12.50 €');
 	});

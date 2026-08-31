@@ -5,8 +5,8 @@
 	import { bulkCreateTables, createRoom, createTable, deleteRoom, deleteTable, renameRoom, updateTable } from '$lib/admin/api';
 
 	/**
-	 * Räume & Tische (Ebene 11) -- entspricht OrderSprinters "Raumplan"/
-	 * Bassists `seats`. Liest/zeigt direkt `catalog.rooms` (kein eigener
+	 * Räume & Tische (Ebene 11) -- entspricht OrderSprinters "Raumplan".
+	 * Liest/zeigt direkt `catalog.rooms` (kein eigener
 	 * Admin-Fetch nötig, anders als bei Produkten), stößt nach jeder Mutation
 	 * `catalog.refreshCatalog()` für sofortige Konsistenz statt auf den
 	 * SSE-Roundtrip zu warten. Der Abrechnungsmodus-Umschalter bleibt bewusst

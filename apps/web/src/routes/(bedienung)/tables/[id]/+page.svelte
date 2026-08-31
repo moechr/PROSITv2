@@ -55,7 +55,7 @@
 	// Zahldialog: manuell aus der Statusansicht heraus (Standard-Tab-Modus),
 	// automatisch direkt nach dem Senden bei Sofortabrechnung (siehe
 	// sendOrder()), oder per Direktzugriff aus dem Sitzplan (?pay=1 -- Ebene 1,
-	// Bassist-Vorbild: Betrag-Chip in der Tischliste springt direkt hierher).
+	// Betrag-Chip in der Tischliste springt direkt hierher).
 	let paymentOpen = $state(false);
 	$effect(() => {
 		if ($page.url.searchParams.get('pay') === '1') paymentOpen = true;

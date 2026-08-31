@@ -264,7 +264,7 @@ export interface PaymentResult {
 
 /**
  * "Als bezahlt markieren" — kassiert eine konkrete Auswahl an
- * Positionen/Mengen (Ebene 1, Bassist-Vorbild): Teilbeträge sind möglich,
+ * Positionen/Mengen (Ebene 1): Teilbeträge sind möglich,
  * nicht nur die ganze Rechnung auf einmal. Trinkgeld gehört zu diesem einen
  * Kassiervorgang.
  */
@@ -287,7 +287,7 @@ export async function payTable(
 }
 
 export interface TableOverview {
-	/** Noch nicht bezahlter Betrag — Direktzugriff aus dem Sitzplan (Ebene 1, Bassist-Vorbild). */
+	/** Noch nicht bezahlter Betrag — Direktzugriff aus dem Sitzplan (Ebene 1). */
 	openTotal: number;
 	/** Anzahl Positionen, die noch in Bearbeitung sind (offen/in_arbeit) — unabhängig vom Bezahlstatus. */
 	activeCount: number;

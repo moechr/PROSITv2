@@ -33,7 +33,7 @@ export async function warteAufServiceWorker(page: Page): Promise<void> {
 }
 
 /** Anmelden als Bedienung -- gleicher Weg wie in der Dev-Suite. */
-export async function alsBedienungAnmelden(page: Page, name = 'Manuel'): Promise<void> {
+export async function alsBedienungAnmelden(page: Page, name = 'Christoph'): Promise<void> {
 	await page.goto('/');
 	await page.getByLabel('Personal').selectOption({ label: name });
 	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });

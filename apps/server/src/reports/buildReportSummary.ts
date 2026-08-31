@@ -9,8 +9,7 @@ import type { Pool } from 'pg';
  * Tabellen nötig (Vereinsfest-Größenordnung, die Aggregationsqueries sind
  * an dieser Datenmenge trivial günstig).
  *
- * Bassist-Vorbild (Kapitel 7, Pivot-Tabellen-Beispiele) für die Auswahl der
- * Kennzahlen -- Umsatz pro Produkt/Kategorie, Umsatz pro Bedienung
+ * Ausgewählte Kennzahlen -- Umsatz pro Produkt/Kategorie, Umsatz pro Bedienung
  * ("Kasseneingänge"), Stückzahlen. "Durchlaufzeiten" nutzt PROSITs bereits
  * vorhandenen `products.avg_prep_seconds` (exponentiell geglätteter
  * Live-Mittelwert, siehe menu/avgPrepTime.ts) statt selbst neu zu

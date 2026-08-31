@@ -23,12 +23,12 @@ async function anmelden(page: Page, person: string, ansicht: string) {
 }
 
 test('01 Anmeldung', async ({ page }) => {
-	await anmelden(page, 'Manuel', 'Bedienung');
+	await anmelden(page, 'Christoph', 'Bedienung');
 	await page.screenshot({ path: `${BILDER}/01-anmeldung.png` });
 });
 
 test('02 Tischauswahl', async ({ page }) => {
-	await anmelden(page, 'Manuel', 'Bedienung');
+	await anmelden(page, 'Christoph', 'Bedienung');
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
 	await expect(page.locator('.table-row').first()).toBeVisible({ timeout: 15000 });
@@ -36,7 +36,7 @@ test('02 Tischauswahl', async ({ page }) => {
 });
 
 test('03 Bestellen am Tisch', async ({ page }) => {
-	await anmelden(page, 'Manuel', 'Bedienung');
+	await anmelden(page, 'Christoph', 'Bedienung');
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
 	await page.getByRole('tab', { name: 'Biergarten', exact: true }).click();
@@ -53,7 +53,7 @@ test('03 Bestellen am Tisch', async ({ page }) => {
 });
 
 test('05 Meine Bestellungen', async ({ page }) => {
-	await anmelden(page, 'Manuel', 'Bedienung');
+	await anmelden(page, 'Christoph', 'Bedienung');
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
 	await page.goto('/my-orders');
@@ -87,7 +87,7 @@ test('08 Ausgabe auf dem Handy', async ({ page }) => {
 });
 
 test('09 POS-Kasse', async ({ page }) => {
-	await anmelden(page, 'Manuel', 'Verwaltung');
+	await anmelden(page, 'Christoph', 'Verwaltung');
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');
 	await page.goto('/kasse');
@@ -96,7 +96,7 @@ test('09 POS-Kasse', async ({ page }) => {
 });
 
 test('10 Verwaltung', async ({ page }) => {
-	await anmelden(page, 'Manuel', 'Verwaltung');
+	await anmelden(page, 'Christoph', 'Verwaltung');
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');
 	await page.waitForTimeout(1200);
@@ -104,7 +104,7 @@ test('10 Verwaltung', async ({ page }) => {
 });
 
 test('11 Bon-Editor mit Vorschau', async ({ page }) => {
-	await anmelden(page, 'Manuel', 'Verwaltung');
+	await anmelden(page, 'Christoph', 'Verwaltung');
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');
 	await page.getByRole('link', { name: 'Bon-Layout' }).click();
@@ -127,7 +127,7 @@ test('11 Bon-Editor mit Vorschau', async ({ page }) => {
 });
 
 test('13 Geräte', async ({ page }) => {
-	await anmelden(page, 'Manuel', 'Verwaltung');
+	await anmelden(page, 'Christoph', 'Verwaltung');
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');
 	await page.goto('/verwaltung/geraete');
@@ -138,7 +138,7 @@ test('13 Geräte', async ({ page }) => {
 test('13b Drucker', async ({ page }) => {
 	// Eigener Reiter, nicht dasselbe wie "Geräte": hier steht die Technik am
 	// Papier, dort die Bediengeräte im Saal.
-	await anmelden(page, 'Manuel', 'Verwaltung');
+	await anmelden(page, 'Christoph', 'Verwaltung');
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');
 	await page.getByRole('link', { name: 'Drucker' }).click();
@@ -147,7 +147,7 @@ test('13b Drucker', async ({ page }) => {
 });
 
 test('14 Speisekarte in der Verwaltung', async ({ page }) => {
-	await anmelden(page, 'Manuel', 'Verwaltung');
+	await anmelden(page, 'Christoph', 'Verwaltung');
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/verwaltung');
 	await page.goto('/verwaltung/speisekarte');
@@ -159,7 +159,7 @@ test('15 Ohne Netz', async ({ page, context }) => {
 	// Der Offline-Zustand, wie ihn die Bedienung sieht. Im Dev-Server gibt es
 	// keinen Service Worker -- die Seite muss deshalb GELADEN sein, bevor das
 	// Netz weggenommen wird.
-	await anmelden(page, 'Manuel', 'Bedienung');
+	await anmelden(page, 'Christoph', 'Bedienung');
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/tables');
 	await expect(page.locator('.table-row').first()).toBeVisible({ timeout: 15000 });
