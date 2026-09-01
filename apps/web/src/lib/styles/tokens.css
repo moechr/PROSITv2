@@ -177,6 +177,20 @@ body {
 	 * fixierte Bottom-Nav, und "Tische" war nicht mehr antippbar.
 	 */
 	overscroll-behavior-y: none;
+	/* Waagerechtes Gegenstück (hands-on gemeldet, 2026-09-01: "wenn ich stark
+	   links rechts swipe, dann wechselt teilweise die seite") -- ein starker
+	   Wisch nahe dem Rand lässt Safari/Chrome ihn als "zurück"/"vor"-Geste
+	   lesen, sobald das Dokument über seinen eigenen Rand hinaus "nachgibt".
+	   Betrifft die App überall, nicht nur die beiden Stellen mit eigener
+	   Wischgeste (`swipeTabs.ts`) -- die reagiert zwar selbst auch auf
+	   waagerechte Wische, ruft aber bewusst nie `preventDefault()` auf (siehe
+	   dort), blockiert die Browser-eigene Geste also gar nicht von sich aus.
+	   Wie bei --y oben: KEIN horizontaler Scroll-Inhalt hängt hier dran (die
+	   wenigen horizontal scrollenden Leisten -- Kategorie-/Raum-Reiter,
+	   Verwaltungs-Tabs -- sind eigene, kleinere Container, `overscroll-
+	   behavior` wirkt nur auf das Über-den-eigenen-Rand-hinaus-Ziehen, nicht
+	   auf normales Scrollen innerhalb der Grenzen). */
+	overscroll-behavior-x: none;
 }
 
 /*

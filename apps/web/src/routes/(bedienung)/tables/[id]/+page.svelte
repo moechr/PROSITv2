@@ -1040,6 +1040,15 @@
 	.list {
 		border-top: 1px solid var(--color-border);
 		min-height: 60vh;
+		/* Nur senkrechtes Wischen ist eine native Browser-Geste (hands-on
+		   gemeldet, 2026-09-01: "wenn ich stark links rechts swipe, dann
+		   wechselt teilweise die seite") -- waagerecht bleibt exklusiv
+		   `swipeTabs.ts`, das ruft nie preventDefault auf und lässt die
+		   Browser-eigene Zurück/Vor-Geste bei einem starken Wisch sonst
+		   parallel mitlaufen. Reines Scrollen (senkrecht) bleibt unberührt.
+		   Ergänzt `overscroll-behavior-x: none` in tokens.css, das für
+		   dieselbe Geste den Rest der App abdeckt. */
+		touch-action: pan-y;
 	}
 
 	.product-row {
