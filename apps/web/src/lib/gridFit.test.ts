@@ -41,4 +41,43 @@ describe('computeGridFit', () => {
 		const result = computeGridFit(10, 300, 1080, { minTileWidth: 200 });
 		expect(result.columns).toBe(1);
 	});
+
+	/**
+	 * hands-on gemeldet (2026-09-01, per Screenshot): "die
+	 * schriftgrößenaussnutzung der gesamtansicht ist immer noch nicht
+	 * maximiert" -- die Kachel selbst füllte die Fläche schon (siehe die
+	 * Tests oben), der TEXT darin blieb aber auf einer festen Größe stehen.
+	 */
+	describe('contentScale', () => {
+		it('bleibt nahe 1, wenn die Kachel etwa der bisherigen Referenzgröße entspricht', () => {
+			// 1 Kachel auf einer Fläche, die auf die bisherige Referenzhöhe (176px)
+			// bei Standard-Zielverhältnis (1.6) zugeschnitten ist.
+			const result = computeGridFit(1, 200 * 1.6, 176);
+			expect(result.contentScale).toBeCloseTo(1, 1);
+		});
+
+		it('wächst mit größeren Kacheln (wenige Positionen auf einem großen Monitor)', () => {
+			// Exakt der gemeldete Fall: wenige Positionen (3), großer Monitor.
+			const result = computeGridFit(3, 3440, 1200);
+			expect(result.contentScale).toBeGreaterThan(1);
+		});
+
+		it('schrumpft bei vielen Positionen nicht unter die lesbare Untergrenze', () => {
+			const result = computeGridFit(200, 1920, 1080);
+			expect(result.contentScale).toBeGreaterThanOrEqual(0.75);
+		});
+
+		it('wächst bei sehr wenigen Positionen auf einem riesigen Monitor nicht unbegrenzt', () => {
+			const result = computeGridFit(1, 7680, 2160);
+			expect(result.contentScale).toBeLessThanOrEqual(2.2);
+		});
+
+		it('eine nur in EINER Richtung gewachsene Kachel bekommt nicht mehr Skalierung, als die andere Richtung erlaubt', () => {
+			// Extrem breit, aber nicht hoch -- ohne das Minimum aus beiden Achsen
+			// würde die reine Breite den Text weit über die Kachelhöhe hinaus
+			// aufblähen.
+			const result = computeGridFit(1, 5000, 176);
+			expect(result.contentScale).toBeCloseTo(1, 1);
+		});
+	});
 });

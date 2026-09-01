@@ -147,6 +147,17 @@
 	 */
 	let kioskCols = $state(1);
 	let kioskTileHeight = $state<number | null>(null);
+	/**
+	 * Skaliert Menge/Name/Wartezeit MIT der berechneten Kachelgröße (hands-on
+	 * gemeldet, 2026-09-01, per Screenshot: "die schriftgrößenaussnutzung der
+	 * gesamtansicht ist immer noch nicht maximiert") -- die Kachel selbst
+	 * füllte die Fläche seit dem Grid-Fit oben schon aus, der TEXT darin blieb
+	 * aber auf einer festen Größe stehen und ließ bei wenigen Positionen auf
+	 * einem großen Monitor viel Kachel zwischen Text und Abhak-Knopf leer.
+	 * Siehe `$lib/gridFit.ts` (`contentScale`, unit-getestet) für die
+	 * eigentliche Rechnung.
+	 */
+	let kioskContentScale = $state(1);
 	$effect(() => {
 		if (interactive) return;
 		const itemCount = summary.length;
@@ -161,6 +172,7 @@
 			const fit = computeGridFit(itemCount, width, height);
 			kioskCols = fit.columns;
 			kioskTileHeight = fit.tileHeight;
+			kioskContentScale = fit.contentScale;
 		}
 		recompute();
 		const ro = new ResizeObserver(recompute);
@@ -808,7 +820,7 @@
 				class="rows"
 				class:kiosk={!interactive}
 				style={!interactive
-					? `--kiosk-cols: ${kioskCols}; ${kioskTileHeight !== null ? `--kiosk-tile-height: ${kioskTileHeight}px;` : ''}`
+					? `--kiosk-cols: ${kioskCols}; --kiosk-content-scale: ${kioskContentScale}; ${kioskTileHeight !== null ? `--kiosk-tile-height: ${kioskTileHeight}px;` : ''}`
 					: undefined}
 			>
 				{#each displaySummary as group (group.key)}
@@ -1865,8 +1877,13 @@
 		flex-shrink: 0;
 	}
 
+	/* `--kiosk-content-scale` (berechnet, siehe $lib/gridFit.ts) statt einer
+	   festen 3.6rem-Zahl (hands-on gemeldet, 2026-09-01, per Screenshot: "die
+	   schriftgrößenaussnutzung der gesamtansicht ist immer noch nicht
+	   maximiert") -- wächst/schrumpft mit der tatsächlich berechneten
+	   Kachelgröße, `1` ergibt exakt den bisherigen festen Wert. */
 	.row.big .qty {
-		font-size: 3.6rem;
+		font-size: calc(3.6rem * var(--kiosk-content-scale, 1));
 		min-width: 3ch;
 	}
 
@@ -1881,7 +1898,7 @@
 	}
 
 	.row.big .name {
-		font-size: 2.4rem;
+		font-size: calc(2.4rem * var(--kiosk-content-scale, 1));
 	}
 
 	.note {
@@ -2028,7 +2045,10 @@
 	.wait-line {
 		display: block;
 		margin-top: 0.2em;
-		font-size: 1.4rem;
+		/* Erscheint nur im Kiosk-Modus (siehe Template) -- `--kiosk-content-
+		   scale` ist dort immer gesetzt, kein `.row.big`-Präfix nötig wie bei
+		   .qty/.name, die es auch im Splitscreen ohne diese Variable gibt. */
+		font-size: calc(1.4rem * var(--kiosk-content-scale, 1));
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 	}
