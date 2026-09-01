@@ -33,3 +33,16 @@ apps/web/stress/logs/
 # (Namen, Bestellungen, Zahlungen) gehören unter keinen Umständen ins Repo.
 infra/backups-*/
 *.sql.part
+
+# Handbuch als PDF (docs/build-pdf.sh) -- reine Ausgabeform aus dem
+# Markdown, das Markdown bleibt die einzige Quelle der Wahrheit. Wer das PDF
+# braucht, baut es sich selbst (oder es liegt als Artefakt woanders). Die
+# übrigen Endungen sind lualatex/pandoc-Zwischenstände; build-pdf.sh räumt sie
+# bei einem sauber durchgelaufenen Bau selbst weg, hier nur als Netz.
+docs/*.pdf
+docs/build-pdf-tmp.md
+docs/handbuch-*.tex
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.toc

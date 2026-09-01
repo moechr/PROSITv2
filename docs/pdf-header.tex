@@ -1,0 +1,45 @@
+% Eingebunden von build-pdf.sh -- PROSIT-Optik fürs Handbuch-PDF
+% (Akzentfarbe exakt wie apps/web/src/lib/styles/tokens.css --color-accent).
+% Getrennt von build-pdf.sh, weil ein Escapen dieser Zeilen als Shell-Variable
+% nur zu Fehlerquellen geführt hätte.
+% NUR die Farbe definieren, `\hypersetup` NICHT hier direkt aufrufen: an
+% dieser Stelle der Präambel ist `hyperref` (das `\hypersetup` bereitstellt)
+% noch nicht geladen -- real hier aufgefallen ("Undefined control sequence").
+% Pandocs eigene Vorlage ruft `\hypersetup` selbst an der richtigen Stelle
+% auf, gefüttert über die Variablen `linkcolor`/`urlcolor`/`toccolor`
+% (siehe build-pdf.sh) -- die Farbe muss zu diesem Zeitpunkt nur schon
+% BEKANNT sein, `\definecolor` allein lädt dafür kein `hyperref`.
+\usepackage{xcolor}
+\definecolor{prositaccent}{HTML}{2B3A67}
+
+% Handbuch-Symbole (Hamburger-Menü, Häkchen, Kreuz, Zurückholen-Pfeil,
+% Mehr-Punkte -- echte Bedienelemente aus der App, im Fließtext erklärt,
+% z. B. "Das Menü sitzt...") fehlen in Segoe UI komplett -- real als leerer
+% Kasten aufgefallen. Bewusst KEIN Beispielzeichen wörtlich in diesem
+% Kommentar hier: build-pdf.sh ersetzt genau diese Zeichen im bereits
+% erzeugten .tex-Text durch einen Schriftartwechsel (siehe dort) -- ständen
+% sie zusätzlich hier im eingebundenen Header, träfe dieselbe Ersetzung
+% versehentlich auch den Kommentartext. luaotfloads eigener
+% automatischer Zeichen-Rückfall (`add_fallback`) griff hier trotz mehrerer
+% Varianten NICHT (weder mode=harf noch mode=node, weder nur mainfont noch
+% zusätzlich sansfont) -- statt weiter zu raten, deshalb der explizite,
+% garantiert funktionierende Weg: eine eigene Schriftart, die build-pdf.sh
+% NUR an genau diesen Zeichenstellen im bereits erzeugten .tex einsetzt
+% (siehe dort, sed-Ersetzung nach dem pandoc-Lauf) -- "Segoe UI Symbol" ist
+% auf jedem Windows-Rechner schon vorhanden.
+\newfontfamily\prositsymbolfont{Segoe UI Symbol}
+
+% Kopf-/Fußzeile: Titel links, Seitenzahl rechts -- ohne das bleibt es bei
+% pandocs nacktem "nur Seitenzahl unten mittig".
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textcolor{prositaccent}{PROSIT --- Benutzerhandbuch}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{prositaccent}\leaders\hrule height \headrulewidth\hfill}}
+
+% Überschriften in der Akzentfarbe statt Schwarz -- der auffälligste Teil
+% des "professionellen Eindrucks".
+\usepackage{sectsty}
+\allsectionsfont{\color{prositaccent}}
