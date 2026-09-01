@@ -45,12 +45,28 @@
 	 * wählbar bleiben, sonst ließe sich eine einmal gesetzte Übersteuerung
 	 * nie wieder zurücknehmen.
 	 */
+	/**
+	 * Als Schieberegler statt Knopfreihe (hands-on gewünscht, 2026-09-01,
+	 * nach dem ersten Blick aufs laufende Ergebnis: "kannst die die
+	 * schriftgrößeneinstellung auch als font size slider anlegen?"). Der
+	 * Wertebereich bleibt trotzdem die immer gleichen vier festen Stufen aus
+	 * `session.svelte.ts`/`tokens.css` (keine stufenlose Größe) -- ein
+	 * `<input type="range">` über den INDEX dieser Liste, nicht über die
+	 * Schriftgröße selbst. Die eigentliche Vorschau ist die Seite dahinter:
+	 * `session.fontScale` wirkt sofort aufs ganze Sheet, ein Ziehen am Regler
+	 * zeigt live, wie es aussieht -- kein eigenes Vorschau-Element nötig.
+	 */
 	const fontScaleOptions: { value: FontScale; label: string }[] = [
 		{ value: 'klein', label: 'Klein' },
 		{ value: 'normal', label: 'Normal' },
 		{ value: 'gross', label: 'Groß' },
 		{ value: 'sehr-gross', label: 'Sehr groß' }
 	];
+	let fontScaleIndex = $derived(Math.max(0, fontScaleOptions.findIndex((o) => o.value === session.fontScale)));
+
+	function fontScaleIndexWaehlen(index: number) {
+		fontScaleWaehlen(fontScaleOptions[index].value);
+	}
 
 	const themeOptions: { value: Theme; label: string }[] = [
 		{ value: 'system', label: 'System' },
@@ -93,11 +109,20 @@
 
 	<div class="field">
 		<span>Schriftgröße</span>
-		<div class="switch">
-			{#each fontScaleOptions as option (option.value)}
-				<button class:active={session.fontScale === option.value} onclick={() => fontScaleWaehlen(option.value)}>
-					{option.label}
-				</button>
+		<input
+			type="range"
+			class="font-scale-slider"
+			min="0"
+			max={fontScaleOptions.length - 1}
+			step="1"
+			value={fontScaleIndex}
+			oninput={(e) => fontScaleIndexWaehlen(Number(e.currentTarget.value))}
+			aria-label="Schriftgröße"
+			aria-valuetext={fontScaleOptions[fontScaleIndex].label}
+		/>
+		<div class="font-scale-ticks" aria-hidden="true">
+			{#each fontScaleOptions as option, i (option.value)}
+				<span class:active={i === fontScaleIndex}>{option.label}</span>
 			{/each}
 		</div>
 	</div>
@@ -206,6 +231,30 @@
 		margin: var(--space-1) 0 0;
 		font-size: 0.8rem;
 		color: var(--color-text-muted);
+	}
+
+	.font-scale-slider {
+		width: 100%;
+		/* Eigene Höhe statt der dünnen Standardspur -- leichter mit dem
+		   Finger zu treffen, passend zu den großen Tippzielen sonst in der
+		   App (--tap-min). `accent-color` reicht für Spur UND Griff in allen
+		   aktuellen Browsern, kein eigenes Thumb-Styling nötig. */
+		height: var(--tap-min);
+		accent-color: var(--color-accent);
+		cursor: pointer;
+	}
+
+	.font-scale-ticks {
+		display: flex;
+		justify-content: space-between;
+		margin-top: calc(-1 * var(--space-2));
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
+	}
+
+	.font-scale-ticks .active {
+		color: var(--color-accent);
+		font-weight: 600;
 	}
 
 	.switch {

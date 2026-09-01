@@ -146,26 +146,68 @@
 		</div>
 	{/if}
 
-	<button class="messages-entry" onclick={() => (broadcastOpen = true)}>
-		<span>Nachrichten</span>
-		{#if broadcast.unreadCount > 0}
-			<span class="unread-badge">{broadcast.unreadCount}</span>
-		{/if}
-	</button>
+	<!-- Drei gleich gebaute Zeilen statt bisher drei verschiedener Anmutungen
+	     (hands-on gemeldet, 2026-09-01, per Screenshot: "der nachrichten
+	     button schaut noch komisch aus", "die restmengenabfrage und
+	     einstellungen sind dann wieder andere buttons"). Ursache war ein
+	     nicht verankerter Badge (bloßes Flex-Kind am Zeilenende statt wie
+	     beim Warenkorb-/Nachrichten-Icon in MessagesButton.svelte am Icon
+	     selbst positioniert) UND drei unterschiedliche Hintergrund-/Radius-
+	     Werte. Jetzt eine gemeinsame `.menu-row`, Icon links (verankert den
+	     Badge dort, exakt wie in MessagesButton.svelte), Text mittig, Zahl
+	     rechts. -->
+	<div class="menu-list">
+		<!-- `.messages-row` zusätzlich zu `.menu-row`: e2e/broadcast.spec.ts
+		     braucht einen eindeutigen Treffer -- seit dem direkten
+		     Nachrichten-Icon in der Bedienung (MessagesButton.svelte, "immer
+		     ganz links") gibt es zwei Buttons mit "Nachrichten" im
+		     zugänglichen Namen gleichzeitig sichtbar. -->
+		<button class="menu-row messages-row" onclick={() => (broadcastOpen = true)}>
+			<span class="menu-row-icon">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+				</svg>
+				{#if broadcast.unreadCount > 0}
+					<span class="badge">{broadcast.unreadCount}</span>
+				{/if}
+			</span>
+			<span class="menu-row-label">Nachrichten</span>
+		</button>
 
-	<!-- "Wie viel ist noch da?" -- die Frage kommt punktuell, kurz bevor man
-	     einem Gast etwas Knappes anbietet. Deshalb hier im Menü statt als Zahl
-	     an jeder Kachel (siehe StockSheet.svelte). -->
-	<button class="stock-entry" onclick={() => (stockOpen = true)}>
-		<span>Restmengen</span>
-	</button>
+		<!-- "Wie viel ist noch da?" -- die Frage kommt punktuell, kurz bevor man
+		     einem Gast etwas Knappes anbietet. Deshalb hier im Menü statt als
+		     Zahl an jeder Kachel (siehe StockSheet.svelte). -->
+		<button class="menu-row" onclick={() => (stockOpen = true)}>
+			<span class="menu-row-icon">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M12.89 1.45l8 4A2 2 0 0 1 22 7.24v9.53a2 2 0 0 1-1.11 1.79l-8 4a2 2 0 0 1-1.79 0l-8-4a2 2 0 0 1-1.1-1.8V7.24a2 2 0 0 1 1.11-1.79l8-4a2 2 0 0 1 1.78 0z" />
+					<path d="M2.32 6.16L12 11l9.68-4.84" />
+					<path d="M12 22.76V11" />
+				</svg>
+			</span>
+			<span class="menu-row-label">Restmengen</span>
+		</button>
 
-	<!-- Schriftgröße, Darstellung, Bestätigung vor dem Kassieren,
-	     Tischauswahl-Voreinstellung, Stand dieser App -- siehe
-	     PreferencesSheet.svelte. -->
-	<button class="prefs-entry" onclick={() => (prefsOpen = true)}>
-		<span>Einstellungen</span>
-	</button>
+		<!-- Schriftgröße, Darstellung, Bestätigung vor dem Kassieren,
+		     Tischauswahl-Voreinstellung, Stand dieser App -- siehe
+		     PreferencesSheet.svelte. -->
+		<button class="menu-row" onclick={() => (prefsOpen = true)}>
+			<span class="menu-row-icon">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<line x1="4" y1="21" x2="4" y2="14" />
+					<line x1="4" y1="10" x2="4" y2="3" />
+					<line x1="12" y1="21" x2="12" y2="12" />
+					<line x1="12" y1="8" x2="12" y2="3" />
+					<line x1="20" y1="21" x2="20" y2="16" />
+					<line x1="20" y1="12" x2="20" y2="3" />
+					<line x1="1" y1="14" x2="7" y2="14" />
+					<line x1="9" y1="8" x2="15" y2="8" />
+					<line x1="17" y1="16" x2="23" y2="16" />
+				</svg>
+			</span>
+			<span class="menu-row-label">Einstellungen</span>
+		</button>
+	</div>
 
 	<button class="logout" onclick={logout}>
 		<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -229,12 +271,9 @@
 		margin-bottom: var(--space-4);
 	}
 
-	/* Gleiche Anmutung wie der Nachrichten-Eintrag, aber eigene Klasse:
-	   `.messages-entry` ist in e2e-Specs als eindeutiger Treffer verwendet. */
-	.stock-entry,
-	.prefs-entry,
 	/* Sieht aus wie die Einträge im Ansichts-Umschalter darüber -- es ist
-	   dieselbe Art Handlung, nur eine Ebene tiefer. */
+	   dieselbe Art Handlung, nur eine Ebene tiefer. Steckt in einem `.field`,
+	   dessen eigener Abstand schon reicht. */
 	.station-wechsel {
 		display: flex;
 		align-items: center;
@@ -249,42 +288,67 @@
 		text-decoration: none;
 	}
 
-	/* `.station-wechsel` steckt in einem `.field`, dessen eigener Abstand
-	   schon reicht -- `.stock-entry`/`.prefs-entry` sind direkte Geschwister
-	   im Menü und brauchen ihren eigenen, sonst klebten sie aneinander. */
-	.stock-entry,
-	.prefs-entry {
-		margin-bottom: var(--space-3);
+	/* Nachrichten, Restmengen, Einstellungen -- drei gleich gebaute Zeilen
+	   statt bisher drei verschiedener Anmutungen, siehe Kommentar am Markup
+	   oben. `gap` auf dem gemeinsamen Container statt einzelner
+	   margin-bottom-Werte je Zeile. */
+	.menu-list {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		margin-bottom: var(--space-4);
 	}
 
-	.messages-entry {
+	.menu-row {
 		width: 100%;
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
+		gap: var(--space-3);
 		min-height: var(--tap-min);
-		margin-bottom: var(--space-4);
 		padding: 0 var(--space-3);
+		border-radius: var(--radius);
 		border: 1px solid var(--color-border);
-		border-radius: var(--radius-sm);
-		background: var(--color-bg);
+		background: var(--color-surface);
 		color: var(--color-text);
 		font: inherit;
 		font-weight: 600;
+		text-align: left;
 		cursor: pointer;
 	}
 
-	.unread-badge {
+	.menu-row-icon {
+		position: relative;
+		flex-shrink: 0;
+		display: inline-flex;
+		color: var(--color-text-muted);
+	}
+
+	.menu-row-label {
+		flex: 1;
+	}
+
+	/* Am Icon verankert statt frei im Zeilenraum schwebend (das war der
+	   eigentliche Fehler -- siehe Kommentar am Markup oben) -- exakt dasselbe
+	   Aussehen wie der Warenkorb-/Nachrichten-Button anderswo
+	   (MessagesButton.svelte), nur hier am kleineren Icon in einer vollen
+	   Zeile statt an einem eigenständigen quadratischen Knopf. */
+	.badge {
+		position: absolute;
+		top: -0.5em;
+		right: -0.6em;
 		background: var(--color-warn);
 		color: white;
 		border-radius: 999px;
-		min-width: 1.5em;
-		height: 1.5em;
+		min-width: 1.4em;
+		height: 1.4em;
+		padding: 0 0.3em;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		font-size: 0.78rem;
-		padding: 0 0.4em;
+		font-size: 0.72rem;
+		font-weight: 700;
+		line-height: 1;
+		border: 2px solid var(--color-surface);
 	}
 
 	.field > span {
