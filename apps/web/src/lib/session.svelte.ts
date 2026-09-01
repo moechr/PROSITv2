@@ -6,6 +6,44 @@ const ID_KEY = 'prosit-session-staff-id';
 const RECHTE_KEY = 'prosit-session-views';
 const PIN_KEY = 'prosit-session-pin-set';
 const TOKEN_KEY = 'prosit-session-token';
+const FONT_SCALE_KEY = 'prosit-session-font-scale';
+const CONFIRM_BEFORE_PAYMENT_KEY = 'prosit-session-confirm-before-payment';
+const TABLE_ENTRY_MODE_KEY = 'prosit-session-table-entry-mode';
+
+export type FontScale = 'klein' | 'normal' | 'gross' | 'sehr-gross';
+export type TableEntryMode = 'liste' | 'nummer';
+
+function ladeFontScale(): FontScale {
+	const wert = lade(FONT_SCALE_KEY);
+	return wert === 'klein' || wert === 'gross' || wert === 'sehr-gross' ? wert : 'normal';
+}
+
+/** `null` bedeutet "kein persönliches Übersteuern" -- lokal als eigener String kodiert, `localStorage` kennt kein `null`. */
+function ladeNullableBool(schluessel: string): boolean | null {
+	const wert = lade(schluessel);
+	if (wert === '1') return true;
+	if (wert === '0') return false;
+	return null;
+}
+
+function ladeTableEntryMode(): TableEntryMode | null {
+	const wert = lade(TABLE_ENTRY_MODE_KEY);
+	return wert === 'liste' || wert === 'nummer' ? wert : null;
+}
+
+/**
+ * `[data-font-scale]` an `<html>`, analog zu `[data-theme]` (theme.svelte.ts)
+ * -- `tokens.css` skaliert darüber die Wurzel-Schriftgröße, an der alle
+ * `rem`-Werte der App hängen (Abstände wie Typografie), nicht nur `body`s
+ * eigene. 'normal' heißt bewusst KEIN Attribut, wie beim Theme: die Regel in
+ * `:root` greift dann als Standard, ohne einen eigenen `[data-font-scale=
+ * "normal"]`-Selektor zu brauchen.
+ */
+function wendeFontScaleAn(wert: FontScale) {
+	if (!browser) return;
+	if (wert === 'normal') document.documentElement.removeAttribute('data-font-scale');
+	else document.documentElement.setAttribute('data-font-scale', wert);
+}
 
 function lade(schluessel: string): string | null {
 	if (!browser) return null;
@@ -58,6 +96,18 @@ class Session {
 	/** Ob für diese Person ein PIN hinterlegt ist -- kein Geheimnis, nur die Frage "wird gefragt?". */
 	private _pinSet = $state<boolean>(lade(PIN_KEY) === '1');
 	private _token = $state<string | null>(lade(TOKEN_KEY));
+	/**
+	 * Persönliche Einstellungen (Ebene 11, hands-on gewünscht 2026-09-01) --
+	 * kommen vom Server (Personal-Konto, `staff.font_scale`/etc., siehe
+	 * `POST /login` und `GET /provision/:hostname`), hier nur wie die übrigen
+	 * Felder als Kopie gespiegelt, damit ein Reload/eine Offline-Phase nicht
+	 * auf die Standardwerte zurückfällt. `confirmBeforePayment`/
+	 * `tableEntryMode` bleiben `null`, solange die Person keine persönliche
+	 * Übersteuerung gesetzt hat -- dann gilt weiter `catalog.eventSettings`.
+	 */
+	private _fontScale = $state<FontScale>(ladeFontScale());
+	private _confirmBeforePayment = $state<boolean | null>(ladeNullableBool(CONFIRM_BEFORE_PAYMENT_KEY));
+	private _tableEntryMode = $state<TableEntryMode | null>(ladeTableEntryMode());
 
 	get currentUser() {
 		return this._currentUser;
@@ -104,6 +154,44 @@ class Session {
 		speichere(TOKEN_KEY, wert);
 	}
 
+	get fontScale() {
+		return this._fontScale;
+	}
+
+	set fontScale(wert: FontScale) {
+		this._fontScale = wert;
+		speichere(FONT_SCALE_KEY, wert === 'normal' ? null : wert);
+		wendeFontScaleAn(wert);
+	}
+
+	/**
+	 * Bereits geladene Schriftgröße auf das DOM anwenden -- ein separater
+	 * Aufruf statt automatisch im Konstruktor, aus demselben Grund wie
+	 * `theme.init()`: Er muss VOR dem ersten Rendern in `+layout.svelte`
+	 * passieren, kein versteckter Modul-Nebeneffekt.
+	 */
+	wendeFontScaleAn() {
+		wendeFontScaleAn(this._fontScale);
+	}
+
+	get confirmBeforePayment() {
+		return this._confirmBeforePayment;
+	}
+
+	set confirmBeforePayment(wert: boolean | null) {
+		this._confirmBeforePayment = wert;
+		speichere(CONFIRM_BEFORE_PAYMENT_KEY, wert === null ? null : wert ? '1' : '0');
+	}
+
+	get tableEntryMode() {
+		return this._tableEntryMode;
+	}
+
+	set tableEntryMode(wert: TableEntryMode | null) {
+		this._tableEntryMode = wert;
+		speichere(TABLE_ENTRY_MODE_KEY, wert);
+	}
+
 	/**
 	 * Darf diese Person die Ansicht öffnen?
 	 *
@@ -122,6 +210,11 @@ class Session {
 		this.allowedViews = [];
 		this.pinSet = false;
 		this.token = null;
+		// Sonst bliebe kurzzeitig die Schriftgröße/Übersteuerung der VORIGEN
+		// Person stehen, bis die nächste Anmeldung sie überschreibt.
+		this.fontScale = 'normal';
+		this.confirmBeforePayment = null;
+		this.tableEntryMode = null;
 	}
 }
 

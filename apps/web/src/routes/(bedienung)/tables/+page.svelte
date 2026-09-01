@@ -7,6 +7,7 @@
 	import { catalog } from '$lib/catalog.svelte';
 	import { fetchTableOverview, POLL_INTERVAL_MS, type TableOverview } from '$lib/orderstate/api';
 	import { startPolling } from '$lib/poll';
+	import { session } from '$lib/session.svelte';
 	import { subscribeToEvents } from '$lib/sse';
 	import { swipeTabs } from '$lib/swipeTabs';
 
@@ -19,15 +20,19 @@
 	 * immer der Normalfall: bei vielen durchnummerierten Zelttischen tippt man
 	 * die Nummer aber schneller, als man sie in einer Liste findet.
 	 *
+	 * Persönliche Übersteuerung (Ebene 11, hands-on gewünscht 2026-09-01,
+	 * `session.tableEntryMode` -- siehe PreferencesSheet.svelte) geht vor:
+	 * `null` heißt "keine gesetzt", dann gilt weiter die event-weite Vorgabe.
+	 *
 	 * `catalog.eventSettings` steht beim ersten Rendern evtl. noch nicht (der
 	 * Abruf läuft im Root-Layout), deshalb nachgezogen -- aber nur, solange
 	 * niemand selbst umgeschaltet hat: eine nachlaufende Antwort darf einem
 	 * nicht das gerade geöffnete Zahlenfeld wieder zuklappen.
 	 */
-	let quickJumpOpen = $state(catalog.eventSettings.tableEntryMode === 'nummer');
+	let quickJumpOpen = $state((session.tableEntryMode ?? catalog.eventSettings.tableEntryMode) === 'nummer');
 	let selbstUmgeschaltet = $state(false);
 	$effect(() => {
-		const modus = catalog.eventSettings.tableEntryMode;
+		const modus = session.tableEntryMode ?? catalog.eventSettings.tableEntryMode;
 		if (!selbstUmgeschaltet) quickJumpOpen = modus === 'nummer';
 	});
 

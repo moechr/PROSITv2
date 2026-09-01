@@ -275,7 +275,13 @@ const TROTZDEM_OHNE_VERWALTUNG: RegExp[] = [
 	// Den eigenen PIN prüfen, um eine Ansicht zu öffnen, für die man
 	// freigegeben ist (z. B. eine Bedienung mit Kassen-Freigabe). Läge das
 	// unter Verwaltungsrecht, käme genau diese Person nicht mehr an die Kasse.
-	/^\/staff\/[^/]+\/verify-pin$/
+	/^\/staff\/[^/]+\/verify-pin$/,
+	// Die eigenen persönlichen Einstellungen (Schriftgröße, Bestätigung vor
+	// dem Kassieren, Tischauswahl-Voreinstellung) -- `/me/`, nicht `/:id/`,
+	// schließt fremde Personen schon am Pfad aus (siehe routes/auth.ts).
+	// Läge das unter Verwaltungsrecht, könnte nur die Verwaltung die eigene
+	// Schriftgröße einer Bedienung ändern.
+	/^\/staff\/me\/preferences$/
 ];
 
 /** Verlangt diese Route Verwaltungsrecht? */

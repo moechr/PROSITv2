@@ -76,6 +76,18 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 		expect(body.token.split('.')).toHaveLength(3);
 	});
 
+	it('liefert die persönlichen Einstellungen mit ihren Standardwerten mit', async () => {
+		// Ebene 11, hands-on gewünscht 2026-09-01. Standard einer frisch
+		// angelegten Person: normale Schriftgröße, keine der beiden
+		// Übersteuerungen gesetzt -- es gilt die event-weite Vorgabe.
+		const res = await app.inject({ method: 'POST', url: '/login', payload: { staffId: staffOhnePin } });
+		expect(res.json().staff).toMatchObject({
+			fontScale: 'normal',
+			confirmBeforePayment: null,
+			tableEntryMode: null
+		});
+	});
+
 	it('verlangt den PIN für eine Person, die einen hinterlegt hat', async () => {
 		const ohnePin = await app.inject({ method: 'POST', url: '/login', payload: { staffId: staffMitPin } });
 		expect(ohnePin.statusCode).toBe(401);
@@ -187,6 +199,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 			{ method: 'POST', url: '/import' },
 			{ method: 'POST', url: '/database-restore' },
 			{ method: 'PATCH', url: '/event' },
+			{ method: 'PATCH', url: '/staff/me/preferences' },
 			{ method: 'DELETE', url: '/print-instances/00000000-0000-0000-0000-000000000000' }
 		];
 
@@ -305,6 +318,86 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 			});
 			// 400 (leerer Body) statt 403 -- die Berechtigung selbst stimmt.
 			expect(res.statusCode).not.toBe(403);
+		});
+
+		it('die eigenen Einstellungen ändern bleibt erlaubt -- sonst könnte nur die Verwaltung die eigene Schriftgröße einer Bedienung ändern', async () => {
+			const res = await app.inject({
+				method: 'PATCH',
+				url: '/staff/me/preferences',
+				headers: { authorization: `Bearer ${await tokenFuer(staffOhnePin)}` },
+				payload: { fontScale: 'gross', confirmBeforePayment: null, tableEntryMode: null }
+			});
+			expect(res.json().error, 'Rechteprüfung hat die eigene Einstellungsänderung blockiert').not.toBe('forbidden');
+			expect(res.statusCode).toBe(200);
+		});
+	});
+
+	/** Ebene 11, hands-on gewünscht 2026-09-01: "anpassbare Schriftgröße pro user", "bestätigung vor dem kassieren, tischauswahl öffnet mit -- per user einstellbar". */
+	describe('PATCH /staff/me/preferences', () => {
+		// Eigene, kleine Variante statt der gleichnamigen Hilfsfunktion aus
+		// `describe('Verwaltungsrecht', ...)` oben -- die ist dort bewusst
+		// lokal (block-scoped), dieser Block ist ein Geschwister, kein Kind.
+		async function tokenFuer(staffId: string, pin?: string): Promise<string> {
+			const res = await app.inject({ method: 'POST', url: '/login', payload: { staffId, pin } });
+			return res.json().token;
+		}
+
+		it('schreibt alle drei Felder auf die eigene Zeile -- und nur die eigene', async () => {
+			const res = await app.inject({
+				method: 'PATCH',
+				url: '/staff/me/preferences',
+				headers: { authorization: `Bearer ${await tokenFuer(staffOhnePin)}` },
+				payload: { fontScale: 'sehr-gross', confirmBeforePayment: true, tableEntryMode: 'nummer' }
+			});
+			expect(res.statusCode).toBe(200);
+
+			const { rows } = await pool.query<{
+				font_scale: string;
+				confirm_before_payment: boolean | null;
+				table_entry_mode: string | null;
+			}>('select font_scale, confirm_before_payment, table_entry_mode from staff where id = $1', [staffOhnePin]);
+			expect(rows[0]).toEqual({ font_scale: 'sehr-gross', confirm_before_payment: true, table_entry_mode: 'nummer' });
+
+			// Berta (die andere Person) bleibt unberührt -- keine versehentliche
+			// Anfrage ohne WHERE-Bedingung.
+			const { rows: berta } = await pool.query<{ font_scale: string }>('select font_scale from staff where id = $1', [
+				staffMitPin
+			]);
+			expect(berta[0].font_scale).toBe('normal');
+		});
+
+		it('setzt eine Übersteuerung auf NULL zurück, statt sie stehen zu lassen', async () => {
+			const token = await tokenFuer(staffOhnePin);
+			await app.inject({
+				method: 'PATCH',
+				url: '/staff/me/preferences',
+				headers: { authorization: `Bearer ${token}` },
+				payload: { fontScale: 'normal', confirmBeforePayment: true, tableEntryMode: 'nummer' }
+			});
+
+			const zurueckgesetzt = await app.inject({
+				method: 'PATCH',
+				url: '/staff/me/preferences',
+				headers: { authorization: `Bearer ${token}` },
+				payload: { fontScale: 'normal', confirmBeforePayment: null, tableEntryMode: null }
+			});
+			expect(zurueckgesetzt.statusCode).toBe(200);
+
+			const { rows } = await pool.query<{ confirm_before_payment: boolean | null; table_entry_mode: string | null }>(
+				'select confirm_before_payment, table_entry_mode from staff where id = $1',
+				[staffOhnePin]
+			);
+			expect(rows[0]).toEqual({ confirm_before_payment: null, table_entry_mode: null });
+		});
+
+		it('lehnt eine unbekannte Schriftgröße ab', async () => {
+			const res = await app.inject({
+				method: 'PATCH',
+				url: '/staff/me/preferences',
+				headers: { authorization: `Bearer ${await tokenFuer(staffOhnePin)}` },
+				payload: { fontScale: 'riesig', confirmBeforePayment: null, tableEntryMode: null }
+			});
+			expect(res.statusCode).toBe(400);
 		});
 	});
 });

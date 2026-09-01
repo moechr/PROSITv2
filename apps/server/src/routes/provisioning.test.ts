@@ -151,6 +151,12 @@ describe.skipIf(!process.env.DATABASE_URL)('Auto-Provisionierung', () => {
 		// Person, sondern versehentlich mehr.
 		expect(autoLogin.allowedViews).toEqual(['station']);
 		expect(autoLogin.pinSet).toBe(false);
+		// Dieselben persönlichen Einstellungen wie bei einer manuellen
+		// Anmeldung (routes/auth.ts, POST /login) -- ein Auto-Login soll die
+		// zugeordnete Person genauso vollständig anmelden.
+		expect(autoLogin.fontScale).toBe('normal');
+		expect(autoLogin.confirmBeforePayment).toBeNull();
+		expect(autoLogin.tableEntryMode).toBeNull();
 
 		// Und das Token trägt wirklich, gegen eine echte geschützte Route.
 		const zugriff = await app.inject({

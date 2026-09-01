@@ -42,7 +42,15 @@ export function registerAuthRoutes(app: FastifyInstance) {
 				allowed_views: string[];
 				pin_hash: string | null;
 				token_version: number;
-			}>('select id, name, role, allowed_views, pin_hash, token_version from staff where id = $1', [body.data.staffId]);
+				font_scale: 'klein' | 'normal' | 'gross' | 'sehr-gross';
+				confirm_before_payment: boolean | null;
+				table_entry_mode: 'liste' | 'nummer' | null;
+			}>(
+				`select id, name, role, allowed_views, pin_hash, token_version,
+				        font_scale, confirm_before_payment, table_entry_mode
+				   from staff where id = $1`,
+				[body.data.staffId]
+			);
 			const staff = rows[0];
 			if (!staff) return reply.code(404).send({ error: 'not_found', message: 'Diese Person ist nicht (mehr) angelegt.' });
 
@@ -62,10 +70,58 @@ export function registerAuthRoutes(app: FastifyInstance) {
 
 			return reply.send({
 				token,
-				staff: { id: staff.id, name: staff.name, role: staff.role, allowedViews: staff.allowed_views }
+				staff: {
+					id: staff.id,
+					name: staff.name,
+					role: staff.role,
+					allowedViews: staff.allowed_views,
+					// Persönliche Einstellungen (Ebene 11, hands-on gewünscht
+					// 2026-09-01) -- bewusst NUR hier in der authentifizierten
+					// Login-Antwort, NICHT im öffentlichen GET /staff (das speist
+					// die Namensliste der Anmeldeseite und ist ohne Token
+					// erreichbar): allowedViews/pinSet dort preiszugeben ist
+					// etabliert und für die Anmeldemaske nötig, persönliche
+					// Vorlieben sind das nicht.
+					fontScale: staff.font_scale,
+					confirmBeforePayment: staff.confirm_before_payment,
+					tableEntryMode: staff.table_entry_mode
+				}
 			});
 		}
 	);
+
+	/**
+	 * Persönliche Einstellungen dieser Person ändern (Ebene 11, hands-on
+	 * gewünscht 2026-09-01) -- bewusst `/staff/me/...`, nicht `/staff/:id`:
+	 * Der Pfad selbst schließt aus, dass jemand die Einstellungen einer
+	 * ANDEREN Person ändert, ganz ohne eigene Eigentümerprüfung im Handler.
+	 * `/staff` liegt unter Verwaltungsrecht (siehe requireAuth.ts,
+	 * NUR_VERWALTUNG) -- diese Route ist dort ausdrücklich ausgenommen
+	 * (TROTZDEM_OHNE_VERWALTUNG), sonst könnte nur die Verwaltung die eigene
+	 * Schriftgröße einer Bedienung ändern.
+	 */
+	app.patch('/staff/me/preferences', async (request, reply) => {
+		const body = z
+			.object({
+				fontScale: z.enum(['klein', 'normal', 'gross', 'sehr-gross']),
+				confirmBeforePayment: z.boolean().nullable(),
+				tableEntryMode: z.enum(['liste', 'nummer']).nullable()
+			})
+			.safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request', details: body.error.flatten() });
+
+		// `requireAuth` (globaler Hook, app.ts) hat `staffAuth` schon angehängt
+		// -- diese Route braucht Anmeldung wie jede schreibende (Standard),
+		// nur KEIN Verwaltungsrecht (siehe Kommentar oben).
+		const staffId = request.staffAuth?.staffId;
+		if (!staffId) return reply.code(401).send({ error: 'auth_required' });
+
+		await getPool().query(
+			'update staff set font_scale = $2, confirm_before_payment = $3, table_entry_mode = $4 where id = $1',
+			[staffId, body.data.fontScale, body.data.confirmBeforePayment, body.data.tableEntryMode]
+		);
+		return reply.send({ ok: true });
+	});
 
 	/**
 	 * Widerruf: erhöht `token_version`, alle zuvor ausgestellten Tokens dieser

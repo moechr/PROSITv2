@@ -115,11 +115,23 @@ Im Menü findest du:
 - **Nachrichten** — kurze Mitteilungen an alle Geräte. Ungelesene zeigt ein Punkt am Menü-Icon.
 - **Restmengen** — wie viel von was noch da ist, wenn du kurz nachsehen willst, bevor du einem Gast
   etwas Knappes anbietest.
+- **Einstellungen** — deine persönlichen Vorlieben, siehe unten.
+- **Abmelden**.
+
+Unter **Einstellungen** findest du:
+
+- **Schriftgröße** — Klein, Normal, Groß, Sehr groß. Gilt für die ganze App, nicht nur einzelne Texte.
 - **Darstellung** — Hell, Dunkel oder wie das Gerät.
+- **Bestätigung vor dem Kassieren** / **Tischauswahl öffnet mit** — hier stellst du **für dich
+  persönlich** eine andere Wahl ein als den Standard, den die Verwaltung fürs Event vorgibt (siehe
+  [Event](#event)). „Automatisch" heißt: kein eigener Wert, es gilt der Event-Standard.
 - **Stand dieser App** — die Kennung des Stands, der gerade läuft, **und der Server**, mit dem
   dieses Gerät spricht. Beides zusammen beantwortet die häufigste Frage vor Ort: „Warum sieht das
   Handy da drüben etwas anderes?"
-- **Abmelden**.
+
+Alle Einstellungen hier gehören **zu dir als Person**, nicht zu diesem einen Gerät — meldest du dich
+an einem anderen Tablet an, sind sie auch dort so, wie du sie zuletzt gewählt hast (sobald das Gerät
+dabei einmal online war).
 
 Um Updates musst du dich **nicht kümmern**: Die App holt sich einen neuen Stand von selbst, sobald
 sie Verbindung hat — aber erst, wenn du gerade keine Bestellung offen hast. Mitten im Tippen
@@ -593,6 +605,10 @@ Diese Schalter gelten **event-weit**, für alle Tische und Geräte gleichzeitig:
 Ein neu angelegtes Event startet mit Sofortabrechnung, Bestätigung vor dem Kassieren und der
 Halte-Pause **bereits eingeschaltet** — die übrigen bleiben aus, bis du sie bewusst setzt.
 
+„Bestätigung vor dem Kassieren" und „Tischauswahl öffnet mit" lassen sich zusätzlich **persönlich**
+übersteuern (Menü → Einstellungen, siehe [Abschnitt 2](#2-das-menü-und-der-verbindungspunkt)) — der
+Wert hier bleibt der Standard für alle, die keine eigene Wahl getroffen haben.
+
 ### Drucker
 
 ![Drucker](bilder/13b-drucker.png)
@@ -771,7 +787,7 @@ bewusst **keine eigene Einrichtungsoberfläche**: Es gibt nur eine, und das ist 
 | „Dafür fehlt dir die Freigabe für die Verwaltung" | Du bist angemeldet, darfst aber die Einrichtung nicht ändern. | Jemanden mit Verwaltungsfreigabe fragen. |
 | Anmelden geht nicht, „braucht einmalig Netz" | Dieses Gerät hat sich hier noch nie angemeldet. | Kurz ins WLAN bringen und einmal anmelden. Danach geht es auch offline. |
 | Ausgabeliste zeigt nichts | Falsche Ausgabestelle gewählt, oder es ist wirklich nichts offen. | Oben die Station prüfen. |
-| Zwei Geräte zeigen Verschiedenes | Womöglich hängen sie an verschiedenen Servern oder Ständen. | Menü → **Stand dieser App**: Kennung und Server vergleichen. |
+| Zwei Geräte zeigen Verschiedenes | Womöglich hängen sie an verschiedenen Servern oder Ständen. | Menü → Einstellungen → **Stand dieser App**: Kennung und Server vergleichen. |
 | Beim Umschalten (z. B. auf **Bestellungen**) springt am iPhone plötzlich Safari auf | Beim Hinzufügen zum Startbildschirm war eine Unterseite geöffnet; iOS hält nur diese für „die App". | Symbol löschen und neu anlegen — dabei die **Startseite** öffnen (Adresse ohne alles dahinter), siehe Abschnitt 1. |
 | Die Knöpfe unten sind halb abgeschnitten oder von einer Browserleiste verdeckt | Die App läuft im normalen Safari-Tab statt vom Startbildschirm. | Zum Startbildschirm hinzufügen und von dort starten (Abschnitt 1). |
 | Ein Direktverkauf steht als **unbezahlt** in der Liste und lässt sich nicht antippen | Ein angefangener Verkauf wurde abgebrochen, während das Netz weg war. | Sollte seit 30.08.2026 nicht mehr vorkommen — die Kasse bricht jetzt nur noch ab, wenn das Stornieren wirklich durchging. Altfälle bereinigt die Verwaltung. |

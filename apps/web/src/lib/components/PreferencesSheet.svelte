@@ -1,0 +1,270 @@
+<script lang="ts">
+	import { apiBase } from '$lib/api';
+	import { BUILD_KENNUNG } from '$lib/appUpdate';
+	import { catalog } from '$lib/catalog.svelte';
+	import { saveStaffPreferences } from '$lib/auth';
+	import { scrollLock } from '$lib/scrollLock';
+	import { session, type FontScale, type TableEntryMode } from '$lib/session.svelte';
+	import { theme, type Theme } from '$lib/theme.svelte';
+
+	let { onClose }: { onClose: () => void } = $props();
+
+	/** Wie in SettingsSheet.svelte begründet (Wortlaut dort): nur Host+Port, robust gegen einen ungewöhnlichen `apiBase`-Wert. */
+	let serverAdresse = $derived.by(() => {
+		try {
+			return new URL(apiBase, window.location.origin).host;
+		} catch {
+			return apiBase;
+		}
+	});
+
+	/**
+	 * Persönliche Einstellungen (Ebene 11, hands-on gewünscht 2026-09-01):
+	 * "es wäre gut, wenn es noch eine anpassbare Schriftgröße pro user
+	 * gespeichert gibt ... ebenfalls per user einstellbar werden soll:
+	 * bestätigung vor dem kassieren, tischauswahl öffnet mit ... dies nach
+	 * Möglichkeit in einem aufrufbaren Einstellfenster unterbekommen. dort
+	 * dann auch den Stand der App ablegen und den Darstellungsmodus. damit
+	 * das Menü selbst wieder schlank wird."
+	 *
+	 * Eigenes Sheet statt eines Ausbaus von SettingsSheet.svelte -- genau der
+	 * Grund, warum es das überhaupt gibt: Das Menü selbst soll schlank
+	 * bleiben (Ansichtswechsel, Nachrichten, Restmengen, Abmelden), reine
+	 * persönliche Vorlieben ziehen hierher um. "Darstellung" und "Stand
+	 * dieser App" waren bislang direkt im Menü -- beide ziehen mit um, aus
+	 * genau demselben Grund.
+	 *
+	 * Schriftgröße ist eine reine Geräte-Darstellungsfrage OHNE event-weites
+	 * Gegenstück und wird deshalb immer als fester Wert gespeichert
+	 * (session.svelte.ts, Standard "normal"). Bestätigung vor dem Kassieren
+	 * und die Tischauswahl-Voreinstellung haben dagegen schon eine
+	 * event-weite Vorgabe (catalog.eventSettings, Verwaltung → Event) -- hier
+	 * geht es nur um eine PERSÖNLICHE Übersteuerung dieser Vorgabe, deshalb
+	 * je ein dreistufiger Umschalter statt eines einfachen Ein/Aus:
+	 * "Automatisch" (= kein Override, `null`) muss als dritte, eigene Option
+	 * wählbar bleiben, sonst ließe sich eine einmal gesetzte Übersteuerung
+	 * nie wieder zurücknehmen.
+	 */
+	const fontScaleOptions: { value: FontScale; label: string }[] = [
+		{ value: 'klein', label: 'Klein' },
+		{ value: 'normal', label: 'Normal' },
+		{ value: 'gross', label: 'Groß' },
+		{ value: 'sehr-gross', label: 'Sehr groß' }
+	];
+
+	const themeOptions: { value: Theme; label: string }[] = [
+		{ value: 'system', label: 'System' },
+		{ value: 'light', label: 'Hell' },
+		{ value: 'dark', label: 'Dunkel' }
+	];
+
+	/** Persistiert die aktuell gültige Dreiheit -- immer alle drei Felder auf einmal, siehe routes/auth.ts PATCH /staff/me/preferences. */
+	function speichern() {
+		saveStaffPreferences({
+			fontScale: session.fontScale,
+			confirmBeforePayment: session.confirmBeforePayment,
+			tableEntryMode: session.tableEntryMode
+		}).catch(() => {
+			// Offline -- die lokale Wahl gilt trotzdem sofort, siehe
+			// saveStaffPreferences()-Kommentar. Kein Hinweis nötig, der nur
+			// beunruhigt, ohne dass etwas zu tun wäre.
+		});
+	}
+
+	function fontScaleWaehlen(wert: FontScale) {
+		session.fontScale = wert;
+		speichern();
+	}
+
+	function confirmBeforePaymentWaehlen(wert: boolean | null) {
+		session.confirmBeforePayment = wert;
+		speichern();
+	}
+
+	function tableEntryModeWaehlen(wert: TableEntryMode | null) {
+		session.tableEntryMode = wert;
+		speichern();
+	}
+</script>
+
+<div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
+<div class="sheet scroll-shadows">
+	<h2>Einstellungen</h2>
+
+	<div class="field">
+		<span>Schriftgröße</span>
+		<div class="switch">
+			{#each fontScaleOptions as option (option.value)}
+				<button class:active={session.fontScale === option.value} onclick={() => fontScaleWaehlen(option.value)}>
+					{option.label}
+				</button>
+			{/each}
+		</div>
+	</div>
+
+	<div class="field">
+		<span>Darstellung</span>
+		<div class="switch">
+			{#each themeOptions as option (option.value)}
+				<button class:active={theme.current === option.value} onclick={() => theme.set(option.value)}>
+					{option.label}
+				</button>
+			{/each}
+		</div>
+	</div>
+
+	<div class="field">
+		<span>Bestätigung vor dem Kassieren</span>
+		<div class="switch">
+			<button class:active={session.confirmBeforePayment === null} onclick={() => confirmBeforePaymentWaehlen(null)}>
+				Automatisch ({catalog.eventSettings.confirmBeforePayment ? 'an' : 'aus'})
+			</button>
+			<button class:active={session.confirmBeforePayment === true} onclick={() => confirmBeforePaymentWaehlen(true)}>
+				Immer
+			</button>
+			<button class:active={session.confirmBeforePayment === false} onclick={() => confirmBeforePaymentWaehlen(false)}>
+				Nie
+			</button>
+		</div>
+		<p class="hint">Übersteuert nur für dich die Vorgabe aus der Verwaltung.</p>
+	</div>
+
+	<div class="field">
+		<span>Tischauswahl öffnet mit</span>
+		<div class="switch">
+			<button class:active={session.tableEntryMode === null} onclick={() => tableEntryModeWaehlen(null)}>
+				Automatisch ({catalog.eventSettings.tableEntryMode === 'nummer' ? 'Zahlenfeld' : 'Liste'})
+			</button>
+			<button class:active={session.tableEntryMode === 'liste'} onclick={() => tableEntryModeWaehlen('liste')}>
+				Liste
+			</button>
+			<button class:active={session.tableEntryMode === 'nummer'} onclick={() => tableEntryModeWaehlen('nummer')}>
+				Zahlenfeld
+			</button>
+		</div>
+		<p class="hint">Übersteuert nur für dich die Vorgabe aus der Verwaltung.</p>
+	</div>
+
+	<!-- Nur noch der Stand, keine Knöpfe (hands-on gemeldet, 2026-08-14: "der
+	     button zum app neu laden und update checken stört mich"). Die App hält
+	     sich selbst aktuell (siehe appUpdate.ts); die Kennung bleibt sichtbar,
+	     weil man am Gerät ablesen können muss, welcher Stand läuft. -->
+	<div class="field">
+		<span>Stand dieser App</span>
+		<p class="build">{BUILD_KENNUNG}</p>
+		<p class="build server-line">
+			<span class="build-label">Server:</span>
+			{serverAdresse}
+		</p>
+	</div>
+
+	<button class="close" onclick={onClose}>Schließen</button>
+</div>
+
+<style>
+	.backdrop {
+		position: fixed;
+		inset: 0;
+		background: rgb(0 0 0 / 40%);
+		z-index: 42;
+	}
+
+	.sheet {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		max-height: 80vh;
+		overflow-y: auto;
+		border-radius: var(--radius) var(--radius) 0 0;
+		padding: var(--space-5) var(--space-4);
+		padding-bottom: calc(var(--space-5) + var(--safe-bottom));
+		box-shadow: 0 -4px 20px rgb(0 0 0 / 15%);
+		z-index: 43;
+	}
+
+	h2 {
+		margin: 0 0 var(--space-4);
+		font-size: 1.2rem;
+	}
+
+	.field {
+		margin-bottom: var(--space-4);
+	}
+
+	.field > span {
+		display: block;
+		margin-bottom: var(--space-2);
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+	}
+
+	.hint {
+		margin: var(--space-1) 0 0;
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
+	}
+
+	.switch {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+
+	.switch button {
+		flex: 1;
+		min-width: 6rem;
+		min-height: var(--tap-min);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		font-weight: 600;
+		font-size: 0.9rem;
+		color: var(--color-text-muted);
+		text-align: center;
+		cursor: pointer;
+		padding: 0 var(--space-2);
+	}
+
+	.switch button.active {
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		border-color: transparent;
+	}
+
+	.build {
+		margin: var(--space-1) 0 var(--space-2);
+		font-family: ui-monospace, monospace;
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
+		user-select: text;
+	}
+
+	.server-line {
+		margin-top: calc(-1 * var(--space-1));
+		word-break: break-all;
+	}
+
+	.build-label {
+		font-family: inherit;
+		opacity: 0.75;
+	}
+
+	.close {
+		width: 100%;
+		min-height: var(--tap-min);
+		border-radius: var(--radius);
+		font-weight: 600;
+		font-size: 0.95rem;
+		cursor: pointer;
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+	}
+</style>

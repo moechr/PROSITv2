@@ -5,46 +5,23 @@
 	import { catalog } from '$lib/catalog.svelte';
 	import { scrollLock } from '$lib/scrollLock';
 	import { session } from '$lib/session.svelte';
-	import { theme, type Theme } from '$lib/theme.svelte';
 	import { broadcast } from '$lib/broadcast.svelte';
 	import StockSheet from '$lib/components/StockSheet.svelte';
 	import BroadcastSheet from './BroadcastSheet.svelte';
-	import { BUILD_KENNUNG } from '$lib/appUpdate';
-	import { apiBase } from '$lib/api';
+	import PreferencesSheet from './PreferencesSheet.svelte';
 
 	let { onClose }: { onClose: () => void } = $props();
-
-	/**
-	 * Mit welchem Server spricht dieses Gerät gerade? (hands-on gewünscht,
-	 * 2026-08-27: "im hamburger menü gerne auch anzeigen von welchem server
-	 * man gerade läuft. Im bereich vom stand dieser app")
-	 *
-	 * Wichtig geworden mit Ebene 10 (Redundanz): Nach einem Failover läuft
-	 * derselbe Client gegen einen ANDEREN Knoten, und beim Nachsehen vor Ort
-	 * ("warum sieht das Handy da drüben was anderes?") ist genau das die erste
-	 * Frage. Auch ohne Redundanz nützlich: Im Zelt stehen Geräte, die auf die
-	 * LAN-IP zeigen, neben solchen auf dem Domainnamen -- und ein Handy, das
-	 * versehentlich noch am Demo- oder Dev-Stand hängt, verrät sich hier
-	 * sofort, statt durch widersprüchliche Zahlen.
-	 *
-	 * Nur Host (+ Port), nicht die volle URL mit `/api`-Pfad: Das Schema
-	 * interessiert vor Ort niemanden, der Rest ist genau die Information, die
-	 * man vorlesen oder mit einem anderen Gerät vergleichen will. `URL` kann
-	 * bei einem ungewöhnlichen Wert werfen -- dann lieber den Rohwert zeigen
-	 * als hier eine Ausnahme zu riskieren, dieses Menü ist auch der Weg zum
-	 * Abmelden.
-	 */
-	let serverAdresse = $derived.by(() => {
-		try {
-			return new URL(apiBase, window.location.origin).host;
-		} catch {
-			return apiBase;
-		}
-	});
 
 	/** Backlog: Broadcast-Chat/Inbox (Ebene 11) -- eigene, über diesem Sheet liegende Ebene, gleiches Prinzip wie der Zahldialog/Zahlenblock in PaymentDialog.svelte. */
 	let broadcastOpen = $state(false);
 	let stockOpen = $state(false);
+	/**
+	 * Persönliche Einstellungen (Ebene 11, hands-on gewünscht 2026-09-01) --
+	 * eigenes Sheet statt hier direkt, damit dieses Menü schlank bleibt
+	 * (Wortlaut: "damit das menü selbst wieder schlank wird"). Darstellung
+	 * und Stand dieser App sind mit umgezogen, siehe PreferencesSheet.svelte.
+	 */
+	let prefsOpen = $state(false);
 
 	/**
 	 * Ersetzt die vorherige dauerhaft sichtbare SessionBar (nahm auf jeder
@@ -56,16 +33,15 @@
 	 * betiteltes Sheet mit Navigationslinks darin wäre irreführend gewesen.
 	 */
 	function logout() {
-		session.currentUser = null;
+		// War bislang nur `session.currentUser = null` -- ließ staffId,
+		// allowedViews, token und die persönlichen Einstellungen der VORIGEN
+		// Person unbemerkt in localStorage stehen (echter Fund, 2026-09-01,
+		// unterwegs beim Ergänzen der persönlichen Einstellungen: `abmelden()`
+		// existierte bereits vollständig, wurde aber von hier nie aufgerufen).
+		session.abmelden();
 		onClose();
 		goto('/');
 	}
-
-	const themeOptions: { value: Theme; label: string }[] = [
-		{ value: 'system', label: 'System' },
-		{ value: 'light', label: 'Hell' },
-		{ value: 'dark', label: 'Dunkel' }
-	];
 
 	/**
 	 * Ansichtswechsel direkt aus dem Menü heraus, statt nur "abmelden und über
@@ -184,32 +160,12 @@
 		<span>Restmengen</span>
 	</button>
 
-	<div class="field">
-		<span>Darstellung</span>
-		<div class="theme-switch">
-			{#each themeOptions as option (option.value)}
-				<button
-					class:active={theme.current === option.value}
-					onclick={() => theme.set(option.value)}
-				>
-					{option.label}
-				</button>
-			{/each}
-		</div>
-	</div>
-
-	<!-- Nur noch der Stand, keine Knöpfe (hands-on gemeldet, 2026-08-14: "der
-	     button zum app neu laden und update checken stört mich"). Die App hält
-	     sich selbst aktuell (siehe appUpdate.ts); die Kennung bleibt sichtbar,
-	     weil man am Gerät ablesen können muss, welcher Stand läuft. -->
-	<div class="field">
-		<span>Stand dieser App</span>
-		<p class="build">{BUILD_KENNUNG}</p>
-		<p class="build server-line">
-			<span class="build-label">Server:</span>
-			{serverAdresse}
-		</p>
-	</div>
+	<!-- Schriftgröße, Darstellung, Bestätigung vor dem Kassieren,
+	     Tischauswahl-Voreinstellung, Stand dieser App -- siehe
+	     PreferencesSheet.svelte. -->
+	<button class="prefs-entry" onclick={() => (prefsOpen = true)}>
+		<span>Einstellungen</span>
+	</button>
 
 	<button class="logout" onclick={logout}>
 		<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -228,6 +184,10 @@
 
 {#if stockOpen}
 	<StockSheet onClose={() => (stockOpen = false)} />
+{/if}
+
+{#if prefsOpen}
+	<PreferencesSheet onClose={() => (prefsOpen = false)} />
 {/if}
 
 <style>
@@ -269,32 +229,10 @@
 		margin-bottom: var(--space-4);
 	}
 
-	/* Klein, aber lesbar und markierbar: bei einer Rückfrage soll man die
-	   Kennung vorlesen oder kopieren können. */
-	.build {
-		margin: var(--space-1) 0 var(--space-2);
-		font-family: ui-monospace, monospace;
-		font-size: 0.8rem;
-		color: var(--color-text-muted);
-		user-select: text;
-	}
-
-	/* Adresse kann lang werden (Domain + Port) -- darf das Sheet nicht
-	   seitlich aufreißen, deshalb umbrechen statt überlaufen. */
-	.server-line {
-		margin-top: calc(-1 * var(--space-1));
-		word-break: break-all;
-	}
-
-	.build-label {
-		font-family: inherit;
-		opacity: 0.75;
-	}
-
-
 	/* Gleiche Anmutung wie der Nachrichten-Eintrag, aber eigene Klasse:
 	   `.messages-entry` ist in e2e-Specs als eindeutiger Treffer verwendet. */
 	.stock-entry,
+	.prefs-entry,
 	/* Sieht aus wie die Einträge im Ansichts-Umschalter darüber -- es ist
 	   dieselbe Art Handlung, nur eine Ebene tiefer. */
 	.station-wechsel {
@@ -309,6 +247,14 @@
 		color: var(--color-text);
 		font-weight: 600;
 		text-decoration: none;
+	}
+
+	/* `.station-wechsel` steckt in einem `.field`, dessen eigener Abstand
+	   schon reicht -- `.stock-entry`/`.prefs-entry` sind direkte Geschwister
+	   im Menü und brauchen ihren eigenen, sonst klebten sie aneinander. */
+	.stock-entry,
+	.prefs-entry {
+		margin-bottom: var(--space-3);
 	}
 
 	.messages-entry {
@@ -351,13 +297,11 @@
 		letter-spacing: 0.04em;
 	}
 
-	.theme-switch,
 	.view-switch {
 		display: flex;
 		gap: var(--space-2);
 	}
 
-	.theme-switch button,
 	.view-switch a {
 		flex: 1;
 		min-height: var(--tap-min);
@@ -375,7 +319,6 @@
 		cursor: pointer;
 	}
 
-	.theme-switch button.active,
 	.view-switch a.active {
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);

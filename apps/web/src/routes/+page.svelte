@@ -145,6 +145,9 @@
 		session.allowedViews = profil.autoLogin.allowedViews as Ansicht[];
 		session.pinSet = profil.autoLogin.pinSet;
 		session.token = profil.autoLogin.token;
+		session.fontScale = profil.autoLogin.fontScale;
+		session.confirmBeforePayment = profil.autoLogin.confirmBeforePayment;
+		session.tableEntryMode = profil.autoLogin.tableEntryMode;
 		outbox.retryAuthRequired();
 	}
 
@@ -222,6 +225,13 @@
 			try {
 				const result = await loginRequest(person.id, person.pinSet ? pin : undefined);
 				session.token = result.token;
+				// Nur im Erfolgsfall: Im OfflineLoginError-Zweig unten bleibt
+				// bewusst der zuletzt bekannte, gerätelokal gespiegelte Stand
+				// stehen (siehe session.svelte.ts) statt auf die Standardwerte
+				// zurückzufallen.
+				session.fontScale = result.staff.fontScale;
+				session.confirmBeforePayment = result.staff.confirmBeforePayment;
+				session.tableEntryMode = result.staff.tableEntryMode;
 			} catch (err) {
 				if (err instanceof PinRequiredError || err instanceof InvalidPinError) {
 					loginError = err.message;

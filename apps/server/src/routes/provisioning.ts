@@ -357,8 +357,18 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 		// bisher die Anmeldemaske. Ausgestellt genau hier statt über eine
 		// eigene Route: Es soll keinen zweiten Weg an ein Token geben, der
 		// unabhängig vom Aufbaufenster funktioniert.
-		let autoLogin: { token: string; staffId: string; name: string; allowedViews: string[]; pinSet: boolean } | null =
-			null;
+		let autoLogin:
+			| {
+					token: string;
+					staffId: string;
+					name: string;
+					allowedViews: string[];
+					pinSet: boolean;
+					fontScale: 'klein' | 'normal' | 'gross' | 'sehr-gross';
+					confirmBeforePayment: boolean | null;
+					tableEntryMode: 'liste' | 'nummer' | null;
+			  }
+			| null = null;
 		if (profil.staffId) {
 			const { rows } = await getPool().query<{
 				name: string;
@@ -366,7 +376,15 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 				allowed_views: string[];
 				token_version: number;
 				pin_hash: string | null;
-			}>('select name, role, allowed_views, token_version, pin_hash from staff where id = $1', [profil.staffId]);
+				font_scale: 'klein' | 'normal' | 'gross' | 'sehr-gross';
+				confirm_before_payment: boolean | null;
+				table_entry_mode: 'liste' | 'nummer' | null;
+			}>(
+				`select name, role, allowed_views, token_version, pin_hash,
+				        font_scale, confirm_before_payment, table_entry_mode
+				   from staff where id = $1`,
+				[profil.staffId]
+			);
 			const staff = rows[0];
 			if (staff) {
 				autoLogin = {
@@ -380,7 +398,14 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 					staffId: profil.staffId,
 					name: staff.name,
 					allowedViews: staff.allowed_views,
-					pinSet: staff.pin_hash !== null
+					pinSet: staff.pin_hash !== null,
+					// Dieselben persönlichen Einstellungen wie bei der normalen
+					// Anmeldung (routes/auth.ts, POST /login) -- ein Kiosk-Gerät mit
+					// Auto-Login soll die zugeordnete Person genauso vollständig
+					// anmelden wie ein manueller Login, nicht nur mit Token+Rechten.
+					fontScale: staff.font_scale,
+					confirmBeforePayment: staff.confirm_before_payment,
+					tableEntryMode: staff.table_entry_mode
 				};
 			}
 			// Fehlt die Person (gelöscht, seit das Profil angelegt wurde): kein

@@ -378,10 +378,16 @@
 	 * PROSIT unterscheidet bewusst nicht zwischen bar/Karte (siehe
 	 * docs/architecture.md, "keine Zahlungsarten-Matrix"), die Rückfrage gilt
 	 * deshalb für jede Zahlung.
+	 *
+	 * Persönliche Übersteuerung (Ebene 11, hands-on gewünscht 2026-09-01,
+	 * `session.confirmBeforePayment` -- siehe PreferencesSheet.svelte) geht
+	 * vor: `null` heißt "keine gesetzt", dann gilt weiter die event-weite
+	 * Vorgabe.
 	 */
 	function confirm() {
 		if (!bill || !hasSelection || givenTooLow || error) return;
-		if (catalog.eventSettings.confirmBeforePayment) {
+		const rueckfrageNoetig = session.confirmBeforePayment ?? catalog.eventSettings.confirmBeforePayment;
+		if (rueckfrageNoetig) {
 			confirmingPayment = true;
 			return;
 		}

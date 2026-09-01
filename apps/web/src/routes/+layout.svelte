@@ -8,6 +8,7 @@
 	import { broadcast } from '$lib/broadcast.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
+	import { session } from '$lib/session.svelte';
 	import { theme } from '$lib/theme.svelte';
 	import { festgefahrenesUpdateHeilen, starteUpdateWache, updateVersuchMerken } from '$lib/appUpdate';
 
@@ -19,6 +20,11 @@
 	// ohnehin komplett clientseitig (ssr=false), es gibt also kein
 	// serverseitig vorgerendertes Markup, das kurz "falsch" aufblitzen könnte.
 	theme.init();
+	// Dieselbe Überlegung für die persönliche Schriftgröße (Ebene 11,
+	// session.svelte.ts) -- der Wert selbst ist schon synchron aus
+	// localStorage geladen (wie `session.token`/`allowedViews`), hier wird er
+	// nur noch aufs DOM angewendet.
+	session.wendeFontScaleAn();
 
 	// Pinch-to-Zoom zusätzlich zur viewport-meta (app.html) unterdrücken --
 	// die meta-Einstellung allein wird v. a. von iOS Safari nur

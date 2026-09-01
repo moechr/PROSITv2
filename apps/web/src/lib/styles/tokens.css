@@ -45,6 +45,31 @@
 	   in app.html/+layout.svelte). */
 	--safe-top: env(safe-area-inset-top, 0px);
 	--safe-bottom: env(safe-area-inset-bottom, 0px);
+
+	--font-scale: 1;
+}
+
+/* Persönliche Schriftgröße (Ebene 11, hands-on gewünscht 2026-09-01, siehe
+   session.svelte.ts/PreferencesSheet.svelte) -- skaliert `html`s Wurzel-
+   Schriftgröße (siehe den `html`-Block weiter unten), an der jeder
+   `rem`-Wert der App hängt: Abstände genauso wie Typografie (--space-* oben
+   und die vielen `*rem`-Schriftgrößen in den Komponenten). Bewusst NICHT nur
+   `body`s Schriftgröße: `rem` ist immer relativ zu `html`, ein Wert dort
+   betrifft also die ganze App einheitlich, nicht nur Fließtext -- bei
+   größerer Schrift braucht es i. d. R. auch mehr Platz drumherum, sonst
+   wirkt es nur gequetscht statt besser lesbar. `[data-font-scale="normal"]`
+   gibt es analog zu `[data-theme]` bewusst nicht: kein Attribut heißt
+   "Standard", exakt der heutige Stand. */
+:root[data-font-scale='klein'] {
+	--font-scale: 0.9;
+}
+
+:root[data-font-scale='gross'] {
+	--font-scale: 1.15;
+}
+
+:root[data-font-scale='sehr-gross'] {
+	--font-scale: 1.3;
 }
 
 /* Dunkles Farbschema gilt in zwei Fällen: automatisch nach OS-Einstellung
@@ -127,7 +152,11 @@ body {
 	background: var(--color-bg);
 	color: var(--color-text);
 	font-family: var(--font-body);
-	font-size: 17px;
+	/* 17px als `rem`-Wert ausgedrückt (17/16), nicht fest -- sonst würde die
+	   persönliche Schriftgröße (siehe --font-scale, html-Regel oben) an
+	   genau der Stelle wirkungslos, an der am meisten Fließtext steht. Bei
+	   --font-scale: 1 (Standard) exakt der bisherige Wert. */
+	font-size: 1.0625rem;
 	line-height: 1.4;
 	font-variant-numeric: tabular-nums;
 	-webkit-tap-highlight-color: transparent;
@@ -162,6 +191,11 @@ body {
  * Plattform bleibt erhalten, nur die Farbe ändert sich.
  */
 html {
+	/* Persönliche Schriftgröße -- siehe den Kommentar bei --font-scale weiter
+	   oben. 16px ist der Browser-Standard, den `rem` app-weit als "1"
+	   annimmt; bei --font-scale: 1 (Standard) ändert sich dadurch nichts. */
+	font-size: calc(16px * var(--font-scale));
+
 	/* `--color-text-muted`, nicht `--color-border`: Border ist bewusst
 	   hauchdünn für Trennlinien gedacht (im Hellen kaum mehr als der
 	   Hintergrund selbst) -- als Scrollbalken wäre das derselbe

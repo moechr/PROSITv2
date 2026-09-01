@@ -22,6 +22,12 @@ export interface ProvisionAutoLogin {
 	name: string;
 	allowedViews: string[];
 	pinSet: boolean;
+	// Persönliche Einstellungen (Ebene 11, siehe session.svelte.ts) -- ein
+	// Auto-Login meldet dieselbe Person genauso vollständig an wie ein
+	// manueller Login.
+	fontScale: 'klein' | 'normal' | 'gross' | 'sehr-gross';
+	confirmBeforePayment: boolean | null;
+	tableEntryMode: 'liste' | 'nummer' | null;
 }
 
 export interface ProvisionProfile {

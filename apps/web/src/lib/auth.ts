@@ -28,7 +28,18 @@ export class OfflineLoginError extends Error {
 
 export interface LoginResult {
 	token: string;
-	staff: { id: string; name: string; role: 'kellner' | 'station' | 'admin'; allowedViews: string[] };
+	staff: {
+		id: string;
+		name: string;
+		role: 'kellner' | 'station' | 'admin';
+		allowedViews: string[];
+		// Persönliche Einstellungen (Ebene 11, siehe session.svelte.ts) --
+		// NULL bei confirmBeforePayment/tableEntryMode heißt "kein
+		// persönliches Übersteuern", es gilt catalog.eventSettings.
+		fontScale: 'klein' | 'normal' | 'gross' | 'sehr-gross';
+		confirmBeforePayment: boolean | null;
+		tableEntryMode: 'liste' | 'nummer' | null;
+	};
 }
 
 export async function login(staffId: string, pin?: string): Promise<LoginResult> {
@@ -57,4 +68,31 @@ export async function login(staffId: string, pin?: string): Promise<LoginResult>
 /** `Authorization`-Header für einen manuellen `fetch()`-Aufruf -- leeres Objekt ohne Token, damit ein Spread (`{...authHeaders()}`) immer sicher ist. */
 export function authHeaders(): Record<string, string> {
 	return session.token ? { Authorization: `Bearer ${session.token}` } : {};
+}
+
+export interface StaffPreferences {
+	fontScale: 'klein' | 'normal' | 'gross' | 'sehr-gross';
+	confirmBeforePayment: boolean | null;
+	tableEntryMode: 'liste' | 'nummer' | null;
+}
+
+/**
+ * Persönliche Einstellungen speichern (Ebene 11, PreferencesSheet.svelte).
+ *
+ * Bewusst ohne eigene Fehlerbehandlung/Retry: Die Oberfläche übernimmt den
+ * gewählten Wert immer SOFORT lokal (siehe session.svelte.ts) -- dieser
+ * Aufruf ist nur der Versuch, denselben Stand auch am Personal-Konto
+ * nachzuziehen, damit er das nächste Mal an einem ANDEREN Gerät wieder da
+ * ist. Schlägt er fehl (offline), bleibt es einfach bei der lokalen Kopie;
+ * die nächste erfolgreiche Änderung oder der nächste Online-Login gleicht
+ * ab. Kein Outbox-Eintrag dafür -- anders als eine Bestellung ist eine
+ * verlorene Einstellungsänderung kein Vorfall, der jemanden um sein Geld
+ * bringt.
+ */
+export async function saveStaffPreferences(werte: StaffPreferences): Promise<void> {
+	await fetch(`${apiBase}/staff/me/preferences`, {
+		method: 'PATCH',
+		headers: { 'Content-Type': 'application/json', ...authHeaders() },
+		body: JSON.stringify(werte)
+	});
 }
