@@ -79,8 +79,17 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 			           join print_instances pi on pi.id = dpp.print_instance_id
 			           where dpp.event_id = p.event_id and dpp.hostname = p.hostname),
 			          '[]'::json
-			        ) as printers
+			        ) as printers,
+			        -- Was der Agent DIESER Maschine als lokale Warteschlangen gemeldet
+			        -- hat (siehe POST /print-agents/me/printers unten) -- Grundlage der
+			        -- Auswahlhilfe in der Verwaltung, damit niemand eine USB-Warte-
+			        -- schlangenname erraten muss. print_agents.name ist der Hostname,
+			        -- siehe Kommentar bei /print-agents/me/config. Vor der ersten
+			        -- Kopplung (noch kein passender Agent) oder vor dem ersten Start
+			        -- (noch keine Meldung) bleibt es bei einer leeren Liste.
+			        coalesce(pa.local_printers, '[]'::jsonb) as local_printers
 			   from device_profiles p
+			   left join print_agents pa on pa.event_id = p.event_id and pa.name = p.hostname
 			  where p.event_id = $1
 			  order by p.hostname`,
 			[eventId]
@@ -100,7 +109,8 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 				label: r.label,
 				staffId: r.staff_id,
 				provisionedAt: r.provisioned_at ? new Date(r.provisioned_at).getTime() : null,
-				printers: r.printers
+				printers: r.printers,
+				localPrinters: r.local_printers
 			})),
 			provisioningUntil: fenster[0]?.provisioning_until ? new Date(fenster[0].provisioning_until).getTime() : null
 		});

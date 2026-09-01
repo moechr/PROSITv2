@@ -309,13 +309,61 @@ describe.skipIf(!process.env.DATABASE_URL)('Auto-Provisionierung', () => {
 		});
 		expect(res.statusCode).toBe(200);
 
-		// Genau daraus baut die Verwaltung später die Auswahlliste -- ohne die
-		// Meldung müsste man den Namen einer USB-Warteschlange raten.
+		// Genau daraus baut die Verwaltung die Auswahlliste (siehe Test unten) --
+		// ohne die Meldung müsste man den Namen einer USB-Warteschlange raten.
 		const { rows } = await pool.query<{ local_printers: { name: string }[] }>(
 			'select local_printers from print_agents where id = $1',
 			[agentId]
 		);
 		expect(rows[0].local_printers).toEqual([{ name: 'EPSON-TM-T20', detail: 'USB' }]);
+	});
+
+	it('reicht die gemeldeten lokalen Warteschlangen an die Verwaltung durch', async () => {
+		await profilAnlegen(true);
+		await fensterOeffnen();
+		// `print_agents.name` ist der Hostname -- die Zusammenführung in
+		// GET /device-profiles läuft genau darüber, kein zweiter Schlüssel.
+		const { token } = (await app.inject({ method: 'POST', url: `/provision/${hostname}/agent` })).json();
+		await app.inject({
+			method: 'POST',
+			url: '/print-agents/me/printers',
+			headers: { authorization: `Bearer ${token}` },
+			payload: { printers: [{ name: 'EPSON-TM-T20', detail: 'USB' }] }
+		});
+
+		const res = await app.inject({
+			method: 'GET',
+			url: '/device-profiles',
+			headers: { authorization: `Bearer ${adminToken}` }
+		});
+		expect(res.statusCode).toBe(200);
+		const profil = res.json().profiles.find((p: { hostname: string }) => p.hostname === hostname);
+		expect(profil.localPrinters).toEqual([{ name: 'EPSON-TM-T20', detail: 'USB' }]);
+	});
+
+	it('zeigt eine leere Liste, solange noch kein Agent gemeldet hat', async () => {
+		// Ein zweiter Hostname eigens für diesen Fall -- der Haupt-`hostname`
+		// bekommt in anderen Fällen längst einen Agenten samt Meldung.
+		const frischerHostname = `${hostname}-frisch`;
+		await app.inject({
+			method: 'PUT',
+			url: `/device-profiles/${frischerHostname}`,
+			headers: { authorization: `Bearer ${adminToken}` },
+			payload: { role: 'station', stationId, agentEnabled: true, label: null, staffId: null, printers: [] }
+		});
+
+		const res = await app.inject({
+			method: 'GET',
+			url: '/device-profiles',
+			headers: { authorization: `Bearer ${adminToken}` }
+		});
+		const profil = res.json().profiles.find((p: { hostname: string }) => p.hostname === frischerHostname);
+		// Kein Agent dieses Namens existiert -- der `left join` darf hier nicht
+		// die ganze Zeile verschlucken, nur das Feld muss leer bleiben.
+		expect(profil).toBeDefined();
+		expect(profil.localPrinters).toEqual([]);
+
+		await pool.query('delete from device_profiles where event_id = $1 and hostname = $2', [eventId, frischerHostname]);
 	});
 
 	it('gibt die Geräteliste nicht ohne Anmeldung heraus', async () => {

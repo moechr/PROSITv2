@@ -17,6 +17,7 @@
 		type AdminDeviceZuordnung,
 		type AdminStaff,
 		type AdminStation,
+		type DeviceProfileInput,
 		type PrintInstance
 	} from '$lib/admin/api';
 	import Loading from '$lib/components/Loading.svelte';
@@ -217,7 +218,9 @@
 		if (provisioningUntil !== null && provisioningUntil <= jetzt) provisioningUntil = null;
 	});
 
-	type ProfilEntwurf = Omit<AdminDeviceProfile, 'provisionedAt'>;
+	// `localPrinters` gehört nicht zum Entwurf: reine Anzeigehilfe, die vom
+	// Agenten kommt und nie zurückgeschrieben wird (siehe DeviceProfileInput).
+	type ProfilEntwurf = DeviceProfileInput;
 
 	function leererEntwurf(): ProfilEntwurf {
 		return { hostname: '', role: 'station', stationId: null, agentEnabled: false, label: null, staffId: null, printers: [] };
@@ -302,6 +305,18 @@
 
 	function staffName(id: string | null): string | null {
 		return staff.find((p) => p.id === id)?.name ?? null;
+	}
+
+	/**
+	 * Lokale Warteschlangen, die der Agent DIESES Hostnamens zuletzt gemeldet
+	 * hat (siehe AdminDeviceLocalPrinter) -- Grundlage der Auswahlhilfe bei der
+	 * Zielangabe eines Druckers. Aus `profile` nachgeschlagen statt am Entwurf
+	 * mitgeführt: Bei einem neuen, noch nicht existierenden Gerät gibt es
+	 * naturgemäß nichts zu finden, und bei einem bestehenden bleibt der
+	 * gemeldete Stand so auch nach Änderungen am Entwurf aktuell.
+	 */
+	function lokaleDrucker(hostname: string) {
+		return profile.find((p) => p.hostname === hostname)?.localPrinters ?? [];
 	}
 
 	function zeitpunkt(ms: number): string {
@@ -571,6 +586,7 @@
 			</label>
 
 			{#if bearbeitet.agentEnabled}
+				{@const gemeldet = lokaleDrucker(bearbeitet.hostname)}
 				<div class="drucker-liste">
 					<span class="feld-label">Drucker</span>
 					{#each bearbeitet.printers as zuordnung, i (i)}
@@ -586,6 +602,7 @@
 							</select>
 							<input
 								type="text"
+								list="lokale-drucker-liste"
 								placeholder="os:Kueche"
 								value={zuordnung.target}
 								oninput={(e) => (bearbeitet!.printers[i].target = e.currentTarget.value)}
@@ -597,12 +614,26 @@
 							<button type="button" class="loesen" onclick={() => druckerEntfernen(i)}>×</button>
 						</div>
 					{/each}
+					<!-- Eine gemeinsame Liste für alle Zeilen reicht: Es ist immer
+					     derselbe Hostname, der gerade bearbeitet wird. -->
+					<datalist id="lokale-drucker-liste">
+						{#each gemeldet as p (p.name)}
+							<option value="os:{p.name}">{p.name}{p.detail ? ` (${p.detail})` : ''}</option>
+						{/each}
+					</datalist>
 					<button type="button" onclick={druckerHinzufuegen}>+ Drucker</button>
 					<p class="hint klein">
 						Ziel <code>os:Name</code> lässt das Skript die Warteschlange bei Netzwerkdruckern selbst anlegen (Häkchen
-						„anlegen"). Bei einem USB-Drucker meldet der Agent seine lokal gefundenen Warteschlangen zurück — den
-						Namen dann hier ohne „anlegen" eintragen.
+						„anlegen"). Bei einem USB-Drucker meldet der Agent seine lokal gefundenen Warteschlangen zurück — das
+						Zielfeld schlägt sie dann vor, den Namen also nicht abtippen, sondern aus der Liste wählen (Häkchen
+						„anlegen" dabei aus lassen).
 					</p>
+					{#if bearbeitet.printers.some((z) => !z.autoCreate) && gemeldet.length === 0}
+						<p class="hint klein">
+							Dieses Gerät hat noch keine lokalen Drucker gemeldet — dafür muss der Agent dort mindestens einmal
+							gestartet worden sein. Danach hier neu laden.
+						</p>
+					{/if}
 				</div>
 			{/if}
 

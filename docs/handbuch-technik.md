@@ -764,6 +764,14 @@ Der Druck-Agent gleicht seine Druckerzuordnung beim Start selbst mit dem Server 
 Stand bleibt gültig, wenn der Server gerade nicht erreichbar ist; ein von Hand gekoppelter Agent
 ohne hinterlegtes Profil bleibt unangetastet.
 
+Bei jedem Start meldet der Agent außerdem zurück, welche Warteschlangen das Betriebssystem dort
+kennt (`POST /print-agents/me/printers`, `print_agents.local_printers`) -- bei einem Netzwerkdrucker
+legt das Skript die Warteschlange selbst mit einem gewählten Namen an, bei einem USB-Drucker vergibt
+CUPS den Namen erst auf der Maschine selbst. In Verwaltung → Geräte schlägt das Zielfeld einer
+Druckerzuordnung die gemeldeten Warteschlangen deshalb vor (`<datalist>`, `GET /device-profiles`
+führt Profil und Meldung über den Hostnamen zusammen) -- der Name muss so nicht mehr von der
+Maschine abgetippt werden. Vor dem allerersten Agentenstart ist die Liste naturgemäß leer.
+
 ### Zentrale und Werkbank
 
 Für mehrere Systeme (Standby-Knoten, wechselnde Feste) gibt es `apps/zentrale` (siehe

@@ -1035,6 +1035,17 @@ export interface AdminDeviceProfilePrinter {
 	autoCreate: boolean;
 }
 
+/**
+ * Was der Druck-Agent DIESER Maschine als lokal gefundene Warteschlange
+ * gemeldet hat (POST /print-agents/me/printers, bei jedem Agentenstart).
+ * Reine Anzeigehilfe -- daraus wählt man in der Verwaltung den `target`-Wert
+ * einer USB-Zuordnung, statt den Namen von der Maschine abzutippen.
+ */
+export interface AdminDeviceLocalPrinter {
+	name: string;
+	detail: string | null;
+}
+
 export interface AdminDeviceProfile {
 	hostname: string;
 	role: 'bedienung' | 'station' | 'kasse' | 'verwaltung';
@@ -1044,6 +1055,8 @@ export interface AdminDeviceProfile {
 	staffId: string | null;
 	provisionedAt: number | null;
 	printers: AdminDeviceProfilePrinter[];
+	/** Leer, solange kein Agent mit diesem Hostnamen je gemeldet hat. */
+	localPrinters: AdminDeviceLocalPrinter[];
 }
 
 export async function fetchDeviceProfiles(): Promise<{ profiles: AdminDeviceProfile[]; provisioningUntil: number | null }> {
@@ -1054,7 +1067,9 @@ export async function fetchDeviceProfiles(): Promise<{ profiles: AdminDeviceProf
 	return (await res.json()) as { profiles: AdminDeviceProfile[]; provisioningUntil: number | null };
 }
 
-export type DeviceProfileInput = Omit<AdminDeviceProfile, 'provisionedAt'>;
+// `localPrinters` ist reine Anzeigehilfe (siehe oben), keine Eingabe -- die
+// Verwaltung schreibt sie nie zurück, sie kommt ausschließlich vom Agenten.
+export type DeviceProfileInput = Omit<AdminDeviceProfile, 'provisionedAt' | 'localPrinters'>;
 
 export async function saveDeviceProfile(input: DeviceProfileInput): Promise<void> {
 	await ok(
