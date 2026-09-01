@@ -2,8 +2,23 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
 import { generateToken, hashToken, identifyAgent } from '../printing/agents.js';
+import { packePrintAgentBundle, PrintAgentSourceMissingError } from '../provisioning/printAgentBundle.js';
 import { buildSetupScript } from '../provisioning/setupScript.js';
 import { issueToken } from '../auth/token.js';
+
+/**
+ * Wo der Quelltext des Druck-Agenten zu finden ist -- ein schreibgeschützter
+ * Bind-Mount von apps/print-agent (siehe infra/docker-compose.*.yml), NICHT
+ * Teil des Docker-Build-Kontexts dieses Servers (der ist auf apps/server
+ * begrenzt, siehe Dockerfile). Ein Bind-Mount statt eines COPY-Schritts hält
+ * den ausgelieferten Stand automatisch mit dem Quelltext auf der Maschine
+ * synchron -- kein separater Build- oder Veröffentlichungsschritt, den man
+ * vergessen könnte. Über eine Umgebungsvariable überschreibbar, damit die
+ * lokale Entwicklung ohne Docker auf die echte apps/print-agent/-Quelle im
+ * Arbeitsverzeichnis zeigen kann -- als Konstante am Modulanfang gelesen,
+ * nicht je Anfrage (dieselbe Lehre wie bei PUBLIC_DEMO in app.ts).
+ */
+const PRINT_AGENT_SOURCE_DIR = process.env.PRINT_AGENT_SOURCE_DIR ?? '/print-agent-source';
 
 /**
  * Auto-Provisionierung einer Station (Ebene 11).
@@ -255,6 +270,35 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 		reply
 			.header('Content-Type', 'text/x-shellscript; charset=utf-8')
 			.send(buildSetupScript(serverBase.replace(/\/+$/, ''), webBase.replace(/\/+$/, '')));
+	});
+
+	/**
+	 * Der Agent-Code selbst, gebündelt zum Download -- Fortsetzung von
+	 * `GET /setup-station.sh` oben. Ohne das musste der fertig eingerichtete
+	 * systemd-Dienst darauf warten, dass jemand `apps/print-agent` von Hand
+	 * nach `/opt/prosit-print-agent` kopiert -- genau der Handgriff, den die
+	 * Auto-Provisionierung eigentlich abschaffen sollte (hands-on gefunden,
+	 * 2026-09-01: "wird der Druckeragent auch auf den Stationen selbst
+	 * eingerichtet?"). Das eigentliche Packen steckt in
+	 * `provisioning/printAgentBundle.ts` -- als eigene, parametrisierte
+	 * Funktion statt hier inline, damit sie sich mit einem Test-Verzeichnis
+	 * prüfen lässt statt über die Ladezeit einer Umgebungsvariable.
+	 */
+	app.get('/print-agent-bundle.tar.gz', async (_request, reply) => {
+		try {
+			const bundle = await packePrintAgentBundle(PRINT_AGENT_SOURCE_DIR);
+			reply.header('Content-Type', 'application/gzip');
+			reply.header('Content-Disposition', 'attachment; filename="print-agent-bundle.tar.gz"');
+			return reply.send(bundle.stream);
+		} catch (err) {
+			if (err instanceof PrintAgentSourceMissingError) {
+				return reply.code(503).send({
+					error: 'quelle_fehlt',
+					message: `Der Druck-Agent-Quelltext ist auf diesem Server nicht eingebunden (${PRINT_AGENT_SOURCE_DIR}). Siehe infra/docker-compose.*.yml (Bind-Mount von apps/print-agent).`
+				});
+			}
+			throw err;
+		}
 	});
 
 	/**

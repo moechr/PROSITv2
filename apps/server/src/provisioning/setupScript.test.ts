@@ -1,0 +1,62 @@
+import { spawnSync } from 'node:child_process';
+import { describe, expect, it } from 'vitest';
+import { buildSetupScript } from './setupScript.js';
+
+/**
+ * `buildSetupScript` selbst war bislang ungetestet -- der einzige Beweis war
+ * der echte VM-Durchstich (siehe Session-Notizen 2026-08-28), der aber nicht
+ * bei jedem Lauf wiederholt wird. Diese Tests fangen wenigstens zwei Klassen
+ * von Fehlern ab, die sich hier leicht einschleichen: kaputtes Bash-Escaping
+ * in der umgebenden JS-Template-Literale (ein `\${...}` wird versehentlich zu
+ * `${...}` und damit zur Build-Zeit statt zur Laufzeit ausgewertet) und ein
+ * Vertrag, der sich stillschweigend ändert (z. B. die Adresse des
+ * Agent-Bundles), ohne dass ein Test das bemerkt.
+ */
+describe('buildSetupScript', () => {
+	const script = buildSetupScript('http://server.local:3000', 'http://server.local:5183');
+
+	it('ist syntaktisch gültiges Bash', () => {
+		// `bash -n` prüft nur die Syntax, führt nichts aus -- sicher auch
+		// gegen ein Skript, das root-Rechte voraussetzt. Fehlt `bash` auf der
+		// Maschine, die den Test ausführt (denkbar auf einem Minimal-Image
+		// ohne Bash), wird das übersprungen statt den Lauf fehlschlagen zu
+		// lassen -- dieselbe Haltung wie bei `pg_dump` in databaseDump.ts.
+		const result = spawnSync('bash', ['-n'], { input: script, encoding: 'utf-8' });
+		if (result.error && (result.error as NodeJS.ErrnoException).code === 'ENOENT') {
+			return;
+		}
+		expect(result.status, result.stderr).toBe(0);
+	});
+
+	it('holt den Druck-Agent-Code vom selben Server, statt ihn vorauszusetzen', () => {
+		// Der eigentliche Fund (hands-on, 2026-09-01): Bis hierhin blieb der
+		// systemd-Dienst unangelegt, wenn niemand /opt/prosit-print-agent von
+		// Hand befüllt hatte -- genau der Handgriff, den die
+		// Auto-Provisionierung abschaffen sollte.
+		expect(script).toContain('curl -fsSL "${SERVER}/print-agent-bundle.tar.gz" | tar -xzf - -C /opt/prosit-print-agent');
+		// Voll, nicht --omit=dev: tsx (der Interpreter für "npm start") ist
+		// eine devDependency -- dieselbe Falle wie im Server-Dockerfile. Der
+		// erklärende Kommentar im Skript selbst nennt "--omit=dev" ausdrücklich
+		// (als das, was man NICHT tun darf) -- deshalb hier gezielt nach dem
+		// tatsächlichen Aufruf suchen, nicht blind nach der Zeichenkette.
+		expect(script).toContain('cd /opt/prosit-print-agent && npm ci');
+		expect(script).not.toContain('npm ci --omit=dev');
+	});
+
+	it('legt den systemd-Dienst bedingungslos an -- kein Hinweistext mehr, der auf einen manuellen Schritt verweist', () => {
+		expect(script).toContain('systemctl enable prosit-print-agent.service');
+		expect(script).not.toContain('von Hand kopieren');
+		expect(script).not.toContain('Hinweis: /opt/prosit-print-agent fehlt');
+	});
+
+	it('trägt die übergebene Serveradresse in die Provisionierungs-Abfrage ein', () => {
+		// Nur EINE Stelle weist der bash-Variable den tatsächlichen Wert zu --
+		// jede weitere Verwendung geschieht über `${SERVER}` (Laufzeit-
+		// Referenz, siehe Kopfkommentar oben zum Escaping). Genau DAS prüft
+		// dieser Test: dass die Adresse an der richtigen (einzigen) Stelle
+		// ankommt, statt versehentlich überall fest eingebacken zu sein oder
+		// nirgends anzukommen.
+		expect(script).toContain('SERVER="http://server.local:3000"');
+		expect(script).toContain('curl -fsS "${SERVER}/provision/${HOSTNAME_LOWER}"');
+	});
+});

@@ -65,6 +65,11 @@ services:
       # Default leer wie in docker-compose.demo.yml (dann `origin: true`) --
       # aber hier eher sinnvoll zu setzen, siehe .env.cloud.example.
       CORS_ORIGIN: ${CORS_ORIGIN:-}
+    volumes:
+      # Schreibgeschützter Blick auf den Druck-Agent-Quelltext -- Grundlage
+      # von GET /print-agent-bundle.tar.gz (Auto-Provisionierung, Ebene 11,
+      # siehe docker-compose.demo.yml für die ausführliche Begründung).
+      - ../apps/print-agent:/print-agent-source:ro
     depends_on:
       postgres:
         condition: service_healthy

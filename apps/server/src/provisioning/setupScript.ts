@@ -163,8 +163,26 @@ for d in json.load(sys.stdin).get('printers', []):
 	chown "\${KIOSK_USER}:\${KIOSK_USER}" "/home/\${KIOSK_USER}/.config/prosit-print-agent/config.json"
 	chmod 600 "/home/\${KIOSK_USER}/.config/prosit-print-agent/config.json"
 
-	if [ -d /opt/prosit-print-agent ]; then
-		cat >/etc/systemd/system/prosit-print-agent.service <<EOF
+	# Der Agent-Code selbst -- bislang musste er von Hand nach
+	# /opt/prosit-print-agent kopiert werden, sonst blieb der Dienst unten
+	# unangelegt (hands-on gefunden, 2026-09-01: "wird der Druckeragent auch
+	# auf den Stationen selbst eingerichtet?"). Ausgeliefert vom selben
+	# Server, der schon dieses Skript gebaut hat (siehe GET
+	# /print-agent-bundle.tar.gz, routes/provisioning.ts) -- kein zweiter Ort,
+	# an dem ein Stand veralten kann.
+	sagen "Druck-Agent-Code holen und installieren"
+	mkdir -p /opt/prosit-print-agent
+	curl -fsSL "\${SERVER}/print-agent-bundle.tar.gz" | tar -xzf - -C /opt/prosit-print-agent \\
+		|| fehler "Druck-Agent-Quelltext konnte nicht geholt werden (\${SERVER}/print-agent-bundle.tar.gz)."
+	# Volles "npm ci", bewusst OHNE --omit=dev: tsx (der Interpreter, mit dem
+	# der Dienst unten läuft) steht in package.json als devDependency --
+	# dieselbe Falle wie im Server-Dockerfile (siehe dort), hier aber ohne
+	# dessen Umweg über eine separate Build-Stage, weil direkt final
+	# installiert wird.
+	(cd /opt/prosit-print-agent && npm ci) || fehler "npm ci für den Druck-Agenten schlug fehl."
+	chown -R "\${KIOSK_USER}:\${KIOSK_USER}" /opt/prosit-print-agent
+
+	cat >/etc/systemd/system/prosit-print-agent.service <<EOF
 [Unit]
 Description=PROSIT Druck-Agent
 After=network-online.target
@@ -180,12 +198,8 @@ RestartSec=10
 [Install]
 WantedBy=multi-user.target
 EOF
-		systemctl daemon-reload
-		systemctl enable prosit-print-agent.service >/dev/null
-	else
-		echo "    Hinweis: /opt/prosit-print-agent fehlt -- den Agenten dorthin kopieren, dann:"
-		echo "             systemctl enable --now prosit-print-agent"
-	fi
+	systemctl daemon-reload
+	systemctl enable prosit-print-agent.service >/dev/null
 fi
 
 sagen "Fertig. Nach dem Neustart: \${STATION_NAME:-Startseite}"

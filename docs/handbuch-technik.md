@@ -759,6 +759,13 @@ CUPS-Warteschlangen für Netzwerkdrucker (`lpadmin -m raw`) und den Druck-Agente
 ein. Real durchgestochen (2026-08-28): frisches Ubuntu 24.04 in einer VM, ein Skriptaufruf, danach
 kam ein echter Bon im ESC/POS-Emulator an.
 
+Den Agent-Code selbst holt sich das Skript dabei per `GET /print-agent-bundle.tar.gz`
+(`provisioning/printAgentBundle.ts`) vom selben Server -- ein schreibgeschützter Bind-Mount von
+`apps/print-agent` (`infra/docker-compose.*.yml`, außerhalb des auf `apps/server` begrenzten
+Docker-Build-Kontexts) statt eines Kopierschritts, den man vergessen kann. Ursprünglich musste der
+Agent-Code von Hand nach `/opt/prosit-print-agent` kopiert werden, sonst blieb der systemd-Dienst
+unangelegt -- ein echt gefundener, erst nachträglich geschlossener Rest (2026-09-01).
+
 Der Druck-Agent gleicht seine Druckerzuordnung beim Start selbst mit dem Server ab
 (`fetchAgentConfig`/`abgeglicheneKonfiguration()` in `apps/print-agent/src/cli.ts`) -- der lokale
 Stand bleibt gültig, wenn der Server gerade nicht erreichbar ist; ein von Hand gekoppelter Agent

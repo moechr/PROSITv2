@@ -73,6 +73,13 @@ services:
       # auf, die anschließend ausgerollt wird.
     ports:
       - '${WERKBANK_API_PORT:-3010}:3000'
+    volumes:
+      # Schreibgeschützter Blick auf den Druck-Agent-Quelltext -- Grundlage
+      # von GET /print-agent-bundle.tar.gz (Auto-Provisionierung, Ebene 11,
+      # siehe docker-compose.demo.yml für die ausführliche Begründung). Auf
+      # der Werkbank besonders naheliegend: Genau hier werden Geräteprofile
+      # zusammengestellt, bevor eine echte Station sie abruft.
+      - ../apps/print-agent:/print-agent-source:ro
     depends_on:
       postgres:
         condition: service_healthy

@@ -99,6 +99,14 @@ services:
       # sonst üblichen `origin: true` (siehe app.ts). Leer = unverändertes
       # Verhalten.
       CORS_ORIGIN: ${CORS_ORIGIN:-}
+    volumes:
+      # Schreibgeschützter Blick auf den Druck-Agent-Quelltext -- Grundlage
+      # von GET /print-agent-bundle.tar.gz (Auto-Provisionierung, Ebene 11).
+      # Kein COPY im Dockerfile: dessen Build-Kontext ist auf apps/server
+      # begrenzt, apps/print-agent liegt außerhalb. Ein Bind-Mount hält den
+      # ausgelieferten Stand automatisch mit dem Quelltext auf der Maschine
+      # synchron, siehe provisioning/printAgentBundle.ts.
+      - ../apps/print-agent:/print-agent-source:ro
     depends_on:
       postgres:
         condition: service_healthy

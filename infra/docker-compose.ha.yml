@@ -73,6 +73,10 @@ services:
       - '${HA_A_API_PORT:-3001}:3000'
     volumes:
       - ${HA_BACKUP_DIR:-./backups-a}:/backups
+      # Schreibgeschützter Blick auf den Druck-Agent-Quelltext -- Grundlage
+      # von GET /print-agent-bundle.tar.gz (Auto-Provisionierung, Ebene 11,
+      # siehe docker-compose.demo.yml für die ausführliche Begründung).
+      - ../apps/print-agent:/print-agent-source:ro
     depends_on:
       postgres-a:
         condition: service_healthy
@@ -168,6 +172,10 @@ services:
       GIT_SHA: ${GIT_SHA:-}
     ports:
       - '${HA_B_API_PORT:-3002}:3000'
+    volumes:
+      # Siehe server-a oben -- gleichermaßen nötig, falls dieser Knoten per
+      # Failover zum aktiven wird.
+      - ../apps/print-agent:/print-agent-source:ro
     depends_on:
       postgres-b:
         condition: service_healthy
