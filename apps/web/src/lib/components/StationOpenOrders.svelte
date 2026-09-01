@@ -938,12 +938,25 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* Chip/Badge statt reinem kursiven Fließtext (hands-on gemeldet,
+	   2026-09-01: "Sonderwünsche müssen in den Ausgabeansichten deutlicher
+	   dargestellt werden") -- dieselbe Behandlung wie in StationSummary.svelte
+	   (siehe dort für die ausführliche Begründung: bewusst NICHT Rot, das
+	   ist hier schon für "Wartezeit kritisch" reserviert). Eigene Regel statt
+	   einer geteilten Klasse, weil Svelte-Styles komponentenweise gekapselt
+	   sind. `width: fit-content` statt `inline-block`, damit die Pille auf
+	   einer eigenen Zeile unter dem Namen bleibt statt mitten im Textfluss. */
 	.note {
 		display: block;
+		width: fit-content;
+		margin-top: 0.3em;
+		padding: 0.15em 0.7em;
+		border-radius: 999px;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
 		font-size: 0.8rem;
-		font-style: italic;
-		font-weight: 400;
-		color: var(--color-text-muted);
+		font-style: normal;
+		font-weight: 700;
 	}
 
 	/* Nur in der Supervisions-Ansicht sichtbar (mehrere Stationen kombiniert) -- unaufdringlich, kein Farbcode wie ein Warn-Badge. */

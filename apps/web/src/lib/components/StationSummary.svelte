@@ -1901,12 +1901,30 @@
 		font-size: calc(2.4rem * var(--kiosk-content-scale, 1));
 	}
 
+	/* Chip/Badge statt reinem kursiven Fließtext (hands-on gemeldet,
+	   2026-09-01: "Sonderwünsche müssen in den Ausgabeansichten deutlicher
+	   dargestellt werden ... mache Vorschläge" -- unter mehreren als Vorschau
+	   gezeigten Varianten gewählt). Bewusst NICHT `--color-crit` (Rot): das
+	   ist in dieser Ansicht schon für "Wartezeit kritisch" reserviert (siehe
+	   `.wait`/`.wait-line`), ein roter Sonderwunsch-Rahmen ließe sich damit
+	   verwechseln. Gleiche Bildsprache wie die Sonderwunsch-Vorschläge im
+	   Bearbeiten-Dialog (LineEditor.svelte, `.note-chip`) -- eigene Regel
+	   hier, weil Svelte-Styles komponentenweise gekapselt sind, keine
+	   austauschbare globale Klasse.
+	   `width: fit-content` statt `inline-block`: bleibt so auf einer eigenen
+	   Zeile unter dem (ggf. mehrzeilig umgebrochenen) Namen -- ein reines
+	   `inline-block` säße sonst mitten im Textfluss, oft mitten im Wort. */
 	.note {
 		display: block;
+		width: fit-content;
+		margin-top: 0.3em;
+		padding: 0.15em 0.7em;
+		border-radius: 999px;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
 		font-size: 0.82rem;
-		font-style: italic;
-		font-weight: 400;
-		color: var(--color-text-muted);
+		font-style: normal;
+		font-weight: 700;
 	}
 
 	/* Zutaten eines gemischten Getränks (Migration 0037). Bewusst NICHT kursiv
@@ -1988,7 +2006,8 @@
 	}
 
 	.row.big .note {
-		font-size: 1.4rem;
+		font-size: calc(1.4rem * var(--kiosk-content-scale, 1));
+		padding: 0.2em 0.9em;
 	}
 
 	/* Nur in der Supervisions-Ansicht sichtbar (mehrere Stationen kombiniert) -- unaufdringlich, kein Farbcode wie ein Warn-Badge. */
