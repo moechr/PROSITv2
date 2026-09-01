@@ -46,7 +46,22 @@ export async function buildApp() {
 		{ level: 'info' },
 		pino.multistream([{ stream: process.stdout }, { stream: fileLogStream }])
 	) as unknown as FastifyBaseLogger;
-	const app = Fastify({ loggerInstance });
+	// `trustProxy: true` -- ohne das ist `request.ip` in JEDEM Deployment
+	// dieses Projekts falsch, nicht nur in einem Randfall: Der Server ist nie
+	// direkt erreichbar, immer nur über Caddy davor (siehe
+	// infra/docker-compose.*.yml -- `server` hat dort bewusst KEINEN `ports:`-
+	// Eintrag, ist also selbst innerhalb des Docker-Netzes nur für Caddy/Web
+	// erreichbar). Ohne `trustProxy` sieht Fastify als Absender jeder Anfrage
+	// immer nur Caddys eigene Container-IP -- das Rate-Limit (siehe unten)
+	// zählt dadurch NICHT pro Besucher, sondern in einen einzigen, von ALLEN
+	// gleichzeitigen Besuchern GEMEINSAM geteilten Topf. Real aufgefallen
+	// 2026-09-01 auf der öffentlichen Cloud-Demo: zwei Personen, die
+	// gemeinsam durchklickten, lösten dadurch für ALLE gerade anwesenden
+	// Besucher einen scheinbaren Ausfall aus (429), weit unterhalb dessen,
+	// was ein einzelner Besucher je auslösen würde. Sicher, weil der Server
+	// nie direkt erreichbar ist: Niemand kann Caddy umgehen und sich per
+	// gefälschtem `X-Forwarded-For` eine andere IP unterschieben.
+	const app = Fastify({ loggerInstance, trustProxy: true });
 
 	// methods explizit, sonst leitet @fastify/cors die Preflight-Antwort aus dem
 	// zuerst registrierten Match ab und lässt PATCH weg — der Browser blockt dann
