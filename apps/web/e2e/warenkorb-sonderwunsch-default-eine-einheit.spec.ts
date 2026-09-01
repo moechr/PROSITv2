@@ -42,12 +42,14 @@ test('Bei mehreren Einheiten spaltet die Sonderwunsch-Änderung standardmäßig 
 
 	await page.getByRole('button', { name: `${PRODUCT} bearbeiten` }).click();
 
-	// Default: Schalter an, Abspalt-Hinweis statt Stepper, Button "Für 1 übernehmen".
+	// Default: Schalter an, Abspalt-Hinweis ZUSÄTZLICH zum Stepper (nicht
+	// mehr statt ihm, siehe der Test unten -- hands-on gemeldet, 2026-09-01),
+	// Button "Für 1 übernehmen".
 	await expect(page.getByRole('checkbox')).toBeChecked();
 	await expect(page.locator('.split-hint')).toHaveText(
 		'1 Einheit wird mit diesen Angaben abgespalten, 1 behalten die bisherigen Angaben.'
 	);
-	await expect(page.locator('.stepper')).toHaveCount(0);
+	await expect(page.locator('.stepper')).toBeVisible();
 
 	await page.getByLabel('Sonderwunsch').fill('ohne Schaum');
 	await page.getByRole('button', { name: 'Für 1 übernehmen' }).click();
@@ -71,6 +73,35 @@ test('Bei genau einer Einheit gibt es keinen Abspalt-Hinweis, sondern den normal
 	await expect(page.locator('.split-hint')).toHaveCount(0);
 	await expect(page.locator('.stepper')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Übernehmen', exact: true })).toBeVisible();
+});
+
+test('Der Stepper bleibt bedienbar, auch sobald der Abspalt-Hinweis erscheint (echter Fund, 2026-09-01)', async ({
+	page
+}) => {
+	// Genau der gemeldete Vorgang: Menge 1, dann per + auf 2 hochstellen --
+	// vorher schloss der dabei auftauchende Abspalt-Hinweis den Stepper
+	// (`{#if showSplitUi}...{:else}`) komplett aus, sodass +/- unter dem
+	// eigenen Tap verschwanden.
+	await page.getByRole('button', { name: PRODUCT, exact: true }).click();
+	await page.getByRole('button', { name: 'Warenkorb' }).click();
+	await page.getByRole('button', { name: `${PRODUCT} bearbeiten` }).click();
+
+	await expect(page.locator('.split-hint')).toHaveCount(0);
+	await expect(page.locator('.stepper')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Mehr' }).click();
+
+	// Der Abspalt-Hinweis kommt jetzt dazu -- der Stepper bleibt trotzdem da
+	// UND lässt sich weiter bedienen, nicht nur sichtbar.
+	await expect(page.locator('.split-hint')).toBeVisible();
+	await expect(page.locator('.stepper')).toBeVisible();
+	await expect(page.locator('.value')).toHaveText('2');
+
+	await page.getByRole('button', { name: 'Mehr' }).click();
+	await expect(page.locator('.value')).toHaveText('3');
+	await expect(page.locator('.split-hint')).toHaveText(
+		'1 Einheit wird mit diesen Angaben abgespalten, 2 behalten die bisherigen Angaben.'
+	);
 });
 
 test('Der Schalter lässt sich auf "alle Einheiten ändern" umstellen', async ({ page }) => {

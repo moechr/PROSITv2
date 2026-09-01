@@ -112,18 +112,29 @@
 		{/if}
 	</p>
 
+	<!-- Stepper bleibt IMMER sichtbar, auch während des Abspaltens (hands-on
+	     gemeldet, 2026-09-01: "wenn ich einen artikel editiere und dann von 1
+	     mit + auf 2 umschalten will, verschwindet der plus minus button ganz,
+	     da dann das abspalten angezeigt wird. die mengen editierung soll
+	     bleiben nach möglichkeit") -- vorher schloss `showSplitUi` den
+	     Stepper komplett aus (`{#if}...{:else}`), sodass ein Tap auf "+" bei
+	     qty===1 die eigenen Bedienelemente unter sich wegzog: die neue
+	     Zeilensumme (qty 2) löste sofort den Abspalt-Hinweis aus, der
+	     Stepper verschwand im selben Moment. Jetzt ergänzt der Hinweis den
+	     Stepper nur noch, ersetzt ihn nicht mehr -- weitere Änderungen der
+	     Gesamtmenge (auch mehrfaches +/-) bleiben jederzeit möglich. -->
+	<div class="stepper">
+		<button class="step" onclick={() => step(-1)} disabled={qty === 0} aria-label="Weniger">
+			&minus;
+		</button>
+		<span class="value">{qty}</span>
+		<button class="step" onclick={() => step(1)} aria-label="Mehr">+</button>
+	</div>
+
 	{#if showSplitUi}
 		<p class="split-hint">
 			1 Einheit wird mit diesen Angaben abgespalten, {qty - 1} behalten die bisherigen Angaben.
 		</p>
-	{:else}
-		<div class="stepper">
-			<button class="step" onclick={() => step(-1)} disabled={qty === 0} aria-label="Weniger">
-				&minus;
-			</button>
-			<span class="value">{qty}</span>
-			<button class="step" onclick={() => step(1)} aria-label="Mehr">+</button>
-		</div>
 	{/if}
 
 	<!-- Weiter nach oben geholt (hands-on gemeldet, 2026-08-17): steht jetzt
