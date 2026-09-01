@@ -39,6 +39,37 @@ cd "$REPO_DIR"
 
 echo "[demo-deploy] $(date -Iseconds) -- hole aktuellen master-Stand"
 git fetch origin master
+NACHHER="$(git rev-parse origin/master)"
+
+# Ohne diese Prüfung baute/rekreierte JEDER Cron-Lauf die Container neu,
+# selbst wenn es gar keinen neuen Commit gab (real aufgefallen 2026-09-01,
+# hands-on gemeldet: kurzer 502-Ausfall auf der öffentlichen Cloud-Demo
+# während einer Vorführung). Ursache: BuildKit hängt an jeden Build eigene
+# Provenance-Metadaten an, auch wenn jede einzelne Schicht aus dem Cache
+# kommt -- das fertige Image bekommt dadurch bei jedem Lauf eine neue
+# Prüfsumme. `docker compose up -d --build` sieht das als geänderte
+# Konfiguration und reißt den Container ab und neu auf ("Recreate"), auch
+# ganz ohne echte Codeänderung. Alle 15 Minuten, rund um die Uhr, traf das
+# irgendwann zwangsläufig auf jemanden, der gerade aktiv auf der Demo war.
+#
+# Bewusst NICHT einfach "lokaler HEAD == origin/master": `git reset --hard`
+# unten setzt HEAD schon VOR dem eigentlich riskanten Teil (Build/Start/
+# Migration) auf den neuen Commit. Bräche einer dieser Schritte ab (`set -e`),
+# stünde HEAD trotzdem schon auf dem neuen Stand -- ein reiner HEAD-Vergleich
+# würde den nächsten Cron-Lauf dann fälschlich auch überspringen, statt den
+# fehlgeschlagenen Deploy zu wiederholen. Eine eigene Markierung, die
+# ausschließlich ganz am Ende eines WIRKLICH erfolgreichen Laufs geschrieben
+# wird, unterscheidet "neuer Commit" sauber von "letzter Versuch lief durch".
+# Außerhalb von REPO_DIR (git reset --hard rührt nur versionierte Dateien an,
+# aber so ist jeder Zweifel daran von vornherein ausgeschlossen), je
+# Compose-Datei ein eigener Stand.
+MARKER="/tmp/prosit-deploy-marker-$(basename "$COMPOSE_FILE")"
+VORHER="$(cat "$MARKER" 2>/dev/null || true)"
+if [ "$VORHER" = "$NACHHER" ]; then
+	echo "[demo-deploy] $(date -Iseconds) -- kein neuer Commit seit dem letzten erfolgreichen Lauf, nichts zu tun"
+	exit 0
+fi
+
 git reset --hard origin/master
 
 # Für die sichtbare Build-Kennung in der App (apps/web/vite.config.ts,
@@ -61,4 +92,5 @@ echo "[demo-deploy] $(date -Iseconds) -- Migrationen"
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T server \
 	npm run migrate
 
+echo "$NACHHER" > "$MARKER"
 echo "[demo-deploy] $(date -Iseconds) -- fertig"
