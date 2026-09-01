@@ -179,10 +179,16 @@
 		     Zahl an jeder Kachel (siehe StockSheet.svelte). -->
 		<button class="menu-row" onclick={() => (stockOpen = true)}>
 			<span class="menu-row-icon">
+				<!-- Einkaufstüte statt des ursprünglichen Paket-Icons (hands-on
+				     gewünscht, 2026-09-01: "finde noch ein besseres icon für die
+				     restmengen ... es geht ums essen und trinken hier") -- unter
+				     mehreren vorgeschlagenen und als Vorschau gerenderten
+				     Varianten (Bierkrug, Kaffeetasse, Einkaufswagen/-tüte,
+				     Messbecher) gewählt. -->
 				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-					<path d="M12.89 1.45l8 4A2 2 0 0 1 22 7.24v9.53a2 2 0 0 1-1.11 1.79l-8 4a2 2 0 0 1-1.79 0l-8-4a2 2 0 0 1-1.1-1.8V7.24a2 2 0 0 1 1.11-1.79l8-4a2 2 0 0 1 1.78 0z" />
-					<path d="M2.32 6.16L12 11l9.68-4.84" />
-					<path d="M12 22.76V11" />
+					<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+					<line x1="3" y1="6" x2="21" y2="6" />
+					<path d="M16 10a4 4 0 0 1-8 0" />
 				</svg>
 			</span>
 			<span class="menu-row-label">Restmengen</span>
