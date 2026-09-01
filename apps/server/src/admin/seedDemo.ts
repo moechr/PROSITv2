@@ -70,10 +70,13 @@ export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ ev
 		// Vorgabe 'bedienung', und niemand käme an Ausgabe oder Verwaltung.
 		// Christoph deckt alles ab (die e2e-Suite meldet sich als er in jeder
 		// Ansicht an), die anderen bekommen einen realistischen Zuschnitt.
+		// Anna: alles außer Verwaltung (hands-on gewünscht, 2026-09-01). Peter
+		// (neu, hands-on gewünscht): nur Bedienung und Ausgabe.
 		`insert into staff (event_id, name, role, allowed_views) values
 			($1, 'Christoph', 'admin', array['bedienung','kasse','station','verwaltung']),
 			($1, 'Hermine', 'kellner', array['bedienung','kasse']),
-			($1, 'Anna', 'kellner', array['bedienung'])`,
+			($1, 'Anna', 'kellner', array['bedienung','kasse','station']),
+			($1, 'Peter', 'kellner', array['bedienung','station'])`,
 		[event.id]
 	);
 
