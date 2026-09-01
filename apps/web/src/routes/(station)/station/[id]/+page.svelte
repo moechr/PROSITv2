@@ -463,9 +463,17 @@
 				</h1>
 			{/if}
 		</div>
-		<div class="modeswitch">
+		<!-- Gleitendes Kissen statt eines reinen Segment-Rahmens (hands-on
+		     gewünscht, 2026-09-02: "beides/gesamt auch als schöneren toggle
+		     slider/button anlegen") -- exakt dasselbe Muster wie schon beim
+		     Tischliste/Zahlenfeld-Umschalter (tables/+page.svelte, dort
+		     ausführlich begründet), hier nur auf zwei kompakte statt volle
+		     Breite angewandt: `role="tablist"`/`role="tab"` bleiben, nur das
+		     `<span>` fürs Kissen ist neu. -->
+		<div class="modeswitch" role="tablist" aria-label="Ansicht">
+			<span class="modeswitch-kissen" class:rechts={mode === 'gesamt'} aria-hidden="true"></span>
 			{#each modes as m (m.id)}
-				<button class:active={mode === m.id} onclick={() => setMode(m.id)}>{m.label}</button>
+				<button role="tab" aria-selected={mode === m.id} class:active={mode === m.id} onclick={() => setMode(m.id)}>{m.label}</button>
 			{/each}
 		</div>
 	</header>
@@ -715,34 +723,61 @@
 
 	/* Ein zusammenhängender Segment-Schalter statt drei einzelner Pillen mit
 	   Lücken dazwischen (hands-on gemeldet, 2026-08-04: zu viel Platz, wirkte
-	   unaufgeräumt) -- ein gemeinsamer Rahmen, dünne Trenner zwischen den
-	   Segmenten statt vollem Button-Look pro Option, insgesamt deutlich
-	   schmaler bei gleicher Tapfläche. */
+	   unaufgeräumt). Seit 2026-09-02 ein gleitendes Kissen statt eines reinen
+	   Segment-Rahmens (hands-on gewünscht: "beides/gesamt auch als
+	   schöneren toggle slider/button anlegen") -- dasselbe Muster wie beim
+	   Tischliste/Zahlenfeld-Umschalter (tables/+page.svelte), hier kompakt
+	   statt über die volle Breite. `position: relative` als Bezugspunkt fürs
+	   Kissen. */
 	.modeswitch {
-		display: flex;
+		position: relative;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		padding: var(--space-1);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
-		overflow: hidden;
+		background: var(--color-surface);
+	}
+
+	/* Das gleitende Kissen selbst: exakt eine Hälfte breit (die feste
+	   Innenpolster-Randbreite --space-1 links/rechts abgezogen), gleitet per
+	   translateX(100%) -- prozentual zu SEINER EIGENEN Breite, deshalb ohne
+	   JS-Breitenmessung exakt auf der zweiten Hälfte. */
+	.modeswitch-kissen {
+		position: absolute;
+		top: var(--space-1);
+		bottom: var(--space-1);
+		left: var(--space-1);
+		width: calc(50% - var(--space-1));
+		border-radius: calc(var(--radius) - 2px);
+		background: var(--color-accent);
+		transition: transform 0.2s ease;
+	}
+
+	.modeswitch-kissen.rechts {
+		transform: translateX(100%);
 	}
 
 	.modeswitch button {
+		position: relative;
+		/* Über dem Kissen sichtbar, damit die Beschriftung beim Gleiten
+		   nicht verdeckt wird. */
+		z-index: 1;
 		min-height: var(--tap-min);
 		padding: 0 var(--space-3);
 		border: none;
-		border-left: 1px solid var(--color-border);
-		background: var(--color-surface);
+		border-radius: calc(var(--radius) - 2px);
+		background: transparent;
 		font-weight: 600;
 		font-size: 0.9rem;
 		color: var(--color-text-muted);
 		cursor: pointer;
-	}
-
-	.modeswitch button:first-child {
-		border-left: none;
+		/* Läuft synchron zum Kissen mit: sobald die Fläche darunter die
+		   Textfarbe erreicht, ist der Umschlag fertig, nicht vorher/nachher. */
+		transition: color 0.2s ease;
 	}
 
 	.modeswitch button.active {
-		background: var(--color-accent);
 		color: var(--color-accent-contrast);
 	}
 

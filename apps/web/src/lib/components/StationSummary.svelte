@@ -160,7 +160,24 @@
 	let kioskContentScale = $state(1);
 	$effect(() => {
 		if (interactive) return;
-		const itemCount = summary.length;
+		// `displaySummary.length`, NICHT `summary.length` (echter Fund,
+		// hands-on gemeldet 2026-09-02, per Screenshot: "die Kacheln sind
+		// nicht mehr alle gleich groß" + "die Skalierung ... ist viele
+		// Sekunden versetzt"): `summary` ändert sich SOFORT, wenn eine
+		// Position abgeschlossen wird -- die tatsächlich GERENDERTEN Kacheln
+		// (`displaySummary`) hängen dagegen absichtlich bis zu
+		// REMOVE_HOLD_MS + REORDER_SETTLE_MS (zusammen gut 2 s) hinterher,
+		// siehe die Halte-Logik oben. Mit `summary.length` rechnete dieses
+		// Raster für einen Kachel-BESTAND, der auf dem Bildschirm so noch gar
+		// nicht ankam -- in der Übergangsphase passten `--kiosk-cols`/
+		// `--kiosk-content-scale` dadurch nicht zur tatsächlich sichtbaren
+		// Kachelzahl (ungleiche letzte Zeile), und weil sich `summary.length`
+		// oft schon wieder geändert hatte, BEVOR der Effekt hier überhaupt
+		// erneut lief, wirkte die Anpassung insgesamt spürbar verzögert.
+		// `displaySummary.length` ist exakt die Zahl der Kacheln im DOM in
+		// genau diesem Moment -- das Raster passt dadurch immer zu dem, was
+		// wirklich zu sehen ist.
+		const itemCount = displaySummary.length;
 		const container = scrollEl;
 		if (!container) return;
 

@@ -97,7 +97,8 @@ test('Ein abgehakter, aber nicht gedruckter Bon bleibt in jeder Ansicht sichtbar
 
 	// Der eigentliche Punkt: auch in der Kiosk-Ansicht, in der es die einzelne
 	// Zeile mit ihrem Druckstatus gar nicht gibt.
-	await page.getByRole('button', { name: 'Gesamt', exact: true }).click();
+	// `role="tab"` seit dem gleitenden Kissen (2026-09-02, station/[id]/+page.svelte).
+	await page.getByRole('tab', { name: 'Gesamt', exact: true }).click();
 	await expect(hinweis).toBeVisible();
 });
 
