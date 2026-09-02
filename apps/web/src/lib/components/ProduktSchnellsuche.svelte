@@ -368,6 +368,16 @@
 	}
 	.row .key {
 		flex: 1 1 0;
+		/* Überschreibt `.key`s `min-width: 2.2rem` -- echter Fund, per
+		   iPhone-Screenshot gemeldet ("teilweise unterschiedlich große Tasten
+		   und über dem Bildschirmbereich hinaus"): die obere QWERTZ-Zeile hat
+		   bis zu neun Tasten, neunmal 2.2rem plus Zwischenräume passt auf einem
+		   schmalen Telefon nicht in die verfügbare Breite -- die Zeile lief
+		   seitlich aus dem Bildschirm heraus, weil `min-width` das Schrumpfen
+		   verhinderte. Ohne festen Mindestwert schrumpfen die Tasten frei auf
+		   den tatsächlich verfügbaren Anteil, die Zeile bleibt immer innerhalb
+		   des Bildschirms -- genau wie eine echte Telefontastatur. */
+		min-width: 0;
 	}
 
 	.key {
