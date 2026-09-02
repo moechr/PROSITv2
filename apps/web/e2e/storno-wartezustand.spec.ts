@@ -57,7 +57,10 @@ test('Stornieren zeigt einen Wartezustand und sperrt den Knopf, solange der Serv
 	await cancelButton.click();
 
 	// Währenddessen: sichtbare Rückmeldung UND gesperrt gegen den zweiten Tap.
-	const busyButton = page.locator('button.cancel', { hasText: /storniert…|dauert länger…/ }).first();
+	// `.storno-btn` statt `.cancel` -- Einzelposition und Gruppe teilen sich
+	// seit 2026-09-03 denselben gerahmten Storno-Knopf-Stil (siehe
+	// TableOrderStatus.svelte).
+	const busyButton = page.locator('button.storno-btn', { hasText: /storniert…|dauert länger…/ }).first();
 	await expect(busyButton).toBeVisible({ timeout: 5000 });
 	await expect(busyButton).toBeDisabled();
 

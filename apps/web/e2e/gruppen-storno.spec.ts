@@ -76,8 +76,12 @@ test('Aus einer zusammengefassten Position gezielt einzelne Einheiten stornieren
 	await expect(gruppe, 'die drei Einheiten wurden nicht zusammengefasst').toContainText('3×');
 
 	// Der eigentliche Punkt: Stornieren direkt an der Gruppe, ohne sie erst
-	// aufklappen zu müssen.
-	await gruppe.locator('.group-cancel').click();
+	// aufklappen zu müssen. `.storno-btn` statt `.group-cancel` -- Einzelposition
+	// und Gruppe teilen sich seit 2026-09-03 denselben Knopf-Stil (siehe
+	// TableOrderStatus.svelte); innerhalb von `.group-wrap` gibt es nur den
+	// einen (der Storno-Knopf einer aufgeklappten Einzelposition steckt in
+	// `.group-details`, einem GESCHWISTER von `.group-wrap`, nicht darin).
+	await gruppe.locator('.storno-btn').click();
 
 	const sheet = page.locator('.sheet', { hasText: 'stornieren' });
 	await expect(sheet).toBeVisible();

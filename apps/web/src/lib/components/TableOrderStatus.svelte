@@ -206,12 +206,24 @@
 	}
 
 	/**
+	 * Bestellzeitpunkt der Gruppe -- die FRÜHESTE Einheit zählt (umgekehrtes
+	 * Prinzip zu `groupWaitMinutes` oben: hier geht es nicht um Dringlichkeit,
+	 * sondern darum, seit wann diese Gruppe überhaupt existiert). Hands-on
+	 * gemeldet, 2026-09-03, per Screenshot: "bei der gruppe steht nicht dabei,
+	 * wann bestellt wurde" -- die Gruppen-Kopfzeile rendert bisher keine
+	 * Zeitleiste (die steckt nur in {@render lineRow}, siehe dort).
+	 */
+	function groupOrderedAt(group: LineGroup) {
+		return Math.min(...group.lines.map((l) => l.orderedAt));
+	}
+
+	/**
 	 * Auf-/zuklappen der Einzelzeilen einer mehrteiligen Gruppe --
 	 * standardmäßig EINGEKLAPPT (hands-on gemeldet, 2026-08-07: erst nur für
 	 * "Meine Bestellungen" gewünscht, auf Nachfrage direkt im Anschluss auch
 	 * für die Tisch-Statusansicht: "auch in der Statusansicht default
 	 * einklappen") -- überall, wo `TableOrderStatus` eingebunden ist,
-	 * gleiches Verhalten. Der deutlichere Ausklapp-Pfeil (`.chevron-badge`
+	 * gleiches Verhalten. Der beschriftete Ausklapp-Knopf (`.chevron-toggle`
 	 * weiter unten) ist der Ausgleich dafür, dass die Einzelpositionen jetzt
 	 * nicht mehr sofort sichtbar sind. */
 	/**
@@ -369,8 +381,13 @@
 	let editingLineId = $state<string | null>(null);
 	let editingLine = $derived(orders.flatMap((o) => o.lines).find((l) => l.lineId === editingLineId));
 
+	// "bestellt" ist NICHT mehr dabei -- das steht jetzt für jede Zeile UND
+	// jede Gruppe fest in der neuen `.line-meta-row` (hands-on gemeldet,
+	// 2026-09-03: "bei der gruppe steht nicht dabei, wann bestellt wurde" --
+	// vereinheitlicht statt nur für die Gruppe nachgerüstet, siehe
+	// groupOrderedAt oben). Die übrigen Schritte bleiben hier, nur für die
+	// (aufgeklappte) Einzelposition sichtbar.
 	const timelineSteps: { key: keyof ServerLine; label: string }[] = [
-		{ key: 'orderedAt', label: 'bestellt' },
 		{ key: 'startedAt', label: 'gestartet' },
 		{ key: 'finishedAt', label: 'fertig' },
 		{ key: 'servedAt', label: 'serviert' },
@@ -448,15 +465,59 @@
 {:else}
 	<!-- Eine Zeile, wie bisher -- als Snippet ausgelagert, weil sie jetzt an
 	     zwei Stellen gebraucht wird: direkt (Gruppe mit genau einer Position)
-	     und eingeklappt unter einer mehrteiligen Gruppe (siehe unten). -->
+	     und eingeklappt unter einer mehrteiligen Gruppe (siehe unten).
+
+	     Struktur neu geordnet (hands-on gemeldet, 2026-09-03, per Screenshot:
+	     "die anordnug der texte gefällt mir noch nicht ... der status wartet
+	     auf bearbeitung auch wild irgendwo drin") -- vorher standen Chip und
+	     Aktionen in einer eigenen, an der Oberkante ausgerichteten Spalte
+	     neben unterschiedlich hohem Inhalt, dadurch wirkte der Chip von Zeile
+	     zu Zeile unterschiedlich "angebunden". Jetzt eine klare vertikale
+	     Abfolge, dieselbe wie bei der Gruppen-Kopfzeile unten: Titel-Zeile
+	     (Name+Chip) → ggf. Geld-Hinweis → Kennung+Bestellzeit → Zeitleiste →
+	     Meta → Aktionszeile (unten, eigene Zeile). -->
 	{#snippet lineRow(line: ServerLine)}
 		<div
 			class="line"
 			class:done={line.status === 'fertig' || line.status === 'serviert'}
 			class:cancelled={line.status === 'storniert'}
 		>
-			<div class="line-main">
+			<div class="line-title">
 				<span class="qty-name">{line.qty}× {line.name}</span>
+				<StatusChip variant={statusVariant[line.status]} label={statusLabel[line.status]} />
+			</div>
+			{#if (line.status === 'storniert' && bezahlterBetrag(line) > 0) || (line.status !== 'storniert' && (line.paidQty ?? 0) > 0)}
+				<div class="line-badges">
+					<!-- Storniert UND bezahlt: hier liegt Geld beim Verein, das dem
+					     Gast gehört. Bleibt sichtbar, bis die Position aus der Liste
+					     verschwindet -- ein einmaliger Hinweis im Dialog wäre nach
+					     dem Wegtippen vergessen. -->
+					{#if line.status === 'storniert' && bezahlterBetrag(line) > 0}
+						<span class="refund" title="Bereits bezahlt und storniert -- Betrag zurückgeben">
+							↩ {bezahlterBetrag(line).toFixed(2)}&nbsp;€ zurück
+						</span>
+					{:else if line.status !== 'storniert' && (line.paidQty ?? 0) > 0}
+						<!--
+							Sichtbar machen, was schon kassiert ist (hands-on gewünscht,
+							2026-08-16: "es soll auch einsehbar sein, welche artikel schon
+							bezahlt sind, in der kellner status ansicht"). Unterscheidet
+							"ganz" von "teilweise" -- bei einer Sofortabrechnung mit mehreren
+							Einheiten ist "2 von 4 bezahlt" eine andere Aussage als "bezahlt".
+						-->
+						<span class="paid" title="{bezahlterBetrag(line).toFixed(2)} € bereits bezahlt">
+							{#if (line.paidQty ?? 0) >= line.qty}
+								✓ bezahlt
+							{:else}
+								✓ {line.paidQty}/{line.qty} bezahlt
+							{/if}
+						</span>
+					{/if}
+				</div>
+			{/if}
+			<!-- Kennung + Bestellzeit zusammen, EINE Zeile -- dieselbe Stelle wie
+			     bei der Gruppen-Kopfzeile unten (groupOrderedAt), damit beide
+			     Fälle optisch gleich aussehen. -->
+			<div class="line-meta-row">
 				<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
 				{#if line.components && line.components.length > 0}
 					<span class="zutaten">{formatComponents(line.components)}</span>
@@ -464,86 +525,68 @@
 				{#if line.note}
 					<span class="note">{line.note}</span>
 				{/if}
-				<span class="timeline">
-					{#each timelineSteps as step (step.key)}
-						{@const ts = line[step.key]}
-						{#if typeof ts === 'number'}
-							<span class="timeline-step">{step.label} {formatTimeShort(ts)}</span>
-						{/if}
-					{/each}
-				</span>
-				<span class="meta">
-					{catalog.stationLabel(line.stationId)}
-					<!--
-						Bei einer stornierten Position keine Wartezeit (hands-on gemeldet,
-						2026-08-16: "bei einem stornierten artikel sehe ich die wartezeit
-						in der küche bei 'meine Bestellungen' wie bei normalen artikeln
-						auch").
-
-						`waitMinutes` rechnet bis `finishedAt ?? jetzt` -- ein Storno setzt
-						`finishedAt` aber nicht, die Uhr lief also ewig weiter. Angezeigt
-						wurde damit "wartet 47 Min" für etwas, das niemand zubereitet.
-						Wann storniert wurde, steht ohnehin in der Zeitleiste darüber.
-					-->
-					{#if line.status !== 'storniert'}
-						· wartet {formatWaitTime(waitMinutes(line, now))}
-						{#if estimatedPrepText(line)}
-							· {estimatedPrepText(line)}
-						{/if}
-					{/if}
-					{#if editHint(line)}
-						· {editHint(line)}
-					{/if}
-				</span>
+				<span class="ordered-at">· bestellt {formatTimeShort(line.orderedAt)}</span>
 			</div>
-			<div class="line-right">
-				<!-- Storniert UND bezahlt: hier liegt Geld beim Verein, das dem
-				     Gast gehört. Bleibt sichtbar, bis die Position aus der Liste
-				     verschwindet -- ein einmaliger Hinweis im Dialog wäre nach
-				     dem Wegtippen vergessen. -->
-				{#if line.status === 'storniert' && bezahlterBetrag(line) > 0}
-					<span class="refund" title="Bereits bezahlt und storniert -- Betrag zurückgeben">
-						↩ {bezahlterBetrag(line).toFixed(2)}&nbsp;€ zurück
-					</span>
-				{:else if line.status !== 'storniert' && (line.paidQty ?? 0) > 0}
-					<!--
-						Sichtbar machen, was schon kassiert ist (hands-on gewünscht,
-						2026-08-16: "es soll auch einsehbar sein, welche artikel schon
-						bezahlt sind, in der kellner status ansicht"). Unterscheidet
-						"ganz" von "teilweise" -- bei einer Sofortabrechnung mit mehreren
-						Einheiten ist "2 von 4 bezahlt" eine andere Aussage als "bezahlt".
-					-->
-					<span class="paid" title="{bezahlterBetrag(line).toFixed(2)} € bereits bezahlt">
-						{#if (line.paidQty ?? 0) >= line.qty}
-							✓ bezahlt
-						{:else}
-							✓ {line.paidQty}/{line.qty} bezahlt
+			<span class="timeline">
+				{#each timelineSteps as step (step.key)}
+					{@const ts = line[step.key]}
+					{#if typeof ts === 'number'}
+						<span class="timeline-step">{step.label} {formatTimeShort(ts)}</span>
+					{/if}
+				{/each}
+			</span>
+			<span class="meta">
+				{catalog.stationLabel(line.stationId)}
+				<!--
+					Bei einer stornierten Position keine Wartezeit (hands-on gemeldet,
+					2026-08-16: "bei einem stornierten artikel sehe ich die wartezeit
+					in der küche bei 'meine Bestellungen' wie bei normalen artikeln
+					auch").
+
+					`waitMinutes` rechnet bis `finishedAt ?? jetzt` -- ein Storno setzt
+					`finishedAt` aber nicht, die Uhr lief also ewig weiter. Angezeigt
+					wurde damit "wartet 47 Min" für etwas, das niemand zubereitet.
+					Wann storniert wurde, steht ohnehin in der Zeitleiste darüber.
+				-->
+				{#if line.status !== 'storniert'}
+					· wartet {formatWaitTime(waitMinutes(line, now))}
+					{#if estimatedPrepText(line)}
+						· {estimatedPrepText(line)}
+					{/if}
+				{/if}
+				{#if editHint(line)}
+					· {editHint(line)}
+				{/if}
+			</span>
+			{#if line.status !== 'serviert' && line.status !== 'storniert'}
+				<!-- Aktionszeile, eigene Zeile am Kartenende -- vorher standen
+				     "bearbeiten"/"stornieren" in derselben Spalte wie der Chip,
+				     über die ganze Kartenhöhe verteilt statt an fester Stelle
+				     (hands-on gemeldet, siehe Kommentar oben am Snippet). -->
+				<div class="line-actions">
+					<span class="actions-left">
+						{#if line.status === 'offen' && isBeforeRelease(line, now)}
+							<button class="edit" onclick={() => (editingLineId = line.lineId)} disabled={pending.has(line.lineId)}>
+								<svg
+									viewBox="0 0 24 24"
+									width="14"
+									height="14"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<path d="M12 20h9" />
+									<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+								</svg>
+								bearbeiten
+							</button>
 						{/if}
 					</span>
-				{/if}
-				<StatusChip variant={statusVariant[line.status]} label={statusLabel[line.status]} />
-				{#if line.status === 'offen' && isBeforeRelease(line, now)}
-					<button class="edit" onclick={() => (editingLineId = line.lineId)} disabled={pending.has(line.lineId)}>
-					<svg
-						viewBox="0 0 24 24"
-						width="14"
-						height="14"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						aria-hidden="true"
-					>
-						<path d="M12 20h9" />
-						<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-					</svg>
-					bearbeiten
-				</button>
-				{/if}
-				{#if line.status !== 'serviert' && line.status !== 'storniert'}
 					<button
-						class="cancel"
+						class="storno-btn"
 						class:is-slow={pending.isSlow(line.lineId)}
 						onclick={() => confirmCancel(line)}
 						disabled={pending.has(line.lineId)}
@@ -556,8 +599,8 @@
 							stornieren
 						{/if}
 					</button>
-				{/if}
-			</div>
+				</div>
+			{/if}
 		</div>
 	{/snippet}
 
@@ -593,38 +636,46 @@
 					{:else}
 						{@const first = group.lines[0]}
 						{@const expanded = isGroupExpanded(group.key)}
-						<!-- Die GANZE Zeile ist der Tap-Ziel, nicht nur der Textbereich
-						     (hands-on gemeldet, 2026-08-08: "das Ausklappen ... klappt
-						     beim Pfeil-Button gar nicht. Der Bereich ist nicht
-						     tippbar") -- vorher lag der Klick-Handler nur auf einem
-						     inneren `.group-summary`-Button, der Pfeil daneben (in
-						     `.line-right`, optisch inzwischen wie ein eigener Button
-						     gerahmt) gehörte gar nicht dazu und tat beim Antippen
-						     nichts. Jetzt ist die ganze `.line`/`.group-row` selbst ein
-						     `<button>`, StatusChip (reines `<span>`, keine eigene
-						     Interaktion) darf darin verschachtelt sein. -->
-						<!-- Zwei GESCHWISTER-Buttons statt eines verschachtelten: Der
-						     Storno-Knopf darf nicht IM Ausklapp-Button liegen
-						     (verschachtelte Buttons sind ungültiges HTML und auf dem
-						     Handy nicht sauber treffbar) -- gleiche Lösung wie in der
-						     Tischliste, wo Zeile und Bezahlen-Chip nebeneinander
-						     liegen. -->
+						<!-- Die GANZE Titel-Zeile ist der Tap-Ziel zum Ausklappen, nicht
+						     nur der neue "N Positionen anzeigen"-Knopf darunter (hands-on
+						     gemeldet, 2026-08-08: "das Ausklappen ... klappt beim
+						     Pfeil-Button gar nicht. Der Bereich ist nicht tippbar") --
+						     `group-row` bleibt deshalb selbst ein `<button>`, StatusChip
+						     (reines `<span>`, keine eigene Interaktion) darf darin
+						     verschachtelt sein.
+
+						     Aktionszeile (Ausklapp-Knopf + Stornieren) zieht jetzt AUS
+						     `group-row` heraus in eine eigene Zeile DANACH (hands-on
+						     gemeldet, 2026-09-03, per Screenshot: "stornieren einer
+						     gruppe hängt ganz rechts", "das ausklapp menü hängt
+						     irgendwo") -- vorher lagen beide nebeneinander in derselben,
+						     über die ganze Kartenhöhe gestreckten Zeile, der
+						     Storno-Knopf dadurch vertikal mittig statt an fester Stelle.
+						     Bleibt trotzdem außerhalb von `group-row` (zwei GESCHWISTER
+						     statt verschachtelter Buttons -- ungültiges HTML, auf dem
+						     Handy nicht sauber treffbar), nur jetzt untereinander statt
+						     nebeneinander. -->
 						<div class="group-wrap">
-						<button
-							class="line group-row"
-							class:done={first.status === 'fertig' || first.status === 'serviert'}
-							class:cancelled={first.status === 'storniert'}
-							onclick={() => toggleGroup(group.key)}
-							aria-expanded={expanded}
-						>
-							<span class="line-main">
-								<span class="qty-name">{group.qty}× {first.name}</span>
-								<span class="line-ids" title="Kennungen dieser Positionen">
-									{#each group.lines as l (l.lineId)}<span class="line-id">#{shortLineId(l.lineId)}</span>{/each}
+							<button
+								class="line group-row"
+								class:done={first.status === 'fertig' || first.status === 'serviert'}
+								class:cancelled={first.status === 'storniert'}
+								onclick={() => toggleGroup(group.key)}
+								aria-expanded={expanded}
+							>
+								<span class="line-title">
+									<span class="qty-name">{group.qty}× {first.name}</span>
+									<StatusChip variant={statusVariant[first.status]} label={statusLabel[first.status]} />
 								</span>
-								{#if first.note}
-									<span class="note">{first.note}</span>
-								{/if}
+								<span class="line-meta-row">
+									<span class="line-ids" title="Kennungen dieser Positionen">
+										{#each group.lines as l (l.lineId)}<span class="line-id">#{shortLineId(l.lineId)}</span>{/each}
+									</span>
+									{#if first.note}
+										<span class="note">{first.note}</span>
+									{/if}
+									<span class="ordered-at">· bestellt {formatTimeShort(groupOrderedAt(group))}</span>
+								</span>
 								<span class="meta">
 									{catalog.stationLabel(first.stationId)}
 									<!-- Wie bei der Einzelzeile: keine Wartezeit für Storniertes. -->
@@ -635,24 +686,23 @@
 										{/if}
 									{/if}
 								</span>
-							</span>
-							<span class="line-right">
-								<StatusChip variant={statusVariant[first.status]} label={statusLabel[first.status]} />
-								<span class="chevron-badge" class:open={expanded}>
-									<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							</button>
+							<div class="line-actions group-actions">
+								<button class="chevron-toggle" onclick={() => toggleGroup(group.key)} aria-expanded={expanded}>
+									<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class:open={expanded}>
 										<path d="m6 9 6 6 6-6" />
 									</svg>
-								</span>
-							</span>
-						</button>
-						{#if stornierbare(group.lines).length > 0}
-							<button
-								class="group-cancel"
-								onclick={() => (cancelGroup = { name: first.name, lines: stornierbare(group.lines) })}
-							>
-								stornieren
-							</button>
-						{/if}
+									{group.lines.length} Positionen {expanded ? 'verbergen' : 'anzeigen'}
+								</button>
+								{#if stornierbare(group.lines).length > 0}
+									<button
+										class="storno-btn"
+										onclick={() => (cancelGroup = { name: first.name, lines: stornierbare(group.lines) })}
+									>
+										stornieren
+									</button>
+								{/if}
+							</div>
 						</div>
 						{#if expanded}
 							<div class="group-details">
@@ -789,9 +839,8 @@
 
 	.line {
 		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: var(--space-3);
+		flex-direction: column;
+		gap: 0.3em;
 		padding: var(--space-3);
 		border-bottom: 1px solid var(--color-border);
 	}
@@ -809,16 +858,36 @@
 		background: var(--color-crit-bg);
 	}
 
-	.line-main {
+	/* Titel-Zeile: Name links, Status-Chip IMMER oben rechts -- unabhängig
+	   davon, wie hoch der restliche Karteninhalt darunter wird (behebt den
+	   gemeldeten "Chip wirkt wild irgendwo drin platziert"-Eindruck, der aus
+	   der vorherigen rechten Spalte neben unterschiedlich hohem Inhalt kam). */
+	.line-title {
 		display: flex;
-		flex-direction: column;
-		gap: 0.2em;
-		min-width: 0;
-		flex: 1;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: var(--space-2);
 	}
 
 	.qty-name {
 		font-weight: 600;
+	}
+
+	.line-badges {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+
+	/* Kennung(en) + Bestellzeit -- für Einzelposition UND Gruppe dieselbe
+	   Zeile/Optik, damit beide Fälle nicht mehr auseinanderlaufen (hands-on
+	   gemeldet: "bei der gruppe steht nicht dabei, wann bestellt wurde"). */
+	.line-meta-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: 0.5em;
+		row-gap: 0.1em;
 	}
 
 	/* Kurzkennung (hands-on gemeldet, 2026-08-04): gleiche Positionen an
@@ -829,6 +898,11 @@
 		font-family: monospace;
 		color: var(--color-text-muted);
 		opacity: 0.7;
+	}
+
+	.ordered-at {
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
 	}
 
 	.note {
@@ -855,7 +929,6 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);
-		margin-top: var(--space-1);
 	}
 
 	.timeline-step {
@@ -865,14 +938,6 @@
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-sm);
 		padding: 0.1em 0.5em;
-	}
-
-	.line-right {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
-		gap: var(--space-2);
-		flex-shrink: 0;
 	}
 
 	/* Ein offener Geldbetrag ist keine Statusinfo, sondern eine Aufgabe --
@@ -898,6 +963,28 @@
 		white-space: nowrap;
 	}
 
+	/* Aktionszeile am Kartenende -- eigene, unten abschließende Zeile statt
+	   einer rechten Spalte über die ganze Kartenhöhe (hands-on gemeldet,
+	   2026-09-03, siehe Kommentar am Markup). Links das kontextabhängige
+	   Sekundärelement (Ausklappen bei der Gruppe/bearbeiten bei der
+	   Einzelposition, `.actions-left` bleibt als leerer Platzhalter bestehen,
+	   wenn es nichts zu zeigen gibt -- `justify-content:space-between` hält
+	   "stornieren" trotzdem rechts), rechts immer "stornieren". */
+	.line-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		margin-top: var(--space-1);
+		padding-top: var(--space-2);
+		border-top: 1px solid var(--color-border);
+	}
+
+	.actions-left {
+		display: flex;
+		min-width: 0;
+	}
+
 	.edit {
 		display: inline-flex;
 		align-items: center;
@@ -912,49 +999,59 @@
 		cursor: pointer;
 	}
 
-	.cancel {
-		min-height: 2.2em;
-		padding: 0 var(--space-3);
-		border-radius: var(--radius-sm);
-		border: none;
-		background: none;
-		color: var(--color-crit);
-		font-size: 0.85rem;
-		font-weight: 600;
-		cursor: pointer;
-		/* Spinner und Text nebeneinander, ohne dass die Zeile springt. */
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-	}
-
-	.cancel:disabled,
 	.edit:disabled {
 		cursor: default;
 		opacity: 0.7;
 	}
 
+	/* Gemeinsamer Storno-Knopf für Einzelposition UND Gruppe (hands-on
+	   gemeldet, 2026-09-03: "das einzelne stornieren hat keinen rahmen") --
+	   vorher zwei verschiedene Stile für dieselbe Aktion (Einzelposition: nur
+	   Text, Gruppe: gerahmter Pill-Button). Jetzt immer der gerahmte Stil,
+	   der bisher nur der Gruppe vorbehalten war. */
+	.storno-btn {
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-height: 2.2em;
+		padding: 0.3em 0.8em;
+		border: 1px solid var(--color-crit);
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-crit);
+		font: inherit;
+		font-size: 0.85rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.storno-btn:disabled {
+		cursor: default;
+		opacity: 0.7;
+	}
+
 	/* Ab drei Sekunden deutlicher werden -- bis dahin genügt der Spinner. */
-	.cancel.is-slow {
+	.storno-btn.is-slow {
+		border-color: var(--color-warn);
 		color: var(--color-warn);
 	}
 
 	/* Zusammengefasste Zeile für mehrere gleiche Positionen (hands-on
 	   gemeldet, 2026-08-07: "identische Artikel zusammengruppiert ...
-	   dennoch einzelne IDs bestehen bleiben") -- die GANZE Zeile ist ein
+	   dennoch einzelne IDs bestehen bleiben") -- die GANZE Titel-Zeile ist ein
 	   <button> (hands-on gemeldet, 2026-08-08: ein zunächst nur innen
 	   liegender Button ließ den Pfeil-Bereich daneben untippbar wirken).
-	   `display:flex`/`padding`/`border-bottom` etc. kommen weiterhin von
-	   `.line` (gemeinsame Klasse) -- hier nur die button-eigenen
-	   Browser-Vorgaben zurückgesetzt, NICHT per `all: unset` (das würde
-	   auch `.line`s Padding/Rahmen mit wegräumen). `border: none` gefolgt
-	   von `border-bottom` in derselben Regel gewinnt gezielt nur für die
-	   Unterkante zurück, unabhängig von der Regel-Reihenfolge im Stylesheet. */
+	   `display:flex`/`padding` etc. kommen weiterhin von `.line` (gemeinsame
+	   Klasse) -- hier nur die button-eigenen Browser-Vorgaben zurückgesetzt,
+	   NICHT per `all: unset` (das würde auch `.line`s Padding mit
+	   wegräumen). KEIN eigener `border-bottom` mehr (anders als vorher) --
+	   die Aktionszeile darunter ist jetzt Teil derselben Karte, die
+	   Unterkante gehört ihr (`.group-wrap`), nicht mehr `group-row` selbst. */
 	.group-row {
 		width: 100%;
 		box-sizing: border-box;
 		border: none;
-		border-bottom: 1px solid var(--color-border);
 		background: none;
 		font: inherit;
 		color: inherit;
@@ -969,62 +1066,58 @@
 		gap: 0.4em;
 	}
 
-	/* Deutlicher als vorher (hands-on gemeldet, 2026-08-07: "der Ausklapp-
-	   Button gerne etwas deutlicher") -- eigener Rahmen/Hintergrund statt
-	   eines bloßen frei stehenden Pfeils, liest sich dadurch klarer als
-	   eigenes Bedienelement statt als reine Dekoration, gerade jetzt, wo
-	   Gruppen in "Meine Bestellungen" standardmäßig eingeklappt sind (siehe
-	   `groupsCollapsedByDefault`) und der Pfeil dort der einzige Hinweis auf
-	   "hier steckt mehr drin" ist. */
-	/* Ausklapp-Zeile und Storno-Knopf nebeneinander (siehe Markup) -- der
-	   Storno bleibt schmal am Rand, damit die Zeile selbst das große Tap-Ziel
-	   fürs Ausklappen bleibt. */
+	/* `group-row` (Titel/Meta, ausklappbar) und die Aktionszeile darunter
+	   bilden zusammen EINE Karte -- Rahmen/Trennlinie zur nächsten Position
+	   liegt deshalb hier, nicht mehr auf `group-row` selbst (hands-on
+	   gemeldet, 2026-09-03: "stornieren einer gruppe hängt ganz rechts",
+	   "das ausklapp menü hängt irgendwo" -- beide kamen aus der vorherigen
+	   Seite-an-Seite-Anordnung, siehe Markup-Kommentar). */
 	.group-wrap {
 		display: flex;
-		align-items: stretch;
-		gap: var(--space-2);
+		flex-direction: column;
+		border-bottom: 1px solid var(--color-border);
 	}
 
-	.group-wrap .group-row {
-		flex: 1;
-		min-width: 0;
+	.group-wrap:last-child {
+		border-bottom: none;
 	}
 
-	.group-cancel {
-		flex-shrink: 0;
-		align-self: center;
-		padding: 0.4em 0.7em;
-		border: 1px solid var(--color-crit);
+	.group-actions {
+		padding: 0 var(--space-3) var(--space-3);
+		/* `.line-actions` bringt schon `border-top`/`padding-top` mit -- hier
+		   zusätzlich links/rechts/unten, weil diese Zeile (anders als bei der
+		   Einzelposition) NICHT mehr in `.line`s eigenem Innenabstand steckt. */
+	}
+
+	/* Beschrifteter Ausklapp-Knopf statt eines nackten Kreis-Icons (hands-on
+	   gemeldet, 2026-09-03: "das ausklapp menü hängt irgendwo" -- ein reines
+	   Icon ohne Text war der vorherigen, engen Nachbarschaft zum
+	   Storno-Knopf nicht klar genug zuzuordnen). Gleiche Bezugsgröße wie
+	   `.edit` (Rahmen/Höhe), damit beide Aktionszeilen-Typen (Einzelposition/
+	   Gruppe) gleich aussehen. */
+	.chevron-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4em;
+		min-height: 2.2em;
+		padding: 0 var(--space-3);
 		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--color-crit);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text-muted);
 		font: inherit;
-		font-size: 0.82rem;
+		font-size: 0.85rem;
 		font-weight: 600;
 		cursor: pointer;
 	}
 
-	.chevron-badge {
+	.chevron-toggle svg {
 		flex-shrink: 0;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 1.7rem;
-		height: 1.7rem;
-		border-radius: 999px;
-		border: 1px solid var(--color-border);
-		background: var(--color-bg);
-		color: var(--color-text-muted);
-		transition:
-			transform 150ms ease,
-			background-color 150ms ease;
+		transition: transform 150ms ease;
 	}
 
-	.chevron-badge.open {
+	.chevron-toggle svg.open {
 		transform: rotate(180deg);
-		background: var(--color-accent-soft);
-		border-color: transparent;
-		color: var(--color-accent);
 	}
 
 	/* Eingeklappte Einzelpositionen einer Gruppe -- eingerückt und farblich
