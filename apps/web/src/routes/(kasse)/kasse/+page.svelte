@@ -55,6 +55,13 @@
 	 */
 	let cart = $state<CartLine[]>([]);
 
+	/** Menge je Produkt-ID im Warenkorb -- für den Mengenzähler an der Kachel, hier UND in der Schnellsuche (ProduktSchnellsuche.svelte), gleiche Rechnung wie das bisherige `inCartQty` je Zeile, nur einmal für alle statt pro Kachel neu gefiltert. */
+	let cartQuantities = $derived.by(() => {
+		const map = new Map<string, number>();
+		for (const line of cart) map.set(line.productId, (map.get(line.productId) ?? 0) + line.qty);
+		return map;
+	});
+
 	/**
 	 * Alle Kategorien gleichzeitig als eigene Spalten statt Tabs mit
 	 * Umschalten (hands-on gemeldet, 2026-08-09: "die kategorien dürfen
@@ -348,7 +355,7 @@
 			     ALLE Produkte statt nach Kategorien aufgeteilt, derselbe Grund wie
 			     in tables/[id]/+page.svelte. -->
 			<div class="categories">
-				<ProduktSchnellsuche products={catalog.products} onSelect={addToCart} />
+				<ProduktSchnellsuche products={catalog.products} onSelect={addToCart} {cartQuantities} />
 			</div>
 		{:else}
 			<div class="categories">
@@ -357,7 +364,7 @@
 						<h2>{category.name}</h2>
 						<div class="tiles">
 							{#each category.products as product (product.id)}
-								{@const inCartQty = cart.filter((l) => l.productId === product.id).reduce((sum, l) => sum + l.qty, 0)}
+								{@const inCartQty = cartQuantities.get(product.id) ?? 0}
 								<button
 									class="product-tile"
 									disabled={!product.available}

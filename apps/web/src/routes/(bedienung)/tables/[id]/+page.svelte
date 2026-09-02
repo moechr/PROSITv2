@@ -205,6 +205,13 @@
 	let cartOpen = $state(false);
 	let editingLineId = $state<string | null>(null);
 
+	/** Menge je Produkt-ID im Warenkorb -- für den Mengenzähler an der Kachel, hier UND in der Schnellsuche (ProduktSchnellsuche.svelte), gleiche Rechnung wie das bisherige `inCartQty` je Zeile, nur einmal für alle statt pro Kachel neu gefiltert. */
+	let cartQuantities = $derived.by(() => {
+		const map = new Map<string, number>();
+		for (const line of cart) map.set(line.productId, (map.get(line.productId) ?? 0) + line.qty);
+		return map;
+	});
+
 	// Anzeige-Reihenfolge im Warenkorb (Nutzerfeedback): nach Kategorie
 	// gruppiert (dieselbe Reihenfolge wie die Kategorie-Reiter, nicht
 	// alphabetisch nach Kategorienamen -- "Getränke" soll vorne stehen, nicht
@@ -682,12 +689,10 @@
 				<!-- Buchstaben-Schnellsuche statt Kategorie-Kacheln (Migration 0045)
 				     -- ALLE Produkte, nicht nur die der aktiven Kategorie: der ganze
 				     Sinn der Suche ist, die Kategorie-Navigation zu überspringen. -->
-				<ProduktSchnellsuche products={catalog.products} onSelect={addToCart} />
+				<ProduktSchnellsuche products={catalog.products} onSelect={addToCart} {cartQuantities} />
 			{:else}
 				{#each visibleProducts as product (product.id)}
-					{@const inCartQty = cart
-						.filter((l) => l.productId === product.id)
-						.reduce((sum, l) => sum + l.qty, 0)}
+					{@const inCartQty = cartQuantities.get(product.id) ?? 0}
 					{@const prepText = formatPrepMinutes(preferredWaitSeconds(product.estimatedWaitSeconds, product.avgPrepSeconds))}
 					<!-- Der ganze Zeilenbereich ist jetzt EIN Tap-Ziel (hands-on gemeldet,
 					     2026-08-07: "das Antippen zum Hinzufügen zum Warenkorb soll auf

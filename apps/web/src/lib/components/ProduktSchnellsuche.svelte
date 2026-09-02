@@ -28,10 +28,13 @@
 	 */
 	let {
 		products,
-		onSelect
+		onSelect,
+		cartQuantities
 	}: {
 		products: Product[];
 		onSelect: (product: Product) => void;
+		/** Menge je Produkt-ID, die schon im Warenkorb liegt -- Mengenzähler an der Kachel, wie in der Kategorie-Kacheln-Ansicht (hands-on gemeldet: "Der mengenzähler fehlt in der artikelliste dann noch"). */
+		cartQuantities: Map<string, number>;
 	} = $props();
 
 	let produktWoerter = $derived(products.map((product) => ({ product, woerter: woerter(product.name) })));
@@ -76,6 +79,7 @@
 </script>
 
 {#each treffer as product (product.id)}
+	{@const inCartQty = cartQuantities.get(product.id) ?? 0}
 	<button
 		class="tile"
 		disabled={!product.available}
@@ -98,6 +102,9 @@
 				<span class="subtitle low-stock">nur noch {product.stock}×</span>
 			{/if}
 		</span>
+		{#if inCartQty > 0}
+			<span class="qty-badge">{inCartQty}</span>
+		{/if}
 		<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
 	</button>
 {/each}
@@ -221,6 +228,26 @@
 	.subtitle.low-stock {
 		color: var(--color-warn);
 		font-weight: 600;
+	}
+
+	/* Gleiche Optik wie der Mengenzähler an der Kategorie-Kachel
+	   (tables/[id]/+page.svelte, kasse/+page.svelte) -- hier gefehlt (hands-on
+	   gemeldet: "Der mengenzähler fehlt in der artikelliste dann noch"),
+	   gerade jetzt wichtig: mehrfaches Antippen desselben Treffers (siehe
+	   auswaehlen()) lässt sich sonst nicht mehr nachvollziehen. */
+	.qty-badge {
+		flex-shrink: 0;
+		background: var(--color-ok);
+		color: white;
+		border-radius: 999px;
+		min-width: 2em;
+		height: 2em;
+		padding: 0 0.5em;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 0.9rem;
+		font-weight: 700;
 	}
 
 	.price {
