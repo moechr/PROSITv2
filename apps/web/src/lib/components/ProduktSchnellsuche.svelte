@@ -344,15 +344,28 @@
 		flex-direction: column;
 		gap: var(--space-2);
 	}
-	.keys,
-	.row {
+	/* Alphabet-Raster: kann je nach Präfix zwischen 0 und 29 Tasten enthalten
+	   -- muss umbrechen, sieben Spalten pro Zeile als Ziel. */
+	.keys {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
-	.keys .key,
-	.row .key {
+	.keys .key {
 		flex: 1 1 calc(100% / 7 - var(--space-2));
+	}
+	/* QWERTZ-Zeile: bewusst KEIN Umbruch und KEINE feste Sieben-Spalten-Annahme
+	   (echter Bug, hands-on per Screenshot gemeldet: eine 11er-Zeile
+	   zersplitterte in zwei überbreite Zusatzzeilen, weil sie dieselbe
+	   7er-Basis wie das Alphabet-Raster bekam) -- jede Zeile füllt sich mit
+	   ihren eigenen (nach Kürzung übrigen) Tasten gleichmäßig über die volle
+	   Breite, unabhängig von den anderen beiden Zeilen. */
+	.row {
+		display: flex;
+		gap: var(--space-2);
+	}
+	.row .key {
+		flex: 1 1 0;
 	}
 
 	.key {

@@ -528,6 +528,26 @@
 				<span class="badge">{openTotal.toFixed(2)}&nbsp;€</span>
 			</button>
 		{/if}
+		<!-- Kompakter Umschalter statt der vorherigen eigenen Zeile (hands-on
+		     gemeldet, per Screenshot: "der Umschalter oben als toggle Button in
+		     den Header?" -- die eigene Zeile kostete auf einem iPhone zu viel
+		     Höhe, gerade weil die Tastatur darunter ohnehin schon viel Platz
+		     braucht). Persönliche Einstellung inkl. Auto-Vorgabe der
+		     Verwaltung, siehe produktModus/produktModusSetzen() oben. Icon statt
+		     Icon+Text wie beim Warenkorb daneben -- die Topbar ist auf schmalen
+		     Geräten bereits knapp (siehe Kommentar beim Status-Knopf oben). -->
+		<button
+			class="icon-toggle"
+			class:active={produktModus === 'suche'}
+			onclick={() => produktModusSetzen(produktModus === 'suche' ? 'kacheln' : 'suche')}
+			aria-pressed={produktModus === 'suche'}
+			aria-label={produktModus === 'suche' ? 'Kategorie-Kacheln anzeigen' : 'Buchstaben-Suche anzeigen'}
+		>
+			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<circle cx="11" cy="11" r="7" />
+				<line x1="21" y1="21" x2="16.65" y2="16.65" />
+			</svg>
+		</button>
 		<button
 			class="icon-toggle"
 			class:pulse={cartPulse}
@@ -565,37 +585,12 @@
 	     gesehen"). Weiterhin nur sichtbar, wenn nicht gerade der Status
 	     offen ist -- dort ersetzt `TableOrderStatus` die Kategorie-Auswahl
 	     komplett, siehe unten. -->
-	{#if !statusExpanded}
-		<!-- Gleitendes Kissen, dasselbe Muster wie Tischliste/Zahlenfeld
-		     (tables/+page.svelte) und Beides/Gesamt (station/[id]/+page.svelte).
-		     Persönliche Einstellung inkl. Auto-Vorgabe der Verwaltung, siehe
-		     produktModus/produktModusSetzen() oben. -->
-		<div class="modus" role="tablist" aria-label="Art der Produktauswahl">
-			<span class="modus-kissen" class:rechts={produktModus === 'suche'} aria-hidden="true"></span>
-			<button
-				role="tab"
-				aria-selected={produktModus === 'kacheln'}
-				class:active={produktModus === 'kacheln'}
-				onclick={() => produktModusSetzen('kacheln')}
-			>
-				Kacheln
-			</button>
-			<button
-				role="tab"
-				aria-selected={produktModus === 'suche'}
-				class:active={produktModus === 'suche'}
-				onclick={() => produktModusSetzen('suche')}
-			>
-				Suche
-			</button>
-		</div>
-		{#if produktModus === 'kacheln'}
-			<CategoryTabs
-				tabs={categoryTabs}
-				activeId={activeCategory}
-				onSelect={(id) => (activeCategory = id)}
-			/>
-		{/if}
+	{#if !statusExpanded && produktModus === 'kacheln'}
+		<CategoryTabs
+			tabs={categoryTabs}
+			activeId={activeCategory}
+			onSelect={(id) => (activeCategory = id)}
+		/>
 	{/if}
 	</div>
 
@@ -926,48 +921,6 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-	}
-
-	/* Umschalter Kacheln/Suche -- dasselbe gleitende-Kissen-Muster wie in
-	   tables/+page.svelte (Tischliste/Zahlenfeld). */
-	.modus {
-		position: relative;
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		margin: 0 var(--space-4) var(--space-3);
-		padding: var(--space-1);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius);
-		background: var(--color-surface);
-	}
-	.modus-kissen {
-		position: absolute;
-		top: var(--space-1);
-		bottom: var(--space-1);
-		left: var(--space-1);
-		width: calc(50% - var(--space-1));
-		border-radius: calc(var(--radius) - 2px);
-		background: var(--color-accent);
-		transition: transform 0.2s ease;
-	}
-	.modus-kissen.rechts {
-		transform: translateX(100%);
-	}
-	.modus button {
-		position: relative;
-		z-index: 1;
-		min-height: 2.6rem;
-		border: none;
-		border-radius: calc(var(--radius) - 2px);
-		background: transparent;
-		color: var(--color-text-muted);
-		font: inherit;
-		font-weight: 700;
-		cursor: pointer;
-		transition: color 0.2s ease;
-	}
-	.modus button.active {
-		color: var(--color-accent-contrast);
 	}
 
 	/* Schiebt alles Folgende an den rechten Rand -- diese Aufgabe hatte vorher
