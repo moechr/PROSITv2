@@ -346,37 +346,27 @@
 		flex-direction: column;
 		gap: var(--space-2);
 	}
-	/* Alphabet-Raster: kann je nach Präfix zwischen 0 und 29 Tasten enthalten
-	   -- muss umbrechen, sieben Spalten pro Zeile als Ziel. */
-	.keys {
+	/* EINE feste, schmale Breite für JEDE Taste, in beiden Layouts (hands-on
+	   gemeldet, per Screenshot: "die buchstaben und tastatur hat noch immer
+	   unterschiedlich breite buttons. einfach immer die schmale breite für
+	   alle annehmen"). Vorher wuchs jede Zeile auf ihre volle Breite --
+	   Zeilen mit wenigen Tasten (die einzelne "Z" ganz unten, die
+	   QWERTZ-Zeile mit nur fünf Buchstaben) bekamen dadurch spürbar breitere
+	   Tasten als eine dichte Zeile. Die Bezugsgröße ist neun Spalten -- die
+	   dichteste vorkommende Zeile (obere QWERTZ-Reihe) --, damit KEINE Zeile
+	   in irgendeinem Layout je schrumpfen muss (das war der vorherige
+	   Überlauf-Fund). `flex: 0 0 ...` statt `1 1 ...`: keine Taste wächst
+	   mehr über diese Breite hinaus, kürzere Zeilen lassen einfach Platz
+	   rechts frei, statt sich zu strecken. */
+	.keys,
+	.row {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
-	.keys .key {
-		flex: 1 1 calc(100% / 7 - var(--space-2));
-	}
-	/* QWERTZ-Zeile: bewusst KEIN Umbruch und KEINE feste Sieben-Spalten-Annahme
-	   (echter Bug, hands-on per Screenshot gemeldet: eine 11er-Zeile
-	   zersplitterte in zwei überbreite Zusatzzeilen, weil sie dieselbe
-	   7er-Basis wie das Alphabet-Raster bekam) -- jede Zeile füllt sich mit
-	   ihren eigenen (nach Kürzung übrigen) Tasten gleichmäßig über die volle
-	   Breite, unabhängig von den anderen beiden Zeilen. */
-	.row {
-		display: flex;
-		gap: var(--space-2);
-	}
+	.keys .key,
 	.row .key {
-		flex: 1 1 0;
-		/* Überschreibt `.key`s `min-width: 2.2rem` -- echter Fund, per
-		   iPhone-Screenshot gemeldet ("teilweise unterschiedlich große Tasten
-		   und über dem Bildschirmbereich hinaus"): die obere QWERTZ-Zeile hat
-		   bis zu neun Tasten, neunmal 2.2rem plus Zwischenräume passt auf einem
-		   schmalen Telefon nicht in die verfügbare Breite -- die Zeile lief
-		   seitlich aus dem Bildschirm heraus, weil `min-width` das Schrumpfen
-		   verhinderte. Ohne festen Mindestwert schrumpfen die Tasten frei auf
-		   den tatsächlich verfügbaren Anteil, die Zeile bleibt immer innerhalb
-		   des Bildschirms -- genau wie eine echte Telefontastatur. */
+		flex: 0 0 calc((100% - 8 * var(--space-2)) / 9);
 		min-width: 0;
 	}
 
