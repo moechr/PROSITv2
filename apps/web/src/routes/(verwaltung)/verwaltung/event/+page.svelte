@@ -38,6 +38,7 @@
 	let tableEntryMode = $state<'liste' | 'nummer'>('liste');
 	let showPrepTimeOnMenu = $state(false);
 	let priceOverrideEnabled = $state(false);
+	let productPickerMode = $state<'kacheln' | 'suche'>('kacheln');
 
 	/**
 	 * Alle Werte des Formulars in einer Zeichenkette -- Vergleichsgrundlage für
@@ -60,7 +61,8 @@
 			prioritizeDirektverkauf,
 			tableEntryMode,
 			showPrepTimeOnMenu,
-			priceOverrideEnabled
+			priceOverrideEnabled,
+			productPickerMode
 		])
 	);
 	let gespeicherterStand = $state('');
@@ -82,6 +84,7 @@
 			tableEntryMode = event.tableEntryMode;
 			showPrepTimeOnMenu = event.showPrepTimeOnMenu;
 			priceOverrideEnabled = event.priceOverrideEnabled;
+			productPickerMode = event.productPickerMode;
 			gespeicherterStand = aktuellerStand;
 			error = null;
 		} catch (err) {
@@ -119,7 +122,8 @@
 			prioritizeDirektverkauf,
 			tableEntryMode,
 			showPrepTimeOnMenu,
-			priceOverrideEnabled
+			priceOverrideEnabled,
+			productPickerMode
 		};
 		try {
 			await saveEvent(patch);
@@ -264,6 +268,33 @@
 						In einem Zelt mit vielen durchnummerierten Tischen ist die Nummer schneller getippt als in einer Liste gesucht;
 						bei wenigen, benannten Tischen ist die Liste schneller und verzeihender. Der jeweils andere Weg bleibt immer
 						erreichbar -- die Einstellung entscheidet nur, was beim Öffnen schon offen ist.
+					</p>
+				</div>
+
+				<div class="toggle">
+					<!-- Gleiches Muster wie "Tischauswahl öffnet mit" darüber (hands-on
+					     gewünscht, 2026-09-02, nach mehreren Mockup-Runden zu
+					     "Produktsuche über verbleibende Buchstaben"): zwei
+					     gleichwertige Wege statt eines Ja/Nein-Hakens. Jede Person kann
+					     das für sich selbst übersteuern (Umschalter im Kopf der
+					     Bestellansicht/Kasse, siehe PreferencesSheet.svelte) -- diese
+					     Einstellung ist nur der Standard für alle, die keine eigene
+					     Wahl getroffen haben. -->
+					<span class="checkbox-field">Produktauswahl öffnet mit</span>
+					<div class="radio-row">
+						<label class="radio-field">
+							<input type="radio" value="kacheln" bind:group={productPickerMode} />
+							Kategorie-Kacheln
+						</label>
+						<label class="radio-field">
+							<input type="radio" value="suche" bind:group={productPickerMode} />
+							Buchstaben-Suche
+						</label>
+					</div>
+					<p class="field-hint">
+						Die Buchstaben-Suche zeigt beim Tippen nur noch Buchstaben an, die zu einem Artikel führen können -- gedacht für
+						lange Speisekarten, bei denen die Kategorie-Kacheln viel Wischen brauchen. Der jeweils andere Weg bleibt über den
+						Umschalter im Kopf jederzeit erreichbar.
 					</p>
 				</div>
 

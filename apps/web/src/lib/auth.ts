@@ -39,6 +39,7 @@ export interface LoginResult {
 		fontScale: 'klein' | 'normal' | 'gross' | 'sehr-gross';
 		confirmBeforePayment: boolean | null;
 		tableEntryMode: 'liste' | 'nummer' | null;
+		productPickerMode: 'kacheln' | 'suche' | null;
 	};
 }
 
@@ -74,6 +75,7 @@ export interface StaffPreferences {
 	fontScale: 'klein' | 'normal' | 'gross' | 'sehr-gross';
 	confirmBeforePayment: boolean | null;
 	tableEntryMode: 'liste' | 'nummer' | null;
+	productPickerMode: 'kacheln' | 'suche' | null;
 }
 
 /**
@@ -94,5 +96,24 @@ export async function saveStaffPreferences(werte: StaffPreferences): Promise<voi
 		method: 'PATCH',
 		headers: { 'Content-Type': 'application/json', ...authHeaders() },
 		body: JSON.stringify(werte)
+	});
+}
+
+/**
+ * Persistiert die aktuell gültigen vier Werte direkt aus `session` --
+ * derselbe Aufruf, den PreferencesSheet.svelte NACH jeder Änderung dort
+ * auslöst, jetzt auch für den Produktauswahl-Umschalter im Kopf von
+ * `tables/[id]/+page.svelte` und `kasse/+page.svelte` (Migration 0045,
+ * hands-on gewünscht 2026-09-02) -- an drei Stellen sonst wortgleich
+ * dupliziert.
+ */
+export function persistStaffPreferences(): void {
+	saveStaffPreferences({
+		fontScale: session.fontScale,
+		confirmBeforePayment: session.confirmBeforePayment,
+		tableEntryMode: session.tableEntryMode,
+		productPickerMode: session.productPickerMode
+	}).catch(() => {
+		// Offline -- die lokale Wahl gilt trotzdem sofort, siehe Kommentar oben bei saveStaffPreferences().
 	});
 }

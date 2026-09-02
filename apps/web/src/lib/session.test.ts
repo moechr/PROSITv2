@@ -18,6 +18,7 @@ describe('Session: persönliche Einstellungen', () => {
 		session.fontScale = 'normal';
 		session.confirmBeforePayment = null;
 		session.tableEntryMode = null;
+		session.productPickerMode = null;
 	});
 
 	it('spiegelt die Schriftgröße in localStorage und setzt [data-font-scale] am <html>', () => {
@@ -54,16 +55,26 @@ describe('Session: persönliche Einstellungen', () => {
 		expect(localStorage.getItem('prosit-session-table-entry-mode')).toBeNull();
 	});
 
-	it('abmelden() setzt alle drei persönlichen Einstellungen zurück, damit nicht kurzzeitig der Stand der VORIGEN Person stehen bleibt', () => {
+	it('spiegelt die Produktauswahl-Übersteuerung', () => {
+		session.productPickerMode = 'suche';
+		expect(localStorage.getItem('prosit-session-product-picker-mode')).toBe('suche');
+
+		session.productPickerMode = null;
+		expect(localStorage.getItem('prosit-session-product-picker-mode')).toBeNull();
+	});
+
+	it('abmelden() setzt alle vier persönlichen Einstellungen zurück, damit nicht kurzzeitig der Stand der VORIGEN Person stehen bleibt', () => {
 		session.fontScale = 'sehr-gross';
 		session.confirmBeforePayment = true;
 		session.tableEntryMode = 'nummer';
+		session.productPickerMode = 'suche';
 
 		session.abmelden();
 
 		expect(session.fontScale).toBe('normal');
 		expect(session.confirmBeforePayment).toBeNull();
 		expect(session.tableEntryMode).toBeNull();
+		expect(session.productPickerMode).toBeNull();
 		expect(document.documentElement.dataset.fontScale).toBeUndefined();
 	});
 });

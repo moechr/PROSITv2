@@ -28,6 +28,7 @@ export interface ProvisionAutoLogin {
 	fontScale: 'klein' | 'normal' | 'gross' | 'sehr-gross';
 	confirmBeforePayment: boolean | null;
 	tableEntryMode: 'liste' | 'nummer' | null;
+	productPickerMode: 'kacheln' | 'suche' | null;
 }
 
 export interface ProvisionProfile {

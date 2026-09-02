@@ -2,9 +2,9 @@
 	import { apiBase } from '$lib/api';
 	import { BUILD_KENNUNG } from '$lib/appUpdate';
 	import { catalog } from '$lib/catalog.svelte';
-	import { saveStaffPreferences } from '$lib/auth';
+	import { persistStaffPreferences } from '$lib/auth';
 	import { scrollLock } from '$lib/scrollLock';
-	import { session, type FontScale, type TableEntryMode } from '$lib/session.svelte';
+	import { session, type FontScale, type TableEntryMode, type ProductPickerMode } from '$lib/session.svelte';
 	import { theme, type Theme } from '$lib/theme.svelte';
 
 	let { onClose }: { onClose: () => void } = $props();
@@ -74,17 +74,9 @@
 		{ value: 'dark', label: 'Dunkel' }
 	];
 
-	/** Persistiert die aktuell gültige Dreiheit -- immer alle drei Felder auf einmal, siehe routes/auth.ts PATCH /staff/me/preferences. */
+	/** Alle vier Felder auf einmal, siehe routes/auth.ts PATCH /staff/me/preferences und lib/auth.ts's persistStaffPreferences(). */
 	function speichern() {
-		saveStaffPreferences({
-			fontScale: session.fontScale,
-			confirmBeforePayment: session.confirmBeforePayment,
-			tableEntryMode: session.tableEntryMode
-		}).catch(() => {
-			// Offline -- die lokale Wahl gilt trotzdem sofort, siehe
-			// saveStaffPreferences()-Kommentar. Kein Hinweis nötig, der nur
-			// beunruhigt, ohne dass etwas zu tun wäre.
-		});
+		persistStaffPreferences();
 	}
 
 	function fontScaleWaehlen(wert: FontScale) {
@@ -99,6 +91,11 @@
 
 	function tableEntryModeWaehlen(wert: TableEntryMode | null) {
 		session.tableEntryMode = wert;
+		speichern();
+	}
+
+	function productPickerModeWaehlen(wert: ProductPickerMode | null) {
+		session.productPickerMode = wert;
 		speichern();
 	}
 </script>
@@ -165,6 +162,27 @@
 			</button>
 			<button class:active={session.tableEntryMode === 'nummer'} onclick={() => tableEntryModeWaehlen('nummer')}>
 				Zahlenfeld
+			</button>
+		</div>
+		<p class="hint">Übersteuert nur für dich die Vorgabe aus der Verwaltung.</p>
+	</div>
+
+	<!-- Der schnelle Wechsel läuft über den Umschalter im Kopf der
+	     Bestellansicht/Kasse (hands-on gewünscht, 2026-09-02: "ein eigener
+	     slider ... oben in den kopf rein") -- hier v. a. der Rückweg zu
+	     "Automatisch", den ein reiner Zwei-Zustand-Umschalter im Kopf nicht
+	     ausdrücken kann. -->
+	<div class="field">
+		<span>Produktauswahl öffnet mit</span>
+		<div class="switch">
+			<button class:active={session.productPickerMode === null} onclick={() => productPickerModeWaehlen(null)}>
+				Automatisch ({catalog.eventSettings.productPickerMode === 'suche' ? 'Suche' : 'Kacheln'})
+			</button>
+			<button class:active={session.productPickerMode === 'kacheln'} onclick={() => productPickerModeWaehlen('kacheln')}>
+				Kacheln
+			</button>
+			<button class:active={session.productPickerMode === 'suche'} onclick={() => productPickerModeWaehlen('suche')}>
+				Suche
 			</button>
 		</div>
 		<p class="hint">Übersteuert nur für dich die Vorgabe aus der Verwaltung.</p>

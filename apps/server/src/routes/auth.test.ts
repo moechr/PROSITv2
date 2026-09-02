@@ -84,7 +84,8 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 		expect(res.json().staff).toMatchObject({
 			fontScale: 'normal',
 			confirmBeforePayment: null,
-			tableEntryMode: null
+			tableEntryMode: null,
+			productPickerMode: null
 		});
 	});
 
@@ -325,7 +326,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 				method: 'PATCH',
 				url: '/staff/me/preferences',
 				headers: { authorization: `Bearer ${await tokenFuer(staffOhnePin)}` },
-				payload: { fontScale: 'gross', confirmBeforePayment: null, tableEntryMode: null }
+				payload: { fontScale: 'gross', confirmBeforePayment: null, tableEntryMode: null, productPickerMode: null }
 			});
 			expect(res.json().error, 'Rechteprüfung hat die eigene Einstellungsänderung blockiert').not.toBe('forbidden');
 			expect(res.statusCode).toBe(200);
@@ -342,12 +343,12 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 			return res.json().token;
 		}
 
-		it('schreibt alle drei Felder auf die eigene Zeile -- und nur die eigene', async () => {
+		it('schreibt alle vier Felder auf die eigene Zeile -- und nur die eigene', async () => {
 			const res = await app.inject({
 				method: 'PATCH',
 				url: '/staff/me/preferences',
 				headers: { authorization: `Bearer ${await tokenFuer(staffOhnePin)}` },
-				payload: { fontScale: 'sehr-gross', confirmBeforePayment: true, tableEntryMode: 'nummer' }
+				payload: { fontScale: 'sehr-gross', confirmBeforePayment: true, tableEntryMode: 'nummer', productPickerMode: 'suche' }
 			});
 			expect(res.statusCode).toBe(200);
 
@@ -355,8 +356,16 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 				font_scale: string;
 				confirm_before_payment: boolean | null;
 				table_entry_mode: string | null;
-			}>('select font_scale, confirm_before_payment, table_entry_mode from staff where id = $1', [staffOhnePin]);
-			expect(rows[0]).toEqual({ font_scale: 'sehr-gross', confirm_before_payment: true, table_entry_mode: 'nummer' });
+				product_picker_mode: string | null;
+			}>('select font_scale, confirm_before_payment, table_entry_mode, product_picker_mode from staff where id = $1', [
+				staffOhnePin
+			]);
+			expect(rows[0]).toEqual({
+				font_scale: 'sehr-gross',
+				confirm_before_payment: true,
+				table_entry_mode: 'nummer',
+				product_picker_mode: 'suche'
+			});
 
 			// Berta (die andere Person) bleibt unberührt -- keine versehentliche
 			// Anfrage ohne WHERE-Bedingung.
@@ -372,22 +381,23 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 				method: 'PATCH',
 				url: '/staff/me/preferences',
 				headers: { authorization: `Bearer ${token}` },
-				payload: { fontScale: 'normal', confirmBeforePayment: true, tableEntryMode: 'nummer' }
+				payload: { fontScale: 'normal', confirmBeforePayment: true, tableEntryMode: 'nummer', productPickerMode: 'suche' }
 			});
 
 			const zurueckgesetzt = await app.inject({
 				method: 'PATCH',
 				url: '/staff/me/preferences',
 				headers: { authorization: `Bearer ${token}` },
-				payload: { fontScale: 'normal', confirmBeforePayment: null, tableEntryMode: null }
+				payload: { fontScale: 'normal', confirmBeforePayment: null, tableEntryMode: null, productPickerMode: null }
 			});
 			expect(zurueckgesetzt.statusCode).toBe(200);
 
-			const { rows } = await pool.query<{ confirm_before_payment: boolean | null; table_entry_mode: string | null }>(
-				'select confirm_before_payment, table_entry_mode from staff where id = $1',
-				[staffOhnePin]
-			);
-			expect(rows[0]).toEqual({ confirm_before_payment: null, table_entry_mode: null });
+			const { rows } = await pool.query<{
+				confirm_before_payment: boolean | null;
+				table_entry_mode: string | null;
+				product_picker_mode: string | null;
+			}>('select confirm_before_payment, table_entry_mode, product_picker_mode from staff where id = $1', [staffOhnePin]);
+			expect(rows[0]).toEqual({ confirm_before_payment: null, table_entry_mode: null, product_picker_mode: null });
 		});
 
 		it('lehnt eine unbekannte Schriftgröße ab', async () => {
@@ -395,7 +405,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 				method: 'PATCH',
 				url: '/staff/me/preferences',
 				headers: { authorization: `Bearer ${await tokenFuer(staffOhnePin)}` },
-				payload: { fontScale: 'riesig', confirmBeforePayment: null, tableEntryMode: null }
+				payload: { fontScale: 'riesig', confirmBeforePayment: null, tableEntryMode: null, productPickerMode: null }
 			});
 			expect(res.statusCode).toBe(400);
 		});

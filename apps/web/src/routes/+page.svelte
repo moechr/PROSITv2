@@ -148,6 +148,7 @@
 		session.fontScale = profil.autoLogin.fontScale;
 		session.confirmBeforePayment = profil.autoLogin.confirmBeforePayment;
 		session.tableEntryMode = profil.autoLogin.tableEntryMode;
+		session.productPickerMode = profil.autoLogin.productPickerMode;
 		outbox.retryAuthRequired();
 	}
 
@@ -232,6 +233,7 @@
 				session.fontScale = result.staff.fontScale;
 				session.confirmBeforePayment = result.staff.confirmBeforePayment;
 				session.tableEntryMode = result.staff.tableEntryMode;
+				session.productPickerMode = result.staff.productPickerMode;
 			} catch (err) {
 				if (err instanceof PinRequiredError || err instanceof InvalidPinError) {
 					loginError = err.message;

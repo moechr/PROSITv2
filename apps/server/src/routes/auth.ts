@@ -45,9 +45,10 @@ export function registerAuthRoutes(app: FastifyInstance) {
 				font_scale: 'klein' | 'normal' | 'gross' | 'sehr-gross';
 				confirm_before_payment: boolean | null;
 				table_entry_mode: 'liste' | 'nummer' | null;
+				product_picker_mode: 'kacheln' | 'suche' | null;
 			}>(
 				`select id, name, role, allowed_views, pin_hash, token_version,
-				        font_scale, confirm_before_payment, table_entry_mode
+				        font_scale, confirm_before_payment, table_entry_mode, product_picker_mode
 				   from staff where id = $1`,
 				[body.data.staffId]
 			);
@@ -84,7 +85,8 @@ export function registerAuthRoutes(app: FastifyInstance) {
 					// Vorlieben sind das nicht.
 					fontScale: staff.font_scale,
 					confirmBeforePayment: staff.confirm_before_payment,
-					tableEntryMode: staff.table_entry_mode
+					tableEntryMode: staff.table_entry_mode,
+					productPickerMode: staff.product_picker_mode
 				}
 			});
 		}
@@ -105,7 +107,8 @@ export function registerAuthRoutes(app: FastifyInstance) {
 			.object({
 				fontScale: z.enum(['klein', 'normal', 'gross', 'sehr-gross']),
 				confirmBeforePayment: z.boolean().nullable(),
-				tableEntryMode: z.enum(['liste', 'nummer']).nullable()
+				tableEntryMode: z.enum(['liste', 'nummer']).nullable(),
+				productPickerMode: z.enum(['kacheln', 'suche']).nullable()
 			})
 			.safeParse(request.body);
 		if (!body.success) return reply.code(400).send({ error: 'invalid_request', details: body.error.flatten() });
@@ -117,8 +120,8 @@ export function registerAuthRoutes(app: FastifyInstance) {
 		if (!staffId) return reply.code(401).send({ error: 'auth_required' });
 
 		await getPool().query(
-			'update staff set font_scale = $2, confirm_before_payment = $3, table_entry_mode = $4 where id = $1',
-			[staffId, body.data.fontScale, body.data.confirmBeforePayment, body.data.tableEntryMode]
+			'update staff set font_scale = $2, confirm_before_payment = $3, table_entry_mode = $4, product_picker_mode = $5 where id = $1',
+			[staffId, body.data.fontScale, body.data.confirmBeforePayment, body.data.tableEntryMode, body.data.productPickerMode]
 		);
 		return reply.send({ ok: true });
 	});

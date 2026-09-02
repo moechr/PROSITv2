@@ -9,6 +9,7 @@
 	import LineEditor from '$lib/components/LineEditor.svelte';
 	import MixSheet from '$lib/components/MixSheet.svelte';
 	import PaymentDialog from '$lib/components/PaymentDialog.svelte';
+	import ProduktSchnellsuche from '$lib/components/ProduktSchnellsuche.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import TableOrderStatus from '$lib/components/TableOrderStatus.svelte';
 	import { bucheErsatz } from '$lib/ersatz';
@@ -37,6 +38,7 @@
 	import { swipeTabs } from '$lib/swipeTabs';
 	import type { ServerOrder } from '$lib/orderstate/orderStatus';
 	import { session } from '$lib/session.svelte';
+	import { persistStaffPreferences } from '$lib/auth';
 
 	let tableId = $derived($page.params.id ?? '');
 	let table = $derived.by(() => {
@@ -84,6 +86,23 @@
 		}
 	});
 	let visibleProducts = $derived(catalog.products.filter((p) => p.categoryId === activeCategory));
+
+	/**
+	 * Kategorie-Kacheln oder Buchstaben-Schnellsuche (Migration 0045, hands-on
+	 * gewünscht 2026-09-02: "ein eigener slider um zwischen tabelle und
+	 * schnellsuche umschalten zu können ... auch als setting für jeden
+	 * einzelnen user setzbar inkl. auto einstellung aus zentraler
+	 * verwaltung"). Persönliche Übersteuerung (`session.productPickerMode`)
+	 * geht vor der event-weiten Vorgabe (`catalog.eventSettings`) -- gleiches
+	 * Zwei-Ebenen-Muster wie `tableEntryMode` (siehe dort). Ein Tipp auf den
+	 * Umschalter setzt IMMER eine explizite Übersteuerung; der Rückweg zu
+	 * "Automatisch" läuft über PreferencesSheet.svelte.
+	 */
+	let produktModus = $derived(session.productPickerMode ?? catalog.eventSettings.productPickerMode);
+	function produktModusSetzen(modus: 'kacheln' | 'suche') {
+		session.productPickerMode = modus;
+		persistStaffPreferences();
+	}
 
 	let serverOrders = $state<ServerOrder[]>([]);
 	let statusError = $state<string | null>(null);
@@ -547,11 +566,36 @@
 	     offen ist -- dort ersetzt `TableOrderStatus` die Kategorie-Auswahl
 	     komplett, siehe unten. -->
 	{#if !statusExpanded}
-		<CategoryTabs
-			tabs={categoryTabs}
-			activeId={activeCategory}
-			onSelect={(id) => (activeCategory = id)}
-		/>
+		<!-- Gleitendes Kissen, dasselbe Muster wie Tischliste/Zahlenfeld
+		     (tables/+page.svelte) und Beides/Gesamt (station/[id]/+page.svelte).
+		     Persönliche Einstellung inkl. Auto-Vorgabe der Verwaltung, siehe
+		     produktModus/produktModusSetzen() oben. -->
+		<div class="modus" role="tablist" aria-label="Art der Produktauswahl">
+			<span class="modus-kissen" class:rechts={produktModus === 'suche'} aria-hidden="true"></span>
+			<button
+				role="tab"
+				aria-selected={produktModus === 'kacheln'}
+				class:active={produktModus === 'kacheln'}
+				onclick={() => produktModusSetzen('kacheln')}
+			>
+				Kacheln
+			</button>
+			<button
+				role="tab"
+				aria-selected={produktModus === 'suche'}
+				class:active={produktModus === 'suche'}
+				onclick={() => produktModusSetzen('suche')}
+			>
+				Suche
+			</button>
+		</div>
+		{#if produktModus === 'kacheln'}
+			<CategoryTabs
+				tabs={categoryTabs}
+				activeId={activeCategory}
+				onSelect={(id) => (activeCategory = id)}
+			/>
+		{/if}
 	{/if}
 	</div>
 
@@ -639,59 +683,66 @@
 				onSelect: (id) => (activeCategory = id)
 			}}
 		>
-			{#each visibleProducts as product (product.id)}
-				{@const inCartQty = cart
-					.filter((l) => l.productId === product.id)
-					.reduce((sum, l) => sum + l.qty, 0)}
-				{@const prepText = formatPrepMinutes(preferredWaitSeconds(product.estimatedWaitSeconds, product.avgPrepSeconds))}
-				<!-- Der ganze Zeilenbereich ist jetzt EIN Tap-Ziel (hands-on gemeldet,
-				     2026-08-07: "das Antippen zum Hinzufügen zum Warenkorb soll auf
-				     der gesamten Elementbreite funktionieren") -- vorher lag der
-				     Button nur um Titel/Untertitel, ein Tap auf Preis oder
-				     Mengen-Badge (eigene Geschwister-Elemente daneben) tat nichts.
-				     Anders als bei der Tischliste (`tables/+page.svelte`) gibt es
-				     hier keine zweite, unabhängige Aktion in derselben Zeile, die ein
-				     verschachteltes Button-Problem verhindern würde -- die ganze
-				     Zeile darf also selbst der Button sein. -->
-				<!-- aria-label explizit gesetzt: der Button umschließt jetzt auch
-				     Preis/Mengen-Badge, ohne eigenen Namen würde deren Text (z. B.
-				     "3,50 €") in den automatisch berechneten Accessible Name
-				     hineinlaufen und exakte Namenssuchen ("Radler 0,5l", exact:
-				     true) in bestehenden e2e-Specs brechen -- derselbe Name wie
-				     vorher rein aus Titel+Untertitel. -->
-				<button
-					class="product-row"
-					disabled={!product.available}
-					aria-label={!product.available
-						? `${product.name} Aus`
-						: isLowStock(product)
-							? `${product.name} nur noch ${product.stock}×`
-							: product.name}
-					onclick={() => addToCart(product)}
-				>
-					<span class="product-main">
-						<span class="title">{product.name}</span>
-						{#if !product.available}
-							<span class="subtitle">Aus</span>
-						{:else if isLowStock(product)}
-							<span class="subtitle low-stock">nur noch {product.stock}×</span>
+			{#if produktModus === 'suche'}
+				<!-- Buchstaben-Schnellsuche statt Kategorie-Kacheln (Migration 0045)
+				     -- ALLE Produkte, nicht nur die der aktiven Kategorie: der ganze
+				     Sinn der Suche ist, die Kategorie-Navigation zu überspringen. -->
+				<ProduktSchnellsuche products={catalog.products} onSelect={addToCart} />
+			{:else}
+				{#each visibleProducts as product (product.id)}
+					{@const inCartQty = cart
+						.filter((l) => l.productId === product.id)
+						.reduce((sum, l) => sum + l.qty, 0)}
+					{@const prepText = formatPrepMinutes(preferredWaitSeconds(product.estimatedWaitSeconds, product.avgPrepSeconds))}
+					<!-- Der ganze Zeilenbereich ist jetzt EIN Tap-Ziel (hands-on gemeldet,
+					     2026-08-07: "das Antippen zum Hinzufügen zum Warenkorb soll auf
+					     der gesamten Elementbreite funktionieren") -- vorher lag der
+					     Button nur um Titel/Untertitel, ein Tap auf Preis oder
+					     Mengen-Badge (eigene Geschwister-Elemente daneben) tat nichts.
+					     Anders als bei der Tischliste (`tables/+page.svelte`) gibt es
+					     hier keine zweite, unabhängige Aktion in derselben Zeile, die ein
+					     verschachteltes Button-Problem verhindern würde -- die ganze
+					     Zeile darf also selbst der Button sein. -->
+					<!-- aria-label explizit gesetzt: der Button umschließt jetzt auch
+					     Preis/Mengen-Badge, ohne eigenen Namen würde deren Text (z. B.
+					     "3,50 €") in den automatisch berechneten Accessible Name
+					     hineinlaufen und exakte Namenssuchen ("Radler 0,5l", exact:
+					     true) in bestehenden e2e-Specs brechen -- derselbe Name wie
+					     vorher rein aus Titel+Untertitel. -->
+					<button
+						class="product-row"
+						disabled={!product.available}
+						aria-label={!product.available
+							? `${product.name} Aus`
+							: isLowStock(product)
+								? `${product.name} nur noch ${product.stock}×`
+								: product.name}
+						onclick={() => addToCart(product)}
+					>
+						<span class="product-main">
+							<span class="title">{product.name}</span>
+							{#if !product.available}
+								<span class="subtitle">Aus</span>
+							{:else if isLowStock(product)}
+								<span class="subtitle low-stock">nur noch {product.stock}×</span>
+							{/if}
+							<!-- Optional, Default aus (hands-on vorgemerkt, 2026-08-16: "die
+							     geschätzten wartezeiten optional direkt an den artikel mit
+							     ran") -- wer danach gefragt wird, wird es VOR dem Bestellen
+							     gefragt, nicht erst danach. Nicht Teil des aria-label oben
+							     (bewusst knapp gehalten, siehe dortiger Kommentar) -- rein
+							     visuelle Zusatzinfo. -->
+							{#if catalog.eventSettings.showPrepTimeOnMenu && product.available && prepText}
+								<span class="subtitle prep-time">{prepText}</span>
+							{/if}
+						</span>
+						{#if inCartQty > 0}
+							<span class="qty-badge">{inCartQty}</span>
 						{/if}
-						<!-- Optional, Default aus (hands-on vorgemerkt, 2026-08-16: "die
-						     geschätzten wartezeiten optional direkt an den artikel mit
-						     ran") -- wer danach gefragt wird, wird es VOR dem Bestellen
-						     gefragt, nicht erst danach. Nicht Teil des aria-label oben
-						     (bewusst knapp gehalten, siehe dortiger Kommentar) -- rein
-						     visuelle Zusatzinfo. -->
-						{#if catalog.eventSettings.showPrepTimeOnMenu && product.available && prepText}
-							<span class="subtitle prep-time">{prepText}</span>
-						{/if}
-					</span>
-					{#if inCartQty > 0}
-						<span class="qty-badge">{inCartQty}</span>
-					{/if}
-					<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
-				</button>
-			{/each}
+						<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
+					</button>
+				{/each}
+			{/if}
 		</div>
 	{/if}
 
@@ -875,6 +926,48 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	/* Umschalter Kacheln/Suche -- dasselbe gleitende-Kissen-Muster wie in
+	   tables/+page.svelte (Tischliste/Zahlenfeld). */
+	.modus {
+		position: relative;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		margin: 0 var(--space-4) var(--space-3);
+		padding: var(--space-1);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+	}
+	.modus-kissen {
+		position: absolute;
+		top: var(--space-1);
+		bottom: var(--space-1);
+		left: var(--space-1);
+		width: calc(50% - var(--space-1));
+		border-radius: calc(var(--radius) - 2px);
+		background: var(--color-accent);
+		transition: transform 0.2s ease;
+	}
+	.modus-kissen.rechts {
+		transform: translateX(100%);
+	}
+	.modus button {
+		position: relative;
+		z-index: 1;
+		min-height: 2.6rem;
+		border: none;
+		border-radius: calc(var(--radius) - 2px);
+		background: transparent;
+		color: var(--color-text-muted);
+		font: inherit;
+		font-weight: 700;
+		cursor: pointer;
+		transition: color 0.2s ease;
+	}
+	.modus button.active {
+		color: var(--color-accent-contrast);
 	}
 
 	/* Schiebt alles Folgende an den rechten Rand -- diese Aufgabe hatte vorher
@@ -1202,12 +1295,22 @@
 		position: fixed;
 		inset: 0;
 		background: rgb(0 0 0 / 40%);
+		/* Ohne das: `ProduktSchnellsuche.svelte`s fest angedockte Tastatur
+		   (z-index 30, siehe dort) malte sich beim Öffnen des Warenkorbs
+		   darüber -- der Warenkorb war technisch offen, aber unsichtbar
+		   dahinter versteckt (real per Screenshot gefunden). Gleicher Wert wie
+		   LineEditor/MixSheet/PaymentDialog/ErsatzSheet -- der Warenkorb ist
+		   strukturell dasselbe (Backdrop + Sheet), hatte nur bisher gar keinen
+		   z-index, weil bis jetzt nichts anderes mit gesetztem z-index
+		   gleichzeitig sichtbar sein konnte. */
+		z-index: 40;
 	}
 
 	.cart-drawer {
 		position: fixed;
 		left: 0;
 		right: 0;
+		z-index: 41;
 		/* Muss exakt auf der Bottom-Nav aufsitzen -- via
 		   --bottom-nav-total-height ((bedienung)/+layout.svelte), das
 		   automatisch mitwächst, egal wie hoch die Nav gerade ist. Echter Bug

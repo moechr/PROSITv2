@@ -367,6 +367,7 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 					fontScale: 'klein' | 'normal' | 'gross' | 'sehr-gross';
 					confirmBeforePayment: boolean | null;
 					tableEntryMode: 'liste' | 'nummer' | null;
+					productPickerMode: 'kacheln' | 'suche' | null;
 			  }
 			| null = null;
 		if (profil.staffId) {
@@ -379,9 +380,10 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 				font_scale: 'klein' | 'normal' | 'gross' | 'sehr-gross';
 				confirm_before_payment: boolean | null;
 				table_entry_mode: 'liste' | 'nummer' | null;
+				product_picker_mode: 'kacheln' | 'suche' | null;
 			}>(
 				`select name, role, allowed_views, token_version, pin_hash,
-				        font_scale, confirm_before_payment, table_entry_mode
+				        font_scale, confirm_before_payment, table_entry_mode, product_picker_mode
 				   from staff where id = $1`,
 				[profil.staffId]
 			);
@@ -405,7 +407,8 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 					// anmelden wie ein manueller Login, nicht nur mit Token+Rechten.
 					fontScale: staff.font_scale,
 					confirmBeforePayment: staff.confirm_before_payment,
-					tableEntryMode: staff.table_entry_mode
+					tableEntryMode: staff.table_entry_mode,
+					productPickerMode: staff.product_picker_mode
 				};
 			}
 			// Fehlt die Person (gelöscht, seit das Profil angelegt wurde): kein

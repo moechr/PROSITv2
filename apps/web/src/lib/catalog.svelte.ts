@@ -176,6 +176,14 @@ export interface EventSettings {
 	 */
 	priceOverrideEnabled: boolean;
 	/**
+	 * Kategorie-Kacheln oder Buchstaben-Schnellsuche beim Bestellen/Kassieren
+	 * (Migration 0045, hands-on gewünscht 2026-09-02, nach mehreren Mockup-
+	 * Runden zu "Produktsuche über verbleibende Buchstaben"). Default
+	 * 'kacheln' -- bisheriges Verhalten. Der jeweils andere Weg bleibt über
+	 * den Umschalter im Kopf jederzeit erreichbar, exakt wie tableEntryMode.
+	 */
+	productPickerMode: 'kacheln' | 'suche';
+	/**
 	 * Reine Server-Umgebungsvariable (`PUBLIC_DEMO`, Ebene 12, öffentliche
 	 * Vorführung, siehe auth/requireAuth.ts), kein DB-Feld. Der eigentliche
 	 * Schutz sitzt serverseitig -- hier nur, damit die Verwaltung die
@@ -199,6 +207,7 @@ const DEFAULT_EVENT_SETTINGS: EventSettings = {
 	posKassePrintInstanceId: null,
 	showPrepTimeOnMenu: false,
 	priceOverrideEnabled: false,
+	productPickerMode: 'kacheln',
 	publicDemoEnabled: false
 };
 
@@ -301,6 +310,7 @@ class Catalog {
 				posKassePrintInstanceId: event.posKassePrintInstanceId,
 				showPrepTimeOnMenu: event.showPrepTimeOnMenu,
 				priceOverrideEnabled: event.priceOverrideEnabled,
+				productPickerMode: event.productPickerMode,
 				publicDemoEnabled: event.publicDemoEnabled
 			};
 			this.error = null;
@@ -361,6 +371,7 @@ class Catalog {
 				posKassePrintInstanceId: event.posKassePrintInstanceId,
 				showPrepTimeOnMenu: event.showPrepTimeOnMenu,
 				priceOverrideEnabled: event.priceOverrideEnabled,
+				productPickerMode: event.productPickerMode,
 				publicDemoEnabled: event.publicDemoEnabled
 			};
 			this.persistCache();

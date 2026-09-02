@@ -6,11 +6,12 @@
 	import LineEditor from '$lib/components/LineEditor.svelte';
 	import MessagesButton from '$lib/components/MessagesButton.svelte';
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
+	import ProduktSchnellsuche from '$lib/components/ProduktSchnellsuche.svelte';
 	import Spinner from '$lib/components/Spinner.svelte';
 	import { createSlowFlag } from '$lib/pendingActions.svelte';
 	import { addUnit, applyLineChanges, cartCount, cartTotal, removeLine, type CartLine } from '$lib/cart';
 	import { apiBase } from '$lib/api';
-	import { authHeaders } from '$lib/auth';
+	import { authHeaders, persistStaffPreferences } from '$lib/auth';
 	import { catalog, isLowStock } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import { newId } from '$lib/id';
@@ -71,6 +72,18 @@
 	function addToCart(product: { id: string; name: string; price: number; available: boolean }) {
 		if (!product.available) return;
 		cart = addUnit(cart, product);
+	}
+
+	/**
+	 * Kategorie-Kacheln oder Buchstaben-Schnellsuche (Migration 0045, hands-on
+	 * gewünscht 2026-09-02, "Bedienung und Kasse gleich mit") -- exakt
+	 * dasselbe Zwei-Ebenen-Muster wie in tables/[id]/+page.svelte
+	 * (`produktModus`/`produktModusSetzen()` dort, ausführlich begründet).
+	 */
+	let produktModus = $derived(session.productPickerMode ?? catalog.eventSettings.productPickerMode);
+	function produktModusSetzen(modus: 'kacheln' | 'suche') {
+		session.productPickerMode = modus;
+		persistStaffPreferences();
 	}
 
 	/** Stepper in der Bon-Spalte für die Menge -- wiederverwendet dieselbe, bereits getestete Zeilen-Logik wie der Warenkorb-Editor (LineEditor.svelte), nicht neu erfunden. `qty` auf 0 entfernt die Zeile automatisch (siehe applyLineChanges). */
@@ -309,37 +322,69 @@
 			<MessagesButton />
 			<button class="back" onclick={() => goto('/tables')} aria-label="Zurück">&#8617;</button>
 			<h1>POS-Kasse</h1>
+			<!-- Gleitendes Kissen, dasselbe Muster wie in tables/[id]/+page.svelte
+			     (dort ausführlich begründet). Kein eigener CategoryTabs-Umbau
+			     nötig -- die Kasse zeigt ohnehin schon alle Kategorien gleichzeitig
+			     als Spalten, keine Reiter zum Ausblenden. -->
+			<div class="modus" role="tablist" aria-label="Art der Produktauswahl">
+				<span class="modus-kissen" class:rechts={produktModus === 'suche'} aria-hidden="true"></span>
+				<button
+					role="tab"
+					aria-selected={produktModus === 'kacheln'}
+					class:active={produktModus === 'kacheln'}
+					onclick={() => produktModusSetzen('kacheln')}
+				>
+					Kacheln
+				</button>
+				<button
+					role="tab"
+					aria-selected={produktModus === 'suche'}
+					class:active={produktModus === 'suche'}
+					onclick={() => produktModusSetzen('suche')}
+				>
+					Suche
+				</button>
+			</div>
 		</header>
 
-		<div class="categories">
-			{#each categoriesWithProducts as category (category.id)}
-				<section class="category-column">
-					<h2>{category.name}</h2>
-					<div class="tiles">
-						{#each category.products as product (product.id)}
-							{@const inCartQty = cart.filter((l) => l.productId === product.id).reduce((sum, l) => sum + l.qty, 0)}
-							<button
-								class="product-tile"
-								disabled={!product.available}
-								aria-label={!product.available ? `${product.name} Aus` : isLowStock(product) ? `${product.name} nur noch ${product.stock}×` : product.name}
-								onclick={() => addToCart(product)}
-							>
-								{#if inCartQty > 0}
-									<span class="qty-badge">{inCartQty}</span>
-								{/if}
-								<span class="title">{product.name}</span>
-								{#if !product.available}
-									<span class="subtitle">Aus</span>
-								{:else if isLowStock(product)}
-									<span class="subtitle low-stock">nur noch {product.stock}×</span>
-								{/if}
-								<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
-							</button>
-						{/each}
-					</div>
-				</section>
-			{/each}
-		</div>
+		{#if produktModus === 'suche'}
+			<!-- Buchstaben-Schnellsuche statt Kategorie-Spalten (Migration 0045) --
+			     ALLE Produkte statt nach Kategorien aufgeteilt, derselbe Grund wie
+			     in tables/[id]/+page.svelte. -->
+			<div class="categories">
+				<ProduktSchnellsuche products={catalog.products} onSelect={addToCart} />
+			</div>
+		{:else}
+			<div class="categories">
+				{#each categoriesWithProducts as category (category.id)}
+					<section class="category-column">
+						<h2>{category.name}</h2>
+						<div class="tiles">
+							{#each category.products as product (product.id)}
+								{@const inCartQty = cart.filter((l) => l.productId === product.id).reduce((sum, l) => sum + l.qty, 0)}
+								<button
+									class="product-tile"
+									disabled={!product.available}
+									aria-label={!product.available ? `${product.name} Aus` : isLowStock(product) ? `${product.name} nur noch ${product.stock}×` : product.name}
+									onclick={() => addToCart(product)}
+								>
+									{#if inCartQty > 0}
+										<span class="qty-badge">{inCartQty}</span>
+									{/if}
+									<span class="title">{product.name}</span>
+									{#if !product.available}
+										<span class="subtitle">Aus</span>
+									{:else if isLowStock(product)}
+										<span class="subtitle low-stock">nur noch {product.stock}×</span>
+									{/if}
+									<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
+								</button>
+							{/each}
+						</div>
+					</section>
+				{/each}
+			</div>
+		{/if}
 	</section>
 
 	<aside class="ticket">
@@ -527,6 +572,52 @@
 		margin: 0;
 		font-size: 1.4rem;
 		flex: 1;
+	}
+
+	/* Umschalter Kacheln/Suche -- dasselbe gleitende-Kissen-Muster wie in
+	   tables/[id]/+page.svelte (dort ausführlich begründet). Feste Breite statt
+	   `flex:1`: `h1` darüber holt sich schon den ganzen Restplatz, der
+	   Umschalter bleibt kompakt am rechten Rand der ohnehin breiten
+	   Desktop-Topbar. */
+	.modus {
+		position: relative;
+		flex-shrink: 0;
+		width: 15rem;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		padding: var(--space-1);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+	}
+	.modus-kissen {
+		position: absolute;
+		top: var(--space-1);
+		bottom: var(--space-1);
+		left: var(--space-1);
+		width: calc(50% - var(--space-1));
+		border-radius: calc(var(--radius) - 2px);
+		background: var(--color-accent);
+		transition: transform 0.2s ease;
+	}
+	.modus-kissen.rechts {
+		transform: translateX(100%);
+	}
+	.modus button {
+		position: relative;
+		z-index: 1;
+		min-height: 2.6rem;
+		border: none;
+		border-radius: calc(var(--radius) - 2px);
+		background: transparent;
+		color: var(--color-text-muted);
+		font: inherit;
+		font-weight: 700;
+		cursor: pointer;
+		transition: color 0.2s ease;
+	}
+	.modus button.active {
+		color: var(--color-accent-contrast);
 	}
 
 	/* Jede Kategorie eine eigene Spalte, alle gleichzeitig sichtbar statt per

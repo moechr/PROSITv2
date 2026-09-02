@@ -259,6 +259,32 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 		expect(rows[0].price_override_enabled).toBe(true);
 		await pool.query('update events set price_override_enabled = false where id = $1', [eventId]);
 	});
+	it('nimmt die Produktauswahl-Einstellung mit -- auch wenn sie vom Standard (Kacheln) abweicht', async () => {
+		// Dieselbe Falle wie bei Tischauswahl-Modus/Preis-Override darüber
+		// (Migration 0045): der Standard ist 'kacheln', "ganz vergessen" sähe
+		// also genauso aus wie "korrekt übertragen", wenn der Test nur den
+		// Default prüfen würde.
+		await pool.query("update events set product_picker_mode = 'suche' where id = $1", [eventId]);
+		const gesichert = await exportEventConfig(pool, eventId);
+		expect(gesichert!.event.productPickerMode).toBe('suche');
+
+		await pool.query("update events set product_picker_mode = 'kacheln' where id = $1", [eventId]);
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await importEventConfig(client, eventId, gesichert!);
+			await client.query('commit');
+		} finally {
+			client.release();
+		}
+
+		const { rows } = await pool.query<{ product_picker_mode: string }>(
+			'select product_picker_mode from events where id = $1',
+			[eventId]
+		);
+		expect(rows[0].product_picker_mode).toBe('suche');
+		await pool.query("update events set product_picker_mode = 'kacheln' where id = $1", [eventId]);
+	});
 	it('nimmt das Mixgetränk-Kennzeichen mit -- sonst kommt es als Kombigericht zurück', async () => {
 		/**
 		 * Genau wie beim Tischauswahl-Modus darüber merkt der allgemeine

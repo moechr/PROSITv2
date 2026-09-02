@@ -9,9 +9,11 @@ const TOKEN_KEY = 'prosit-session-token';
 const FONT_SCALE_KEY = 'prosit-session-font-scale';
 const CONFIRM_BEFORE_PAYMENT_KEY = 'prosit-session-confirm-before-payment';
 const TABLE_ENTRY_MODE_KEY = 'prosit-session-table-entry-mode';
+const PRODUCT_PICKER_MODE_KEY = 'prosit-session-product-picker-mode';
 
 export type FontScale = 'klein' | 'normal' | 'gross' | 'sehr-gross';
 export type TableEntryMode = 'liste' | 'nummer';
+export type ProductPickerMode = 'kacheln' | 'suche';
 
 function ladeFontScale(): FontScale {
 	const wert = lade(FONT_SCALE_KEY);
@@ -29,6 +31,11 @@ function ladeNullableBool(schluessel: string): boolean | null {
 function ladeTableEntryMode(): TableEntryMode | null {
 	const wert = lade(TABLE_ENTRY_MODE_KEY);
 	return wert === 'liste' || wert === 'nummer' ? wert : null;
+}
+
+function ladeProductPickerMode(): ProductPickerMode | null {
+	const wert = lade(PRODUCT_PICKER_MODE_KEY);
+	return wert === 'kacheln' || wert === 'suche' ? wert : null;
 }
 
 /**
@@ -108,6 +115,7 @@ class Session {
 	private _fontScale = $state<FontScale>(ladeFontScale());
 	private _confirmBeforePayment = $state<boolean | null>(ladeNullableBool(CONFIRM_BEFORE_PAYMENT_KEY));
 	private _tableEntryMode = $state<TableEntryMode | null>(ladeTableEntryMode());
+	private _productPickerMode = $state<ProductPickerMode | null>(ladeProductPickerMode());
 
 	get currentUser() {
 		return this._currentUser;
@@ -192,6 +200,15 @@ class Session {
 		speichere(TABLE_ENTRY_MODE_KEY, wert);
 	}
 
+	get productPickerMode() {
+		return this._productPickerMode;
+	}
+
+	set productPickerMode(wert: ProductPickerMode | null) {
+		this._productPickerMode = wert;
+		speichere(PRODUCT_PICKER_MODE_KEY, wert);
+	}
+
 	/**
 	 * Darf diese Person die Ansicht öffnen?
 	 *
@@ -215,6 +232,7 @@ class Session {
 		this.fontScale = 'normal';
 		this.confirmBeforePayment = null;
 		this.tableEntryMode = null;
+		this.productPickerMode = null;
 	}
 }
 
