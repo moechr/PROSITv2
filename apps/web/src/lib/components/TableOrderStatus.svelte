@@ -476,7 +476,9 @@
 	     Abfolge, dieselbe wie bei der Gruppen-Kopfzeile unten: Titel-Zeile
 	     (Name+Chip) → ggf. Geld-Hinweis → Kennung+Bestellzeit → Zeitleiste →
 	     Meta → Aktionszeile (unten, eigene Zeile). -->
-	{#snippet lineRow(line: ServerLine)}
+	{#snippet lineRow(line: ServerLine, hoisted: boolean)}
+		{@const cancellable = line.status !== 'serviert' && line.status !== 'storniert'}
+		{@const editable = line.status === 'offen' && isBeforeRelease(line, now)}
 		<div
 			class="line"
 			class:done={line.status === 'fertig' || line.status === 'serviert'}
@@ -484,7 +486,18 @@
 		>
 			<div class="line-title">
 				<span class="qty-name">{line.qty}× {line.name}</span>
-				<StatusChip variant={statusVariant[line.status]} label={statusLabel[line.status]} />
+				<!-- `hoisted`: bei einer Bestellung mit nur EINER Gruppe/Position
+				     stehen Status UND Stornieren jetzt oben in der Kopfzeile
+				     (hands-on gewünscht, 2026-09-03: "Den Status ggfs. in die
+				     Leiste vom Besteller rein? Storno auch ... daneben auch in die
+				     Leiste?") -- hier dann nicht noch einmal wiederholen. Bei einer
+				     mehrteiligen Gruppe bzw. einer aufgeklappten Einzelposition
+				     bleibt beides an Ort und Stelle, da kann jede Position einen
+				     eigenen Status/Storno-Bedarf haben, den die Kopfzeile nicht
+				     zusammenfassen kann. -->
+				{#if !hoisted}
+					<StatusChip variant={statusVariant[line.status]} label={statusLabel[line.status]} />
+				{/if}
 			</div>
 			{#if (line.status === 'storniert' && bezahlterBetrag(line) > 0) || (line.status !== 'storniert' && (line.paidQty ?? 0) > 0)}
 				<div class="line-badges">
@@ -558,14 +571,17 @@
 					· {editHint(line)}
 				{/if}
 			</span>
-			{#if line.status !== 'serviert' && line.status !== 'storniert'}
+			{#if (cancellable && !hoisted) || editable}
 				<!-- Aktionszeile, eigene Zeile am Kartenende -- vorher standen
 				     "bearbeiten"/"stornieren" in derselben Spalte wie der Chip,
 				     über die ganze Kartenhöhe verteilt statt an fester Stelle
-				     (hands-on gemeldet, siehe Kommentar oben am Snippet). -->
+				     (hands-on gemeldet, siehe Kommentar oben am Snippet).
+				     `hoisted`: Stornieren steckt dann schon oben in der
+				     Kopfzeile (s. o.) -- "bearbeiten" bleibt aber IMMER hier,
+				     dafür gibt es keinen Kopfzeilen-Platz. -->
 				<div class="line-actions">
 					<span class="actions-left">
-						{#if line.status === 'offen' && isBeforeRelease(line, now)}
+						{#if editable}
 							<button class="edit" onclick={() => (editingLineId = line.lineId)} disabled={pending.has(line.lineId)}>
 								<svg
 									viewBox="0 0 24 24"
@@ -585,20 +601,22 @@
 							</button>
 						{/if}
 					</span>
-					<button
-						class="storno-btn"
-						class:is-slow={pending.isSlow(line.lineId)}
-						onclick={() => confirmCancel(line)}
-						disabled={pending.has(line.lineId)}
-						title={pending.isSlow(line.lineId) ? 'Wird gesendet – dauert länger als gewöhnlich' : undefined}
-					>
-						{#if pending.has(line.lineId)}
-							<Spinner size={13} />
-							{pending.isSlow(line.lineId) ? 'dauert länger…' : 'storniert…'}
-						{:else}
-							stornieren
-						{/if}
-					</button>
+					{#if cancellable && !hoisted}
+						<button
+							class="storno-btn"
+							class:is-slow={pending.isSlow(line.lineId)}
+							onclick={() => confirmCancel(line)}
+							disabled={pending.has(line.lineId)}
+							title={pending.isSlow(line.lineId) ? 'Wird gesendet – dauert länger als gewöhnlich' : undefined}
+						>
+							{#if pending.has(line.lineId)}
+								<Spinner size={13} />
+								{pending.isSlow(line.lineId) ? 'dauert länger…' : 'storniert…'}
+							{:else}
+								stornieren
+							{/if}
+						</button>
+					{/if}
 				</div>
 			{/if}
 		</div>
@@ -618,21 +636,69 @@
 							· {order.waiterName}
 						{/if}
 					</span>
-					<!-- Nur noch bei >1 Position/Gruppe -- bei genau einer zeigt deren
-					     eigener Chip exakt dieselbe Info (hands-on gemeldet, 2026-08-07,
-					     per Screenshot: "die Elemente der Statusansicht gehören auch
-					     noch besser strukturiert, teilweise mehrfach dieselbe Info" --
-					     genau dieser Fall: ein Ein-Positionen-Auftrag zeigte "fertig –
-					     bitte abholen" zweimal). Bei mehreren Gruppen bleibt er als
-					     Auf-einen-Blick-Zusammenfassung sinnvoll. -->
+					<!-- Bei mehreren Gruppen bleibt ein reiner Zusammenfassungs-Chip
+					     sinnvoll (kein einzelnes Stornieren möglich, zu viele
+					     verschiedene Positionen). Bei GENAU einer Gruppe/Position
+					     wandern Status UND Stornieren stattdessen ganz hoch in diese
+					     Kopfzeile (hands-on gewünscht, 2026-09-03: "Den Status ggfs.
+					     in die Leiste vom Besteller rein? Storno auch mit einem
+					     kleinen Tonnen Button, rot eingerahmt daneben auch in die
+					     Leiste?") -- darunter dann nicht noch einmal wiederholt
+					     (`hoisted`-Parameter an lineRow/group-row, siehe dort). -->
 					{#if groups.length > 1}
 						<StatusChip variant={statusVariant[overall]} label={statusLabel[overall]} />
+					{:else if groups.length === 1}
+						{@const solo = groups[0]}
+						{@const soloStatus = solo.lines[0].status}
+						<span class="order-head-actions">
+							<StatusChip variant={statusVariant[soloStatus]} label={statusLabel[soloStatus]} />
+							{#if solo.lines.length === 1}
+								{@const soloLine = solo.lines[0]}
+								{#if soloLine.status !== 'serviert' && soloLine.status !== 'storniert'}
+									<button
+										class="storno-icon-btn"
+										class:is-slow={pending.isSlow(soloLine.lineId)}
+										onclick={() => confirmCancel(soloLine)}
+										disabled={pending.has(soloLine.lineId)}
+										aria-label="stornieren"
+										title={pending.isSlow(soloLine.lineId) ? 'Wird gesendet – dauert länger als gewöhnlich' : 'stornieren'}
+									>
+										{#if pending.has(soloLine.lineId)}
+											<Spinner size={13} />
+										{:else}
+											<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+												<path d="M3 6h18" />
+												<path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+												<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+												<line x1="10" y1="11" x2="10" y2="17" />
+												<line x1="14" y1="11" x2="14" y2="17" />
+											</svg>
+										{/if}
+									</button>
+								{/if}
+							{:else if stornierbare(solo.lines).length > 0}
+								<button
+									class="storno-icon-btn"
+									onclick={() => (cancelGroup = { name: solo.lines[0].name, lines: stornierbare(solo.lines) })}
+									aria-label="stornieren"
+									title="stornieren"
+								>
+									<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+										<path d="M3 6h18" />
+										<path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+										<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+										<line x1="10" y1="11" x2="10" y2="17" />
+										<line x1="14" y1="11" x2="14" y2="17" />
+									</svg>
+								</button>
+							{/if}
+						</span>
 					{/if}
 				</header>
 
 				{#each groups as group (group.key)}
 					{#if group.lines.length === 1}
-						{@render lineRow(group.lines[0])}
+						{@render lineRow(group.lines[0], groups.length === 1)}
 					{:else}
 						{@const first = group.lines[0]}
 						{@const expanded = isGroupExpanded(group.key)}
@@ -655,6 +721,7 @@
 						     statt verschachtelter Buttons -- ungültiges HTML, auf dem
 						     Handy nicht sauber treffbar), nur jetzt untereinander statt
 						     nebeneinander. -->
+						{@const hoisted = groups.length === 1}
 						<div class="group-wrap">
 							<button
 								class="line group-row"
@@ -665,7 +732,11 @@
 							>
 								<span class="line-title">
 									<span class="qty-name">{group.qty}× {first.name}</span>
-									<StatusChip variant={statusVariant[first.status]} label={statusLabel[first.status]} />
+									<!-- `hoisted`: Status steht dann schon in der Kopfzeile
+									     (order-head, s. o.), hier nicht wiederholt. -->
+									{#if !hoisted}
+										<StatusChip variant={statusVariant[first.status]} label={statusLabel[first.status]} />
+									{/if}
 								</span>
 								<span class="line-meta-row">
 									<span class="line-ids" title="Kennungen dieser Positionen">
@@ -694,7 +765,9 @@
 									</svg>
 									{group.lines.length} Positionen {expanded ? 'verbergen' : 'anzeigen'}
 								</button>
-								{#if stornierbare(group.lines).length > 0}
+								<!-- `hoisted`: Stornieren steckt dann schon oben in der
+								     Kopfzeile (order-head, s. o.), hier nicht wiederholt. -->
+								{#if !hoisted && stornierbare(group.lines).length > 0}
 									<button
 										class="storno-btn"
 										onclick={() => (cancelGroup = { name: first.name, lines: stornierbare(group.lines) })}
@@ -707,7 +780,7 @@
 						{#if expanded}
 							<div class="group-details">
 								{#each group.lines as line (line.lineId)}
-									{@render lineRow(line)}
+									{@render lineRow(line, false)}
 								{/each}
 							</div>
 						{/if}
@@ -835,6 +908,45 @@
 		font-size: 0.85rem;
 		color: var(--color-text-muted);
 		font-weight: 600;
+	}
+
+	.order-head-actions {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		flex-shrink: 0;
+	}
+
+	/* Kompakter Tonnen-Knopf statt der vollen "stornieren"-Pille -- nur für
+	   den hochgezogenen Storno in der Kopfzeile (hands-on gewünscht,
+	   2026-09-03: "Storno auch mit einem kleinen Tonnen Button, rot
+	   eingerahmt daneben auch in die Leiste?"), neben dem knappen Chip dort
+	   passt ein Icon besser als Text. Die normale `.storno-btn`-Pille bleibt
+	   überall sonst (mehrere Gruppen, aufgeklappte Einzelpositionen)
+	   unverändert -- dort gibt es den Platz dafür, und "welche Position"
+	   muss dort eindeutig benannt bleiben. */
+	.storno-icon-btn {
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2rem;
+		height: 2rem;
+		border-radius: 999px;
+		border: 1px solid var(--color-crit);
+		background: transparent;
+		color: var(--color-crit);
+		cursor: pointer;
+	}
+
+	.storno-icon-btn:disabled {
+		cursor: default;
+		opacity: 0.7;
+	}
+
+	.storno-icon-btn.is-slow {
+		border-color: var(--color-warn);
+		color: var(--color-warn);
 	}
 
 	.line {
