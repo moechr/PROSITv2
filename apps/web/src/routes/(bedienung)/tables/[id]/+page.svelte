@@ -757,6 +757,7 @@
 	{:else}
 		<div
 			class="list"
+			class:suche-modus={produktModus === 'suche'}
 			use:swipeTabs={{
 				tabs: categoryTabs,
 				activeId: activeCategory,
@@ -1251,6 +1252,23 @@
 	   bewusst nur hier und nicht an der Grundregel oben (bleibt bei 60vh). */
 	:global(html[data-standalone]) .list {
 		min-height: 100%;
+	}
+
+	/* Suche-Modus braucht eine BESTIMMTE (nicht nur minimale) Höhe -- die neue
+	   Aufteilung in ProduktSchnellsuche.svelte (`.wrap`/`.results`, hands-on
+	   gewünscht 2026-09-03: "die scrollliste nur zwischen der table-line und
+	   dem dock legen") lässt dort NUR noch die Trefferliste selbst scrollen,
+	   dafür braucht ihr unmittelbarer Rahmen eine feste Bezugsgröße --
+	   `min-height:100%` reicht dafür NICHT (eine Mindesthöhe macht die
+	   eigene Höhe nicht "bestimmt" im CSS-Sinne, per Playwright real
+	   nachgemessen: ohne dieses `height:100%` blieb `.results` unscrollbar,
+	   der ganze Inhalt wuchs stattdessen frei nach unten durch). Der
+	   Kacheln-Modus bleibt bei `min-height:100%` (braucht das Wachsen über
+	   100% hinaus, wenn eine Kategorie mehr Produkte hat als der Bildschirm
+	   hoch ist -- dort scrollt `.scroll-region` als Ganzes). */
+	:global(html[data-standalone]) .list.suche-modus {
+		height: 100%;
+		min-height: 0;
 	}
 
 	.product-row {

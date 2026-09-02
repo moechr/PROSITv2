@@ -78,105 +78,164 @@
 	}
 </script>
 
-{#each treffer as product (product.id)}
-	{@const inCartQty = cartQuantities.get(product.id) ?? 0}
-	<button
-		class="tile"
-		disabled={!product.available}
-		aria-label={!product.available
-			? `${product.name} Aus`
-			: isLowStock(product)
-				? `${product.name} nur noch ${product.stock}×`
-				: product.name}
-		onclick={() => auswaehlen(product)}
-	>
-		<span class="main">
-			<span class="name">
-				{#each segmente(product.name, query) as teil, i (i)}
-					{#if teil.treffer}<mark>{teil.text}</mark>{:else}{teil.text}{/if}
-				{/each}
-			</span>
-			{#if !product.available}
-				<span class="subtitle">Aus</span>
-			{:else if isLowStock(product)}
-				<span class="subtitle low-stock">nur noch {product.stock}×</span>
-			{/if}
-		</span>
-		{#if inCartQty > 0}
-			<span class="qty-badge">{inCartQty}</span>
+<!-- EIN Wurzelelement (`.wrap`) statt mehrerer loser Geschwister (hands-on
+     gemeldet 2026-09-03, per Desktop-Screenshots: "kannst du die tastatur
+     nicht einfach sticky machen und die scrolliste nur zwischen der
+     table-line und dem dock legen?") -- vorher waren Trefferzeilen UND Dock
+     lose Geschwister im jeweiligen Elternelement (`.list` in der Bedienung,
+     `.categories` in der Kasse), das erzwang die `margin-top:auto`+
+     `position:sticky`-Klebe-Konstruktion unten UND hing an dessen
+     Eigenheiten (z. B. `.list`s `min-height:60vh` fürs Wisch-Gesten-Feld der
+     Kacheln-Ansicht, die hier gar nicht gilt). Jetzt trägt `.wrap` selbst die
+     Aufteilung: `.results` (nur die Trefferliste) scrollt, `.dock` bleibt
+     ein normales, NICHT scrollendes Geschwister danach -- wo ein Vorfahre
+     eine bestimmte Höhe vorgibt (Startbildschirm-Modus, `.list` dort), füllt
+     `.wrap` sie exakt aus und braucht gar kein `position:sticky` mehr fürs
+     Andocken, nur noch Flex-Reihenfolge. Ohne bestimmte Vorfahren-Höhe (Kasse,
+     Bedienung im Browser-Tab) bleibt `.wrap` bei `height:auto` (Prozent-Höhen
+     ohne bestimmte Bezugsgröße wirken wie `auto`, kein Sonderfall nötig) --
+     dort übernimmt weiterhin `position:sticky` unten. -->
+<div class="wrap">
+	<div class="results">
+		{#each treffer as product (product.id)}
+			{@const inCartQty = cartQuantities.get(product.id) ?? 0}
+			<button
+				class="tile"
+				disabled={!product.available}
+				aria-label={!product.available
+					? `${product.name} Aus`
+					: isLowStock(product)
+						? `${product.name} nur noch ${product.stock}×`
+						: product.name}
+				onclick={() => auswaehlen(product)}
+			>
+				<span class="main">
+					<span class="name">
+						{#each segmente(product.name, query) as teil, i (i)}
+							{#if teil.treffer}<mark>{teil.text}</mark>{:else}{teil.text}{/if}
+						{/each}
+					</span>
+					{#if !product.available}
+						<span class="subtitle">Aus</span>
+					{:else if isLowStock(product)}
+						<span class="subtitle low-stock">nur noch {product.stock}×</span>
+					{/if}
+				</span>
+				{#if inCartQty > 0}
+					<span class="qty-badge">{inCartQty}</span>
+				{/if}
+				<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
+			</button>
+		{/each}
+		{#if treffer.length === 0}
+			<p class="empty">Kein Artikel passt.</p>
 		{/if}
-		<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
-	</button>
-{/each}
-{#if treffer.length === 0}
-	<p class="empty">Kein Artikel passt.</p>
-{/if}
-
-<!-- `position: sticky` statt `fixed` -- bewusst NACH einem echten Fund
-     gewählt: `fixed` (`left:0; right:0`) spannt sich über den GANZEN
-     Viewport, nicht nur über die Spalte, in der diese Komponente gerade
-     steckt. In der Kasse (zweispaltiges Desktop-Layout, Produkte links/Bon
-     rechts) legte sich die Tastatur dadurch über die komplette Breite,
-     Bon-Spalte inklusive (real per Screenshot gefunden). `sticky` respektiert
-     dagegen die normale Breite seines Elternelements UND bleibt trotzdem am
-     unteren Rand kleben, solange der umgebende scrollende Bereich (egal ob
-     Dokument oder `.scroll-region`, siehe Bedienung-Scroll-Architektur-
-     Notizen) höher ist als der sichtbare Ausschnitt -- kein separater
-     Platzhalter mehr nötig, ein sticky-Element bleibt Teil des normalen
-     Layoutflusses. Kein eigener Backdrop/`use:scrollLock` (anders als
-     LineEditor & Co.): Die Trefferliste dahinter bleibt bewusst sichtbar und
-     bedienbar. Kleiner eigener z-index, damit vorbeiscrollende Treffer nicht
-     durchscheinen, aber klar unter jedem echten Sheet (40 aufwärts, siehe
-     LineEditor/MixSheet/PaymentDialog/ErsatzSheet/Warenkorb) bleibt. -->
-<div class="dock">
-	<div class="query-row">
-		<div class="query-display">
-			{#if query}
-				<span>{query}</span>
-			{:else}
-				<span class="placeholder">Buchstabe antippen …</span>
-			{/if}
-		</div>
-		<button class="icon-btn" onclick={onBackspace} disabled={!query} aria-label="Zeichen löschen">
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-				<path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z" />
-				<line x1="18" y1="9" x2="12" y2="15" />
-				<line x1="12" y1="9" x2="18" y2="15" />
-			</svg>
-		</button>
-		<button class="icon-btn" onclick={onReset} disabled={!query} aria-label="Neu anfangen">
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-				<path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-				<path d="M3 3v5h5" />
-			</svg>
-		</button>
 	</div>
 
-	<!-- Kein eigener Umschalter mehr hier (zog in die Einstellungen, hands-on
-	     gewünscht 2026-09-02: "Den Alphabet Tastatur slider in die
-	     Einstellungen verlagern" -- jede Wahl weniger direkt in der Suche
-	     macht sie auf einem iPhone kompakter). `session.keyboardLayout` kommt
-	     stattdessen direkt aus PreferencesSheet.svelte. -->
-	{#if session.keyboardLayout === 'alphabet'}
-		<div class="keys">
-			{#each alphabetKeys as buchstabe (buchstabe)}
-				<button class="key" disabled={!aktiveBuchstaben.has(buchstabe)} onclick={() => onLetter(buchstabe)}>{buchstabe}</button>
-			{/each}
+	<!-- `position: sticky` statt `fixed` -- bewusst NACH einem echten Fund
+	     gewählt: `fixed` (`left:0; right:0`) spannt sich über den GANZEN
+	     Viewport, nicht nur über die Spalte, in der diese Komponente gerade
+	     steckt. In der Kasse (zweispaltiges Desktop-Layout, Produkte links/Bon
+	     rechts) legte sich die Tastatur dadurch über die komplette Breite,
+	     Bon-Spalte inklusive (real per Screenshot gefunden). `sticky` respektiert
+	     dagegen die normale Breite seines Elternelements UND bleibt trotzdem am
+	     unteren Rand kleben, solange der umgebende scrollende Bereich (egal ob
+	     Dokument oder `.scroll-region`, siehe Bedienung-Scroll-Architektur-
+	     Notizen) höher ist als der sichtbare Ausschnitt -- kein separater
+	     Platzhalter mehr nötig, ein sticky-Element bleibt Teil des normalen
+	     Layoutflusses. Kein eigener Backdrop/`use:scrollLock` (anders als
+	     LineEditor & Co.): Die Trefferliste dahinter bleibt bewusst sichtbar und
+	     bedienbar. Kleiner eigener z-index, damit vorbeiscrollende Treffer nicht
+	     durchscheinen, aber klar unter jedem echten Sheet (40 aufwärts, siehe
+	     LineEditor/MixSheet/PaymentDialog/ErsatzSheet/Warenkorb) bleibt. -->
+	<div class="dock">
+		<div class="query-row">
+			<div class="query-display">
+				{#if query}
+					<span>{query}</span>
+				{:else}
+					<span class="placeholder">Buchstabe antippen …</span>
+				{/if}
+			</div>
+			<button class="icon-btn" onclick={onBackspace} disabled={!query} aria-label="Zeichen löschen">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z" />
+					<line x1="18" y1="9" x2="12" y2="15" />
+					<line x1="12" y1="9" x2="18" y2="15" />
+				</svg>
+			</button>
+			<button class="icon-btn" onclick={onReset} disabled={!query} aria-label="Neu anfangen">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+					<path d="M3 3v5h5" />
+				</svg>
+			</button>
 		</div>
-	{:else}
-		<div class="keyboard">
-			{#each qwertzRows as row, i (i)}
-				<div class="row">
-					{#each row as buchstabe (buchstabe)}
-						<button class="key" disabled={!aktiveBuchstaben.has(buchstabe)} onclick={() => onLetter(buchstabe)}>{buchstabe}</button>
-					{/each}
-				</div>
-			{/each}
-		</div>
-	{/if}
+
+		<!-- Kein eigener Umschalter mehr hier (zog in die Einstellungen, hands-on
+		     gewünscht 2026-09-02: "Den Alphabet Tastatur slider in die
+		     Einstellungen verlagern" -- jede Wahl weniger direkt in der Suche
+		     macht sie auf einem iPhone kompakter). `session.keyboardLayout` kommt
+		     stattdessen direkt aus PreferencesSheet.svelte. -->
+		{#if session.keyboardLayout === 'alphabet'}
+			<div class="keys">
+				{#each alphabetKeys as buchstabe (buchstabe)}
+					<button class="key" disabled={!aktiveBuchstaben.has(buchstabe)} onclick={() => onLetter(buchstabe)}>{buchstabe}</button>
+				{/each}
+			</div>
+		{:else}
+			<div class="keyboard">
+				{#each qwertzRows as row, i (i)}
+					<div class="row">
+						{#each row as buchstabe (buchstabe)}
+							<button class="key" disabled={!aktiveBuchstaben.has(buchstabe)} onclick={() => onLetter(buchstabe)}>{buchstabe}</button>
+						{/each}
+					</div>
+				{/each}
+			</div>
+		{/if}
+	</div>
 </div>
 
 <style>
+	/* Trägt jetzt selbst die Aufteilung Trefferliste/Tastatur (siehe
+	   ausführlicher Markup-Kommentar oben) -- `width:100%`, weil `.wrap` in
+	   der Kasse ein Flex-ITEM einer REIHE ist (`.categories`, kasse/+page.svelte)
+	   und sonst auf seine Inhaltsbreite schrumpfen würde. */
+	.wrap {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+	}
+	/* Nur wirksam, wo ein Vorfahre eine BESTIMMTE Höhe vorgibt (Startbildschirm-
+	   Modus: `.scroll-region` hat dort `flex:1`, `.list` erbt darüber eine
+	   bestimmte Höhe, siehe tables/[id]/+page.svelte) -- ohne das verhält sich
+	   eine Prozent-Höhe wie `auto` (kein eigener Sonderfall für Kasse/
+	   Browser-Tab nötig, beide haben keine bestimmte Vorfahren-Höhe). */
+	:global(html[data-standalone]) .wrap {
+		height: 100%;
+	}
+
+	.results {
+		display: flex;
+		flex-direction: column;
+	}
+	/* Eigener scrollender Bereich NUR für die Trefferliste, `.dock` bleibt
+	   außen vor -- genau der Vorschlag aus der Meldung ("die scrollliste nur
+	   zwischen der table-line und dem dock legen"). Ersetzt die alte
+	   `margin-top:auto`-Konstruktion auf `.dock` (die hing an `.list`s
+	   `min-height:60vh`, einer Regel fürs Wisch-Gesten-Feld der
+	   Kacheln-Ansicht, die hier gar nicht galt -- bei wenigen Treffern blieb
+	   dadurch ein großer schwarzer Leerraum zwischen letzter Trefferzeile und
+	   Tastatur stehen, real per Screenshot gefunden). Nur wirksam, wo `.wrap`
+	   eine bestimmte Höhe hat (s. o.) -- sonst bliebe nichts zum Verteilen,
+	   `flex:1` liefe ins Leere. */
+	:global(html[data-standalone]) .results {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+	}
+
 	.tile {
 		width: 100%;
 		display: flex;
@@ -262,14 +321,16 @@
 	}
 
 	.dock {
-		/* Schiebt sich innerhalb einer flex-Spalten-Elternbox (Bedienung:
-		   `.list`) bis ganz nach unten durch, wenn die Trefferliste kürzer ist
-		   als die verfügbare Höhe -- sonst bliebe eine sichtbare Lücke zur
-		   Bedienleiste stehen (hands-on gemeldet, per iPhone-Screenshot:
-		   "Tische und Bestellungen bitte wieder ganz runter"). Wird die Liste
-		   länger, übernimmt unverändert `position: sticky` unten. In der Kasse
-		   (kein flex-Spalten-Elternteil, kein Bottom-Nav) bleibt das Attribut
-		   wirkungslos -- schadet dort aber auch nicht. */
+		/* Standardfall (Kasse, Bedienung im Browser-Tab): kein Vorfahre mit
+		   bestimmter Höhe (Dokument scrollt), `.wrap` bleibt bei `height:auto`
+		   -- hier bleibt `position:sticky` die einzige Möglichkeit, die
+		   Tastatur beim Scrollen sichtbar zu halten. `margin-top:auto` schiebt
+		   sie an den unteren Rand von `.wrap`, wenn dessen Inhalt (Trefferliste)
+		   kürzer ist als der sichtbare Ausschnitt -- ohne erzwungene Mindesthöhe
+		   an `.wrap` bleibt das bei kurzen Treffern ein reines No-op (nichts zu
+		   verteilen), DAS war die Ursache der gemeldeten Lücke/des schwarzen
+		   Leerraums (siehe `.results` oben) und ist jetzt behoben, ohne dass
+		   `.dock` selbst sich ändern musste. */
 		margin-top: auto;
 		position: sticky;
 		/* Dieser Abstand ist als MINDESTABSTAND zu verstehen, den `sticky`
@@ -287,23 +348,21 @@
 		box-shadow: 0 -4px 16px rgb(0 0 0 / 12%);
 		padding: var(--space-3) var(--space-4);
 		z-index: 1;
-		/* Hands-on gemeldet per iPhone-Screenshot (2026-09-03): "Die Liste der
-		   Gerichte blitzt noch unterhalb der Tastatur durch." Geometrisch stimmt
-		   die Andockung (per Playwright nachgemessen: `.dock`s Oberkante liegt
-		   exakt auf der Unterkante der letzten Trefferzeile, kein Spalt, keine
-		   Überlappung) -- das spricht für einen bekannten WebKit-Effekt beim
-		   Touch-Scrollen: ein `position: sticky`-Element ohne eigene
-		   Compositing-Ebene hinkt dem Scroll-Thread für ein bis zwei Frames
-		   hinterher, in dieser Lücke blitzt kurz der eigentlich schon
-		   überdeckte Inhalt durch. `translateZ(0)` erzwingt eine eigene
-		   Hardware-Ebene, die der Scroll-Kompositor direkt mitführt, ohne
-		   Hauptthread-Repaint. Nur auf einem echten Gerät beim Scrollen
-		   beobachtbar, nicht per Playwright (kein echtes Momentum-Scrolling) --
-		   siehe bedienung-scrollbereich.spec.ts für dieselbe Einschränkung. */
-		transform: translateZ(0);
 	}
+	/* Startbildschirm-Modus: `.wrap` hat jetzt eine bestimmte Höhe, `.results`
+	   scrollt eigenständig darüber hinweg (s. o.) -- `.dock` ist dadurch
+	   schon als normales, nicht scrollendes Flex-Geschwister IMMER exakt am
+	   unteren Rand, `position:sticky` wird überflüssig (killt nebenbei den
+	   Verdacht auf einen WebKit-Compositing-Lag beim Touch-Scrollen: ein
+	   nicht-scrollendes Element kann gar nicht mehr hinterherhinken). Hands-on
+	   gemeldet, 2026-09-03, per iPhone-Screenshot ("Die Liste der Gerichte
+	   blitzt noch unterhalb der Tastatur durch") und per Desktop-Screenshots
+	   ("kannst du die tastatur nicht einfach sticky machen und die
+	   scrollliste nur zwischen der table-line und dem dock legen?"). */
 	:global(html[data-standalone]) .dock {
-		bottom: 0;
+		position: static;
+		margin-top: 0;
+		flex-shrink: 0;
 	}
 
 	.query-row {
