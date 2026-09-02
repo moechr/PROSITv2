@@ -38,6 +38,12 @@
 	import { swipeTabs } from '$lib/swipeTabs';
 	import type { ServerOrder } from '$lib/orderstate/orderStatus';
 	import { session } from '$lib/session.svelte';
+	import {
+		offeneRueckerstattungen,
+		offeneZubereitung,
+		unbezahlteZeilen,
+		waiterHistory
+	} from '$lib/waiterHistory.svelte';
 	import { persistStaffPreferences } from '$lib/auth';
 
 	let tableId = $derived($page.params.id ?? '');
@@ -177,6 +183,59 @@
 		serverOrders
 			.flatMap((o) => o.lines)
 			.filter((l) => l.status !== 'fertig' && l.status !== 'serviert' && l.status !== 'storniert').length
+	);
+
+	/**
+	 * Dieselben vier tischübergreifenden Warnzähler, die früher am
+	 * "Bestellungen"-Bottom-Nav-Knopf hingen (Migration/hands-on gewünscht
+	 * 2026-09-02: "wäre es denkbar, bestellungen mit dem status button zu
+	 * kombinieren?" -- das Bottom-Nav fällt komplett weg, "Status" wird der
+	 * kombinierte Knopf). `openCount` oben bleibt der PRIMÄRE Badge (Positionen
+	 * an DIESEM Tisch); diese vier ergänzen ihn um das, was tischübergreifend
+	 * über die ganze Schicht ansteht. Gleiche Funktionen wie in
+	 * `my-orders/+page.svelte`, siehe waiterHistory.svelte.ts für die volle
+	 * Begründung je Zähler.
+	 */
+	let waitingCount = $derived(outbox.orders.filter((o) => o.state !== 'bestaetigt').length);
+	let unbezahltCount = $derived(
+		catalog.eventSettings.sofortabrechnungEnabled ? unbezahlteZeilen(waiterHistory.orders) : 0
+	);
+	let rueckerstattungCount = $derived(
+		offeneRueckerstattungen(waiterHistory.orders, waiterHistory.erledigteRueckerstattungen)
+	);
+	let inArbeitCount = $derived(offeneZubereitung(waiterHistory.orders));
+	let irgendeinIcon = $derived(
+		waitingCount > 0 || unbezahltCount > 0 || rueckerstattungCount > 0 || inArbeitCount > 0
+	);
+	/**
+	 * Ein einzelner Punkt statt vier einzelner Marker (hands-on korrigiert,
+	 * per Screenshot: die vier kamen zusammen breiter als der ohnehin schon
+	 * schmale, zweizeilige Status-Knopf und liefen in dessen eigene Schrift
+	 * hinein). Genügt als "hier steht tischübergreifend etwas an"-Signal;
+	 * die genaue Aufschlüsselung steht ohnehin gleich in "Alle Bestellungen
+	 * ansehen" -- Priorität: Geld (kritisch) vor Sendevorgängen (warnend) vor
+	 * reiner Information (Zubereitung).
+	 */
+	let warnFarbe = $derived(
+		unbezahltCount > 0 || rueckerstattungCount > 0
+			? 'icon-crit'
+			: waitingCount > 0
+				? 'icon-warn'
+				: inArbeitCount > 0
+					? 'icon-muted'
+					: null
+	);
+	let warnText = $derived(
+		[
+			waitingCount > 0 ? `${waitingCount} noch nicht beim Server angekommen oder braucht eine Entscheidung` : null,
+			unbezahltCount > 0 ? `${unbezahltCount} unbezahlte Position${unbezahltCount === 1 ? '' : 'en'} trotz Sofortabrechnung` : null,
+			rueckerstattungCount > 0
+				? `${rueckerstattungCount} offene Rückerstattung${rueckerstattungCount === 1 ? '' : 'en'}`
+				: null,
+			inArbeitCount > 0 ? `${inArbeitCount} Position${inArbeitCount === 1 ? '' : 'en'} noch in Zubereitung` : null
+		]
+			.filter(Boolean)
+			.join(' · ')
 	);
 
 	const CART_DRAFT_PREFIX = 'prosit-cart-draft-';
@@ -508,6 +567,16 @@
 					<span class="badge">{openCount}</span>
 				{/if}
 			{/if}
+			<!-- Tischübergreifender Warnpunkt, früher vier einzelne Marker am
+			     "Bestellungen"-Bottom-Nav-Knopf (siehe waitingCount usw. oben) --
+			     jetzt hier, seit das Bottom-Nav wegfiel. EIN Punkt statt vier
+			     Marker (hands-on korrigiert, per Screenshot: vier Marker liefen
+			     in die Beschriftung dieses schmalen, zweizeiligen Knopfes
+			     hinein) -- die genaue Aufschlüsselung steht gleich einen Tap
+			     weiter in "Alle Bestellungen ansehen". -->
+			{#if warnFarbe}
+				<span class="status-dot {warnFarbe}" title={warnText} aria-hidden="true"></span>
+			{/if}
 		</button>
 		{#if openTotal > 0}
 			<!-- Schnellzugriff, sobald an diesem Tisch etwas offen ist (hands-on
@@ -675,6 +744,15 @@
 			     (Verwaltung → Event) statt eines Tisch-Umschalters hier -- siehe
 			     catalog.eventSettings/sendOrder() oben. -->
 			<TableOrderStatus orders={serverOrders} onCancel={cancelOrderLine} onEdit={editOrderLine} {mayChangePrice} />
+			<!-- Weg zum tischübergreifenden Verlauf (Migration/hands-on
+			     gewünscht 2026-09-02: "wäre es denkbar, bestellungen mit dem
+			     status button zu kombinieren?") -- diese Ansicht hier bleibt
+			     bewusst auf DIESEN Tisch beschränkt (schnell, kein
+			     Seitenwechsel), der lokale Outbox-Abschnitt/Ersatz-Fluss/die
+			     Rückgaben-Liste über die ganze Schicht bleiben in
+			     `/my-orders`. Vorgefiltert auf diesen Tisch übergeben, statt
+			     dort erneut auszuwählen. -->
+			<a class="alle-bestellungen" href="/my-orders?tisch={table.id}">Alle Bestellungen ansehen →</a>
 		</section>
 	{:else}
 		<div
@@ -882,7 +960,16 @@
 	.sticky-head {
 		position: sticky;
 		top: 0;
-		z-index: 5;
+		/* Muss über dem Warenkorb-Backdrop (z-index 40, siehe .cart-backdrop
+		   unten) bleiben -- sonst wird der Warenkorb-Knopf im Kopf unklickbar,
+		   sobald der Warenkorb offen ist, und lässt sich über denselben Knopf
+		   nicht mehr schließen (2026-08-29 schon einmal genau hier gebrochen,
+		   "Kopf ohne eigenen Stapelkontext"; real wieder aufgefallen, als
+		   .cart-backdrop am 2026-09-02 von implizit z-index:auto auf 40
+		   angehoben wurde, siehe dort). Der Kopf selbst überlappt den
+		   Warenkorb (ein Bogen unten) nie räumlich -- nur zum Backdrop, das
+		   den ganzen Bildschirm abdunkelt, muss er gewinnen. */
+		z-index: 45;
 		background: var(--color-bg);
 	}
 
@@ -1014,6 +1101,42 @@
 		text-align: center;
 	}
 
+	/* Tischübergreifender Warnpunkt am Status-Knopf (früher vier einzelne
+	   Marker am "Bestellungen"-Bottom-Nav-Knopf, siehe Script). Ein einzelner
+	   Punkt statt vier Marker (hands-on korrigiert, per Screenshot: vier
+	   Marker liefen selbst zentriert in die Beschriftung dieses schmalen,
+	   zweizeiligen Knopfes hinein) -- eigene Ecke oben links (openCount
+	   belegt bereits oben rechts), `position: absolute` kann die Breite von
+	   `.status-toggle` dabei NIE vergrößern (der historische Grund für diese
+	   Vorsicht: "Topbar endet bei 390px exakt am Rand", siehe Kommentar am
+	   Zurück-Knopf). */
+	.status-dot {
+		position: absolute;
+		top: -0.2em;
+		left: -0.2em;
+		width: 0.85em;
+		height: 0.85em;
+		border-radius: 999px;
+		box-shadow: 0 0 0 1px var(--color-surface);
+	}
+
+	.status-dot.icon-warn {
+		background: var(--color-warn);
+	}
+
+	/* Geld in die eine oder andere Richtung (unbezahlt trotz Sofortabrechnung
+	   bzw. offene Rückerstattung) -- die kräftigste Farbe, höchste Priorität
+	   (siehe warnFarbe im Script). */
+	.status-dot.icon-crit {
+		background: var(--color-crit);
+	}
+
+	/* Rein informativ (noch in Zubereitung) -- bewusst zurückhaltend, keine
+	   Handlung der Bedienung nötig, siehe waiterHistory.svelte.ts. */
+	.status-dot.icon-muted {
+		background: var(--color-text-muted);
+	}
+
 	/* Kürzer statt 0.4s (hands-on gemeldet, 2026-08-07: "die Warenkorb-
 	   Animation soll so schnell sein, dass sie beim schnellen Tappen auch
 	   nachkommt") -- bei 0.4s lag beim zügigen Hintereinander-Antippen jeder
@@ -1075,6 +1198,18 @@
 		margin-bottom: var(--space-2);
 	}
 
+	.alle-bestellungen {
+		display: block;
+		margin-top: var(--space-3);
+		padding: var(--space-3);
+		border-radius: var(--radius-sm);
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		color: var(--color-accent);
+		font-weight: 600;
+		text-align: center;
+		text-decoration: none;
+	}
 
 	.error {
 		color: var(--color-crit);
@@ -1417,15 +1552,13 @@
 	:global(html[data-standalone]) .sticky-head {
 		/* `relative` statt `sticky`: der Kopf liegt hier strukturell außerhalb
 		   der scrollenden Box, muss also gar nicht mehr kleben. `z-index`
-		   bleibt nötig, damit er über einem später im DOM stehenden
-		   Overlay-Backdrop (`position: fixed`, ohne eigenes `z-index`)
-		   klickbar bleibt -- ein unpositioniertes Element verliert diesen
-		   Wettkampf immer (2026-08-29 genau so passiert: der Warenkorb-Knopf
-		   war bei offenem Warenkorb nicht mehr antippbar). */
+		   bleibt nötig, damit er über dem Warenkorb-Backdrop klickbar bleibt
+		   (2026-08-29/2026-09-02, siehe Begründung an der Grundregel oben --
+		   derselbe Wert wie dort, damit beide Modi denselben Schutz haben). */
 		position: relative;
 		top: auto;
 		flex-shrink: 0;
-		z-index: 5;
+		z-index: 45;
 	}
 
 	/* .scroll-shadows (tokens.css) braucht den tatsaechlichen Hintergrund

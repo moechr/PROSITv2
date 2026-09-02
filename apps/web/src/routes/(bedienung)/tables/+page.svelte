@@ -6,13 +6,39 @@
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { fetchTableOverview, POLL_INTERVAL_MS, type TableOverview } from '$lib/orderstate/api';
+	import { outbox } from '$lib/outbox/outbox.svelte';
 	import { startPolling } from '$lib/poll';
 	import { session } from '$lib/session.svelte';
 	import { subscribeToEvents } from '$lib/sse';
 	import { swipeTabs } from '$lib/swipeTabs';
+	import {
+		offeneRueckerstattungen,
+		offeneZubereitung,
+		unbezahlteZeilen,
+		waiterHistory
+	} from '$lib/waiterHistory.svelte';
 
 	let activeRoomId = $state('');
 	let quickJumpError = $state('');
+
+	/**
+	 * Dieselben vier tischübergreifenden Warnzähler wie am Status-Knopf in
+	 * tables/[id]/+page.svelte (dort ausführlich begründet) -- früher am
+	 * "Bestellungen"-Bottom-Nav-Knopf, jetzt hier am neuen Kopf-Knopf, denn
+	 * von der Tischliste aus gibt es keinen geöffneten Tisch mit einem
+	 * eigenen Status-Knopf.
+	 */
+	let waitingCount = $derived(outbox.orders.filter((o) => o.state !== 'bestaetigt').length);
+	let unbezahltCount = $derived(
+		catalog.eventSettings.sofortabrechnungEnabled ? unbezahlteZeilen(waiterHistory.orders) : 0
+	);
+	let rueckerstattungCount = $derived(
+		offeneRueckerstattungen(waiterHistory.orders, waiterHistory.erledigteRueckerstattungen)
+	);
+	let inArbeitCount = $derived(offeneZubereitung(waiterHistory.orders));
+	let irgendeinIcon = $derived(
+		waitingCount > 0 || unbezahltCount > 0 || rueckerstattungCount > 0 || inArbeitCount > 0
+	);
 
 	/**
 	 * Womit die Tischauswahl aufgeht -- Liste oder Zahlenfeld (Migration 0026,
@@ -109,6 +135,52 @@
 		     entfällt, "Nachrichten" steht im selben Menü dahinter. -->
 		<AppMenuButton />
 		<h1>Tische</h1>
+		<!-- Ersetzt den früheren "Bestellungen"-Knopf im Bottom-Nav (das komplett
+		     wegfiel, hands-on gewünscht 2026-09-02: "wäre es denkbar,
+		     bestellungen mit dem status button zu kombinieren?") -- von der
+		     Tischliste aus gibt es keinen geöffneten Tisch mit einem eigenen
+		     Status-Knopf, deshalb hier ein eigener Kopf-Knopf. Dieselben vier
+		     Warnzähler wie am Status-Knopf in tables/[id]/+page.svelte. -->
+		<button class="bestellungen-btn" onclick={() => goto('/my-orders')} aria-label="Bestellungen">
+			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<rect x="5" y="4" width="14" height="17" rx="2" />
+				<path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1Z" />
+				<path d="M9 12l2 2 4-4" />
+			</svg>
+			<span>Bestellungen</span>
+			{#if irgendeinIcon}
+				<span class="status-icons">
+					{#if waitingCount > 0}
+						<span class="icon icon-warn" title="Noch nicht beim Server angekommen oder braucht eine Entscheidung">{waitingCount}</span>
+					{/if}
+					{#if unbezahltCount > 0}
+						<span
+							class="icon icon-crit"
+							title="{unbezahltCount} unbezahlte Position{unbezahltCount === 1 ? '' : 'en'} trotz Sofortabrechnung"
+						>€</span>
+					{/if}
+					{#if rueckerstattungCount > 0}
+						<span
+							class="icon icon-crit"
+							title="{rueckerstattungCount} offene Rückerstattung{rueckerstattungCount === 1 ? '' : 'en'} -- bereits bezahlt, aber storniert"
+						>
+							<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<path d="M9 15 3 9l6-6" />
+								<path d="M3 9h12a5 5 0 0 1 0 10h-4" />
+							</svg>
+						</span>
+					{/if}
+					{#if inArbeitCount > 0}
+						<span class="icon icon-muted" title="{inArbeitCount} Position{inArbeitCount === 1 ? '' : 'en'} noch in Zubereitung">
+							<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<circle cx="12" cy="12" r="9" />
+								<path d="M12 7v5l3.5 3.5" />
+							</svg>
+						</span>
+					{/if}
+				</span>
+			{/if}
+		</button>
 	</header>
 
 	<!-- Vollflächiger Umschalter statt des früheren schmalen "# Tischnummer"-
@@ -272,6 +344,70 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
+	}
+
+	.bestellungen-btn {
+		position: relative;
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+		font-weight: 600;
+		font-size: 0.9rem;
+		cursor: pointer;
+	}
+
+	/* Tischübergreifende Warnzähler -- gleiche Bausteine wie am Status-Knopf
+	   in tables/[id]/+page.svelte, hier aber inline statt in einer Ecke: der
+	   Knopf hier steht allein in einer sonst leeren Kopfzeile, kein
+	   Breiten-Engpass wie dort. */
+	.status-icons {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25em;
+	}
+
+	.status-icons .icon {
+		border-radius: 999px;
+		min-width: 1.4em;
+		height: 1.4em;
+		padding: 0 0.35em;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 0.72rem;
+		font-weight: 700;
+		line-height: 1;
+	}
+
+	.icon-warn {
+		background: var(--color-warn);
+		color: white;
+	}
+
+	/* € (unbezahlt trotz Sofortabrechnung) und ↩ (offene Rückerstattung) --
+	   beide bedeuten offenes Geld in die eine oder andere Richtung und
+	   verlangen eine Handlung, deshalb die kräftige Warnfarbe. */
+	.icon-crit {
+		background: var(--color-crit-bg);
+		color: var(--color-crit);
+		border: 1px solid var(--color-crit);
+	}
+
+	/* Rein informativ (noch in Zubereitung) -- bewusst zurückhaltend, keine
+	   Handlung der Bedienung nötig, siehe waiterHistory.svelte.ts. */
+	.icon-muted {
+		background: var(--color-bg);
+		color: var(--color-text-muted);
+		border: 1px solid var(--color-border);
+		font-weight: 600;
 	}
 
 	/* Zwei gleich große Hälften über die volle Breite -- kein Zielen nötig. */

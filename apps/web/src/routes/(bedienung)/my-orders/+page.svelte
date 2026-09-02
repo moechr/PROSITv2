@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/stores';
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import ErsatzSheet from '$lib/components/ErsatzSheet.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
@@ -90,7 +92,12 @@
 	// "Status pro Tisch" ist hier jetzt ein Filter statt einer eigenen
 	// Ansicht, "Gesamt" bleibt der Default. Nur Tische mit tatsächlichem
 	// Verlauf stehen zur Auswahl, keine leere Sitzplan-Liste.
-	let tableFilter = $state<'alle' | string>('alle');
+	//
+	// Startwert optional aus `?tisch=<id>` (hands-on gewünscht 2026-09-02:
+	// der Link "Alle Bestellungen ansehen" aus tables/[id]/+page.svelte
+	// soll direkt auf DIESEM Tisch vorgefiltert öffnen statt auf "alle" --
+	// der Filter bleibt danach trotzdem frei änderbar, kein fester Zustand.
+	let tableFilter = $state<'alle' | string>($page.url.searchParams.get('tisch') ?? 'alle');
 	let historyTables = $derived(
 		[...new Map(history.map((o) => [o.tableId, o.tableLabel])).entries()].sort((a, b) =>
 			a[1].localeCompare(b[1], 'de')
@@ -275,6 +282,15 @@
 	<!-- Gekürzt von "Meine Bestellungen" (hands-on gewünscht, 2026-08-29,
 	     siehe Kommentar am Bottom-Nav-Knopf in +layout.svelte). -->
 	<h1>Bestellungen</h1>
+	<!-- Zurück zur Tischliste (hands-on gewünscht 2026-09-02: das Bottom-Nav
+	     -- bisher der einzige Weg von hier zurück -- fiel komplett weg, siehe
+	     (bedienung)/+layout.svelte). Gleiches SVG/Muster wie der
+	     Zurück-Knopf in tables/[id]/+page.svelte. -->
+	<button class="back" onclick={() => goto('/tables')} aria-label="Zurück zu den Tischen">
+		<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<path d="M15 5 8 12l7 7" />
+		</svg>
+	</button>
 </header>
 </div>
 
@@ -530,6 +546,22 @@
 	h1 {
 		margin: 0;
 		font-size: 1.4rem;
+		flex: 1;
+	}
+
+	/* Gleiches Muster wie tables/[id]/+page.svelte's Zurück-Knopf. */
+	.back {
+		flex-shrink: 0;
+		min-height: var(--tap-min);
+		min-width: var(--tap-min);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: var(--radius);
+		border: 1px solid transparent;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		cursor: pointer;
 	}
 
 	/* Legende: dieselben Zeichen/Farben wie am Bottom-Nav-Knopf

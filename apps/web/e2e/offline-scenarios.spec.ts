@@ -36,7 +36,11 @@ test('Navigation zu einer in dieser Sitzung noch nie besuchten Route funktionier
 	await expect(page.getByText('Internal Error')).not.toBeVisible();
 	await expect(page.getByRole('button', { name: PRODUCT, exact: true })).toBeVisible();
 
-	await page.getByRole('link', { name: /Bestellungen/ }).click();
+	// Kein Bottom-Nav mehr -- der Weg zum tischübergreifenden Verlauf führt
+	// jetzt über den Status-Knopf dieses Tisches (siehe
+	// tables/[id]/+page.svelte).
+	await page.getByRole('button', { name: 'Status öffnen' }).click();
+	await page.getByRole('link', { name: 'Alle Bestellungen ansehen' }).click();
 	await page.waitForURL(/\/my-orders/);
 	await expect(page.getByText('Internal Error')).not.toBeVisible();
 

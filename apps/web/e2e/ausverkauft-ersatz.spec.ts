@@ -171,7 +171,11 @@ test('Meine Bestellungen warnt deutlich, dass die Bestellung überarbeitet werde
 	// Bewusst NICHT lösen -- genau der Fall, für den die Warnung da ist.
 	await page.getByRole('button', { name: 'Später entscheiden' }).click();
 
-	await page.getByRole('link', { name: /Bestellungen/ }).click();
+	// Kein Bottom-Nav mehr -- der Weg zum tischübergreifenden Verlauf führt
+	// jetzt über den Status-Knopf dieses Tisches (siehe
+	// tables/[id]/+page.svelte).
+	await page.getByRole('button', { name: 'Status öffnen' }).click();
+	await page.getByRole('link', { name: 'Alle Bestellungen ansehen' }).click();
 	await page.waitForURL(/\/my-orders/);
 
 	await expect(page.getByText(/muss überarbeitet werden/)).toBeVisible({ timeout: 10000 });

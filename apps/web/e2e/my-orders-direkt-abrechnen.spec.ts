@@ -40,11 +40,23 @@ test('Aus "Meine Bestellungen" direkt in den Zahldialog des Tisches', async ({ p
 	await page.getByRole('button', { name: 'Warenkorb' }).click();
 	await page.getByRole('button', { name: 'Bestellung senden' }).click();
 
-	await page.getByRole('link', { name: /Bestellungen/ }).click();
-	await page.waitForURL('**/my-orders');
+	// Kein Bottom-Nav mehr -- der Weg zum tischübergreifenden Verlauf führt
+	// jetzt über den Status-Knopf dieses Tisches (siehe
+	// tables/[id]/+page.svelte).
+	await page.getByRole('button', { name: 'Status öffnen' }).click();
+	await page.getByRole('link', { name: 'Alle Bestellungen ansehen' }).click();
+	// Regex statt Glob: der Link hängt bewusst `?tisch=...` an (siehe
+	// tables/[id]/+page.svelte) -- ein reines `'**/my-orders'`-Glob matcht
+	// dank des Query-Strings nicht mehr.
+	await page.waitForURL(/\/my-orders/);
 
-	// Der Tisch taucht mit seinem offenen Betrag auf ...
-	const zeile = page.locator('.tisch-abrechnen', { hasText: TISCH });
+	// Der Tisch taucht mit seinem offenen Betrag auf ... Regex statt Klartext
+	// (case-SENSITIV, kein `i`-Flag): "Stammtisch 14.00 €" enthält "tisch 14"
+	// als zufälligen, kleingeschriebenen Teilstring -- Playwrights
+	// String-`hasText` ist standardmäßig case-insensitiv und träfe das
+	// fälschlich mit (real aufgefallen, sobald an einem anderen Tisch
+	// gleichzeitig ein offener Betrag mit "...14" endete).
+	const zeile = page.locator('.tisch-abrechnen', { hasText: new RegExp(TISCH) });
 	await expect(zeile).toBeVisible({ timeout: 15000 });
 	await expect(zeile).toContainText('€');
 

@@ -15,6 +15,15 @@ import { expect, test, type Page } from './fixtures';
  * (gesetzt in routes/+layout.svelte aus `navigator.standalone`/`display-mode`)
  * -- und deshalb ein ATTRIBUT statt einer reinen Media Query: nur so lässt
  * sich der Startbildschirm-Fall hier überhaupt prüfen.
+ *
+ * Nachtrag 2026-09-02: Das Bottom-Nav ("Tische"/"Bestellungen") ist komplett
+ * weg (hands-on gewünscht: "wäre es denkbar, bestellungen mit dem status
+ * button zu kombinieren?") -- "Bestellungen" ist jetzt ein Kopf-Knopf auf der
+ * Tischliste, "Tische" erreicht man über den Zurück-Pfeil in jeder Ansicht.
+ * Die Tests hier prüfen seither, dass `.content` die ganze Shell ALLEIN
+ * ausfüllt (kein Geschwister mehr, das sich den Platz teilt) und bis exakt
+ * an den unteren Bildschirmrand reicht, statt (wie vorher) an eine Leiste
+ * davor.
  */
 
 async function anmelden(page: Page, standalone: boolean) {
@@ -59,40 +68,38 @@ test('Startbildschirm: nur die Liste scrollt, das Dokument steht fest', async ({
 	await expect.poll(() => region.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 	expect(await page.locator('.sticky-head').boundingBox()).toEqual(kopfVorher);
 
-	// Und der Indikator gehört genau dieser Box: sie endet oberhalb der Leiste.
+	// Ohne Bottom-Nav füllt `.content` die ganze Shell allein -- die Liste
+	// reicht also bis exakt an den unteren Bildschirmrand, nicht mehr an eine
+	// Leiste davor. Die frühere Kernaussage ("Leiste ganz sichtbar, nicht
+	// abgeschnitten") gilt jetzt für die Shell selbst.
 	const regionBox = (await region.boundingBox())!;
-	const navBox = (await page.locator('.bottom-nav').boundingBox())!;
-	expect(Math.round(regionBox.y + regionBox.height)).toBeLessThanOrEqual(Math.round(navBox.y) + 1);
-
-	// Die Leiste muss GANZ sichtbar sein (hands-on gemeldet, 2026-08-29: "das
-	// bottom-nav ist nun halb abgeschnitten") -- passiert, sobald die Shell
-	// auch nur ein paar Pixel höher ist als die sichtbare Fläche, weil die
-	// Leiste als letztes Kind dann unten herausrutscht.
-	expect(Math.round(navBox.y + navBox.height), 'Bedienleiste ragt unten heraus').toBeLessThanOrEqual(700);
-	expect(navBox.height, 'Bedienleiste ist gestaucht').toBeGreaterThanOrEqual(56);
+	const shellBox = (await page.locator('.shell').boundingBox())!;
+	expect(Math.round(shellBox.y + shellBox.height), 'Inhalt ragt unten heraus').toBeLessThanOrEqual(700);
+	expect(
+		Math.round(regionBox.y + regionBox.height),
+		'Liste endet nicht am unteren Rand der Shell'
+	).toBeLessThanOrEqual(Math.round(shellBox.y + shellBox.height) + 1);
 });
 
-test('Startbildschirm: Sheets sitzen weiterhin genau auf der Bedienleiste auf', async ({ page }) => {
-	// Die Leiste ist hier `position: static` statt `fixed` -- die Sheets docken
-	// aber unverändert über `--bottom-nav-total-height` an. Diese Rechnung muss
-	// zur tatsächlichen Leistenhöhe passen, sonst verschwindet "Bestellung
-	// senden" wieder darunter (am 2026-08-29 schon einmal passiert).
+test('Startbildschirm: Sheets sitzen am unteren Bildschirmrand auf (kein Bottom-Nav mehr im Weg)', async ({ page }) => {
+	// `--bottom-nav-total-height` (an das Sheets weiterhin andocken) ist seit
+	// dem Wegfall des Bottom-Nav nur noch `--safe-bottom` (siehe
+	// (bedienung)/+layout.svelte) -- die Andockstelle ist jetzt schlicht der
+	// untere Bildschirmrand, nicht mehr eine Leiste davor.
 	await anmelden(page, true);
 	await page.getByRole('button', { name: /Stammtisch(?!\d)/ }).click();
 	await page.waitForURL(/\/tables\/.+/);
 	await page.getByRole('button', { name: 'Bier 0,5l', exact: true }).click();
 	await page.getByRole('button', { name: 'Warenkorb' }).click();
 
-	const nav = (await page.locator('.bottom-nav').boundingBox())!;
 	const senden = (await page.getByRole('button', { name: 'Bestellung senden' }).boundingBox())!;
-	expect(Math.round(senden.y + senden.height), '"Bestellung senden" ragt in die Leiste').toBeLessThanOrEqual(
-		Math.round(nav.y) + 1
-	);
+	expect(Math.round(senden.y + senden.height), '"Bestellung senden" ragt unten heraus').toBeLessThanOrEqual(700);
 });
 
 test('Startbildschirm: auch Bestellungen hat einen festen Kopf und eine eigene Scroll-Box', async ({ page }) => {
 	await anmelden(page, true);
-	await page.getByRole('link', { name: /Bestellungen/ }).click();
+	// Kein Bottom-Nav-Link mehr -- der neue Kopf-Knopf auf der Tischliste.
+	await page.getByRole('button', { name: 'Bestellungen', exact: true }).click();
 	await page.waitForURL('**/my-orders');
 
 	const region = page.locator('.scroll-region');
@@ -104,8 +111,9 @@ test('Startbildschirm: auch Bestellungen hat einen festen Kopf und eine eigene S
 	expect(doc.sh, 'Das Dokument scrollt trotzdem').toBeLessThanOrEqual(doc.ch + 1);
 
 	const regionBox = (await region.boundingBox())!;
-	const navBox = (await page.locator('.bottom-nav').boundingBox())!;
-	expect(Math.round(regionBox.y + regionBox.height)).toBeLessThanOrEqual(Math.round(navBox.y) + 1);
+	const shellBox = (await page.locator('.shell').boundingBox())!;
+	expect(Math.round(shellBox.y + shellBox.height), 'Inhalt ragt unten heraus').toBeLessThanOrEqual(700);
+	expect(Math.round(regionBox.y + regionBox.height)).toBeLessThanOrEqual(Math.round(shellBox.y + shellBox.height) + 1);
 });
 
 test('Startbildschirm: das Dokument ist festgesetzt -- und gibt sich beim Verlassen der Bedienung wieder frei', async ({ page }) => {
@@ -143,12 +151,11 @@ test('Browser-Tab: das Dokument scrollt weiterhin (sonst klappt Safari seine Lei
 	}));
 	expect(doc.sh, 'Das Dokument scrollt nicht mehr -- genau der Fehler von 6dfbb9e').toBeGreaterThan(doc.ch);
 
-	// Die Bedienleiste muss im sichtbaren Bereich liegen und anklickbar sein.
-	const nav = (await page.locator('.bottom-nav').boundingBox())!;
-	expect(nav.y + nav.height).toBeLessThanOrEqual(700 + 1);
-	await page.getByRole('link', { name: /Bestellungen/ }).click();
+	// Hin und zurück über die neuen Wege (kein Bottom-Nav mehr): Kopf-Knopf
+	// "Bestellungen" auf der Tischliste, Zurück-Pfeil auf `/my-orders`.
+	await page.getByRole('button', { name: 'Bestellungen', exact: true }).click();
 	await page.waitForURL('**/my-orders');
-	await page.getByRole('link', { name: /Tische/ }).click();
+	await page.getByRole('button', { name: 'Zurück zu den Tischen' }).click();
 	await page.waitForURL('**/tables');
 });
 
@@ -212,13 +219,13 @@ test('Startbildschirm: der Andeutungs-Schatten oben nutzt den echten Listenhinte
 	expect(d.scrollt, 'Box scrollt nicht -- der Andeutungs-Schatten könnte nie erscheinen').toBe(true);
 });
 
-test('Startbildschirm: die Verbindungs-Warnung schiebt die Bedienleiste nicht mehr aus dem Bild', async ({ page }) => {
+test('Startbildschirm: die Verbindungs-Warnung schiebt den Inhalt nicht aus dem Bild', async ({ page }) => {
 	// Der ursprünglich gemeldete Fehler (2026-08-29): "die verbindung instabil
-	// meldung ... schiebt nun auch die bottom-nav raus". Ursache war, dass der
-	// Streifen im Root-Layout VOR der Shell steht und im Startbildschirm-Modus
-	// zusätzlich Platz beanspruchte, während die Shell weiterhin die volle
-	// Body-Höhe belegte. Behoben, indem `body` dort eine Flex-Spalte ist und
-	// die Shell nur noch den Rest nimmt (siehe (bedienung)/+layout.svelte).
+	// meldung ... schiebt nun auch die bottom-nav raus". Das Bottom-Nav selbst
+	// ist seit 2026-09-02 komplett weg, das zugrunde liegende Muster (Streifen
+	// als Flex-Geschwister VOR der Shell, siehe (bedienung)/+layout.svelte)
+	// gilt aber unverändert: die Shell muss dafür Platz abgeben, sonst würde
+	// JETZT der untere Teil des Inhalts aus dem Bild geschoben.
 	await anmelden(page, true);
 
 	// Echtes Offline löst den Streifen sofort aus (die 15s-Staffelung gilt nur
@@ -226,8 +233,7 @@ test('Startbildschirm: die Verbindungs-Warnung schiebt die Bedienleiste nicht me
 	await page.evaluate(() => window.dispatchEvent(new Event('offline')));
 	await expect(page.locator('.banner').first()).toBeVisible({ timeout: 10000 });
 
-	const nav = (await page.locator('.bottom-nav').boundingBox())!;
-	expect(Math.round(nav.y + nav.height), 'Bedienleiste ragt trotz Warnung unten heraus').toBeLessThanOrEqual(700);
-	expect(nav.height, 'Bedienleiste ist gestaucht').toBeGreaterThanOrEqual(56);
-	await expect(page.getByRole('link', { name: /Tische/ })).toBeVisible();
+	const shell = (await page.locator('.shell').boundingBox())!;
+	expect(Math.round(shell.y + shell.height), 'Inhalt ragt trotz Warnung unten heraus').toBeLessThanOrEqual(700);
+	await expect(page.getByRole('button', { name: 'Menü' })).toBeVisible();
 });
