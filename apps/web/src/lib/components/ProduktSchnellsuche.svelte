@@ -66,11 +66,12 @@
 	function auswaehlen(product: Product) {
 		if (!product.available) return;
 		onSelect(product);
-		// Direkt weitersuchen für den nächsten Artikel, statt die Eingabe
-		// stehen zu lassen -- wie beim schnellen Zusammenstellen einer
-		// Bestellung üblich (hands-on gewünscht: "die treffer kann man dann
-		// direkt antippen um sie zum warenkorb hinzuzufügen").
-		query = '';
+		// Eingabe/Treffer bleiben bewusst stehen (hands-on korrigiert,
+		// 2026-09-02: "nach einmaligem hinzufügen [soll] nicht die Suche
+		// zurückgesetzt werden. Sonst geht keine Mehrfachauswahl") -- sonst
+		// müsste für eine zweite Einheit desselben Artikels dieselbe Eingabe
+		// erneut getippt werden. Wer wirklich einen ANDEREN Artikel sucht,
+		// tippt einfach weiter oder nutzt Löschen/Neu-Knopf.
 	}
 </script>
 
