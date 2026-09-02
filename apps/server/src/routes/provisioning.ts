@@ -368,6 +368,7 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 					confirmBeforePayment: boolean | null;
 					tableEntryMode: 'liste' | 'nummer' | null;
 					productPickerMode: 'kacheln' | 'suche' | null;
+					keyboardLayout: 'alphabet' | 'qwertz';
 			  }
 			| null = null;
 		if (profil.staffId) {
@@ -381,9 +382,10 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 				confirm_before_payment: boolean | null;
 				table_entry_mode: 'liste' | 'nummer' | null;
 				product_picker_mode: 'kacheln' | 'suche' | null;
+				keyboard_layout: 'alphabet' | 'qwertz';
 			}>(
 				`select name, role, allowed_views, token_version, pin_hash,
-				        font_scale, confirm_before_payment, table_entry_mode, product_picker_mode
+				        font_scale, confirm_before_payment, table_entry_mode, product_picker_mode, keyboard_layout
 				   from staff where id = $1`,
 				[profil.staffId]
 			);
@@ -408,7 +410,8 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 					fontScale: staff.font_scale,
 					confirmBeforePayment: staff.confirm_before_payment,
 					tableEntryMode: staff.table_entry_mode,
-					productPickerMode: staff.product_picker_mode
+					productPickerMode: staff.product_picker_mode,
+					keyboardLayout: staff.keyboard_layout
 				};
 			}
 			// Fehlt die Person (gelöscht, seit das Profil angelegt wurde): kein

@@ -46,9 +46,10 @@ export function registerAuthRoutes(app: FastifyInstance) {
 				confirm_before_payment: boolean | null;
 				table_entry_mode: 'liste' | 'nummer' | null;
 				product_picker_mode: 'kacheln' | 'suche' | null;
+				keyboard_layout: 'alphabet' | 'qwertz';
 			}>(
 				`select id, name, role, allowed_views, pin_hash, token_version,
-				        font_scale, confirm_before_payment, table_entry_mode, product_picker_mode
+				        font_scale, confirm_before_payment, table_entry_mode, product_picker_mode, keyboard_layout
 				   from staff where id = $1`,
 				[body.data.staffId]
 			);
@@ -86,7 +87,8 @@ export function registerAuthRoutes(app: FastifyInstance) {
 					fontScale: staff.font_scale,
 					confirmBeforePayment: staff.confirm_before_payment,
 					tableEntryMode: staff.table_entry_mode,
-					productPickerMode: staff.product_picker_mode
+					productPickerMode: staff.product_picker_mode,
+					keyboardLayout: staff.keyboard_layout
 				}
 			});
 		}
@@ -108,7 +110,8 @@ export function registerAuthRoutes(app: FastifyInstance) {
 				fontScale: z.enum(['klein', 'normal', 'gross', 'sehr-gross']),
 				confirmBeforePayment: z.boolean().nullable(),
 				tableEntryMode: z.enum(['liste', 'nummer']).nullable(),
-				productPickerMode: z.enum(['kacheln', 'suche']).nullable()
+				productPickerMode: z.enum(['kacheln', 'suche']).nullable(),
+				keyboardLayout: z.enum(['alphabet', 'qwertz'])
 			})
 			.safeParse(request.body);
 		if (!body.success) return reply.code(400).send({ error: 'invalid_request', details: body.error.flatten() });
@@ -120,8 +123,15 @@ export function registerAuthRoutes(app: FastifyInstance) {
 		if (!staffId) return reply.code(401).send({ error: 'auth_required' });
 
 		await getPool().query(
-			'update staff set font_scale = $2, confirm_before_payment = $3, table_entry_mode = $4, product_picker_mode = $5 where id = $1',
-			[staffId, body.data.fontScale, body.data.confirmBeforePayment, body.data.tableEntryMode, body.data.productPickerMode]
+			'update staff set font_scale = $2, confirm_before_payment = $3, table_entry_mode = $4, product_picker_mode = $5, keyboard_layout = $6 where id = $1',
+			[
+				staffId,
+				body.data.fontScale,
+				body.data.confirmBeforePayment,
+				body.data.tableEntryMode,
+				body.data.productPickerMode,
+				body.data.keyboardLayout
+			]
 		);
 		return reply.send({ ok: true });
 	});

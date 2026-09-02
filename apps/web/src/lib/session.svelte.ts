@@ -10,10 +10,12 @@ const FONT_SCALE_KEY = 'prosit-session-font-scale';
 const CONFIRM_BEFORE_PAYMENT_KEY = 'prosit-session-confirm-before-payment';
 const TABLE_ENTRY_MODE_KEY = 'prosit-session-table-entry-mode';
 const PRODUCT_PICKER_MODE_KEY = 'prosit-session-product-picker-mode';
+const KEYBOARD_LAYOUT_KEY = 'prosit-session-keyboard-layout';
 
 export type FontScale = 'klein' | 'normal' | 'gross' | 'sehr-gross';
 export type TableEntryMode = 'liste' | 'nummer';
 export type ProductPickerMode = 'kacheln' | 'suche';
+export type KeyboardLayout = 'alphabet' | 'qwertz';
 
 function ladeFontScale(): FontScale {
 	const wert = lade(FONT_SCALE_KEY);
@@ -36,6 +38,12 @@ function ladeTableEntryMode(): TableEntryMode | null {
 function ladeProductPickerMode(): ProductPickerMode | null {
 	const wert = lade(PRODUCT_PICKER_MODE_KEY);
 	return wert === 'kacheln' || wert === 'suche' ? wert : null;
+}
+
+/** Kein event-weites Gegenstück (wie fontScale), deshalb NOT NULL mit Standardwert statt einer Übersteuerung. */
+function ladeKeyboardLayout(): KeyboardLayout {
+	const wert = lade(KEYBOARD_LAYOUT_KEY);
+	return wert === 'qwertz' ? wert : 'alphabet';
 }
 
 /**
@@ -116,6 +124,7 @@ class Session {
 	private _confirmBeforePayment = $state<boolean | null>(ladeNullableBool(CONFIRM_BEFORE_PAYMENT_KEY));
 	private _tableEntryMode = $state<TableEntryMode | null>(ladeTableEntryMode());
 	private _productPickerMode = $state<ProductPickerMode | null>(ladeProductPickerMode());
+	private _keyboardLayout = $state<KeyboardLayout>(ladeKeyboardLayout());
 
 	get currentUser() {
 		return this._currentUser;
@@ -209,6 +218,15 @@ class Session {
 		speichere(PRODUCT_PICKER_MODE_KEY, wert);
 	}
 
+	get keyboardLayout() {
+		return this._keyboardLayout;
+	}
+
+	set keyboardLayout(wert: KeyboardLayout) {
+		this._keyboardLayout = wert;
+		speichere(KEYBOARD_LAYOUT_KEY, wert === 'alphabet' ? null : wert);
+	}
+
 	/**
 	 * Darf diese Person die Ansicht öffnen?
 	 *
@@ -233,6 +251,7 @@ class Session {
 		this.confirmBeforePayment = null;
 		this.tableEntryMode = null;
 		this.productPickerMode = null;
+		this.keyboardLayout = 'alphabet';
 	}
 }
 

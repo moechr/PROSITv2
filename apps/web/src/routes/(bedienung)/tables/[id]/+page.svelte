@@ -1084,6 +1084,8 @@
 	   Touch-Start außerhalb dieser Box löst den `touchstart`-Listener gar
 	   nicht erst aus. */
 	.list {
+		display: flex;
+		flex-direction: column;
 		border-top: 1px solid var(--color-border);
 		min-height: 60vh;
 		/* Nur senkrechtes Wischen ist eine native Browser-Geste (hands-on
@@ -1095,6 +1097,20 @@
 		   Ergänzt `overscroll-behavior-x: none` in tokens.css, das für
 		   dieselbe Geste den Rest der App abdeckt. */
 		touch-action: pan-y;
+	}
+
+	/* Nur im Startbildschirm-Modus: `.scroll-region` hat dort eine ECHTE, bis
+	   zur Bedienleiste reichende Höhe (siehe deren eigene Regel unten,
+	   `flex: 1`) -- 100% davon schließt die Lücke, die eine kurze
+	   Schnellsuche-Trefferliste sonst offen ließe, weil `.dock` (siehe
+	   ProduktSchnellsuche.svelte, `margin-top: auto`) sich dann bis zum Ende
+	   dieser Liste durchschiebt statt mittendrin hängenzubleiben (hands-on
+	   gemeldet, per iPhone-Screenshot: "Tische und Bestellungen bitte wieder
+	   ganz runter um Platz zu sparen"). Im Browser-Tab hat `.scroll-region`
+	   keine definite Höhe -- ein Prozentwert griffe dort ins Leere, deshalb
+	   bewusst nur hier und nicht an der Grundregel oben (bleibt bei 60vh). */
+	:global(html[data-standalone]) .list {
+		min-height: 100%;
 	}
 
 	.product-row {

@@ -158,6 +158,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Auto-Provisionierung', () => {
 		expect(autoLogin.confirmBeforePayment).toBeNull();
 		expect(autoLogin.tableEntryMode).toBeNull();
 		expect(autoLogin.productPickerMode).toBeNull();
+		expect(autoLogin.keyboardLayout).toBe('alphabet');
 
 		// Und das Token trägt wirklich, gegen eine echte geschützte Route.
 		const zugriff = await app.inject({

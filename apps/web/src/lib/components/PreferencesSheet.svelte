@@ -4,7 +4,13 @@
 	import { catalog } from '$lib/catalog.svelte';
 	import { persistStaffPreferences } from '$lib/auth';
 	import { scrollLock } from '$lib/scrollLock';
-	import { session, type FontScale, type TableEntryMode, type ProductPickerMode } from '$lib/session.svelte';
+	import {
+		session,
+		type FontScale,
+		type TableEntryMode,
+		type ProductPickerMode,
+		type KeyboardLayout
+	} from '$lib/session.svelte';
 	import { theme, type Theme } from '$lib/theme.svelte';
 
 	let { onClose }: { onClose: () => void } = $props();
@@ -98,6 +104,24 @@
 		session.productPickerMode = wert;
 		speichern();
 	}
+
+	/**
+	 * Zog aus der Schnellsuche selbst hierher (hands-on gewünscht, 2026-09-02:
+	 * "Den Alphabet Tastatur slider in die Einstellungen verlagern" -- die
+	 * Suche sollte auf einem iPhone kompakter werden, jede Wahl weniger direkt
+	 * darin hilft dabei). Wie Schriftgröße OHNE event-weites Gegenstück
+	 * (reine Geschmacksfrage), deshalb ein einfacher Zwei-Wege-Umschalter statt
+	 * eines dreistufigen mit "Automatisch".
+	 */
+	const keyboardLayoutOptions: { value: KeyboardLayout; label: string }[] = [
+		{ value: 'alphabet', label: 'Alphabet' },
+		{ value: 'qwertz', label: 'Tastatur' }
+	];
+
+	function keyboardLayoutWaehlen(wert: KeyboardLayout) {
+		session.keyboardLayout = wert;
+		speichern();
+	}
 </script>
 
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
@@ -186,6 +210,21 @@
 			</button>
 		</div>
 		<p class="hint">Übersteuert nur für dich die Vorgabe aus der Verwaltung.</p>
+	</div>
+
+	<!-- Zog aus der Schnellsuche selbst hierher (hands-on gewünscht,
+	     2026-09-02: "Den Alphabet Tastatur slider in die Einstellungen
+	     verlagern"). Kein "Automatisch"-Zustand nötig (anders als oben) --
+	     reine Geschmacksfrage ohne Vorgabe aus der Verwaltung. -->
+	<div class="field">
+		<span>Tastatur der Produktsuche</span>
+		<div class="switch">
+			{#each keyboardLayoutOptions as option (option.value)}
+				<button class:active={session.keyboardLayout === option.value} onclick={() => keyboardLayoutWaehlen(option.value)}>
+					{option.label}
+				</button>
+			{/each}
+		</div>
 	</div>
 
 	<!-- Nur noch der Stand, keine Knöpfe (hands-on gemeldet, 2026-08-14: "der

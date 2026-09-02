@@ -18,7 +18,7 @@ describe('saveStaffPreferences', () => {
 		session.token = null;
 	});
 
-	it('schickt alle vier Felder per PATCH an /staff/me/preferences, mit Token', async () => {
+	it('schickt alle fünf Felder per PATCH an /staff/me/preferences, mit Token', async () => {
 		const fetchMock = vi.fn().mockResolvedValue({ ok: true });
 		vi.stubGlobal('fetch', fetchMock);
 
@@ -26,7 +26,8 @@ describe('saveStaffPreferences', () => {
 			fontScale: 'gross',
 			confirmBeforePayment: true,
 			tableEntryMode: 'nummer',
-			productPickerMode: 'suche'
+			productPickerMode: 'suche',
+			keyboardLayout: 'qwertz'
 		});
 
 		expect(fetchMock).toHaveBeenCalledOnce();
@@ -38,7 +39,8 @@ describe('saveStaffPreferences', () => {
 			fontScale: 'gross',
 			confirmBeforePayment: true,
 			tableEntryMode: 'nummer',
-			productPickerMode: 'suche'
+			productPickerMode: 'suche',
+			keyboardLayout: 'qwertz'
 		});
 	});
 
@@ -49,7 +51,13 @@ describe('saveStaffPreferences', () => {
 		// Funktion selbst einen echten Fehler stillschweigend verschluckt.
 		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
 		await expect(
-			saveStaffPreferences({ fontScale: 'normal', confirmBeforePayment: null, tableEntryMode: null, productPickerMode: null })
+			saveStaffPreferences({
+				fontScale: 'normal',
+				confirmBeforePayment: null,
+				tableEntryMode: null,
+				productPickerMode: null,
+				keyboardLayout: 'alphabet'
+			})
 		).rejects.toThrow();
 	});
 });

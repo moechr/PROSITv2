@@ -85,7 +85,8 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 			fontScale: 'normal',
 			confirmBeforePayment: null,
 			tableEntryMode: null,
-			productPickerMode: null
+			productPickerMode: null,
+			keyboardLayout: 'alphabet'
 		});
 	});
 
@@ -326,7 +327,13 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 				method: 'PATCH',
 				url: '/staff/me/preferences',
 				headers: { authorization: `Bearer ${await tokenFuer(staffOhnePin)}` },
-				payload: { fontScale: 'gross', confirmBeforePayment: null, tableEntryMode: null, productPickerMode: null }
+				payload: {
+					fontScale: 'gross',
+					confirmBeforePayment: null,
+					tableEntryMode: null,
+					productPickerMode: null,
+					keyboardLayout: 'alphabet'
+				}
 			});
 			expect(res.json().error, 'Rechteprüfung hat die eigene Einstellungsänderung blockiert').not.toBe('forbidden');
 			expect(res.statusCode).toBe(200);
@@ -343,12 +350,18 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 			return res.json().token;
 		}
 
-		it('schreibt alle vier Felder auf die eigene Zeile -- und nur die eigene', async () => {
+		it('schreibt alle fünf Felder auf die eigene Zeile -- und nur die eigene', async () => {
 			const res = await app.inject({
 				method: 'PATCH',
 				url: '/staff/me/preferences',
 				headers: { authorization: `Bearer ${await tokenFuer(staffOhnePin)}` },
-				payload: { fontScale: 'sehr-gross', confirmBeforePayment: true, tableEntryMode: 'nummer', productPickerMode: 'suche' }
+				payload: {
+					fontScale: 'sehr-gross',
+					confirmBeforePayment: true,
+					tableEntryMode: 'nummer',
+					productPickerMode: 'suche',
+					keyboardLayout: 'qwertz'
+				}
 			});
 			expect(res.statusCode).toBe(200);
 
@@ -357,14 +370,17 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 				confirm_before_payment: boolean | null;
 				table_entry_mode: string | null;
 				product_picker_mode: string | null;
-			}>('select font_scale, confirm_before_payment, table_entry_mode, product_picker_mode from staff where id = $1', [
-				staffOhnePin
-			]);
+				keyboard_layout: string;
+			}>(
+				'select font_scale, confirm_before_payment, table_entry_mode, product_picker_mode, keyboard_layout from staff where id = $1',
+				[staffOhnePin]
+			);
 			expect(rows[0]).toEqual({
 				font_scale: 'sehr-gross',
 				confirm_before_payment: true,
 				table_entry_mode: 'nummer',
-				product_picker_mode: 'suche'
+				product_picker_mode: 'suche',
+				keyboard_layout: 'qwertz'
 			});
 
 			// Berta (die andere Person) bleibt unberührt -- keine versehentliche
@@ -381,14 +397,26 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 				method: 'PATCH',
 				url: '/staff/me/preferences',
 				headers: { authorization: `Bearer ${token}` },
-				payload: { fontScale: 'normal', confirmBeforePayment: true, tableEntryMode: 'nummer', productPickerMode: 'suche' }
+				payload: {
+					fontScale: 'normal',
+					confirmBeforePayment: true,
+					tableEntryMode: 'nummer',
+					productPickerMode: 'suche',
+					keyboardLayout: 'qwertz'
+				}
 			});
 
 			const zurueckgesetzt = await app.inject({
 				method: 'PATCH',
 				url: '/staff/me/preferences',
 				headers: { authorization: `Bearer ${token}` },
-				payload: { fontScale: 'normal', confirmBeforePayment: null, tableEntryMode: null, productPickerMode: null }
+				payload: {
+					fontScale: 'normal',
+					confirmBeforePayment: null,
+					tableEntryMode: null,
+					productPickerMode: null,
+					keyboardLayout: 'alphabet'
+				}
 			});
 			expect(zurueckgesetzt.statusCode).toBe(200);
 
@@ -405,7 +433,13 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 				method: 'PATCH',
 				url: '/staff/me/preferences',
 				headers: { authorization: `Bearer ${await tokenFuer(staffOhnePin)}` },
-				payload: { fontScale: 'riesig', confirmBeforePayment: null, tableEntryMode: null, productPickerMode: null }
+				payload: {
+					fontScale: 'riesig',
+					confirmBeforePayment: null,
+					tableEntryMode: null,
+					productPickerMode: null,
+					keyboardLayout: 'alphabet'
+				}
 			});
 			expect(res.statusCode).toBe(400);
 		});

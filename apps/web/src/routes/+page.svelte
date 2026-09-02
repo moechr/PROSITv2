@@ -149,6 +149,7 @@
 		session.confirmBeforePayment = profil.autoLogin.confirmBeforePayment;
 		session.tableEntryMode = profil.autoLogin.tableEntryMode;
 		session.productPickerMode = profil.autoLogin.productPickerMode;
+		session.keyboardLayout = profil.autoLogin.keyboardLayout;
 		outbox.retryAuthRequired();
 	}
 
@@ -234,6 +235,7 @@
 				session.confirmBeforePayment = result.staff.confirmBeforePayment;
 				session.tableEntryMode = result.staff.tableEntryMode;
 				session.productPickerMode = result.staff.productPickerMode;
+				session.keyboardLayout = result.staff.keyboardLayout;
 			} catch (err) {
 				if (err instanceof PinRequiredError || err instanceof InvalidPinError) {
 					loginError = err.message;

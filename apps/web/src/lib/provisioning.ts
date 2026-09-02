@@ -29,6 +29,7 @@ export interface ProvisionAutoLogin {
 	confirmBeforePayment: boolean | null;
 	tableEntryMode: 'liste' | 'nummer' | null;
 	productPickerMode: 'kacheln' | 'suche' | null;
+	keyboardLayout: 'alphabet' | 'qwertz';
 }
 
 export interface ProvisionProfile {

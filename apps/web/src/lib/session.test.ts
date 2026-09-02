@@ -19,6 +19,7 @@ describe('Session: persönliche Einstellungen', () => {
 		session.confirmBeforePayment = null;
 		session.tableEntryMode = null;
 		session.productPickerMode = null;
+		session.keyboardLayout = 'alphabet';
 	});
 
 	it('spiegelt die Schriftgröße in localStorage und setzt [data-font-scale] am <html>', () => {
@@ -63,11 +64,20 @@ describe('Session: persönliche Einstellungen', () => {
 		expect(localStorage.getItem('prosit-session-product-picker-mode')).toBeNull();
 	});
 
-	it('abmelden() setzt alle vier persönlichen Einstellungen zurück, damit nicht kurzzeitig der Stand der VORIGEN Person stehen bleibt', () => {
+	it('spiegelt die Tastatur-Anordnung -- "alphabet" räumt localStorage weg wie "normal" bei der Schriftgröße', () => {
+		session.keyboardLayout = 'qwertz';
+		expect(localStorage.getItem('prosit-session-keyboard-layout')).toBe('qwertz');
+
+		session.keyboardLayout = 'alphabet';
+		expect(localStorage.getItem('prosit-session-keyboard-layout')).toBeNull();
+	});
+
+	it('abmelden() setzt alle fünf persönlichen Einstellungen zurück, damit nicht kurzzeitig der Stand der VORIGEN Person stehen bleibt', () => {
 		session.fontScale = 'sehr-gross';
 		session.confirmBeforePayment = true;
 		session.tableEntryMode = 'nummer';
 		session.productPickerMode = 'suche';
+		session.keyboardLayout = 'qwertz';
 
 		session.abmelden();
 
@@ -75,6 +85,7 @@ describe('Session: persönliche Einstellungen', () => {
 		expect(session.confirmBeforePayment).toBeNull();
 		expect(session.tableEntryMode).toBeNull();
 		expect(session.productPickerMode).toBeNull();
+		expect(session.keyboardLayout).toBe('alphabet');
 		expect(document.documentElement.dataset.fontScale).toBeUndefined();
 	});
 });

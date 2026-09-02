@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { isLowStock, type Product } from '$lib/catalog.svelte';
 	import { ALPHABET, QWERTZ_ROWS, aktivePraefixe, segmente, vorkommendeBuchstaben, woerter } from '$lib/produktsuche';
+	import { session } from '$lib/session.svelte';
 
 	/**
 	 * Buchstaben-Schnellsuche für die Produktauswahl (Migration 0045, hands-on
@@ -45,7 +46,6 @@
 	);
 
 	let query = $state('');
-	let layout = $state<'alphabet' | 'qwertz'>('alphabet');
 
 	let aktiveBuchstaben = $derived(aktivePraefixe(woerterListen, query));
 
@@ -144,18 +144,12 @@
 		</button>
 	</div>
 
-	<!-- Gleitendes Kissen, dasselbe Muster wie Tischliste/Zahlenfeld (tables/+page.svelte) und Beides/Gesamt (station/[id]/+page.svelte). -->
-	<div class="layout-switch" role="tablist" aria-label="Tastatur-Anordnung">
-		<span class="layout-kissen" class:rechts={layout === 'qwertz'} aria-hidden="true"></span>
-		<button role="tab" aria-selected={layout === 'alphabet'} class:active={layout === 'alphabet'} onclick={() => (layout = 'alphabet')}>
-			Alphabet
-		</button>
-		<button role="tab" aria-selected={layout === 'qwertz'} class:active={layout === 'qwertz'} onclick={() => (layout = 'qwertz')}>
-			Tastatur
-		</button>
-	</div>
-
-	{#if layout === 'alphabet'}
+	<!-- Kein eigener Umschalter mehr hier (zog in die Einstellungen, hands-on
+	     gewünscht 2026-09-02: "Den Alphabet Tastatur slider in die
+	     Einstellungen verlagern" -- jede Wahl weniger direkt in der Suche
+	     macht sie auf einem iPhone kompakter). `session.keyboardLayout` kommt
+	     stattdessen direkt aus PreferencesSheet.svelte. -->
+	{#if session.keyboardLayout === 'alphabet'}
 		<div class="keys">
 			{#each alphabetKeys as buchstabe (buchstabe)}
 				<button class="key" disabled={!aktiveBuchstaben.has(buchstabe)} onclick={() => onLetter(buchstabe)}>{buchstabe}</button>
@@ -240,13 +234,34 @@
 	}
 
 	.dock {
+		/* Schiebt sich innerhalb einer flex-Spalten-Elternbox (Bedienung:
+		   `.list`) bis ganz nach unten durch, wenn die Trefferliste kürzer ist
+		   als die verfügbare Höhe -- sonst bliebe eine sichtbare Lücke zur
+		   Bedienleiste stehen (hands-on gemeldet, per iPhone-Screenshot:
+		   "Tische und Bestellungen bitte wieder ganz runter"). Wird die Liste
+		   länger, übernimmt unverändert `position: sticky` unten. In der Kasse
+		   (kein flex-Spalten-Elternteil, kein Bottom-Nav) bleibt das Attribut
+		   wirkungslos -- schadet dort aber auch nicht. */
+		margin-top: auto;
 		position: sticky;
+		/* Dieser Abstand ist als MINDESTABSTAND zu verstehen, den `sticky`
+		   IMMER einhält -- auch im Ruhezustand (kurze Liste, kein aktives
+		   Scrollen), nicht nur während des Klebens selbst. Für ein
+		   `position: fixed`-Sheet (LineEditor & Co.) ist das richtig: die
+		   Bedienleiste liegt dort als eigenes `fixed`-Element DARÜBER, das
+		   Sheet muss ihr ausweichen. Hier (Standalone-Modus) ist die
+		   Bedienleiste aber ein ganz normales Flex-Geschwister NACH
+		   `.scroll-region`, kein Overlay -- der Abstand wäre also reiner
+		   Leerraum, real genau als die gemeldete Lücke gefunden. */
 		bottom: var(--bottom-nav-total-height, calc(var(--tap-min) + var(--safe-bottom)));
 		background: var(--color-surface);
 		border-top: 1px solid var(--color-border);
 		box-shadow: 0 -4px 16px rgb(0 0 0 / 12%);
 		padding: var(--space-3) var(--space-4);
 		z-index: 1;
+	}
+	:global(html[data-standalone]) .dock {
+		bottom: 0;
 	}
 
 	.query-row {
@@ -296,47 +311,6 @@
 	.icon-btn:focus-visible {
 		outline: 2px solid var(--color-accent);
 		outline-offset: 2px;
-	}
-
-	.layout-switch {
-		position: relative;
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		padding: var(--space-1);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius);
-		background: var(--color-bg);
-		margin-bottom: var(--space-3);
-	}
-	.layout-kissen {
-		position: absolute;
-		top: var(--space-1);
-		bottom: var(--space-1);
-		left: var(--space-1);
-		width: calc(50% - var(--space-1));
-		border-radius: calc(var(--radius) - 2px);
-		background: var(--color-accent);
-		transition: transform 0.2s ease;
-	}
-	.layout-kissen.rechts {
-		transform: translateX(100%);
-	}
-	.layout-switch button {
-		position: relative;
-		z-index: 1;
-		min-height: 2.6rem;
-		border: none;
-		border-radius: calc(var(--radius) - 2px);
-		background: transparent;
-		color: var(--color-text-muted);
-		font: inherit;
-		font-weight: 700;
-		font-size: 0.85rem;
-		cursor: pointer;
-		transition: color 0.2s ease;
-	}
-	.layout-switch button.active {
-		color: var(--color-accent-contrast);
 	}
 
 	.keyboard {

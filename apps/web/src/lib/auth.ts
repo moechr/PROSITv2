@@ -40,6 +40,7 @@ export interface LoginResult {
 		confirmBeforePayment: boolean | null;
 		tableEntryMode: 'liste' | 'nummer' | null;
 		productPickerMode: 'kacheln' | 'suche' | null;
+		keyboardLayout: 'alphabet' | 'qwertz';
 	};
 }
 
@@ -76,6 +77,7 @@ export interface StaffPreferences {
 	confirmBeforePayment: boolean | null;
 	tableEntryMode: 'liste' | 'nummer' | null;
 	productPickerMode: 'kacheln' | 'suche' | null;
+	keyboardLayout: 'alphabet' | 'qwertz';
 }
 
 /**
@@ -100,9 +102,9 @@ export async function saveStaffPreferences(werte: StaffPreferences): Promise<voi
 }
 
 /**
- * Persistiert die aktuell gültigen vier Werte direkt aus `session` --
- * derselbe Aufruf, den PreferencesSheet.svelte NACH jeder Änderung dort
- * auslöst, jetzt auch für den Produktauswahl-Umschalter im Kopf von
+ * Persistiert die aktuell gültigen Werte direkt aus `session` -- derselbe
+ * Aufruf, den PreferencesSheet.svelte NACH jeder Änderung dort auslöst,
+ * jetzt auch für den Produktauswahl-Umschalter im Kopf von
  * `tables/[id]/+page.svelte` und `kasse/+page.svelte` (Migration 0045,
  * hands-on gewünscht 2026-09-02) -- an drei Stellen sonst wortgleich
  * dupliziert.
@@ -112,7 +114,8 @@ export function persistStaffPreferences(): void {
 		fontScale: session.fontScale,
 		confirmBeforePayment: session.confirmBeforePayment,
 		tableEntryMode: session.tableEntryMode,
-		productPickerMode: session.productPickerMode
+		productPickerMode: session.productPickerMode,
+		keyboardLayout: session.keyboardLayout
 	}).catch(() => {
 		// Offline -- die lokale Wahl gilt trotzdem sofort, siehe Kommentar oben bei saveStaffPreferences().
 	});
