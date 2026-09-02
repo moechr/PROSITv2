@@ -112,8 +112,25 @@
 		background: var(--color-warn);
 	}
 
+	/* Schnelles Pulsieren nur bei "eindeutig weg" (hands-on gewünscht,
+	   2026-09-03: "Wenn offline, kann der rote Punkt dann auch schnell
+	   pulsieren?") -- Grün/Orange bleiben ruhig, das ist kein Alarmzustand.
+	   `prefers-reduced-motion` ist bereits global in tokens.css abgedeckt
+	   (Animationen dort komplett deaktiviert), hier keine eigene Ausnahme
+	   nötig. */
 	.status-notch.gestoert {
 		background: var(--color-crit);
+		animation: notch-pulse 0.8s ease-in-out infinite;
+	}
+
+	@keyframes notch-pulse {
+		0%,
+		100% {
+			opacity: 1;
+		}
+		50% {
+			opacity: 0.35;
+		}
 	}
 
 	/* Farbe allein ist im Sonnenlicht am Zelt nicht immer verlässlich zu

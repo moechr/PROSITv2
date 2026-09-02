@@ -40,10 +40,17 @@ function ladeProductPickerMode(): ProductPickerMode | null {
 	return wert === 'kacheln' || wert === 'suche' ? wert : null;
 }
 
-/** Kein event-weites Gegenstück (wie fontScale), deshalb NOT NULL mit Standardwert statt einer Übersteuerung. */
+/**
+ * Kein event-weites Gegenstück (wie fontScale), deshalb NOT NULL mit
+ * Standardwert statt einer Übersteuerung. Standard ist "qwertz" (hands-on
+ * gewünscht, 2026-09-03: "Quertz soll default sein", Migration 0047 zieht
+ * denselben Standard serverseitig für neue/bisher unberührte Personen nach)
+ * -- "alphabet" ist die abweichende Wahl und wird deshalb hier wie unten
+ * (speichere) explizit gespeichert, nicht der Standard.
+ */
 function ladeKeyboardLayout(): KeyboardLayout {
 	const wert = lade(KEYBOARD_LAYOUT_KEY);
-	return wert === 'qwertz' ? wert : 'alphabet';
+	return wert === 'alphabet' ? wert : 'qwertz';
 }
 
 /**
@@ -224,7 +231,7 @@ class Session {
 
 	set keyboardLayout(wert: KeyboardLayout) {
 		this._keyboardLayout = wert;
-		speichere(KEYBOARD_LAYOUT_KEY, wert === 'alphabet' ? null : wert);
+		speichere(KEYBOARD_LAYOUT_KEY, wert === 'qwertz' ? null : wert);
 	}
 
 	/**
@@ -251,7 +258,7 @@ class Session {
 		this.confirmBeforePayment = null;
 		this.tableEntryMode = null;
 		this.productPickerMode = null;
-		this.keyboardLayout = 'alphabet';
+		this.keyboardLayout = 'qwertz';
 	}
 }
 

@@ -158,7 +158,9 @@ describe.skipIf(!process.env.DATABASE_URL)('Auto-Provisionierung', () => {
 		expect(autoLogin.confirmBeforePayment).toBeNull();
 		expect(autoLogin.tableEntryMode).toBeNull();
 		expect(autoLogin.productPickerMode).toBeNull();
-		expect(autoLogin.keyboardLayout).toBe('alphabet');
+		// Standard seit Migration 0047 (hands-on gewünscht, 2026-09-03:
+		// "Quertz soll default sein"), nicht mehr 'alphabet'.
+		expect(autoLogin.keyboardLayout).toBe('qwertz');
 
 		// Und das Token trägt wirklich, gegen eine echte geschützte Route.
 		const zugriff = await app.inject({

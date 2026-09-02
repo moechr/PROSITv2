@@ -287,6 +287,20 @@
 		box-shadow: 0 -4px 16px rgb(0 0 0 / 12%);
 		padding: var(--space-3) var(--space-4);
 		z-index: 1;
+		/* Hands-on gemeldet per iPhone-Screenshot (2026-09-03): "Die Liste der
+		   Gerichte blitzt noch unterhalb der Tastatur durch." Geometrisch stimmt
+		   die Andockung (per Playwright nachgemessen: `.dock`s Oberkante liegt
+		   exakt auf der Unterkante der letzten Trefferzeile, kein Spalt, keine
+		   Überlappung) -- das spricht für einen bekannten WebKit-Effekt beim
+		   Touch-Scrollen: ein `position: sticky`-Element ohne eigene
+		   Compositing-Ebene hinkt dem Scroll-Thread für ein bis zwei Frames
+		   hinterher, in dieser Lücke blitzt kurz der eigentlich schon
+		   überdeckte Inhalt durch. `translateZ(0)` erzwingt eine eigene
+		   Hardware-Ebene, die der Scroll-Kompositor direkt mitführt, ohne
+		   Hauptthread-Repaint. Nur auf einem echten Gerät beim Scrollen
+		   beobachtbar, nicht per Playwright (kein echtes Momentum-Scrolling) --
+		   siehe bedienung-scrollbereich.spec.ts für dieselbe Einschränkung. */
+		transform: translateZ(0);
 	}
 	:global(html[data-standalone]) .dock {
 		bottom: 0;

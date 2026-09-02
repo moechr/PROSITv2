@@ -86,7 +86,9 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 			confirmBeforePayment: null,
 			tableEntryMode: null,
 			productPickerMode: null,
-			keyboardLayout: 'alphabet'
+			// Standard seit Migration 0047 (hands-on gewünscht, 2026-09-03:
+			// "Quertz soll default sein"), nicht mehr 'alphabet'.
+			keyboardLayout: 'qwertz'
 		});
 	});
 
