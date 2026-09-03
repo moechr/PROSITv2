@@ -658,11 +658,16 @@
 {/if}
 
 <style>
+	/* z-index 46/47 statt der bisherigen 40/41 -- sonst läge dieses
+	   bildschirmfüllende Sheet unsichtbar hinter `.sticky-head` in
+	   tables/[id]/+page.svelte (z-index 45 seit dem 2026-09-02er
+	   Warenkorb-Fix). Gleicher Fund/gleiche Lösung wie in MixSheet.svelte,
+	   dort ausführlicher begründet. */
 	.backdrop {
 		position: fixed;
 		inset: 0;
 		background: rgb(0 0 0 / 40%);
-		z-index: 40;
+		z-index: 46;
 	}
 
 	/* Bildschirmfüllend statt eines unten hängenden Sheets (hands-on gemeldet,
@@ -679,7 +684,7 @@
 		display: flex;
 		flex-direction: column;
 		background: var(--color-surface);
-		z-index: 41;
+		z-index: 47;
 	}
 
 	.dialog-header {

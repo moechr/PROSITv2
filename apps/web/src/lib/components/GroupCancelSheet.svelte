@@ -103,11 +103,18 @@
 </div>
 
 <style>
+	/* z-index 46/47 statt der bisherigen 40/41 -- sonst läge dieses Sheet bei
+	   genügend Inhalt unsichtbar hinter `.sticky-head` in
+	   tables/[id]/+page.svelte (z-index 45 seit dem 2026-09-02er
+	   Warenkorb-Fix; wird auch aus "Meine Bestellungen" heraus geöffnet,
+	   dort ist die Kopfzeile bei z-index 5 geblieben -- schadet dort also
+	   nicht). Gleicher Fund/gleiche Lösung wie in MixSheet.svelte, dort
+	   ausführlicher begründet. */
 	.backdrop {
 		position: fixed;
 		inset: 0;
 		background: rgb(0 0 0 / 40%);
-		z-index: 40;
+		z-index: 46;
 	}
 
 	.sheet {
@@ -121,7 +128,7 @@
 		padding: var(--space-5) var(--space-4);
 		padding-bottom: calc(var(--space-5) + var(--safe-bottom));
 		box-shadow: 0 -4px 20px rgb(0 0 0 / 15%);
-		z-index: 41;
+		z-index: 47;
 	}
 
 	h2 {

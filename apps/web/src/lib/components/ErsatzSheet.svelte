@@ -105,11 +105,16 @@
 </section>
 
 <style>
+	/* z-index 46/47 statt der bisherigen 40/41 -- sonst läge dieses Sheet bei
+	   genügend Inhalt unsichtbar hinter `.sticky-head` in
+	   tables/[id]/+page.svelte (z-index 45 seit dem 2026-09-02er
+	   Warenkorb-Fix). Gleicher Fund/gleiche Lösung wie in MixSheet.svelte,
+	   dort ausführlicher begründet. */
 	.backdrop {
 		position: fixed;
 		inset: 0;
 		background: rgba(0, 0, 0, 0.45);
-		z-index: 40;
+		z-index: 46;
 	}
 
 	.sheet {
@@ -117,7 +122,7 @@
 		left: 0;
 		right: 0;
 		bottom: 0;
-		z-index: 41;
+		z-index: 47;
 		display: flex;
 		flex-direction: column;
 		max-height: 85vh;
