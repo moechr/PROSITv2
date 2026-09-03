@@ -131,9 +131,51 @@
 		     nur toter Platz im Menü. -->
 		<div class="field">
 			<span>Ansicht wechseln</span>
+			<!-- Je ein passendes Icon (hands-on gewünscht, 2026-09-03: "für die
+			     ansicht wechseln buttons noch icons ergänzen") -- Kaffeetasse für
+			     die Bedienung (Getränke/Speisen am Tisch), Glocke für die Ausgabe
+			     (klassisches "zur Abholung bereit"-Zeichen), Kreditkarte fürs
+			     Kassieren, Zahnrad für die Verwaltung. Bewusst NICHT dieselbe
+			     Zahnrad-Variante wie "Einstellungen" weiter unten (dort die
+			     Regler/Sliders-Form) -- sonst zwei Einträge im selben Menü mit
+			     kaum unterscheidbarem Symbol. -->
 			<div class="view-switch">
 				{#each views as view (view.href)}
-					<a href={view.href} class:active={isActiveView(view.href)} onclick={onClose}>{view.label}</a>
+					<a href={view.href} class:active={isActiveView(view.href)} onclick={onClose}>
+						{#if view.ansicht === 'bedienung'}
+							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<path d="M17 8h1a4 4 0 0 1 0 8h-1" />
+								<path d="M2 8h15v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8Z" />
+								<line x1="6" y1="1" x2="6" y2="4" />
+								<line x1="10" y1="1" x2="10" y2="4" />
+								<line x1="14" y1="1" x2="14" y2="4" />
+							</svg>
+						{:else if view.ansicht === 'station'}
+							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+								<path d="M13.73 21a2 2 0 0 1-3.46 0" />
+							</svg>
+						{:else if view.ansicht === 'kasse'}
+							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<rect x="2" y="5" width="20" height="14" rx="2" />
+								<line x1="2" y1="10" x2="22" y2="10" />
+							</svg>
+						{:else}
+							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<circle cx="12" cy="12" r="3" />
+								<circle cx="12" cy="12" r="7.5" />
+								<line x1="12" y1="1.5" x2="12" y2="4" />
+								<line x1="12" y1="20" x2="12" y2="22.5" />
+								<line x1="4.4" y1="4.4" x2="6.1" y2="6.1" />
+								<line x1="17.9" y1="17.9" x2="19.6" y2="19.6" />
+								<line x1="1.5" y1="12" x2="4" y2="12" />
+								<line x1="20" y1="12" x2="22.5" y2="12" />
+								<line x1="4.4" y1="19.6" x2="6.1" y2="17.9" />
+								<line x1="17.9" y1="6.1" x2="19.6" y2="4.4" />
+							</svg>
+						{/if}
+						{view.label}
+					</a>
 				{/each}
 			</div>
 		</div>
@@ -372,17 +414,27 @@
 		gap: var(--space-2);
 	}
 
+	/* Icon über Text statt nebeneinander (hands-on gewünscht, 2026-09-03:
+	   "für die ansicht wechseln buttons noch icons ergänzen") -- bei bis zu
+	   vier gleichzeitig sichtbaren, unterschiedlich langen Beschriftungen
+	   ("Bestellung"/"POS-Kasse"/"Verwaltung") wäre Icon+Text nebeneinander
+	   auf einem schmalen Gerät eng geworden, gestapelt bleibt jeder Knopf
+	   gleich breit. */
 	.view-switch a {
 		flex: 1;
-		min-height: var(--tap-min);
+		min-width: 0;
+		min-height: 3.6em;
+		padding: var(--space-1) var(--space-1);
 		display: flex;
+		flex-direction: column;
 		align-items: center;
 		justify-content: center;
+		gap: 0.3em;
 		border-radius: var(--radius-sm);
 		border: 1px solid var(--color-border);
 		background: var(--color-surface);
 		font-weight: 600;
-		font-size: 0.9rem;
+		font-size: 0.8rem;
 		color: var(--color-text-muted);
 		text-decoration: none;
 		text-align: center;
