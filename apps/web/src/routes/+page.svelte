@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
+	import { apiBase } from '$lib/api';
+	import { BUILD_KENNUNG } from '$lib/appUpdate';
 	import Button from '$lib/components/Button.svelte';
 	import ConnectionNotch from '$lib/components/ConnectionNotch.svelte';
 	import Loading from '$lib/components/Loading.svelte';
@@ -42,6 +44,18 @@
 	 * ausgestellt -- sonst käme niemand in eine frische Installation hinein,
 	 * um überhaupt Personal anzulegen.
 	 */
+	/**
+	 * Wie in PreferencesSheet.svelte begründet (Wortlaut dort): nur Host+Port,
+	 * robust gegen einen ungewöhnlichen `apiBase`-Wert.
+	 */
+	let serverAdresse = $derived.by(() => {
+		try {
+			return new URL(apiBase, window.location.origin).host;
+		} catch {
+			return apiBase;
+		}
+	});
+
 	type ViewOption = Ansicht;
 
 	const roleToView: Record<AdminStaff['role'], ViewOption> = {
@@ -366,6 +380,19 @@
 	<Button onclick={login} disabled={!canLogin || loggingIn}>
 		{loggingIn ? 'Wird angemeldet …' : 'Einloggen'}
 	</Button>
+
+	<!-- Klein am Fuß der Seite, dieselbe Kennung wie in den persönlichen
+	     Einstellungen (PreferencesSheet.svelte, "Stand dieser App") -- hands-on
+	     gewünscht, 2026-09-03: "in der login page noch klein irgendwo
+	     anzeigen, welcher build/server aktuell läuft. also dasselbe wie aus
+	     den einstellungen". Hier VOR jeder Anmeldung nützlich: welcher Stand/
+	     welcher Server läuft, lässt sich sonst erst nach dem Einloggen prüfen. -->
+	<p class="build">
+		{BUILD_KENNUNG}
+		<br />
+		<span class="build-label">Server:</span>
+		{serverAdresse}
+	</p>
 </div>
 
 <style>
@@ -405,6 +432,24 @@
 		color: var(--color-crit);
 		font-weight: 600;
 		margin: 0;
+	}
+
+	/* Gleiche Optik wie "Stand dieser App" in PreferencesSheet.svelte -- klein
+	   und dezent, aber lesbar/kopierbar (Fehlersuche am Gerät). */
+	.build {
+		margin: 0;
+		text-align: center;
+		font-family: ui-monospace, monospace;
+		font-size: 0.75rem;
+		line-height: 1.6;
+		color: var(--color-text-muted);
+		word-break: break-all;
+		user-select: text;
+	}
+
+	.build-label {
+		font-family: inherit;
+		opacity: 0.75;
 	}
 
 	.field {
