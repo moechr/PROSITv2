@@ -82,7 +82,8 @@ export const statusLabel: Record<LineStatus, string> = {
 	// dass an dieser Position noch niemand dran war.
 	offen: 'wartet auf Bearbeitung',
 	in_arbeit: 'wird zubereitet',
-	fertig: 'fertig – bitte abholen',
+	// Gekürzt von "fertig – bitte abholen" (hands-on gewünscht, 2026-09-03).
+	fertig: 'abgeschlossen',
 	serviert: 'serviert',
 	storniert: 'storniert'
 };
