@@ -624,20 +624,34 @@
 				<line x1="21" y1="21" x2="16.65" y2="16.65" />
 			</svg>
 		</button>
+		<!-- Icon wechselt bei geöffnetem Warenkorb zu ×, gleiches Muster wie
+		     der Status-Knopf daneben (statusExpanded oben) -- hands-on
+		     gewünscht, 2026-09-03: "wenn der warenkorb geöffnet wird, dann
+		     soll das icon sich auch anpassen". Badge verschwindet dabei
+		     ebenfalls (wie beim Status-Knopf): einmal geöffnet braucht es die
+		     Mengen-Erinnerung nicht mehr, der Warenkorb selbst zeigt sie. -->
 		<button
 			class="icon-toggle"
+			class:active={cartOpen}
 			class:pulse={cartPulse}
 			onclick={() => (cartOpen = !cartOpen)}
 			onanimationend={() => (cartPulse = false)}
-			aria-label="Warenkorb"
+			aria-expanded={cartOpen}
+			aria-label={cartOpen ? 'Warenkorb schließen' : 'Warenkorb'}
 		>
-			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-				<circle cx="9" cy="20" r="1.4" fill="currentColor" stroke="none" />
-				<circle cx="18" cy="20" r="1.4" fill="currentColor" stroke="none" />
-				<path d="M2 3h2l2.4 12.2a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.6L21 7H6" />
-			</svg>
-			{#if cartCount > 0}
-				<span class="badge">{cartCount}</span>
+			{#if cartOpen}
+				<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			{:else}
+				<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+					<circle cx="9" cy="20" r="1.4" fill="currentColor" stroke="none" />
+					<circle cx="18" cy="20" r="1.4" fill="currentColor" stroke="none" />
+					<path d="M2 3h2l2.4 12.2a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.6L21 7H6" />
+				</svg>
+				{#if cartCount > 0}
+					<span class="badge">{cartCount}</span>
+				{/if}
 			{/if}
 		</button>
 	</header>
