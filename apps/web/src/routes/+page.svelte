@@ -307,7 +307,15 @@
 </script>
 
 <div class="page">
-	<h1>PROSIT</h1>
+	<div class="brand">
+		<!-- Dasselbe Motiv wie das App-Icon (tools/generate-icons.mts, heller
+		     Maßkrug auf Grün) -- hands-on gewünscht, 2026-09-03: "am
+		     anmeldescreen das prosit logo noch neben PROSIT". Eigene, abgerundete
+		     Ecken hier (die PNG-Datei selbst ist eckig, gedacht fürs
+		     Homescreen-Icon, dort übernimmt das Betriebssystem die Maskierung). -->
+		<img src="/icon-192.png" alt="" width="40" height="40" class="logo" />
+		<h1>PROSIT</h1>
+	</div>
 	<p class="subtitle">Bestellsystem für Vereinsfeste</p>
 
 	<!-- Verbindungsstatus schon HIER, vor der Anmeldung (hands-on gewünscht,
@@ -407,6 +415,21 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
+	}
+
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+	}
+
+	.logo {
+		flex-shrink: 0;
+		border-radius: var(--radius);
+		/* Die Datei selbst hat keinen Alpha-Kanal (voll grün gefüllt, siehe
+		   generate-icons.mts) -- ohne Schatten verschwimmt die Kante sonst mit
+		   einem dunklen Hintergrund im Dark Mode. */
+		box-shadow: 0 0 0 1px rgb(0 0 0 / 12%);
 	}
 
 	h1 {
