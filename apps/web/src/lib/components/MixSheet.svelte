@@ -63,73 +63,101 @@
 </script>
 
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
-<div class="sheet scroll-shadows">
-	<h2>{product.name} zusammenstellen</h2>
+<!-- Nur die Zutatenliste scrollt, Titel oben und Zusatz/Bestätigen unten
+     docken fest an (hands-on gewünscht, 2026-09-03: "zB beim alkoholfreien
+     coktail sollen nur die zutaten gescrollt werden. den rest sticky oben
+     und unten andocken") -- vorher scrollte das ganze Sheet als ein Stück
+     (`.sheet` selbst mit `overflow-y:auto`), bei vielen Zutaten wanderten
+     Titel UND die Bestätigen/Abbrechen-Knöpfe mit aus dem Bild. Jetzt trägt
+     `.sheet` nur noch die Flex-Aufteilung, `.sheet-scroll` (bzw. die
+     Zutatenliste darin) allein das Scrollen -- `.scroll-shadows` zieht
+     deshalb mit dorthin, sonst griffe der Verlaufs-Trick ins Leere (die
+     Klasse braucht denselben Element, das auch tatsächlich scrollt). -->
+<div class="sheet">
+	<div class="sheet-head">
+		<h2>{product.name} zusammenstellen</h2>
+		{#if choices.length > 0}
+			<p class="hint">Zutaten antippen. Mehrfach tippen für doppelt.</p>
+		{/if}
+	</div>
 
-	{#if choices.length === 0}
-		<!-- Kann nur passieren, wenn in der Verwaltung noch keine Zutaten
-		     hinterlegt sind. Ehrlich sagen, statt ein leeres Sheet zu zeigen. -->
-		<p class="hint">
-			Für dieses Getränk sind noch keine Zutaten hinterlegt -- das geht in der Verwaltung unter
-			Speisekarte.
-		</p>
-	{:else}
-		<p class="hint">Zutaten antippen. Mehrfach tippen für doppelt.</p>
-		<ul class="choices">
-			{#each choices as choice (choice.id)}
-				{@const menge = mengen[choice.id] ?? 0}
-				<li class:gewaehlt={menge > 0} class:ausverkauft={!choice.available}>
-					<button class="choice-main" onclick={() => schritt(choice, 1)} disabled={!choice.available}>
-						<span class="choice-name">{choice.name}</span>
-						{#if !choice.available}
-							<span class="tag">aus</span>
-						{:else if choice.stock !== null && choice.stock <= 3}
-							<!-- Gleiche Schwelle wie die Kachel-Warnung in der Bestellliste
-							     (LOW_STOCK_THRESHOLD) -- knapp ist knapp, egal wo. -->
-							<span class="tag knapp">noch {choice.stock}</span>
+	<div class="sheet-scroll scroll-shadows">
+		{#if choices.length === 0}
+			<!-- Kann nur passieren, wenn in der Verwaltung noch keine Zutaten
+			     hinterlegt sind. Ehrlich sagen, statt ein leeres Sheet zu zeigen. -->
+			<p class="hint">
+				Für dieses Getränk sind noch keine Zutaten hinterlegt -- das geht in der Verwaltung unter
+				Speisekarte.
+			</p>
+		{:else}
+			<ul class="choices">
+				{#each choices as choice (choice.id)}
+					{@const menge = mengen[choice.id] ?? 0}
+					<li class:gewaehlt={menge > 0} class:ausverkauft={!choice.available}>
+						<button class="choice-main" onclick={() => schritt(choice, 1)} disabled={!choice.available}>
+							<span class="choice-name">{choice.name}</span>
+							{#if !choice.available}
+								<span class="tag">aus</span>
+							{:else if choice.stock !== null && choice.stock <= 3}
+								<!-- Gleiche Schwelle wie die Kachel-Warnung in der Bestellliste
+								     (LOW_STOCK_THRESHOLD) -- knapp ist knapp, egal wo. -->
+								<span class="tag knapp">noch {choice.stock}</span>
+							{/if}
+						</button>
+						{#if menge > 0}
+							<span class="menge">
+								<button class="step" onclick={() => schritt(choice, -1)} aria-label="{choice.name} weniger">−</button>
+								<span class="menge-zahl">{menge}×</span>
+							</span>
 						{/if}
-					</button>
-					{#if menge > 0}
-						<span class="menge">
-							<button class="step" onclick={() => schritt(choice, -1)} aria-label="{choice.name} weniger">−</button>
-							<span class="menge-zahl">{menge}×</span>
-						</span>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-	{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</div>
 
-	<label class="field">
-		<span>Zusatz (frei)</span>
-		<input bind:value={note} placeholder="z. B. wenig Eis, extra Limette" />
-	</label>
-	{#if noteMemory.recentFor(product.id).length > 0}
-		<div class="suggestions">
-			{#each noteMemory.recentFor(product.id) as vorschlag (vorschlag)}
-				<button class="suggestion" onclick={() => (note = vorschlag)}>{vorschlag}</button>
-			{/each}
-		</div>
-	{/if}
+	<div class="sheet-foot">
+		<label class="field">
+			<span>Zusatz (frei)</span>
+			<input bind:value={note} placeholder="z. B. wenig Eis, extra Limette" />
+		</label>
+		{#if noteMemory.recentFor(product.id).length > 0}
+			<div class="suggestions">
+				{#each noteMemory.recentFor(product.id) as vorschlag (vorschlag)}
+					<button class="suggestion" onclick={() => (note = vorschlag)}>{vorschlag}</button>
+				{/each}
+			</div>
+		{/if}
 
-	{#if gewaehlt.length > 0}
-		<p class="zusammenfassung">
-			{gewaehlt.map((g) => (g.qty > 1 ? g.qty + '× ' : '') + g.name).join(', ')}
-		</p>
-	{/if}
+		{#if gewaehlt.length > 0}
+			<p class="zusammenfassung">
+				{gewaehlt.map((g) => (g.qty > 1 ? g.qty + '× ' : '') + g.name).join(', ')}
+			</p>
+		{/if}
 
-	<button class="primary" onclick={bestaetigen} disabled={!darfBestaetigen}>
-		In den Warenkorb · {product.price.toFixed(2)} €
-	</button>
-	<button class="close" onclick={onClose}>Abbrechen</button>
+		<button class="primary" onclick={bestaetigen} disabled={!darfBestaetigen}>
+			In den Warenkorb · {product.price.toFixed(2)} €
+		</button>
+		<button class="close" onclick={onClose}>Abbrechen</button>
+	</div>
 </div>
 
 <style>
+	/* z-index 46/47 statt der bisherigen 40/41 (hands-on gemeldet 2026-09-03,
+	   beim Nachmessen des neuen Kopf/Fuß-Andockens real gefunden: die Kopfzeile
+	   "... zusammenstellen" lag unsichtbar HINTER `.sticky-head` in
+	   tables/[id]/+page.svelte, das seit dem 2026-09-02er Fix -- Warenkorb-
+	   Knopf bei offenem Warenkorb klickbar halten -- auf z-index 45 sitzt.
+	   Dieses Sheet (wie LineEditor/PaymentDialog/ErsatzSheet/ServerLineEditor/
+	   GroupCancelSheet, dieselbe Ursache, gleich behoben) ist ein echter
+	   Vollbild-Dialog, der die Kopfzeile bewusst überdecken soll -- anders als
+	   der Warenkorb, der absichtlich UNTER der Kopfzeile bleibt, damit deren
+	   eigener Umschalt-Knopf ihn wieder schließen kann. */
 	.backdrop {
 		position: fixed;
 		inset: 0;
 		background: rgb(0 0 0 / 40%);
-		z-index: 40;
+		z-index: 46;
 	}
 
 	.sheet {
@@ -138,13 +166,35 @@
 		right: 0;
 		bottom: 0;
 		max-height: 85vh;
-		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+		/* Trägt jetzt selbst den Hintergrund -- vorher kam er allein von
+		   `.scroll-shadows` (dessen Hintergrund-Regel), das saß bisher direkt
+		   auf `.sheet`. Jetzt sitzt `.scroll-shadows` nur noch auf
+		   `.sheet-scroll`, Kopf/Fuß brauchen ihre eigene, deckende Fläche. */
+		background: var(--color-surface);
 		border-radius: var(--radius) var(--radius) 0 0;
-		padding: var(--space-5) var(--space-4);
+		box-shadow: 0 -4px 20px rgb(0 0 0 / 15%);
+		z-index: 47;
+	}
+
+	.sheet-head {
+		flex-shrink: 0;
+		padding: var(--space-5) var(--space-4) 0;
+	}
+
+	.sheet-scroll {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		padding: 0 var(--space-4);
+	}
+
+	.sheet-foot {
+		flex-shrink: 0;
+		padding: var(--space-3) var(--space-4) 0;
 		/* Wie alle Sheets: nicht hinter dem Home-Indicator enden. */
 		padding-bottom: calc(var(--space-5) + var(--safe-bottom));
-		box-shadow: 0 -4px 20px rgb(0 0 0 / 15%);
-		z-index: 41;
 	}
 
 	h2 {
@@ -160,7 +210,7 @@
 
 	.choices {
 		list-style: none;
-		margin: 0 0 var(--space-4);
+		margin: 0 0 var(--space-2);
 		padding: 0;
 		display: flex;
 		flex-direction: column;
