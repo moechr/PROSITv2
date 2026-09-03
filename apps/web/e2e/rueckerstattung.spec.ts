@@ -75,7 +75,7 @@ test('Meine Bestellungen führt die offene Rückgabe mit Betrag und lässt sie a
 	await page.waitForURL('**/tables');
 	// Kein Bottom-Nav mehr -- der neue Kopf-Knopf auf der Tischliste (siehe
 	// tables/+page.svelte).
-	await page.getByRole('button', { name: 'Bestellungen', exact: true }).click();
+	await page.getByRole('button', { name: 'Meine Bestellungen', exact: true }).click();
 	await page.waitForURL(/\/my-orders/);
 
 	const kasten = page.locator('.refunds');

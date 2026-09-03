@@ -141,13 +141,20 @@
 		     Tischliste aus gibt es keinen geöffneten Tisch mit einem eigenen
 		     Status-Knopf, deshalb hier ein eigener Kopf-Knopf. Dieselben vier
 		     Warnzähler wie am Status-Knopf in tables/[id]/+page.svelte. -->
-		<button class="bestellungen-btn" onclick={() => goto('/my-orders')} aria-label="Bestellungen">
+		<!-- "Meine" ergänzt statt nur "Bestellungen" (hands-on gemeldet,
+		     2026-09-03: "der bestellungen button in der tischansicht
+		     entspricht ja 'meinen bestellungen'. dies noch textuell im button
+		     und im menü ergänzen, dass das klar ist") -- sonst liest sich das
+		     wie ein tischübergreifender Überblick über ALLE Bestellungen,
+		     dabei zeigt die Zielseite nur die eigene Schicht (siehe
+		     my-orders/+page.svelte, dort dieselbe Ergänzung). -->
+		<button class="bestellungen-btn" onclick={() => goto('/my-orders')} aria-label="Meine Bestellungen">
 			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<rect x="5" y="4" width="14" height="17" rx="2" />
 				<path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1Z" />
 				<path d="M9 12l2 2 4-4" />
 			</svg>
-			<span>Bestellungen</span>
+			<span>Meine Bestellungen</span>
 			{#if irgendeinIcon}
 				<span class="status-icons">
 					{#if waitingCount > 0}
@@ -346,6 +353,14 @@
 		text-overflow: ellipsis;
 	}
 
+	/* "Meine" ergänzt (hands-on gemeldet, 2026-09-03: "der bestellungen
+	   button ... entspricht ja 'meinen bestellungen' ... im button ...
+	   ergänzen") -- der längere Text hätte sonst den Tischnamen daneben
+	   verdrängt (h1 hat schon eine Ellipsis-Notbremse, aber "Tische" lief auf
+	   einem iPhone SE bereits auf "Ti…" zusammen, real per Screenshot
+	   gefunden). Text bricht deshalb jetzt in zwei Zeilen ("Meine" /
+	   "Bestellungen") statt in der Breite zu wachsen, `max-width` erzwingt
+	   den Umbruch zuverlässig statt auf zufälliges Wrapping zu hoffen. */
 	.bestellungen-btn {
 		position: relative;
 		flex-shrink: 0;
@@ -353,15 +368,22 @@
 		align-items: center;
 		gap: var(--space-1);
 		min-height: var(--tap-min);
-		padding: 0 var(--space-3);
+		max-width: 8rem;
+		padding: 0 var(--space-2);
 		border-radius: var(--radius);
 		border: 1px solid var(--color-border);
 		background: var(--color-surface);
 		color: var(--color-text);
 		font: inherit;
 		font-weight: 600;
-		font-size: 0.9rem;
+		font-size: 0.8rem;
+		line-height: 1.2;
+		text-align: left;
 		cursor: pointer;
+	}
+
+	.bestellungen-btn span {
+		white-space: normal;
 	}
 
 	/* Tischübergreifende Warnzähler -- gleiche Bausteine wie am Status-Knopf

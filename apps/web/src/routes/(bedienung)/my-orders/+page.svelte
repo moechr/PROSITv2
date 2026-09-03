@@ -279,9 +279,16 @@
 <div class="sticky-head">
 <header class="topbar">
 	<AppMenuButton />
-	<!-- Gekürzt von "Meine Bestellungen" (hands-on gewünscht, 2026-08-29,
-	     siehe Kommentar am Bottom-Nav-Knopf in +layout.svelte). -->
-	<h1>Bestellungen</h1>
+	<!-- War 2026-08-29 zu "Bestellungen" gekürzt (Platzgrund: der frühere
+	     Bottom-Nav-Knopf war schmal) -- das Bottom-Nav ist seit 2026-09-02
+	     komplett weg, der Platzgrund gilt hier auf der eigentlichen Seite
+	     ohnehin nicht mehr. "Meine" zurückgeholt (hands-on gemeldet,
+	     2026-09-03: "der bestellungen button in der tischansicht entspricht
+	     ja 'meinen bestellungen' ... im button und im menü ergänzen, dass das
+	     klar ist") -- sonst klingt es nach einem tischübergreifenden
+	     Überblick über ALLE Bestellungen, dabei zeigt diese Seite nur die
+	     eigene Schicht. -->
+	<h1>Meine Bestellungen</h1>
 	<!-- Zurück zur Tischliste (hands-on gewünscht 2026-09-02: das Bottom-Nav
 	     -- bisher der einzige Weg von hier zurück -- fiel komplett weg, siehe
 	     (bedienung)/+layout.svelte). Gleiches SVG/Muster wie der

@@ -99,7 +99,7 @@ test('Startbildschirm: Sheets sitzen am unteren Bildschirmrand auf (kein Bottom-
 test('Startbildschirm: auch Bestellungen hat einen festen Kopf und eine eigene Scroll-Box', async ({ page }) => {
 	await anmelden(page, true);
 	// Kein Bottom-Nav-Link mehr -- der neue Kopf-Knopf auf der Tischliste.
-	await page.getByRole('button', { name: 'Bestellungen', exact: true }).click();
+	await page.getByRole('button', { name: 'Meine Bestellungen', exact: true }).click();
 	await page.waitForURL('**/my-orders');
 
 	const region = page.locator('.scroll-region');
@@ -153,7 +153,7 @@ test('Browser-Tab: das Dokument scrollt weiterhin (sonst klappt Safari seine Lei
 
 	// Hin und zurück über die neuen Wege (kein Bottom-Nav mehr): Kopf-Knopf
 	// "Bestellungen" auf der Tischliste, Zurück-Pfeil auf `/my-orders`.
-	await page.getByRole('button', { name: 'Bestellungen', exact: true }).click();
+	await page.getByRole('button', { name: 'Meine Bestellungen', exact: true }).click();
 	await page.waitForURL('**/my-orders');
 	await page.getByRole('button', { name: 'Zurück zu den Tischen' }).click();
 	await page.waitForURL('**/tables');
