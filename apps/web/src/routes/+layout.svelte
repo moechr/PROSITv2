@@ -4,10 +4,12 @@
 	import { meldeAnsichtswechsel } from '$lib/sse';
 	import '$lib/styles/tokens.css';
 	import ConnectionBanner from '$lib/components/ConnectionBanner.svelte';
+	import HaBanner from '$lib/components/HaBanner.svelte';
 	import BroadcastToast from '$lib/components/BroadcastToast.svelte';
 	import { broadcast } from '$lib/broadcast.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
+	import { haStatus } from '$lib/haStatus.svelte';
 	import { session } from '$lib/session.svelte';
 	import { theme } from '$lib/theme.svelte';
 	import { festgefahrenesUpdateHeilen, starteUpdateWache, updateVersuchMerken } from '$lib/appUpdate';
@@ -74,6 +76,10 @@
 
 		connectionStatus.init();
 		catalog.init();
+		// Redundanz-Lage des Verbunds (Ebene 10) -- siehe haStatus.svelte.ts:
+		// meldet, wenn nach einem Failover die Reserve fehlt. Auf einem
+		// Einzelserver (Demo, Werkbank) bleibt das dauerhaft still.
+		haStatus.init();
 
 		// App-weit wie catalog/connectionStatus oben (Ebene 11, Backlog:
 		// Broadcast-Chat/Inbox) -- der ungelesen-Badge auf dem Menü-Icon soll
@@ -157,6 +163,10 @@
 	afterNavigate(() => meldeAnsichtswechsel());
 </script>
 
+<!-- Über dem Verbindungs-Streifen: Der hier meldet einen Zustand, der NICHT
+     von selbst weggeht und jemanden erfordert -- der darunter einen, der sich
+     meist von selbst erledigt. -->
+<HaBanner />
 <ConnectionBanner />
 <BroadcastToast />
 {@render children()}

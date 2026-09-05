@@ -4,6 +4,7 @@ import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyBaseLogger } from 'fastify';
 import pino from 'pino';
 import { fileLogStream } from './logging/fileLog.js';
+import { haStatus } from './haStatus.js';
 import { registerAuthHook } from './auth/requireAuth.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerAuthRoutes } from './routes/auth.js';
@@ -165,12 +166,23 @@ export async function buildApp() {
 	 * Zahlen, keine Konfiguration. Deshalb bleibt die Route ohne Anmeldung.
 	 */
 	const gestartetAm = Date.now();
-	app.get('/health', async () => ({
-		ok: true,
-		standby: process.env.PROSIT_STANDBY === 'true',
-		gestartetAm,
-		gitSha: process.env.GIT_SHA || null
-	}));
+	app.get('/health', async () => {
+		// `lage` kommt aus dem, was die Datenbank gerade TUT (siehe
+		// haStatus.ts) -- `standby` weiter aus der Umgebungsvariable, weil
+		// beide Auskünfte bewusst unterschiedliche Fragen beantworten:
+		// "wofür ist dieser Knoten vorgesehen" gegen "was ist er gerade
+		// wirklich". Gehen die auseinander, ist genau das die Störung, die
+		// am 2026-09-05 stundenlang unbemerkt blieb.
+		const { lage, standbys } = await haStatus();
+		return {
+			ok: true,
+			standby: process.env.PROSIT_STANDBY === 'true',
+			lage,
+			standbys,
+			gestartetAm,
+			gitSha: process.env.GIT_SHA || null
+		};
+	});
 
 	// VOR allen Routen: sperrt standardmäßig alles Schreibende, Ausnahmen
 	// stehen ausdrücklich in auth/requireAuth.ts. Damit ist eine künftig

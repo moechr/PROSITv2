@@ -85,6 +85,12 @@ services:
       # infra/.env.ha, nicht mehr fest "A ist immer aktiv". Default `false`
       # passt zum Erstaufbau.
       PROSIT_STANDBY: ${HA_A_STANDBY:-false}
+      # Nur HIER gesetzt, nie in den Einzelserver-Compose-Dateien: Erst damit
+      # meldet /health eine Redundanz-Lage, und erst damit warnen die Geräte,
+      # wenn die Reserve fehlt (siehe apps/server/src/haStatus.ts). Auf einem
+      # Einzelserver wäre "Ersatzserver fehlt" dauerhaft wahr und dauerhaft
+      # sinnlos -- und würde den Hinweis dort entwerten, wo er zählt.
+      PROSIT_HA: 'true'
       # Automatische Datensicherung (Ebene 11, siehe
       # apps/server/src/backup/scheduledBackup.ts). Ohne BACKUP_DIR passiert
       # nichts -- der Pfad zeigt hier auf ein gemountetes Verzeichnis des
@@ -247,6 +253,8 @@ services:
       # einzelner Variablen -- das ist `docker compose run`. Beim ersten
       # Durchlauf der Failover-Übung genau so aufgelaufen.)
       PROSIT_STANDBY: ${HA_B_STANDBY:-true}
+      # Siehe server-a -- die Kennzeichnung gilt für beide Knoten gleichermaßen.
+      PROSIT_HA: 'true'
       # Ohne BACKUP_DIR bleibt scheduledBackup.ts aus (siehe server-a oben) --
       # als Standby ohnehin gewollt ("läuft nur auf dem aktiven Knoten",
       # siehe apps/server/src/index.ts), NACH einem Failover ist B aber
