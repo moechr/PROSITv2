@@ -130,7 +130,31 @@ BACKUP)
 	# menschliche Entscheidung (ha-rebuild-standby.sh) -- kein Automatismus
 	# um drei Uhr nachts.
 	# ---------------------------------------------------------------------
-	if [ -n "$PEER_SUFFIX" ] && [ -n "${HA_PEER_HOST:-}" ]; then
+	#
+	# ZWEI Sicherungen dagegen, dass sich der FALSCHE Knoten stilllegt
+	# (beim ersten Praxistest sofort passiert -- beide Knoten schalteten
+	# sich gegenseitig ab):
+	#
+	# a) Schonfrist und Wiederholungsprüfung statt Sofortentscheidung. Beim
+	#    Neustart von keepalived durchläuft auch ein völlig gesunder MASTER
+	#    kurz den BACKUP-Zustand. Wer in diesem Sekundenfenster zuschlägt,
+	#    legt den legitimen Primary still.
+	#
+	# b) Es zählt die TATSÄCHLICHE VIP, nicht der gemeldete VRRP-Zustand.
+	#    "Ich bin BACKUP" ist eine Momentaufnahme; "die VIP liegt nicht auf
+	#    meiner Netzwerkkarte" ist eine Tatsache. Hält dieser Knoten die VIP
+	#    nach der Schonfrist wieder/immer noch, ist er der bedienende -- dann
+	#    wird hier nichts stillgelegt.
+	#
+	# Im Hintergrund, damit keepalived nicht auf die Schonfrist wartet: Ein
+	# blockierendes Notify-Skript verzögert alle weiteren Zustandswechsel.
+	if [ -n "$PEER_SUFFIX" ] && [ -n "${HA_PEER_HOST:-}" ] && [ -n "${HA_VIP:-}" ]; then
+		(
+		sleep "${HA_FENCE_GRACE_S:-20}"
+		if ip -o -4 addr show 2>/dev/null | grep -q "[[:space:]]${HA_VIP}/"; then
+			log 'Selbstprüfung: Halte die VIP inzwischen (wieder) selbst -- war nur ein Durchgangszustand. Keine Aktion.'
+			exit 0
+		fi
 		cd "$REPO_DIR"
 		dc() { docker compose -f infra/docker-compose.ha.yml --env-file infra/.env.ha "$@"; }
 		SELBST=$(dc exec -T "postgres-$HA_LOCAL_SUFFIX" psql -U prosit -d prosit -tAc 'select pg_is_in_recovery();' 2>/dev/null | tr -d '\r' || echo '?')
@@ -160,6 +184,7 @@ BACKUP)
 				;;
 			esac
 		fi
+		) &
 	fi
 	;;
 FAULT)
