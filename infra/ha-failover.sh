@@ -14,8 +14,11 @@
 # während des Failovers ununterbrochen weiter, nur Kassieren und frische
 # Zahlen pausieren für die paar Minuten.
 #
-# Kommt später keepalived dazu (sobald echte zweite Hardware existiert), ruft
-# es genau dieses Skript auf -- an der Reihenfolge unten ändert sich nichts.
+# Kommt keepalived dazu (Ebene 10, seit echte zweite Hardware existiert, siehe
+# infra/ha-vrrp-setup.sh), ruft dessen notify-Skript GENAU DIESES Skript auf,
+# ausgelöst durch die VRRP-Wahl -- an der Reihenfolge unten ändert sich nichts,
+# nur WER es aufruft (ein Mensch oder keepalived) und WIE Schritt 1 den alten
+# Primary erreicht (siehe HA_PEER_HOST unten).
 #
 # `set -e`: bei jedem Fehlschlag sofort abbrechen. Ein halb durchgeführter
 # Failover ist schlimmer als gar keiner.
@@ -35,8 +38,59 @@ log 'Schritt 1/5: alten Primary (Knoten A) stilllegen'
 # nachweislich gestoppt wurde, bevor der andere überhaupt einer wird. Die
 # Reihenfolge (erst App/Proxy, dann Postgres) sorgt dafür, dass keine
 # angefangene Anfrage mehr auf eine wegbrechende Datenbank trifft.
-dc stop caddy-a server-a || log 'Hinweis: caddy-a/server-a liefen bereits nicht.'
-dc stop postgres-a || log 'Hinweis: postgres-a lief bereits nicht.'
+#
+# Zwei Betriebsformen, unterschieden über HA_PEER_HOST:
+#
+# - UNGESETZT (Einzelrechner-Übungsform, ha-drill.sh): beide Knoten laufen im
+#   selben Compose-Projekt auf dieser Maschine -- `dc stop` erreicht Knoten A
+#   direkt, wie bisher.
+#
+# - GESETZT (echte Zwei-Rechner-Hardware): Knoten A läuft auf einer ANDEREN
+#   Maschine, `dc stop` sieht ihn hier gar nicht. Erreichbar nur per SSH
+#   (key-basiert, kein Passwort -- siehe infra/ha-vrrp-setup.sh für den
+#   Schlüsseltausch). Best-effort: klappt der SSH-Stopp, ist das exakt der
+#   sichere, oben beschriebene Fall, nur ferngesteuert.
+#
+#   Ist A per SSH NICHT erreichbar, ist das mehrdeutig: entweder ist A
+#   wirklich aus (sicher zu befördern), oder nur die Verbindung DORTHIN ist
+#   weg, während A selbst quicklebendig weiter Gäste bedient (Beförderung
+#   erzeugt dann zwei Schreiber gleichzeitig -- der Datenverlust, den diese
+#   ganze Architektur verhindern soll). Ohne einen echten dritten
+#   Zeugen-Knoten (den es hier nicht gibt, siehe docs/architecture.md, Ebene
+#   10) ist das nicht sicher aufzulösen -- HA_WITNESS_HOST ist die
+#   Krücke dagegen: eine dritte, von beiden Knoten unabhängig erreichbare
+#   Adresse (z. B. der Router). Erreicht DIESER Knoten (B) sie, A aber nicht,
+#   ist B mit hoher Wahrscheinlichkeit im intakten Netzteil -- weiter, aber
+#   laut als "A nicht bestätigt gestoppt" protokolliert. Erreicht B sie
+#   AUCH nicht, könnte B selbst der isolierte Teil sein -- Abbruch statt
+#   eines Ratens, das im schlimmsten Fall aus einem WLAN-Wackler einen
+#   Datenriss macht.
+if [ -n "$HA_PEER_HOST" ]; then
+	log "Zwei-Rechner-Modus: Knoten A per SSH auf $HA_PEER_HOST erreichen."
+	if ssh -o BatchMode=yes -o ConnectTimeout=5 "$HA_PEER_HOST" \
+		"cd '${HA_PEER_REPO_DIR:-/opt/prosit}' && docker compose -f infra/docker-compose.ha.yml --env-file infra/.env.ha stop caddy-a server-a postgres-a"
+	then
+		log 'Knoten A per SSH sauber gestoppt.'
+	else
+		log 'WARNUNG: Knoten A per SSH nicht erreichbar -- konnte NICHT bestätigt werden, dass er wirklich aus ist.'
+		if [ -n "$HA_WITNESS_HOST" ]; then
+			if ping -c 1 -W 2 "$HA_WITNESS_HOST" >/dev/null 2>&1; then
+				log "Referenzziel $HA_WITNESS_HOST von hier aus erreichbar -- fahre fort, A gilt als NICHT bestätigt gestoppt."
+			else
+				log "FEHLER: Auch $HA_WITNESS_HOST ist von hier aus nicht erreichbar -- dieser Knoten könnte selbst der isolierte Teil sein."
+				log 'Abbruch statt Split-Brain-Risiko. Von Hand prüfen (Ist A wirklich aus? Ist NUR das Netz zu diesem Knoten weg?), dann notfalls FORCE_FAILOVER=1 erneut aufrufen.'
+				if [ "${FORCE_FAILOVER:-0}" != '1' ]; then exit 1; fi
+				log 'FORCE_FAILOVER=1 gesetzt -- fahre trotz ungeklärter Lage fort (bewusste menschliche Entscheidung).'
+			fi
+		else
+			log 'HA_WITNESS_HOST nicht gesetzt -- kein Gegencheck möglich, fahre auf eigenes Risiko fort.'
+		fi
+	fi
+else
+	log 'Einzelrechner-Modus (HA_PEER_HOST nicht gesetzt): beide Knoten lokal.'
+	dc stop caddy-a server-a || log 'Hinweis: caddy-a/server-a liefen bereits nicht.'
+	dc stop postgres-a || log 'Hinweis: postgres-a lief bereits nicht.'
+fi
 
 log 'Schritt 2/5: warten, bis der Standby die letzte WAL verarbeitet hat'
 # Ohne dieses Warten könnte B befördert werden, während noch Änderungen von A

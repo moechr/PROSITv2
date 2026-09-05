@@ -125,7 +125,13 @@ services:
       POSTGRES_PASSWORD: ${HA_POSTGRES_PASSWORD}
       POSTGRES_DB: prosit
       PGDATA: /var/lib/postgresql/data
-      HA_PRIMARY_HOST: postgres-a
+      # Default `postgres-a` passt zur Einzelrechner-Übungsform (beide Knoten
+      # im selben Compose-Projekt, siehe ha-drill.sh). Auf echter Zwei-Rechner-
+      # Hardware zeigt das stattdessen auf die tatsächliche LAN-Adresse von
+      # Knoten A (`HA_PRIMARY_HOST_OVERRIDE` in infra/.env.ha) -- der
+      # Compose-Servicename existiert dort schlicht nicht, postgres-b läuft
+      # als eigenes Projekt auf einer anderen Maschine.
+      HA_PRIMARY_HOST: ${HA_PRIMARY_HOST_OVERRIDE:-postgres-a}
       HA_REPL_USER: ${HA_REPL_USER}
       HA_REPL_PASSWORD: ${HA_REPL_PASSWORD}
       HA_REPL_SLOT: ${HA_REPL_SLOT:-prosit_standby}
