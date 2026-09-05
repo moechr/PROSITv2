@@ -14,6 +14,22 @@
 # das den anderen Knoten nicht erreicht, sieht für keepalived exakt aus wie
 # ein toter Peer. Unicast_peer adressiert den Partner direkt, wie ein
 # normales Netzwerkpaket.
+#
+# `script_user prosit prosit`: vrrp-check.sh/vrrp-notify.sh brauchen kein
+# root (nur `docker compose`, `ping`, `ssh` -- alles als der `prosit`-Nutzer
+# selbst möglich, der in der docker-Gruppe steckt). Ohne diese Zeile sucht
+# keepalived einen eigens dafür vorgesehenen `keepalived_script`-Systemnutzer,
+# den ha-vrrp-setup.sh nicht anlegt -- real aufgefallen beim ersten Start
+# ("Script user 'keepalived_script' does not exist"). `enable_script_security`
+# ist die zugehörige, ausdrückliche Bestätigung ("ja, ich habe die
+# Dateiberechtigungen der Skripte geprüft") -- ohne sie beschwert sich
+# keepalived bei jedem Start ("SECURITY VIOLATION"), auch wenn es die
+# Skripte trotzdem ausführt.
+global_defs {
+	enable_script_security
+	script_user prosit prosit
+}
+
 vrrp_script chk_prosit {
 	script "${HA_VRRP_CHECK_SCRIPT}"
 	interval 2

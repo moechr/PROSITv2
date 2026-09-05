@@ -84,8 +84,10 @@ fi
 log "Rolle: Knoten $ROLLE (lokal $LOCAL_IP auf $INTERFACE, Partner $PEER_IP, Priorität $PRIORITY)"
 
 # /etc/prosit-ha.env: gemeinsamer Kontext für vrrp-check.sh/vrrp-notify.sh --
-# beide laufen als root über systemd/keepalived, ohne die interaktive Shell,
-# die $ENV_FILE sonst schon geladen hätte.
+# laufen als der `prosit`-Nutzer (siehe `script_user` in keepalived.conf.tpl),
+# ohne die interaktive Shell, die $ENV_FILE sonst schon geladen hätte. Gehört
+# darum `prosit`, nicht root -- enthält ohnehin nichts, was nicht schon in
+# infra/.env.ha steht (Peer-Host, Repo-Pfad, Referenzadresse, keine Geheimnisse).
 sudo tee /etc/prosit-ha.env >/dev/null <<EOF
 REPO_DIR=$REPO_DIR
 HA_LOCAL_SUFFIX=$ROLLE
@@ -93,9 +95,13 @@ HA_PEER_HOST=${HA_PEER_HOST:-}
 HA_PEER_REPO_DIR=${HA_PEER_REPO_DIR:-$REPO_DIR}
 HA_WITNESS_HOST=${HA_WITNESS_HOST:-}
 EOF
+sudo chown "$(id -un):$(id -gn)" /etc/prosit-ha.env
 sudo chmod 0600 /etc/prosit-ha.env
 
-sudo chmod +x "$REPO_DIR/infra/ha/vrrp-check.sh" "$REPO_DIR/infra/ha/vrrp-notify.sh"
+# 0700 statt des Repo-üblichen 0755 -- keepalived weist Skripte zurück
+# ("Unsafe permissions"), die für Gruppe/Andere beschreibbar wirken könnten;
+# mit `script_user` (nicht root) muss nur der Eigentümer selbst etwas dürfen.
+sudo chmod 0700 "$REPO_DIR/infra/ha/vrrp-check.sh" "$REPO_DIR/infra/ha/vrrp-notify.sh"
 
 log 'rendere /etc/keepalived/keepalived.conf aus der Vorlage'
 export HA_VRRP_INTERFACE="$INTERFACE"
