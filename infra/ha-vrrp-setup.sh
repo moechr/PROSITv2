@@ -97,6 +97,36 @@ EOF
 sudo chown root:root /etc/prosit-ha.env
 sudo chmod 0600 /etc/prosit-ha.env
 
+# root braucht denselben SSH-Zugang zum Partnerknoten wie der `prosit`-
+# Nutzer, sonst scheitert der SSH-Stopp in ha-failover.sh grundlos, sobald es
+# root ist, der es ausführt (siehe `script_user` oben) -- real genau so
+# aufgefallen (2026-09-05): root hatte gar keinen Schlüssel, ha-failover.sh
+# hielt A deshalb fälschlich für unerreichbar und beförderte B, obwohl A
+# quicklebendig lief. Nur relevant im echten Zwei-Rechner-Betrieb
+# (HA_PEER_HOST gesetzt) -- in der Einzelrechner-Übung gibt es keinen
+# zweiten Rechner, zu dem root sich verbinden müsste.
+if [ -n "${HA_PEER_HOST:-}" ] && [ -f "$HOME/.ssh/prosit_ha" ]; then
+	log 'richte SSH-Zugang für root zum Partnerknoten ein'
+	sudo mkdir -p /root/.ssh
+	sudo cp "$HOME/.ssh/prosit_ha" "$HOME/.ssh/prosit_ha.pub" /root/.ssh/
+	PEER_HOSTNAME="${HA_PEER_HOST#*@}"
+	# `grep -q` statt bedingungslos anzuhängen -- ein erneuter Lauf dieses
+	# Skripts (z. B. nach einem Update) soll den Host-Block nicht jedes Mal
+	# duplizieren.
+	if ! sudo grep -q "^Host $PEER_HOSTNAME\$" /root/.ssh/config 2>/dev/null; then
+		sudo tee -a /root/.ssh/config >/dev/null <<EOF
+Host $PEER_HOSTNAME
+	IdentityFile /root/.ssh/prosit_ha
+	IdentitiesOnly yes
+	StrictHostKeyChecking accept-new
+EOF
+	fi
+	sudo chown -R root:root /root/.ssh
+	sudo chmod 700 /root/.ssh
+	sudo chmod 600 /root/.ssh/prosit_ha /root/.ssh/config
+	sudo chmod 644 /root/.ssh/prosit_ha.pub
+fi
+
 # Kopiert nach /etc/keepalived/scripts/, NICHT direkt aus dem Git-Checkout
 # heraus referenziert -- mit `script_user root root` (siehe
 # keepalived.conf.tpl) verlangt keepaliveds Sicherheitsprüfung, dass ein als

@@ -32,6 +32,22 @@ cd "$REPO_DIR"
 dc() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
 log() { echo "[ha-failover] $(date -Iseconds) -- $*"; }
 
+# `--env-file` oben gilt NUR für Docker Compose (Variablen-Ersetzung
+# innerhalb der YAML-Datei) -- die HA_PEER_HOST/HA_WITNESS_HOST/
+# HA_PRIMARY_HOST_OVERRIDE-Abfragen weiter unten sind normale Shell-
+# Variablen DIESES Skripts und brauchen infra/.env.ha deshalb zusätzlich
+# selbst geladen. Ohne dieses `. "$ENV_FILE"` wären sie beim in der Doku
+# beschriebenen manuellen Aufruf ("sh infra/ha-failover.sh") schlicht leer --
+# real erst beim Beheben eines anderen Vorfalls (2026-09-05) aufgefallen,
+# dass sich das Skript darauf verlassen hatte, dass irgendjemand sie vorher
+# von Hand exportiert.
+if [ -f "$ENV_FILE" ]; then
+	set -a
+	# shellcheck disable=SC1090
+	. "$ENV_FILE"
+	set +a
+fi
+
 log 'Schritt 1/5: alten Primary (Knoten A) stilllegen'
 # ZUERST stoppen, VOR dem Befördern -- das ist der Schritt, der Split-Brain
 # strukturell ausschließt. Es kann keine zwei Schreiber geben, wenn der eine
@@ -72,7 +88,32 @@ if [ -n "$HA_PEER_HOST" ]; then
 	then
 		log 'Knoten A per SSH sauber gestoppt.'
 	else
-		log 'WARNUNG: Knoten A per SSH nicht erreichbar -- konnte NICHT bestätigt werden, dass er wirklich aus ist.'
+		log 'WARNUNG: Knoten A per SSH nicht erreichbar.'
+		# Realer Vorfall (2026-09-05): Dieser SSH-Fehlschlag bedeutete beim
+		# ersten Einsatz NICHT "A ist tot", sondern schlicht "root (der
+		# Ausführende, seit script_user root in keepalived.conf.tpl) hat
+		# keinen SSH-Schlüssel für Knoten A -- der liegt nur beim `prosit`-
+		# Benutzer". Der damalige Gegencheck (nur die Referenzadresse fragen)
+		# konnte diesen Fall nicht von einem echten Ausfall unterscheiden und
+		# beförderte B, während A quicklebendig weiterlief -- genau das
+		# Split-Brain-Risiko, vor dem dieser ganze Absatz schützen soll.
+		#
+		# Deshalb JETZT zusätzlich: A direkt über seinen eigenen API-Endpunkt
+		# fragen (nicht per SSH, sondern ein einfacher HTTP-Aufruf -- braucht
+		# keinen Schlüssel, nur Netzwerkerreichbarkeit). Antwortet A dort,
+		# lebt es nachweislich noch, ganz unabhängig davon, warum SSH gerade
+		# nicht klappte -- Abbruch, keine Beförderung.
+		if [ -n "$HA_PRIMARY_HOST_OVERRIDE" ]; then
+			A_HEALTH_URL="http://${HA_PRIMARY_HOST_OVERRIDE}:${HA_A_API_PORT:-3001}/health"
+			if curl -fsS --connect-timeout 3 --max-time 5 "$A_HEALTH_URL" >/dev/null 2>&1; then
+				log "FEHLER: Knoten A antwortet unter $A_HEALTH_URL -- A lebt eindeutig, nur SSH dorthin klappte gerade nicht (z. B. fehlender Schlüssel für den ausführenden Benutzer)."
+				log 'Abbruch statt Split-Brain-Risiko. SSH-Zugang prüfen (welcher Benutzer führt dieses Skript gerade aus -- hat der einen Schlüssel für HA_PEER_HOST?), dann erneut versuchen.'
+				exit 1
+			fi
+			log "Knoten A antwortet NICHT unter $A_HEALTH_URL -- stärkeres Indiz für einen echten Ausfall."
+		else
+			log 'HA_PRIMARY_HOST_OVERRIDE nicht gesetzt -- kann A nicht direkt über seinen API-Endpunkt befragen.'
+		fi
 		if [ -n "$HA_WITNESS_HOST" ]; then
 			if ping -c 1 -W 2 "$HA_WITNESS_HOST" >/dev/null 2>&1; then
 				log "Referenzziel $HA_WITNESS_HOST von hier aus erreichbar -- fahre fort, A gilt als NICHT bestätigt gestoppt."

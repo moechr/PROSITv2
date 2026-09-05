@@ -33,8 +33,12 @@ MASTER)
 		case "$IN_RECOVERY" in
 		t)
 			log 'Knoten B ist VRRP-MASTER geworden, lokale Datenbank ist noch Standby -- löse Failover aus (ha-failover.sh).'
-			HA_PEER_HOST="${HA_PEER_HOST:-}" HA_PEER_REPO_DIR="${HA_PEER_REPO_DIR:-$REPO_DIR}" \
-				HA_WITNESS_HOST="${HA_WITNESS_HOST:-}" sh "$REPO_DIR/infra/ha-failover.sh"
+			# ha-failover.sh lädt HA_PEER_HOST/HA_WITNESS_HOST/
+			# HA_PRIMARY_HOST_OVERRIDE mittlerweile selbst aus infra/.env.ha
+			# (siehe dortiger Kommentar) -- kein manuelles Durchreichen mehr
+			# nötig, damit hier und beim dokumentierten manuellen Aufruf
+			# ("sh infra/ha-failover.sh") garantiert dieselben Werte gelten.
+			sh "$REPO_DIR/infra/ha-failover.sh"
 			;;
 		f)
 			log 'Knoten B ist VRRP-MASTER, lokale Datenbank ist bereits Primary -- nichts zu tun.'
