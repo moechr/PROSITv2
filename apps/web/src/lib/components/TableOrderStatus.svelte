@@ -22,7 +22,9 @@
 		type ServerOrder
 	} from '$lib/orderstate/orderStatus';
 	import GroupCancelSheet from '$lib/components/GroupCancelSheet.svelte';
+	import { scrollLock } from '$lib/scrollLock';
 	import { session } from '$lib/session.svelte';
+	import { waiterHistory } from '$lib/waiterHistory.svelte';
 
 	let {
 		orders,
@@ -323,18 +325,46 @@
 		return line.paidAmount ?? 0;
 	}
 
+	/**
+	 * Rückgabe-Rückfrage vor Storno einer BEREITS BEZAHLTEN Position (hands-on
+	 * gewünscht, 2026-09-05: "beim stornieren wünsche ich mir den dialog zur
+	 * rückzahlung direkt") -- ersetzt den bisherigen reinen `confirm()`-Text
+	 * ("... muss dem Gast zurückgegeben werden") durch einen eigenen
+	 * In-App-Dialog mit echter Handlungsmöglichkeit statt einer bloßen
+	 * Warnung: Storniert die Bedienung direkt am Tisch (der häufigste Fall),
+	 * lässt sich die Rückgabe hier sofort abhaken -- die separate Übersicht
+	 * offener Rückgaben in "Meine Bestellungen" (`offeneRueckgaben`,
+	 * refundAck.ts) bleibt dadurch in den meisten Fällen leer.
+	 *
+	 * Sie bleibt trotzdem bestehen (hands-on bestätigt, nicht ersatzlos
+	 * gestrichen): Storno fern vom Tisch (z. B. aus "Meine Bestellungen"
+	 * heraus, ohne das Geld gerade in der Hand) oder schlicht "jetzt noch
+	 * nicht" brauchen weiterhin ein Auffangnetz -- sonst würde eine offene
+	 * Rückgabe beim Wegtippen dieses Dialogs kommentarlos verschwinden
+	 * (Ebene 1: "ein Storno verschwindet nie kommentarlos").
+	 */
+	let refundPrompt = $state<ServerLine | null>(null);
+
 	function confirmCancel(line: ServerLine) {
 		if (pending.has(line.lineId)) return;
 		// Wurde die Position schon bezahlt, hängt am Storno echtes Geld
 		// (hands-on gewünscht, 2026-08-13: "anzeigen, wie viel rückerstattet
 		// werden muss"). Das gehört VOR die Entscheidung, nicht danach.
-		const bezahlt = bezahlterBetrag(line);
-		const frage =
-			bezahlt > 0
-				? `${line.qty}× "${line.name}" wirklich stornieren?\n\nBereits bezahlt: ${bezahlt.toFixed(2)} €.\nDieser Betrag muss dem Gast zurückgegeben werden.`
-				: `${line.qty}× "${line.name}" wirklich stornieren?`;
-		if (!confirm(frage)) return;
+		if (bezahlterBetrag(line) > 0) {
+			refundPrompt = line;
+			return;
+		}
+		if (!confirm(`${line.qty}× "${line.name}" wirklich stornieren?`)) return;
 		pending.run(line.lineId, () => onCancel(line.lineId));
+	}
+
+	/** Die beiden Ausgänge des Rückgabe-Dialogs oben -- storniert wird in jedem Fall, nur das Abhaken der Rückgabe ist optional. */
+	function stornoMitRueckgabeEntscheidung(line: ServerLine, rueckgegeben: boolean) {
+		refundPrompt = null;
+		pending.run(line.lineId, async () => {
+			await onCancel(line.lineId);
+			if (rueckgegeben) waiterHistory.markiereRueckerstattungErledigt(line.lineId);
+		});
 	}
 
 	function applyEdit(lineId: string, edit: { note: string | null; priceOverride: number | null }) {
@@ -487,16 +517,42 @@
 			<div class="line-title">
 				<span class="qty-name">{line.qty}× {line.name}</span>
 				<!-- `hoisted`: bei einer Bestellung mit nur EINER Gruppe/Position
-				     stehen Status UND Stornieren jetzt oben in der Kopfzeile
-				     (hands-on gewünscht, 2026-09-03: "Den Status ggfs. in die
-				     Leiste vom Besteller rein? Storno auch ... daneben auch in die
-				     Leiste?") -- hier dann nicht noch einmal wiederholen. Bei einer
-				     mehrteiligen Gruppe bzw. einer aufgeklappten Einzelposition
-				     bleibt beides an Ort und Stelle, da kann jede Position einen
-				     eigenen Status/Storno-Bedarf haben, den die Kopfzeile nicht
-				     zusammenfassen kann. -->
+				     stehen Status UND Stornieren jetzt oben in der Bestell-Kopfzeile
+				     (hands-on gewünscht, 2026-09-03) -- hier dann nicht noch einmal
+				     wiederholen. Bei einer mehrteiligen Gruppe bzw. einer
+				     aufgeklappten Einzelposition bleiben Status UND Stornieren
+				     stattdessen hier im Artikel-Header rechts (hands-on gewünscht,
+				     2026-09-04: "anstelle des stornieren buttons einen kleinen
+				     roten runden mülltonnen button ... im header des artikels
+				     rechts") -- vorher stand "stornieren" als eigene Text-Pille
+				     unten in der Aktionszeile, jetzt derselbe kompakte Tonnen-Knopf
+				     wie beim hochgezogenen Fall. -->
 				{#if !hoisted}
-					<StatusChip variant={statusVariant[line.status]} label={statusLabel[line.status]} />
+					<span class="line-title-actions">
+						<StatusChip variant={statusVariant[line.status]} label={statusLabel[line.status]} />
+						{#if cancellable}
+							<button
+								class="storno-icon-btn"
+								class:is-slow={pending.isSlow(line.lineId)}
+								onclick={() => confirmCancel(line)}
+								disabled={pending.has(line.lineId)}
+								aria-label="stornieren"
+								title={pending.isSlow(line.lineId) ? 'Wird gesendet – dauert länger als gewöhnlich' : 'stornieren'}
+							>
+								{#if pending.has(line.lineId)}
+									<Spinner size={13} />
+								{:else}
+									<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+										<path d="M3 6h18" />
+										<path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+										<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+										<line x1="10" y1="11" x2="10" y2="17" />
+										<line x1="14" y1="11" x2="14" y2="17" />
+									</svg>
+								{/if}
+							</button>
+						{/if}
+					</span>
 				{/if}
 			</div>
 			{#if (line.status === 'storniert' && bezahlterBetrag(line) > 0) || (line.status !== 'storniert' && (line.paidQty ?? 0) > 0)}
@@ -571,52 +627,29 @@
 					· {editHint(line)}
 				{/if}
 			</span>
-			{#if (cancellable && !hoisted) || editable}
-				<!-- Aktionszeile, eigene Zeile am Kartenende -- vorher standen
-				     "bearbeiten"/"stornieren" in derselben Spalte wie der Chip,
-				     über die ganze Kartenhöhe verteilt statt an fester Stelle
-				     (hands-on gemeldet, siehe Kommentar oben am Snippet).
-				     `hoisted`: Stornieren steckt dann schon oben in der
-				     Kopfzeile (s. o.) -- "bearbeiten" bleibt aber IMMER hier,
-				     dafür gibt es keinen Kopfzeilen-Platz. -->
+			{#if editable}
+				<!-- Aktionszeile, eigene Zeile am Kartenende -- nur noch
+				     "bearbeiten" (Stornieren sitzt seit 2026-09-04 als Tonnen-Knopf
+				     im Artikel-Header rechts, s. o. bei `.line-title`, bzw. beim
+				     hochgezogenen Fall in der Bestell-Kopfzeile). -->
 				<div class="line-actions">
-					<span class="actions-left">
-						{#if editable}
-							<button class="edit" onclick={() => (editingLineId = line.lineId)} disabled={pending.has(line.lineId)}>
-								<svg
-									viewBox="0 0 24 24"
-									width="14"
-									height="14"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									aria-hidden="true"
-								>
-									<path d="M12 20h9" />
-									<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-								</svg>
-								bearbeiten
-							</button>
-						{/if}
-					</span>
-					{#if cancellable && !hoisted}
-						<button
-							class="storno-btn"
-							class:is-slow={pending.isSlow(line.lineId)}
-							onclick={() => confirmCancel(line)}
-							disabled={pending.has(line.lineId)}
-							title={pending.isSlow(line.lineId) ? 'Wird gesendet – dauert länger als gewöhnlich' : undefined}
+					<button class="edit" onclick={() => (editingLineId = line.lineId)} disabled={pending.has(line.lineId)}>
+						<svg
+							viewBox="0 0 24 24"
+							width="14"
+							height="14"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
 						>
-							{#if pending.has(line.lineId)}
-								<Spinner size={13} />
-								{pending.isSlow(line.lineId) ? 'dauert länger…' : 'storniert…'}
-							{:else}
-								stornieren
-							{/if}
-						</button>
-					{/if}
+							<path d="M12 20h9" />
+							<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+						</svg>
+						bearbeiten
+					</button>
 				</div>
 			{/if}
 		</div>
@@ -809,6 +842,34 @@
 	/>
 {/if}
 
+{#if refundPrompt}
+	<!-- Rückgabe-Dialog vor Storno einer bezahlten Position, siehe
+	     Script-Kommentar bei `refundPrompt`. Zentriertes Popup statt Sheet --
+	     eine Drei-Wege-Rückfrage braucht keine Bildschirmfläche auszunutzen,
+	     gleiche Bauart wie PaymentDialogs `.confirm-popup` (dort ausführlicher
+	     begründet). Eigener z-index 60/61 -- höher als GroupCancelSheet/
+	     ServerLineEditor (46/47) direkt darüber, falls doch mal beide
+	     offen wären. -->
+	{@const prompt = refundPrompt}
+	<div class="refund-backdrop" use:scrollLock onclick={() => (refundPrompt = null)} role="presentation"></div>
+	<div class="refund-popup" role="alertdialog" aria-modal="true" aria-labelledby="refund-prompt-text">
+		<p id="refund-prompt-text">{prompt.qty}× "{prompt.name}" wirklich stornieren?</p>
+		<p class="refund-amount">
+			Bereits bezahlt: {bezahlterBetrag(prompt).toFixed(2)}&nbsp;€ — dieser Betrag muss dem Gast
+			zurückgegeben werden.
+		</p>
+		<div class="refund-popup-actions">
+			<button class="refund-given" onclick={() => stornoMitRueckgabeEntscheidung(prompt, true)}>
+				Storno, Betrag zurückgegeben
+			</button>
+			<button class="refund-open" onclick={() => stornoMitRueckgabeEntscheidung(prompt, false)}>
+				Storno, Betrag noch nicht zurückgegeben
+			</button>
+			<button class="refund-cancel" onclick={() => (refundPrompt = null)}>Abbrechen</button>
+		</div>
+	</div>
+{/if}
+
 <style>
 	.filter-switch {
 		display: flex;
@@ -981,6 +1042,17 @@
 		gap: var(--space-2);
 	}
 
+	/* Status-Chip + Tonnen-Knopf als gemeinsame rechte Gruppe im
+	   Artikel-Header -- sonst würde `.line-title`s `justify-content:
+	   space-between` beide als eigene Elemente auseinanderziehen, statt sie
+	   zusammen rechts zu halten (gleicher Kniff wie `.order-head-actions`). */
+	.line-title-actions {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		flex-shrink: 0;
+	}
+
 	.qty-name {
 		font-weight: 600;
 	}
@@ -1077,11 +1149,12 @@
 
 	/* Aktionszeile am Kartenende -- eigene, unten abschließende Zeile statt
 	   einer rechten Spalte über die ganze Kartenhöhe (hands-on gemeldet,
-	   2026-09-03, siehe Kommentar am Markup). Links das kontextabhängige
-	   Sekundärelement (Ausklappen bei der Gruppe/bearbeiten bei der
-	   Einzelposition, `.actions-left` bleibt als leerer Platzhalter bestehen,
-	   wenn es nichts zu zeigen gibt -- `justify-content:space-between` hält
-	   "stornieren" trotzdem rechts), rechts immer "stornieren". */
+	   2026-09-03, siehe Kommentar am Markup). Bei der Einzelposition steht
+	   hier seit 2026-09-04 nur noch "bearbeiten" -- Stornieren sitzt jetzt
+	   als Tonnen-Knopf im Artikel-Header (`.line-title-actions`). Bei der
+	   Gruppe (`.group-actions`) bleiben weiterhin zwei Elemente
+	   nebeneinander (Ausklappen links, Stornieren rechts), deshalb bleibt
+	   `justify-content:space-between` bestehen. */
 	.line-actions {
 		display: flex;
 		align-items: center;
@@ -1090,11 +1163,6 @@
 		margin-top: var(--space-1);
 		padding-top: var(--space-2);
 		border-top: 1px solid var(--color-border);
-	}
-
-	.actions-left {
-		display: flex;
-		min-width: 0;
 	}
 
 	.edit {
@@ -1116,11 +1184,12 @@
 		opacity: 0.7;
 	}
 
-	/* Gemeinsamer Storno-Knopf für Einzelposition UND Gruppe (hands-on
-	   gemeldet, 2026-09-03: "das einzelne stornieren hat keinen rahmen") --
-	   vorher zwei verschiedene Stile für dieselbe Aktion (Einzelposition: nur
-	   Text, Gruppe: gerahmter Pill-Button). Jetzt immer der gerahmte Stil,
-	   der bisher nur der Gruppe vorbehalten war. */
+	/* Storno-Knopf der Gruppe (mehrere Einheiten auf einmal, öffnet
+	   GroupCancelSheet) -- die Einzelposition nutzt seit 2026-09-04 den
+	   kompakten `.storno-icon-btn` im Artikel-Header statt dieser Pille (s.
+	   o.); bei der Gruppe bleibt Text nötig, weil dort vorher noch die
+	   Einzelmengen-Auswahl im Sheet folgt, kein reiner Ein-Tap-Storno wie bei
+	   der Einzelposition. */
 	.storno-btn {
 		flex-shrink: 0;
 		display: inline-flex;
@@ -1141,12 +1210,6 @@
 	.storno-btn:disabled {
 		cursor: default;
 		opacity: 0.7;
-	}
-
-	/* Ab drei Sekunden deutlicher werden -- bis dahin genügt der Spinner. */
-	.storno-btn.is-slow {
-		border-color: var(--color-warn);
-		color: var(--color-warn);
 	}
 
 	/* Zusammengefasste Zeile für mehrere gleiche Positionen (hands-on
@@ -1241,5 +1304,89 @@
 
 	.group-details .line {
 		padding-left: calc(var(--space-3) + var(--space-4));
+	}
+
+	/* Rückgabe-Dialog vor Storno einer bezahlten Position (s. Script-
+	   Kommentar bei `refundPrompt`) -- zentriertes Popup statt Sheet, gleiche
+	   Bauart wie PaymentDialogs `.confirm-popup` (dort ausführlicher
+	   begründet): eine Ja/Ja-aber-später/Nein-Rückfrage muss keine
+	   Bildschirmfläche ausnutzen. z-index 60/61, höher als GroupCancelSheet/
+	   ServerLineEditor (46/47), falls die zufällig gleichzeitig offen wären. */
+	.refund-backdrop {
+		position: fixed;
+		inset: 0;
+		background: rgb(0 0 0 / 40%);
+		z-index: 60;
+	}
+
+	.refund-popup {
+		position: fixed;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		z-index: 61;
+		width: min(90vw, 24rem);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		padding: var(--space-4);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+		box-shadow: 0 4px 24px rgb(0 0 0 / 25%);
+	}
+
+	.refund-popup p {
+		margin: 0;
+	}
+
+	#refund-prompt-text {
+		font-weight: 600;
+		font-size: 1.05rem;
+	}
+
+	.refund-amount {
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: var(--color-crit);
+	}
+
+	.refund-popup-actions {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	.refund-popup-actions button {
+		min-height: var(--tap-min);
+		border-radius: var(--radius);
+		font: inherit;
+		font-weight: 600;
+		font-size: 0.95rem;
+		cursor: pointer;
+	}
+
+	/* Der häufige Fall (direkt am Tisch storniert, Geld gleich zurückgegeben)
+	   optisch als "erledigt" hervorgehoben -- oben und deutlich positiv,
+	   damit er als Standardweg erkennbar ist. */
+	.refund-given {
+		border: none;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+	}
+
+	/* Bleibt in der offenen-Rückgaben-Übersicht stehen (s. Script-Kommentar)
+	   -- deshalb bewusst NICHT in derselben "erledigt"-Farbe wie oben, aber
+	   auch keine Warnfarbe: das Stornieren selbst ist ja gewollt, nur die
+	   Rückgabe steht noch aus. */
+	.refund-open {
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+	}
+
+	.refund-cancel {
+		border: none;
+		background: transparent;
+		color: var(--color-text-muted);
 	}
 </style>
