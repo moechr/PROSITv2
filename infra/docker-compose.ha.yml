@@ -23,20 +23,46 @@ services:
   postgres-a:
     image: postgres:17-alpine
     restart: unless-stopped
+    # Symmetrisch zu postgres-b (Ebene 10, echter Vorfall 2026-09-05): WELCHE
+    # Rolle dieser Knoten gerade spielt, ist Laufzeit-Konfiguration
+    # (HA_A_ROLE in infra/.env.ha), nicht mehr im Compose-File
+    # festverdrahtet. Vorher war postgres-a immer Primary, postgres-b immer
+    # Standby -- nach dem ersten echten Rollentausch (B wurde Primary) griff
+    # diese Annahme nicht mehr, und ein zweiter Failover (B fiel aus, A
+    # sollte übernehmen) ließ A schreibgeschützten Standby bleiben, obwohl es
+    # per VIP schon wieder aktiv bediente (500er beim Drucken). Siehe
+    # ha/role-entrypoint.sh für die Weiche.
+    entrypoint: ['/usr/local/bin/ha-role-entrypoint.sh']
+    user: postgres
     environment:
       POSTGRES_USER: prosit
       POSTGRES_PASSWORD: ${HA_POSTGRES_PASSWORD}
       POSTGRES_DB: prosit
+      PGDATA: /var/lib/postgresql/data
       # Von primary-init.sh gebraucht (läuft einmalig beim ersten Start).
       HA_REPL_USER: ${HA_REPL_USER}
       HA_REPL_PASSWORD: ${HA_REPL_PASSWORD}
+      HA_REPL_SLOT: ${HA_REPL_SLOT:-prosit_standby}
+      # primary (Default -- passend zum Erstaufbau) oder standby. Wird von
+      # ha-failover.sh/ha-rebuild-standby.sh in infra/.env.ha umgeschrieben,
+      # nie von Hand im laufenden Betrieb.
+      HA_ROLE: ${HA_A_ROLE:-primary}
+      # Nur wirksam bei HA_ROLE=standby -- reale LAN-Adresse von Knoten B
+      # (der Compose-interne Servicename `postgres-b` existiert auf einer
+      # echten zweiten Maschine nicht).
+      HA_PRIMARY_HOST: ${HA_A_PRIMARY_HOST:-postgres-b}
     ports:
       - '${HA_A_PG_PORT:-5441}:5432'
     volumes:
       - prosit-ha-a-postgres-data:/var/lib/postgresql/data
       # Legt Replikationsrolle + pg_hba-Eintrag an. Postgres 17 bringt alles
-      # andere (wal_level/max_wal_senders/hot_standby) schon ab Werk mit.
+      # andere (wal_level/max_wal_senders/hot_standby) schon ab Werk mit. Nur
+      # bei HA_ROLE=primary UND einem wirklich frischen `initdb` relevant --
+      # bei HA_ROLE=standby läuft nie ein initdb (siehe standby-entrypoint.sh),
+      # das Mounten hier ist dafür unschädlich.
       - ./ha/primary-init.sh:/docker-entrypoint-initdb.d/10-ha-primary.sh:ro
+      - ./ha/standby-entrypoint.sh:/usr/local/bin/ha-standby-entrypoint.sh:ro
+      - ./ha/role-entrypoint.sh:/usr/local/bin/ha-role-entrypoint.sh:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U prosit -d prosit']
       interval: 2s
@@ -54,6 +80,11 @@ services:
       # Server mit dem im Quelltext stehenden Standardwert nähme jedes selbst
       # gebaute Token an, die Anmeldung wäre eine Attrappe.
       AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?AUTH_TOKEN_SECRET muss gesetzt sein}
+      # Symmetrisch zu server-b (siehe dortiger Kommentar, echter Vorfall
+      # 2026-09-05) -- ob der Drucker-Spooler hier läuft, ist HA_A_STANDBY in
+      # infra/.env.ha, nicht mehr fest "A ist immer aktiv". Default `false`
+      # passt zum Erstaufbau.
+      PROSIT_STANDBY: ${HA_A_STANDBY:-false}
       # Automatische Datensicherung (Ebene 11, siehe
       # apps/server/src/backup/scheduledBackup.ts). Ohne BACKUP_DIR passiert
       # nichts -- der Pfad zeigt hier auf ein gemountetes Verzeichnis des
@@ -148,33 +179,42 @@ services:
   postgres-b:
     image: postgres:17-alpine
     restart: unless-stopped
-    # Eigener Entrypoint: Ein Standby entsteht als Basiskopie des Primaries
-    # (pg_basebackup), nicht per initdb -- siehe ha/standby-entrypoint.sh.
-    entrypoint: ['/usr/local/bin/ha-standby-entrypoint.sh']
+    # Symmetrisch zu postgres-a (siehe dortiger Kommentar, echter Vorfall
+    # 2026-09-05) -- WELCHE Rolle dieser Knoten spielt, ist HA_B_ROLE in
+    # infra/.env.ha, nicht mehr fest "immer Standby".
+    entrypoint: ['/usr/local/bin/ha-role-entrypoint.sh']
     user: postgres
     environment:
       POSTGRES_USER: prosit
       POSTGRES_PASSWORD: ${HA_POSTGRES_PASSWORD}
       POSTGRES_DB: prosit
       PGDATA: /var/lib/postgresql/data
-      # Default `postgres-a` passt zur Einzelrechner-Übungsform (beide Knoten
-      # im selben Compose-Projekt, siehe ha-drill.sh). Auf echter Zwei-Rechner-
-      # Hardware zeigt das stattdessen auf die tatsächliche LAN-Adresse von
-      # Knoten A (`HA_PRIMARY_HOST_OVERRIDE` in infra/.env.ha) -- der
-      # Compose-Servicename existiert dort schlicht nicht, postgres-b läuft
-      # als eigenes Projekt auf einer anderen Maschine.
-      HA_PRIMARY_HOST: ${HA_PRIMARY_HOST_OVERRIDE:-postgres-a}
       HA_REPL_USER: ${HA_REPL_USER}
       HA_REPL_PASSWORD: ${HA_REPL_PASSWORD}
       HA_REPL_SLOT: ${HA_REPL_SLOT:-prosit_standby}
+      # standby (Default -- passend zum Erstaufbau) oder primary. Wird von
+      # ha-failover.sh/ha-rebuild-standby.sh in infra/.env.ha umgeschrieben.
+      HA_ROLE: ${HA_B_ROLE:-standby}
+      # Nur wirksam bei HA_ROLE=standby. `HA_PRIMARY_HOST_OVERRIDE` als
+      # Fallback für bereits bestehende infra/.env.ha-Dateien (Name vor
+      # dieser Symmetrisierung) -- Default `postgres-a` passt zur
+      # Einzelrechner-Übungsform (ha-drill.sh).
+      HA_PRIMARY_HOST: ${HA_B_PRIMARY_HOST:-${HA_PRIMARY_HOST_OVERRIDE:-postgres-a}}
     ports:
       - '${HA_B_PG_PORT:-5442}:5432'
     volumes:
       - prosit-ha-b-postgres-data:/var/lib/postgresql/data
+      - ./ha/primary-init.sh:/docker-entrypoint-initdb.d/10-ha-primary.sh:ro
       - ./ha/standby-entrypoint.sh:/usr/local/bin/ha-standby-entrypoint.sh:ro
-    depends_on:
-      postgres-a:
-        condition: service_healthy
+      - ./ha/role-entrypoint.sh:/usr/local/bin/ha-role-entrypoint.sh:ro
+    # Kein `depends_on: postgres-a` mehr (real als Landmine erkannt,
+    # 2026-09-05): Ein `docker compose up -d postgres-b` OHNE `--no-deps`
+    # hätte auf echter Zwei-Rechner-Hardware ungewollt eine LOKALE
+    # postgres-a mitgestartet, die es dort gar nicht geben soll (jeder
+    # Knoten läuft als eigenes Compose-Projekt). Unnötig ohnehin:
+    # standby-entrypoint.sh wartet selbst per Schleife auf den Primary
+    # (`until pg_isready -h "$HA_PRIMARY_HOST" ...`), das war die
+    # eigentliche Absicherung, nicht `depends_on`.
     healthcheck:
       # `pg_isready` meldet auf einem Standby ebenfalls "accepting
       # connections" -- lesend ist er ja verfügbar (hot_standby).
