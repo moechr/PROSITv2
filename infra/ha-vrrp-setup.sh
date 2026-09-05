@@ -42,7 +42,6 @@ fi
 . "$ENV_FILE"
 
 : "${HA_VIP:?HA_VIP muss in infra/.env.ha gesetzt sein}"
-: "${HA_VRRP_INTERFACE:?HA_VRRP_INTERFACE muss in infra/.env.ha gesetzt sein}"
 : "${HA_VRRP_ROUTER_ID:?HA_VRRP_ROUTER_ID muss in infra/.env.ha gesetzt sein}"
 : "${HA_VRRP_AUTH_PASS:?HA_VRRP_AUTH_PASS muss in infra/.env.ha gesetzt sein}"
 : "${HA_A_LOCAL_IP:?HA_A_LOCAL_IP muss in infra/.env.ha gesetzt sein}"
@@ -61,13 +60,28 @@ if [ "$ROLLE" = 'a' ]; then
 	LOCAL_IP="$HA_A_LOCAL_IP"
 	PEER_IP="$HA_B_LOCAL_IP"
 	PRIORITY="${HA_VRRP_PRIORITY_A:-150}"
+	INTERFACE="${HA_A_VRRP_INTERFACE:-${HA_VRRP_INTERFACE:-}}"
 else
 	LOCAL_IP="$HA_B_LOCAL_IP"
 	PEER_IP="$HA_A_LOCAL_IP"
 	PRIORITY="${HA_VRRP_PRIORITY_B:-100}"
+	INTERFACE="${HA_B_VRRP_INTERFACE:-${HA_VRRP_INTERFACE:-}}"
 fi
 
-log "Rolle: Knoten $ROLLE (lokal $LOCAL_IP, Partner $PEER_IP, Priorität $PRIORITY)"
+# Kein NIC-Name in infra/.env.ha gepflegt (der übliche Fall -- zwei
+# verschiedene Rechner heißen ihre Netzwerkkarte selten gleich, z. B.
+# `enxa845e910868a` vs. `enp1s0`): stattdessen live herausfinden, welches
+# Interface die eigene LOCAL_IP tatsächlich trägt.
+if [ -z "$INTERFACE" ]; then
+	INTERFACE="$(ip -o -4 addr show | awk -v ip="$LOCAL_IP" '$4 ~ ip"/" {print $2; exit}')"
+	[ -n "$INTERFACE" ] || {
+		echo "FEHLER: Kein Interface mit der Adresse $LOCAL_IP gefunden -- IP falsch, oder noch nicht konfiguriert? Alternativ HA_${ROLLE}_VRRP_INTERFACE in infra/.env.ha setzen." >&2
+		exit 1
+	}
+	log "Interface automatisch erkannt: $INTERFACE (trägt $LOCAL_IP)"
+fi
+
+log "Rolle: Knoten $ROLLE (lokal $LOCAL_IP auf $INTERFACE, Partner $PEER_IP, Priorität $PRIORITY)"
 
 # /etc/prosit-ha.env: gemeinsamer Kontext für vrrp-check.sh/vrrp-notify.sh --
 # beide laufen als root über systemd/keepalived, ohne die interaktive Shell,
@@ -84,7 +98,8 @@ sudo chmod 0600 /etc/prosit-ha.env
 sudo chmod +x "$REPO_DIR/infra/ha/vrrp-check.sh" "$REPO_DIR/infra/ha/vrrp-notify.sh"
 
 log 'rendere /etc/keepalived/keepalived.conf aus der Vorlage'
-export HA_VRRP_INTERFACE HA_VRRP_ROUTER_ID HA_VRRP_AUTH_PASS HA_VIP
+export HA_VRRP_INTERFACE="$INTERFACE"
+export HA_VRRP_ROUTER_ID HA_VRRP_AUTH_PASS HA_VIP
 export HA_VRRP_PREFIX="${HA_VRRP_PREFIX:-24}"
 export HA_VRRP_STATE=BACKUP
 export HA_VRRP_PRIORITY="$PRIORITY"

@@ -64,6 +64,17 @@ services:
       BACKUP_DIR: /backups
       BACKUP_INTERVAL_MINUTES: ${HA_BACKUP_INTERVAL_MINUTES:-60}
       BACKUP_KEEP: ${HA_BACKUP_KEEP:-48}
+      # Für GET /setup-station.sh (Auto-Provisionierung, Ebene 11) -- die
+      # dabei ausgelieferte, DAUERHAFT von der Kiosk-Station genutzte
+      # Weboberflächen-Adresse (siehe apps/server/src/routes/provisioning.ts,
+      # `webBase`). Zeigt bewusst auf HA_DOMAIN (die auf die VIP zeigende
+      # Domain, z. B. prosit1.moehome.de), NICHT auf diesen Knoten direkt --
+      # eine Station, die an DIESEM Knoten hängt (z. B. ein an Knoten A
+      # angeschlossenes Ausgabedisplay), soll nach einem Failover über
+      # denselben Weg wie jedes Handy automatisch bei Knoten B landen, statt
+      # mit dem alten Knoten stumm auszufallen. Ohne HA_DOMAIN (Einzelrechner-
+      # Übung) fällt das auf die VIP selbst zurück.
+      WEB_BASE_URL: https://${HA_DOMAIN:-$HA_VIP}
       # Nur zur Auskunft: /health nennt den Stand, damit die Zentrale auf dem
       # Notebook zeigen kann, welcher Knoten worauf läuft. Als Umgebungs-
       # variable statt als Build-Argument -- ein neuer Stand bedeutet ohnehin
@@ -85,11 +96,18 @@ services:
     build:
       context: ../apps/web
       args:
-        # Zeigt auf die VIRTUELLE IP, nicht auf Knoten A -- das ist der Kern
-        # der Sache: Der gebaute Client kennt nur eine Adresse, und die
+        # Zeigt auf die VIRTUELLE Adresse, nicht auf Knoten A -- das ist der
+        # Kern der Sache: Der gebaute Client kennt nur eine Adresse, und die
         # überlebt den Failover. Zeigte er auf den Knoten selbst, müsste nach
         # jedem Failover jedes Gerät neu geladen werden.
-        VITE_API_BASE_URL: https://${HA_VIP}:${HA_A_HTTPS_PORT:-8451}/api
+        #
+        # MUSS mit `HA_SITE_ADDRESS` unten bei caddy-a übereinstimmen (dieselbe
+        # `${HA_DOMAIN:-$HA_VIP}`-Fallback-Logik): Verbindet sich der Client
+        # per bloßer IP, während Caddys Site-Block auf den Domainnamen hört,
+        # sendet der Browser dafür kein passendes SNI -- Caddy findet den
+        # Site-Block dann nicht, derselbe Effekt wie beim IP-vs-Name-Fund in
+        # der Einzelrechner-Übung (siehe docs/architecture.md, Ebene 10).
+        VITE_API_BASE_URL: https://${HA_DOMAIN:-$HA_VIP}:${HA_A_HTTPS_PORT:-8451}/api
         GIT_SHA: ${GIT_SHA:-}
     restart: unless-stopped
     environment:
@@ -99,7 +117,16 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
-      HA_SITE_ADDRESS: ${HA_VIP}
+      # HA_DOMAIN (auf die VIP zeigender Name, z. B. prosit1.moehome.de) statt
+      # der reinen HA_VIP-IP, sobald einer gesetzt ist. Für ein ECHTES
+      # Zertifikat dafür reicht das allein nicht -- Caddyfile.ha bleibt ohne
+      # weitere Änderung bei `tls internal` (eigene interne CA je Knoten,
+      # siehe dortiger Kommentar). Das eigentliche Zertifikat liefert
+      # `infra/ha-cert-setup.sh` (acme.sh + Hetzner-DNS-01, siehe
+      # HA_CERT_DIR-Mount unten) -- Caddyfile.ha lädt es dann per `tls
+      # {$HA_CERT_DIR}/...` statt `tls internal` (eine bewusst manuelle
+      # Zeilen-Änderung, siehe Kommentar dort).
+      HA_SITE_ADDRESS: ${HA_DOMAIN:-$HA_VIP}
       HA_SERVER_HOST: server-a
       HA_WEB_HOST: web-a
     ports:
@@ -108,6 +135,11 @@ services:
       - ./Caddyfile.ha:/etc/caddy/Caddyfile:ro
       - prosit-ha-a-caddy-data:/data
       - prosit-ha-a-caddy-config:/config
+      # Von infra/ha-cert-setup.sh (acme.sh) unabhängig von Caddy befülltes
+      # Zertifikat -- nur wirksam, nachdem Caddyfile.ha von Hand auf `tls
+      # {$HA_CERT_DIR}/...` umgestellt wurde (siehe Kommentar dort). Bis
+      # dahin unschädlich ungenutzt (`tls internal` bleibt Default).
+      - ${HA_CERT_DIR:-./certs}:/certs:ro
     depends_on:
       - server-a
       - web-a
@@ -175,6 +207,8 @@ services:
       # einzelner Variablen -- das ist `docker compose run`. Beim ersten
       # Durchlauf der Failover-Übung genau so aufgelaufen.)
       PROSIT_STANDBY: ${HA_B_STANDBY:-true}
+      # Siehe server-a oben, gleiche Begründung.
+      WEB_BASE_URL: https://${HA_DOMAIN:-$HA_VIP}
       GIT_SHA: ${GIT_SHA:-}
     ports:
       - '${HA_B_API_PORT:-3002}:3000'
@@ -190,7 +224,9 @@ services:
     build:
       context: ../apps/web
       args:
-        VITE_API_BASE_URL: https://${HA_VIP}:${HA_B_HTTPS_PORT:-8452}/api
+        # Siehe web-a oben, gleiche Begründung (muss mit HA_SITE_ADDRESS bei
+        # caddy-b übereinstimmen).
+        VITE_API_BASE_URL: https://${HA_DOMAIN:-$HA_VIP}:${HA_B_HTTPS_PORT:-8452}/api
         GIT_SHA: ${GIT_SHA:-}
     restart: unless-stopped
     environment:
@@ -200,7 +236,16 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
-      HA_SITE_ADDRESS: ${HA_VIP}
+      # HA_DOMAIN (auf die VIP zeigender Name, z. B. prosit1.moehome.de) statt
+      # der reinen HA_VIP-IP, sobald einer gesetzt ist. Für ein ECHTES
+      # Zertifikat dafür reicht das allein nicht -- Caddyfile.ha bleibt ohne
+      # weitere Änderung bei `tls internal` (eigene interne CA je Knoten,
+      # siehe dortiger Kommentar). Das eigentliche Zertifikat liefert
+      # `infra/ha-cert-setup.sh` (acme.sh + Hetzner-DNS-01, siehe
+      # HA_CERT_DIR-Mount unten) -- Caddyfile.ha lädt es dann per `tls
+      # {$HA_CERT_DIR}/...` statt `tls internal` (eine bewusst manuelle
+      # Zeilen-Änderung, siehe Kommentar dort).
+      HA_SITE_ADDRESS: ${HA_DOMAIN:-$HA_VIP}
       HA_SERVER_HOST: server-b
       HA_WEB_HOST: web-b
     ports:
@@ -209,6 +254,8 @@ services:
       - ./Caddyfile.ha:/etc/caddy/Caddyfile:ro
       - prosit-ha-b-caddy-data:/data
       - prosit-ha-b-caddy-config:/config
+      # Siehe caddy-a oben, gleiche Begründung.
+      - ${HA_CERT_DIR:-./certs}:/certs:ro
     depends_on:
       - server-b
       - web-b

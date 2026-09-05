@@ -8,12 +8,30 @@
 # -- exakt das Muster aus infra/Caddyfile (Produktivsystem) und
 # infra/Caddyfile.demo.
 #
-# `tls internal` (Caddys selbstsignierte interne CA) statt eines echten
-# Zertifikats: Die Site-Adresse ist hier die **virtuelle IP**, und ein
-# öffentliches Zertifikat kann eine nackte IP nicht abdecken -- dasselbe
-# Problem und dieselbe Lösung wie beim IP-Zugriff auf die Demo (siehe
-# Caddyfile.demo). Für den echten Aufbau mit einem auf die VIP zeigenden
-# Namen tritt hier das jeweilige echte Zertifikat an diese Stelle.
+# `tls internal` (Caddys selbstsignierte interne CA) als DEFAULT -- passend
+# für die Einzelrechner-Übung (ha-drill.sh, HA_SITE_ADDRESS = die reine
+# HA_VIP-IP, ein öffentliches Zertifikat kann eine nackte IP ohnehin nicht
+# abdecken). NICHT ausreichend für echten Zwei-Rechner-Betrieb mit
+# HA_DOMAIN: caddy-a und caddy-b erzeugen dabei je eine EIGENE interne CA --
+# ein Gerät, das die Warnung bei Knoten A einmal akzeptiert hat, kennt Bs CA
+# nicht, bekäme die Warnung also bei JEDEM Failover erneut. Genau das
+# widerspricht dem Sinn der virtuellen IP (ein Failover soll unsichtbar
+# bleiben).
+#
+# Für echten Betrieb deshalb diese eine Zeile ersetzen durch:
+#     tls /certs/fullchain.pem /certs/privkey.pem
+# -- `/certs` ist der feste Container-Mountpunkt (siehe HA_CERT_DIR-Volume
+# bei caddy-a/caddy-b in docker-compose.ha.yml, gleiches Muster wie
+# DEMO_CERT_DIR in Caddyfile.demo). Die Zertifikatsdateien selbst liefert
+# `infra/ha-cert-setup.sh` (acme.sh + Hetzner-DNS-01, siehe dort)
+# unabhängig von Caddys eigenem ACME beschafftes, echtes Zertifikat. NICHT
+# über Caddys eingebautes `dns hetzner`-Plugin lösbar (siehe
+# docs/architecture.md, Ebene 12: `caddy-dns/hetzner` v2 hat einen real
+# bestätigten, offenen Upstream-Bug beim TXT-Record-Anlegen) -- deshalb ein
+# komplett anderes Werkzeug (acme.sh) statt eines eigenen Caddy-Builds mit
+# demselben kaputten Plugin. Bewusst NICHT als Default hier eingetragen:
+# Diese eine Datei bedient auch ha-drill.sh unverändert, das keine echten
+# Zertifikatsdateien hat.
 {$HA_SITE_ADDRESS} {
 	tls internal
 
