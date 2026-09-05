@@ -77,6 +77,36 @@ MASTER)
 	IN_RECOVERY=$(dc exec -T "postgres-$HA_LOCAL_SUFFIX" psql -U prosit -d prosit -tAc 'select pg_is_in_recovery();' 2>/dev/null | tr -d '\r' || echo '?')
 	case "$IN_RECOVERY" in
 	t)
+		# VOR dem Failover: Lebt der Partner vielleicht einfach noch?
+		#
+		# Der Fall, gegen den das schützt, ist der gemeinsame Kaltstart: Beide
+		# Rechner booten, einer ist ein paar Sekunden schneller, hört vom
+		# anderen noch nichts und wird völlig regelkonform MASTER. Seine
+		# Datenbank ist Standby -- ohne diese Prüfung liefe daraufhin ein
+		# Failover, der den gerade hochfahrenden, kerngesunden Partner
+		# stilllegt. Ein Rollentausch bei jedem Neustart, ausgelöst von einer
+		# Wettlaufsituation.
+		#
+		# Dieselbe Prüfung deckt den zweiten Fall mit ab: VRRP-Verbindung
+		# gestört, beide Knoten aber sonst gesund. Auch dann ist Nichtstun die
+		# richtige Antwort -- der Partner bedient ja weiter.
+		#
+		# Antwortet der Partner NICHT, bleibt es beim Failover: Das ist der
+		# echte Ausfall, für den die ganze Mechanik da ist. `ha-failover.sh`
+		# prüft anschließend selbst noch einmal gegen (siehe dort).
+		PARTNER_LEBT=''
+		if [ -n "$PEER_SUFFIX" ] && [ -n "${HA_PEER_HOST:-}" ]; then
+			PEER_HOSTNAME="${HA_PEER_HOST#*@}"
+			if [ "$PEER_SUFFIX" = 'a' ]; then PEER_API_PORT="${HA_A_API_PORT:-3001}"; else PEER_API_PORT="${HA_B_API_PORT:-3001}"; fi
+			PARTNER_LEBT=$(curl -fsS --connect-timeout 3 --max-time 5 "http://${PEER_HOSTNAME}:${PEER_API_PORT}/health" 2>/dev/null || echo '')
+		fi
+		case "$PARTNER_LEBT" in
+		*'"lage":"ok"'* | *'"lage":"ohne_reserve"'*)
+			log "Partner $PEER_SUFFIX antwortet und ist Primary -- es fehlten also nur seine VRRP-Meldungen (z. B. gemeinsamer Neustart). KEIN Failover; der Partner bedient weiter."
+			exit 0
+			;;
+		esac
+
 		log "Knoten $HA_LOCAL_SUFFIX ist VRRP-MASTER geworden, lokale Datenbank ist noch Standby -- löse Failover aus (ha-failover.sh)."
 		# ha-failover.sh lädt HA_LOCAL_SUFFIX/HA_PEER_HOST/HA_WITNESS_HOST
 		# mittlerweile selbst aus /etc/prosit-ha.env bzw. infra/.env.ha

@@ -112,10 +112,21 @@ export interface Sicherung {
 	lastErrorAt: number | null;
 }
 
+/**
+ * Was die Datenbank dieses Knotens gerade TUT (siehe
+ * apps/server/src/haStatus.ts) -- im Gegensatz zu `standby`, das nur sagt,
+ * wofür der Knoten vorgesehen IST. Gehen die beiden auseinander, ist genau
+ * das die Störung, die am 2026-09-05 stundenlang unbemerkt blieb.
+ */
+export type HaLage = 'einzelbetrieb' | 'ok' | 'ohne_reserve' | 'schreibgeschuetzt' | 'unbekannt';
+
 export interface Ueberblick {
 	erreichbar: boolean;
 	fehler: string | null;
 	standby: boolean;
+	lage: HaLage;
+	/** Verbundene Standbys -- nur auf einem Primary aussagekräftig. */
+	standbys: number;
 	gitSha: string | null;
 	gestartetAm: number | null;
 	/** Null, solange kein (gültiger) Zugang hinterlegt ist -- dann bleibt es bei der Erreichbarkeit. */
@@ -135,6 +146,8 @@ export async function ueberblick(system: System): Promise<Ueberblick> {
 		erreichbar: false,
 		fehler: null,
 		standby: false,
+		lage: 'unbekannt',
+		standbys: 0,
 		gitSha: null,
 		gestartetAm: null,
 		drucker: null,
@@ -144,11 +157,20 @@ export async function ueberblick(system: System): Promise<Ueberblick> {
 	};
 
 	try {
-		const health = await json<{ ok: boolean; standby?: boolean; gitSha?: string | null; gestartetAm?: number }>(
-			await anfrage(system, '/health')
-		);
+		const health = await json<{
+			ok: boolean;
+			standby?: boolean;
+			lage?: HaLage;
+			standbys?: number;
+			gitSha?: string | null;
+			gestartetAm?: number;
+		}>(await anfrage(system, '/health'));
 		stand.erreichbar = health.ok === true;
 		stand.standby = health.standby === true;
+		// Ältere Server kennen `lage` noch nicht -- dann lieber 'unbekannt' als
+		// eine erfundene Entwarnung.
+		stand.lage = health.lage ?? 'unbekannt';
+		stand.standbys = health.standbys ?? 0;
 		stand.gitSha = health.gitSha ?? null;
 		stand.gestartetAm = health.gestartetAm ?? null;
 	} catch (err) {

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { anmelden, personen, profilAusrollen, profilZiehen, ueberblick } from './client.js';
 import { defaultConfigPath, loadConfig, saveConfig, type System } from './config.js';
+import { istVorgangName, vorgangAusfuehren } from './ha.js';
 import { profilLesen, profilLoeschen, profilSpeichern, profileListe } from './profile.js';
 import { PAGE_HTML } from './ui-page.js';
 
@@ -108,6 +109,9 @@ async function handle(req: IncomingMessage, res: ServerResponse, options: UiOpti
 				name: s.name,
 				url: s.url,
 				personName: s.personName,
+				// Anders als das Token kein Geheimnis, sondern eine LAN-Adresse --
+				// die Seite braucht sie, um die HA-Knoepfe ueberhaupt anzuzeigen.
+				sshHost: s.sshHost,
 				// Das Token selbst geht NICHT an die Seite -- sie braucht nur zu
 				// wissen, ob eines hinterlegt ist.
 				token: Boolean(s.token),
@@ -128,7 +132,16 @@ async function handle(req: IncomingMessage, res: ServerResponse, options: UiOpti
 		}
 
 		const config = await loadConfig(configPath);
-		config.systeme.push({ id: randomUUID(), name, url: rohAdresse, token: '', personName: null });
+		const sshHost = String(body.sshHost ?? '').trim() || null;
+		config.systeme.push({
+			id: randomUUID(),
+			name,
+			url: rohAdresse,
+			token: '',
+			personName: null,
+			sshHost,
+			repoDir: null
+		});
 		await saveConfig(config, configPath);
 		json(res, 201, { ok: true });
 		return;
@@ -146,6 +159,35 @@ async function handle(req: IncomingMessage, res: ServerResponse, options: UiOpti
 			config.systeme = config.systeme.filter((s) => s.id !== id);
 			await saveConfig(config, configPath);
 			return json(res, 200, { ok: true });
+		}
+
+		if (unterpfad === '/ssh' && req.method === 'POST') {
+			const body = await readJsonBody(req);
+			const config = await loadConfig(configPath);
+			const eintrag = config.systeme.find((s) => s.id === id);
+			if (eintrag) {
+				eintrag.sshHost = String(body.sshHost ?? '').trim() || null;
+				await saveConfig(config, configPath);
+			}
+			return json(res, 200, { ok: true });
+		}
+
+		/**
+		 * Einen der beiden HA-Vorgaenge auf dem Knoten ausloesen. Was von hier
+		 * kommt, ist ausschliesslich die AUSWAHL zwischen zwei fest verdrahteten
+		 * Vorgaengen -- nie ein Befehlstext (siehe ha.ts).
+		 */
+		if (unterpfad === '/ha' && req.method === 'POST') {
+			const body = await readJsonBody(req);
+			const vorgang = String(body.vorgang ?? '');
+			if (!istVorgangName(vorgang)) return json(res, 400, { error: 'Unbekannter Vorgang.' });
+			if (!system.sshHost) return json(res, 400, { error: 'Für dieses System ist kein SSH-Zugang hinterlegt.' });
+			const ergebnis = await vorgangAusfuehren(system, vorgang);
+			// Auch im Fehlerfall 200: Die Ausgabe der Skripte IST die Antwort,
+			// die der Admin lesen muss ("Partner antwortet noch -- Abbruch"),
+			// und die soll die Oberflaeche anzeigen statt sie als
+			// Netzwerkfehler zu verschlucken.
+			return json(res, 200, ergebnis);
 		}
 
 		if (unterpfad === '/personen') {

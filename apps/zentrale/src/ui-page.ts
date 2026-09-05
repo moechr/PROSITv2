@@ -78,6 +78,14 @@ export const PAGE_HTML = String.raw`<!doctype html>
 	.meldung { margin-top: .8rem; padding: .6rem .8rem; border-radius: 7px; background: var(--accent-soft); }
 	.meldung.fehler { background: transparent; border: 1px solid var(--crit); }
 	.leer { color: var(--muted); }
+	.marke.gut-marke { background: transparent; color: var(--ok); }
+	/* Kraeftiger als jede andere Meldung hier: Split-Brain ist der einzige
+	   Zustand in dieser Uebersicht, bei dem Zuwarten Daten kostet. */
+	.alarm {
+		border: 2px solid var(--crit); border-radius: 8px; padding: .7rem .9rem;
+		margin-bottom: 1rem; color: var(--crit); font-size: .9rem; line-height: 1.45;
+	}
+	.alarm code { color: inherit; }
 </style>
 </head>
 <body>
@@ -100,6 +108,7 @@ export const PAGE_HTML = String.raw`<!doctype html>
 	<div class="spalten">
 		<label><span>Name</span><input id="neu-name" placeholder="z. B. Fest-Server" /></label>
 		<label><span>Adresse</span><input id="neu-url" placeholder="http://192.168.178.50:3000" /></label>
+		<label><span>SSH-Zugang (optional, nur für die HA-Knöpfe)</span><input id="neu-ssh" placeholder="prosit@10.10.10.11" /></label>
 	</div>
 	<div class="knopfreihe"><button class="haupt" onclick="systemAnlegen()">Hinzufügen</button></div>
 	<div id="neu-meldung"></div>
@@ -150,12 +159,55 @@ export const PAGE_HTML = String.raw`<!doctype html>
 			+ '</td><td>' + d.pendingJobs + '</td><td>' + alarm + '</td></tr>';
 	}
 
+	/**
+	 * Die Rolle AUSDRUECKLICH benennen -- auch "Primary". Vorher stand hier nur
+	 * ein Abzeichen bei Standby; "nichts" hiess also sowohl "Primary, alles
+	 * gut" als auch "Rolle unklar". Genau deshalb sah der Split-Brain vom
+	 * 2026-09-05 in dieser Uebersicht aus wie Normalbetrieb: zwei Karten ohne
+	 * jedes Abzeichen.
+	 */
+	function rollenMarke(u) {
+		if (!u.erreichbar) return '';
+		switch (u.lage) {
+			case 'ok':
+				return '<span class="marke gut-marke">Primary · Reserve da</span>';
+			case 'ohne_reserve':
+				return '<span class="marke warn">Primary · OHNE RESERVE</span>';
+			case 'schreibgeschuetzt':
+				return '<span class="marke">Standby · schreibgeschützt</span>';
+			case 'einzelbetrieb':
+				return '<span class="marke">Einzelbetrieb</span>';
+			default:
+				return '<span class="marke warn">Rolle unbekannt</span>';
+		}
+	}
+
+	/**
+	 * Zwei Primaries gleichzeitig = Split-Brain. Das ist der eine Zustand, bei
+	 * dem Zusehen teuer wird: Beide nehmen Bestellungen an, und was auf dem
+	 * einen landet, fehlt dem anderen fuer immer. Die Zentrale ist die einzige
+	 * Stelle, die beide Knoten NEBENEINANDER sieht -- ein einzelner Knoten kann
+	 * diese Aussage gar nicht treffen.
+	 */
+	function splitBrainWarnung() {
+		const primaries = stand.systeme.filter(
+			(s) => s.ueberblick.erreichbar && (s.ueberblick.lage === 'ok' || s.ueberblick.lage === 'ohne_reserve')
+		);
+		if (primaries.length < 2) return '';
+		const namen = primaries.map((s) => esc(s.name)).join(' und ');
+		return '<div class="alarm"><strong>Split-Brain:</strong> ' + namen
+			+ ' sind gleichzeitig Primary. Beide nehmen Schreibzugriffe an, die der jeweils andere nie sieht.'
+			+ ' Den Knoten OHNE die virtuelle IP stilllegen und als Standby neu aufbauen'
+			+ ' (dort <code>sh infra/ha-rebuild-standby.sh --ja-wirklich</code> ausführen) --'
+			+ ' vorher prüfen, welcher der beiden die neueren Bestellungen hat.</div>';
+	}
+
 	function systemKarte(s) {
 		const u = s.ueberblick;
 		const klasse = u.erreichbar ? 'an' : 'aus';
 		let html = '<section class="system ' + klasse + '"><div class="kopf"><h2>' + esc(s.name) + '</h2>';
 		html += u.erreichbar ? '<span class="marke">läuft</span>' : '<span class="marke aus">nicht erreichbar</span>';
-		if (u.standby) html += '<span class="marke warn">Standby</span>';
+		html += rollenMarke(u);
 		if (!s.token) html += '<span class="marke warn">kein Zugang</span>';
 		html += '<span class="adresse">' + esc(s.url) + '</span></div>';
 
@@ -192,6 +244,16 @@ export const PAGE_HTML = String.raw`<!doctype html>
 		html += '<div class="knopfreihe">';
 		if (!s.token) html += '<button class="haupt" onclick="anmelden(\'' + s.id + '\')">Zugang hinterlegen</button>';
 		if (s.token) html += '<button onclick="profilZiehen(\'' + s.id + '\')">Profil ziehen</button>';
+		// HA-Knöpfe nur zeigen, wo ein SSH-Zugang hinterlegt ist -- und nur den,
+		// der zur aktuellen Lage passt. Ein "Zum Primary befördern" auf einem
+		// Knoten, der bereits Primary ist, wäre bestenfalls wirkungslos und
+		// schlimmstenfalls ein Fehlgriff um Mitternacht.
+		if (s.sshHost && u.lage === 'schreibgeschuetzt') {
+			html += '<button onclick="haVorgang(\'' + s.id + '\', \'failover\')">Zum Primary befördern</button>';
+		}
+		if (s.sshHost && (u.lage === 'ok' || u.lage === 'ohne_reserve')) {
+			html += '<button onclick="haVorgang(\'' + s.id + '\', \'standbyAufbauen\')">Als Standby neu aufbauen</button>';
+		}
 		if (s.token && stand.profile.length > 0) html += '<button onclick="profilAusrollen(\'' + s.id + '\')">Profil ausrollen</button>';
 		html += '<button onclick="systemEntfernen(\'' + s.id + '\')">Entfernen</button>';
 		html += '</div><div id="meldung-' + s.id + '"></div></section>';
@@ -201,7 +263,7 @@ export const PAGE_HTML = String.raw`<!doctype html>
 	function zeichnen() {
 		document.getElementById('systeme').innerHTML = stand.systeme.length === 0
 			? '<p class="leer">Noch kein System eingetragen.</p>'
-			: stand.systeme.map(systemKarte).join('');
+			: splitBrainWarnung() + stand.systeme.map(systemKarte).join('');
 
 		document.getElementById('profile').innerHTML = stand.profile.length === 0
 			? '<p class="leer">Noch kein Profil gezogen.</p>'
@@ -221,10 +283,12 @@ export const PAGE_HTML = String.raw`<!doctype html>
 	async function systemAnlegen() {
 		const name = document.getElementById('neu-name').value.trim();
 		const url = document.getElementById('neu-url').value.trim();
+		const sshHost = document.getElementById('neu-ssh').value.trim();
 		try {
-			await api('/api/systeme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, url }) });
+			await api('/api/systeme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, url, sshHost }) });
 			document.getElementById('neu-name').value = '';
 			document.getElementById('neu-url').value = '';
+			document.getElementById('neu-ssh').value = '';
 			document.getElementById('neu-meldung').innerHTML = '';
 			await aktualisieren();
 		} catch (err) {
@@ -253,6 +317,34 @@ export const PAGE_HTML = String.raw`<!doctype html>
 				method: 'POST', headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ staffId: person.id, pin })
 			});
+			await aktualisieren();
+		} catch (err) {
+			melden(id, err.message, true);
+		}
+	}
+
+	/**
+	 * Beide Vorgaenge sind einschneidend und werden deshalb ausgeschrieben
+	 * bestaetigt, nicht mit einem beilaeufigen "OK?": Der Wiederaufbau verwirft
+	 * einen kompletten Datenbestand, die Befoerderung legt den Partner still.
+	 */
+	async function haVorgang(id, vorgang) {
+		const system = stand.systeme.find((s) => s.id === id);
+		const text = vorgang === 'failover'
+			? 'Knoten "' + system.name + '" zum Primary befördern?
+
+Der bisherige Primary wird dabei stillgelegt. Vorher nachsehen, ob der wirklich weg ist -- ein Failover gegen einen lebenden Partner erzeugt zwei Datenbestände.'
+			: 'Knoten "' + system.name + '" als Standby neu aufbauen?
+
+Der dortige Datenbestand wird VERWORFEN und frisch vom Partner kopiert. Bestellungen, die nur dort liegen, sind danach weg.';
+		if (!confirm(text)) return;
+		melden(id, 'Läuft … (kann einige Minuten dauern, Fenster offen lassen)', false);
+		try {
+			const erg = await api('/api/systeme/' + id + '/ha', {
+				method: 'POST', headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ vorgang })
+			});
+			melden(id, erg.ausgabe || (erg.ok ? 'Fertig.' : 'Fehlgeschlagen.'), !erg.ok);
 			await aktualisieren();
 		} catch (err) {
 			melden(id, err.message, true);

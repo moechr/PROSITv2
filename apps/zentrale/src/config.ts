@@ -29,6 +29,21 @@ export interface System {
 	token: string;
 	/** Wer angemeldet ist -- damit man sieht, wessen Zugang dort hinterlegt ist. */
 	personName: string | null;
+	/**
+	 * SSH-Ziel dieses Knotens, z. B. "prosit@10.10.10.11". Leer = die Zentrale
+	 * zeigt diesen Knoten nur an und kann nichts auf ihm auslösen.
+	 *
+	 * **Bewusst optional und bewusst nur hier auf dem Notebook.** Damit bleibt
+	 * die Grundbedingung der Zentrale unangetastet: kein Dienst auf dem
+	 * Festserver, keine eingehende Verbindung, nichts, was im Betrieb
+	 * mitlaufen muss (siehe client.ts). Der Preis ist, dass diese Knöpfe nur
+	 * wirken, solange dieses Notebook läuft -- am Festtag darf es aus sein,
+	 * dann bleibt der Weg über die Kommandozeile, wie er in
+	 * docs/architecture.md steht.
+	 */
+	sshHost: string | null;
+	/** Wo das Repository auf dem Knoten liegt. Vorgabe: /opt/prosit */
+	repoDir: string | null;
 }
 
 export function defaultConfigPath(): string {
@@ -69,6 +84,8 @@ export function parseConfig(raw: string): ZentraleConfig {
 				name: s.name,
 				url: s.url.replace(/\/+$/, ''),
 				token: s.token ?? '',
+				sshHost: s.sshHost ?? null,
+				repoDir: s.repoDir ?? null,
 				personName: s.personName ?? null
 			}))
 	};
