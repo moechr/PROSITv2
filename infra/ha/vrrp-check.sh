@@ -26,6 +26,14 @@ set -eu
 # shellcheck disable=SC1091
 . /etc/prosit-ha.env
 
+# Auch hier zusaetzlich ins Systemjournal -- keepalived verwirft die Ausgabe
+# seiner Track-Skripte genauso wie die der Notify-Skripte. Ohne das steht bei
+# einem abgegebenen VIP nur "VRRP_Script failed" im Log, ohne den Grund.
+log() {
+	echo "[vrrp-check] $*" >&2
+	logger -t prosit-ha -p daemon.notice -- "[vrrp-check] $*" 2>/dev/null || true
+}
+
 cd "$REPO_DIR"
 dc() { docker compose -f infra/docker-compose.ha.yml --env-file infra/.env.ha "$@"; }
 
@@ -33,7 +41,7 @@ dc() { docker compose -f infra/docker-compose.ha.yml --env-file infra/.env.ha "$
 # ist "a" oder "b" (aus /etc/prosit-ha.env, von ha-vrrp-setup.sh gesetzt).
 LAUFEND=$(dc ps --services --filter status=running 2>/dev/null | grep -c "^\(postgres\|server\)-${HA_LOCAL_SUFFIX}\$" || true)
 if [ "$LAUFEND" -lt 2 ]; then
-	echo "[vrrp-check] eigene Dienste (postgres-${HA_LOCAL_SUFFIX}/server-${HA_LOCAL_SUFFIX}) nicht beide aktiv." >&2
+	log "eigene Dienste (postgres-${HA_LOCAL_SUFFIX}/server-${HA_LOCAL_SUFFIX}) nicht beide aktiv."
 	exit 1
 fi
 
@@ -65,7 +73,7 @@ if [ -f "$MASTER_SEIT" ]; then
 	if [ "$ALTER" -ge "$SCHONFRIST_S" ]; then
 		IN_RECOVERY=$(dc exec -T "postgres-${HA_LOCAL_SUFFIX}" psql -U prosit -d prosit -tAc 'select pg_is_in_recovery();' 2>/dev/null | tr -d '\r' || echo '?')
 		if [ "$IN_RECOVERY" = 't' ]; then
-			echo "[vrrp-check] Halte die VIP seit ${ALTER}s, meine Datenbank ist aber immer noch schreibgeschützt -- gebe die VIP ab, damit ein schreibfähiger Knoten übernehmen kann." >&2
+			log "Halte die VIP seit ${ALTER}s, meine Datenbank ist aber immer noch schreibgeschützt -- gebe die VIP ab, damit ein schreibfähiger Knoten übernehmen kann."
 			exit 1
 		fi
 	fi
@@ -73,11 +81,11 @@ fi
 
 if [ -n "${HA_WITNESS_HOST:-}" ]; then
 	if ! ping -c 1 -W 2 "$HA_WITNESS_HOST" >/dev/null 2>&1; then
-		echo "[vrrp-check] Referenzziel $HA_WITNESS_HOST nicht erreichbar -- dieser Knoten könnte vom Netz getrennt sein." >&2
+		log "Referenzziel $HA_WITNESS_HOST nicht erreichbar -- dieser Knoten könnte vom Netz getrennt sein."
 		exit 1
 	fi
 else
-	echo "[vrrp-check] HA_WITNESS_HOST nicht gesetzt -- Split-Brain-Schutz ist aus. Sollte gesetzt sein, siehe infra/.env.ha.example." >&2
+	log "HA_WITNESS_HOST nicht gesetzt -- Split-Brain-Schutz ist aus. Sollte gesetzt sein, siehe infra/.env.ha.example."
 fi
 
 exit 0

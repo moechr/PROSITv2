@@ -41,7 +41,18 @@ if [ -f "$REPO_DIR/infra/.env.ha" ]; then
 	set +a
 fi
 
-log() { echo "[vrrp-notify] $(date -Iseconds) -- $*"; }
+# Zusätzlich ins Systemjournal (echter Vorfall, 2026-09-05): keepalived
+# fängt die Ausgabe seiner Notify-Skripte NICHT ab -- sie landet im Nichts.
+# Dieses Skript legt im Ernstfall aber die Dienste eines ganzen Knotens still;
+# wenn danach niemand nachvollziehen kann, WARUM, ist die Aktion schlimmer als
+# ihr Nutzen. Beim Nachstellen des ersten Split-Brains stand im Journal genau
+# eine Zeile "Entering BACKUP STATE" und sonst nichts.
+# `logger` ist Teil von util-linux und auf jedem Ubuntu vorhanden; schlägt es
+# wider Erwarten fehl, bleibt es beim echo, statt das Skript abzubrechen.
+log() {
+	echo "[vrrp-notify] $(date -Iseconds) -- $*"
+	logger -t prosit-ha -p daemon.notice -- "[vrrp-notify] $*" 2>/dev/null || true
+}
 
 case "${HA_LOCAL_SUFFIX:-}" in
 a) PEER_SUFFIX=b ;;
