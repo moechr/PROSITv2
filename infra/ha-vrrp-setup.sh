@@ -97,10 +97,23 @@ EOF
 sudo chown root:root /etc/prosit-ha.env
 sudo chmod 0600 /etc/prosit-ha.env
 
-# 0700 statt des Repo-üblichen 0755 -- keepalived weist Skripte zurück
-# ("Unsafe permissions"), die für Gruppe/Andere beschreibbar wirken könnten;
-# mit `script_user` (nicht root) muss nur der Eigentümer selbst etwas dürfen.
-sudo chmod 0700 "$REPO_DIR/infra/ha/vrrp-check.sh" "$REPO_DIR/infra/ha/vrrp-notify.sh"
+# Kopiert nach /etc/keepalived/scripts/, NICHT direkt aus dem Git-Checkout
+# heraus referenziert -- mit `script_user root root` (siehe
+# keepalived.conf.tpl) verlangt keepaliveds Sicherheitsprüfung, dass ein als
+# root laufendes Skript von keinem geringer privilegierten Nutzer änderbar
+# ist. Reines `chown root` auf die Datei selbst reicht dafür NICHT: Der
+# gesamte Verzeichnispfad im Checkout (/opt/prosit/infra/ha/, .../infra/,
+# /opt/prosit/) gehört weiterhin `prosit` -- wer eine Verzeichnis-Schreib-
+# berechtigung hat, kann eine Datei darin löschen und durch eine eigene
+# gleichnamige ersetzen, unabhängig von deren Eigentümer. /etc/keepalived/
+# gehört dagegen von Haus aus root, das Problem entfällt strukturell.
+# Erneutes `sh ha-vrrp-setup.sh` nach jeder Änderung an den Originalskripten
+# nötig (holt die Kopie nach) -- genau wie bei der Caddy-/Compose-Konfiguration
+# auch, kein neuer Mechanismus.
+sudo mkdir -p /etc/keepalived/scripts
+sudo cp "$REPO_DIR/infra/ha/vrrp-check.sh" "$REPO_DIR/infra/ha/vrrp-notify.sh" /etc/keepalived/scripts/
+sudo chown root:root /etc/keepalived/scripts/vrrp-check.sh /etc/keepalived/scripts/vrrp-notify.sh
+sudo chmod 0700 /etc/keepalived/scripts/vrrp-check.sh /etc/keepalived/scripts/vrrp-notify.sh
 
 log 'rendere /etc/keepalived/keepalived.conf aus der Vorlage'
 export HA_VRRP_INTERFACE="$INTERFACE"
@@ -110,8 +123,8 @@ export HA_VRRP_STATE=BACKUP
 export HA_VRRP_PRIORITY="$PRIORITY"
 export HA_VRRP_LOCAL_IP="$LOCAL_IP"
 export HA_VRRP_PEER_IP="$PEER_IP"
-export HA_VRRP_CHECK_SCRIPT="$REPO_DIR/infra/ha/vrrp-check.sh"
-export HA_VRRP_NOTIFY_SCRIPT="$REPO_DIR/infra/ha/vrrp-notify.sh"
+export HA_VRRP_CHECK_SCRIPT=/etc/keepalived/scripts/vrrp-check.sh
+export HA_VRRP_NOTIFY_SCRIPT=/etc/keepalived/scripts/vrrp-notify.sh
 
 if ! command -v envsubst >/dev/null 2>&1; then
 	sudo apt-get install -y gettext-base
