@@ -53,8 +53,30 @@ log "beantrage/erneuere Zertifikat für $HA_DOMAIN per Hetzner-DNS-01"
 # HETZNER_TOKEN in Großbuchstaben -- benannt nach der neuen Hetzner-Cloud-
 # DNS-API, real erst beim Ausprobieren so vorgefunden (acme.sh v3.1.5).
 export HETZNER_TOKEN="$HETZNER_API_TOKEN"
-"$ACME" --issue --dns dns_hetznercloud -d "$HA_DOMAIN" --server letsencrypt
+# Exit-Code 2 = "Zertifikat ist noch gültig, übersprungen" (acme.sh-eigene
+# Konvention, kein Fehler) -- kommt bei jedem erneuten Lauf innerhalb der
+# Gültigkeit vor (z. B. erneutes Ausführen dieses Skripts von Hand). `set -e`
+# würde das sonst wie einen echten Fehlschlag behandeln und abbrechen, bevor
+# --install-cert (der eigentliche Zweck bei einem erneuten Lauf) überhaupt
+# drankommt.
+"$ACME" --issue --dns dns_hetznercloud -d "$HA_DOMAIN" --server letsencrypt || {
+	ISSUE_EXIT=$?
+	if [ "$ISSUE_EXIT" != 2 ]; then
+		log "FEHLER: acme.sh --issue schlug fehl (Exit-Code $ISSUE_EXIT)."
+		exit "$ISSUE_EXIT"
+	fi
+	log 'Zertifikat war bereits gültig -- übersprungen, fahre mit --install-cert fort.'
+}
 
+# Existiert der Pfad schon als root-eigenes, leeres Verzeichnis (Docker legt
+# einen fehlenden Bind-Mount-Pfad selbst als root an -- passiert hier
+# routinemäßig, wenn caddy-a/caddy-b schon VOR diesem Skript per
+# docker-compose.ha.yml gestartet wurden), gehört es sich selbst korrigieren
+# statt an chmod zu scheitern ("Operation not permitted", real so
+# aufgefallen).
+if [ -d "$CERT_DIR" ] && [ ! -w "$CERT_DIR" ]; then
+	sudo chown "$(id -un):$(id -gn)" "$CERT_DIR"
+fi
 mkdir -p "$CERT_DIR"
 chmod 700 "$CERT_DIR"
 
