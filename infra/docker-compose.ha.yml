@@ -207,12 +207,26 @@ services:
       # einzelner Variablen -- das ist `docker compose run`. Beim ersten
       # Durchlauf der Failover-Übung genau so aufgelaufen.)
       PROSIT_STANDBY: ${HA_B_STANDBY:-true}
+      # Ohne BACKUP_DIR bleibt scheduledBackup.ts aus (siehe server-a oben) --
+      # als Standby ohnehin gewollt ("läuft nur auf dem aktiven Knoten",
+      # siehe apps/server/src/index.ts), NACH einem Failover ist B aber
+      # selbst der aktive Knoten und würde ohne diese Zeile lautlos ganz ohne
+      # Sicherung weiterlaufen (echter, hier gefundener Lücken-Fund -- server-b
+      # hatte bisher überhaupt kein Backup-Verzeichnis). Eigener Wert
+      # (HA_B_BACKUP_DIR) statt HA_BACKUP_DIR wiederzuverwenden: Ein an A
+      # angeschlossener USB-Stick ist von B aus so oder so nicht erreichbar --
+      # wer Sicherungen über einen Failover hinweg durchgängig will, trägt
+      # hier denselben NETZWERK-Pfad wie bei A ein.
+      BACKUP_DIR: /backups
+      BACKUP_INTERVAL_MINUTES: ${HA_BACKUP_INTERVAL_MINUTES:-60}
+      BACKUP_KEEP: ${HA_BACKUP_KEEP:-48}
       # Siehe server-a oben, gleiche Begründung.
       WEB_BASE_URL: https://${HA_DOMAIN:-$HA_VIP}
       GIT_SHA: ${GIT_SHA:-}
     ports:
       - '${HA_B_API_PORT:-3002}:3000'
     volumes:
+      - ${HA_B_BACKUP_DIR:-./backups-b}:/backups
       # Siehe server-a oben -- gleichermaßen nötig, falls dieser Knoten per
       # Failover zum aktiven wird.
       - ../apps/print-agent:/print-agent-source:ro
