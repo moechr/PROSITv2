@@ -37,6 +37,40 @@ if [ "$LAUFEND" -lt 2 ]; then
 	exit 1
 fi
 
+# Dritte Bedingung, nur für den Knoten, der die VIP HÄLT (echter Vorfall,
+# 2026-09-05): Wer die VIP hat, dessen Datenbank muss auch schreiben können.
+# Real passiert war das Gegenteil -- ein Knoten hielt die VIP, seine Datenbank
+# war aber noch Standby. Bestellen ging (das puffert die Outbox ohnehin),
+# aber jedes Abhaken und jeder Druckauftrag scheiterte mit "kann nicht
+# gedruckt werden", 500 nach 500, bis jemand von Hand eingriff. Der Verbund
+# hatte in dem Moment einen gesunden, schreibfähigen zweiten Knoten -- er kam
+# nur nicht zum Zug, weil die VIP beim falschen lag.
+#
+# Mit Schonfrist, und die ist der ganze Trick: Ein Standby, der gerade MASTER
+# geworden ist, IST für ein paar Sekunden legitim schreibgeschützt -- er
+# befördert sich ja erst (siehe vrrp-notify.sh). Würde hier sofort geprüft,
+# bräche genau der Failover ab, der gerade laufen soll. Der Zeitstempel in
+# $MASTER_SEIT (von vrrp-notify.sh beim MASTER-Wechsel gesetzt, bei
+# BACKUP/FAULT/STOP gelöscht) trennt "befördert sich noch" von "hängt fest".
+#
+# Bekannte Grenze, bewusst in Kauf genommen: Sind BEIDE Knoten Standby (kein
+# Primary im Verbund -- ein an sich schon kaputter Zustand), reichen sie die
+# VIP im Takt der Schonfrist hin und her. Das ist laut und sichtbar, und ein
+# Zustand ohne jeden Primary braucht ohnehin einen Menschen.
+MASTER_SEIT='/run/prosit-ha-master-since'
+SCHONFRIST_S=30
+if [ -f "$MASTER_SEIT" ]; then
+	SEIT=$(cat "$MASTER_SEIT" 2>/dev/null || echo 0)
+	ALTER=$(($(date +%s) - SEIT))
+	if [ "$ALTER" -ge "$SCHONFRIST_S" ]; then
+		IN_RECOVERY=$(dc exec -T "postgres-${HA_LOCAL_SUFFIX}" psql -U prosit -d prosit -tAc 'select pg_is_in_recovery();' 2>/dev/null | tr -d '\r' || echo '?')
+		if [ "$IN_RECOVERY" = 't' ]; then
+			echo "[vrrp-check] Halte die VIP seit ${ALTER}s, meine Datenbank ist aber immer noch schreibgeschützt -- gebe die VIP ab, damit ein schreibfähiger Knoten übernehmen kann." >&2
+			exit 1
+		fi
+	fi
+fi
+
 if [ -n "${HA_WITNESS_HOST:-}" ]; then
 	if ! ping -c 1 -W 2 "$HA_WITNESS_HOST" >/dev/null 2>&1; then
 		echo "[vrrp-check] Referenzziel $HA_WITNESS_HOST nicht erreichbar -- dieser Knoten könnte vom Netz getrennt sein." >&2

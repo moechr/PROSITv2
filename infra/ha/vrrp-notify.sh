@@ -31,7 +31,30 @@ STATE="${3:-}"
 # shellcheck disable=SC1091
 . /etc/prosit-ha.env
 
+# infra/.env.ha zusätzlich laden -- für die Adresse und den API-Port des
+# Partners in der Selbstprüfung weiter unten (dieselbe Quelle, aus der auch
+# ha-failover.sh sie liest, damit beide garantiert dieselben Werte benutzen).
+if [ -f "$REPO_DIR/infra/.env.ha" ]; then
+	set -a
+	# shellcheck disable=SC1090
+	. "$REPO_DIR/infra/.env.ha"
+	set +a
+fi
+
 log() { echo "[vrrp-notify] $(date -Iseconds) -- $*"; }
+
+case "${HA_LOCAL_SUFFIX:-}" in
+a) PEER_SUFFIX=b ;;
+b) PEER_SUFFIX=a ;;
+*) PEER_SUFFIX='' ;;
+esac
+
+# Merkdatei für die Schreibschutz-Aufsicht in vrrp-check.sh: hält fest, SEIT
+# WANN dieser Knoten die VIP hat. Ohne den Zeitpunkt könnte vrrp-check nicht
+# zwischen "wurde gerade MASTER und befördert sich noch" (völlig normal, muss
+# die VIP behalten) und "hält die VIP seit Minuten, ist aber immer noch
+# schreibgeschützt" (kaputt, muss sie abgeben) unterscheiden.
+MASTER_SEIT='/run/prosit-ha-master-since'
 
 log "VRRP-Zustandswechsel: $STATE (Knoten-Rolle: $HA_LOCAL_SUFFIX)"
 
@@ -39,6 +62,7 @@ case "$STATE" in
 MASTER)
 	cd "$REPO_DIR"
 	dc() { docker compose -f infra/docker-compose.ha.yml --env-file infra/.env.ha "$@"; }
+	date +%s >"$MASTER_SEIT" 2>/dev/null || true
 	IN_RECOVERY=$(dc exec -T "postgres-$HA_LOCAL_SUFFIX" psql -U prosit -d prosit -tAc 'select pg_is_in_recovery();' 2>/dev/null | tr -d '\r' || echo '?')
 	case "$IN_RECOVERY" in
 	t)
@@ -59,12 +83,80 @@ MASTER)
 	esac
 	;;
 BACKUP)
-	log 'Dieser Knoten hat die VIP abgegeben bzw. hält sie nicht (mehr). Keine automatische Aktion -- die eigenen Dienste laufen unverändert weiter.'
+	rm -f "$MASTER_SEIT" 2>/dev/null || true
+	log 'Dieser Knoten hält die VIP nicht (mehr).'
+
+	# ---------------------------------------------------------------------
+	# Selbstprüfung beim Wiedereinstieg (echter Vorfall, 2026-09-05, zweimal
+	# an einem Abend).
+	#
+	# Der Ablauf, der dazu führte: Dem Primary wird das Netzwerkkabel
+	# gezogen. Er hört auf zu senden, der Partner wird regelkonform MASTER,
+	# nimmt die VIP und befördert sich selbst -- alles korrekt. Kommt das
+	# Kabel zurück, geht der alte Primary brav in BACKUP. Aber seine
+	# DATENBANK ist weiterhin Primary, und niemand sagt es ihm: Der Partner
+	# konnte ihn im entscheidenden Moment nicht erreichen (genau deshalb war
+	# ja ein Failover nötig) und ihn also auch nicht stilllegen. Ergebnis:
+	# zwei eigenständige Primaries, von denen einer stillschweigend veraltet.
+	#
+	# Das ist der Kern der Zwei-Knoten-Ambiguität: Einen Partner, den man
+	# nicht erreicht, kann man nicht stilllegen. Was aber geht: Der
+	# zurückkehrende Knoten prüft SICH SELBST, sobald er wieder reden kann.
+	#
+	# Die Bedingung ist bewusst eng gefasst -- alle drei müssen zutreffen:
+	#   1. Ich halte die VIP nicht (sonst wäre ich hier nicht im BACKUP-Zweig)
+	#   2. Meine eigene Datenbank ist trotzdem Primary
+	#   3. Der Partner ist erreichbar UND ebenfalls Primary
+	# Im Normalbetrieb ist ein Standby immer im BACKUP-Zustand, aber seine
+	# Datenbank ist im Recovery-Modus -- Bedingung 2 trifft nicht zu, hier
+	# passiert nichts.
+	#
+	# Die Maßnahme ist ABSICHTLICH nur das Stilllegen der eigenen Dienste,
+	# nicht der vollständige Wiederaufbau: Dieser Knoten kann Bestellungen
+	# enthalten, die er in seinen letzten Sekunden noch angenommen hat und
+	# die es nie zum Partner geschafft haben. Die stehen weiter auf der
+	# Platte und gehen niemandem verloren. Ob sie verworfen werden, ist eine
+	# menschliche Entscheidung (ha-rebuild-standby.sh) -- kein Automatismus
+	# um drei Uhr nachts.
+	# ---------------------------------------------------------------------
+	if [ -n "$PEER_SUFFIX" ] && [ -n "${HA_PEER_HOST:-}" ]; then
+		cd "$REPO_DIR"
+		dc() { docker compose -f infra/docker-compose.ha.yml --env-file infra/.env.ha "$@"; }
+		SELBST=$(dc exec -T "postgres-$HA_LOCAL_SUFFIX" psql -U prosit -d prosit -tAc 'select pg_is_in_recovery();' 2>/dev/null | tr -d '\r' || echo '?')
+		if [ "$SELBST" = 'f' ]; then
+			log "WARNUNG: Dieser Knoten hält die VIP nicht, seine Datenbank ist aber Primary. Prüfe den Partner ($PEER_SUFFIX)."
+			PEER_HOSTNAME="${HA_PEER_HOST#*@}"
+			if [ "$PEER_SUFFIX" = 'a' ]; then PEER_API_PORT="${HA_A_API_PORT:-3001}"; else PEER_API_PORT="${HA_B_API_PORT:-3001}"; fi
+			PEER_ANTWORT=$(curl -fsS --connect-timeout 3 --max-time 5 "http://${PEER_HOSTNAME}:${PEER_API_PORT}/health" 2>/dev/null || echo '')
+			# `lage` kommt aus dem echten Datenbankzustand des Partners
+			# (siehe apps/server/src/haStatus.ts): 'ok' und 'ohne_reserve'
+			# heißen beide "ich bin Primary", 'schreibgeschuetzt' heißt
+			# "ich bin Standby". Bleibt die Antwort aus, wird NICHTS
+			# stillgelegt -- lieber zwei Primaries als versehentlich den
+			# letzten verbliebenen abschalten.
+			case "$PEER_ANTWORT" in
+			*'"lage":"ok"'* | *'"lage":"ohne_reserve"'*)
+				log "SPLIT-BRAIN ERKANNT: Partner $PEER_SUFFIX ist ebenfalls Primary und hält die VIP. Dieser Knoten ist der abgelöste."
+				log 'Lege die eigenen Dienste still, damit hier nichts weiter geschrieben wird. Der lokale Datenbestand bleibt unangetastet.'
+				dc stop "caddy-$HA_LOCAL_SUFFIX" "server-$HA_LOCAL_SUFFIX" "postgres-$HA_LOCAL_SUFFIX" || true
+				log 'Zum Wiedereingliedern AUF DIESEM KNOTEN:  sh infra/ha-rebuild-standby.sh --ja-wirklich'
+				;;
+			'')
+				log "Partner $PEER_SUFFIX antwortet nicht -- keine Aussage möglich, lasse alles unverändert. Von Hand prüfen."
+				;;
+			*)
+				log "Partner $PEER_SUFFIX ist erreichbar, aber nicht Primary -- kein Split-Brain. Keine Aktion."
+				;;
+			esac
+		fi
+	fi
 	;;
 FAULT)
+	rm -f "$MASTER_SEIT" 2>/dev/null || true
 	log 'Track-Script meldet diesen Knoten als ungeeignet (eigene Dienste down oder Referenzziel unerreichbar) -- VIP wird abgegeben/nicht beansprucht.'
 	;;
 STOP)
+	rm -f "$MASTER_SEIT" 2>/dev/null || true
 	log 'keepalived wird beendet.'
 	;;
 *)

@@ -106,7 +106,19 @@ HA_PEER_REPO_DIR=${HA_PEER_REPO_DIR:-$REPO_DIR}
 HA_WITNESS_HOST=${HA_WITNESS_HOST:-}
 EOF
 sudo chown root:root /etc/prosit-ha.env
-sudo chmod 0600 /etc/prosit-ha.env
+# 0644, NICHT 0600 (echter Vorfall, 2026-09-05): keepalived führt seine
+# Skripte als root aus und kam an die Datei -- der in der Dokumentation
+# ausdrücklich vorgesehene MANUELLE Aufruf ("sh infra/ha-failover.sh",
+# "sh infra/ha-rebuild-standby.sh") läuft aber als Benutzer `prosit` und
+# scheiterte reihenweise mit "cannot open /etc/prosit-ha.env: Permission
+# denied". Das fiel erst mitten in einem Vorfall auf, als der Wiederaufbau
+# des Standbys scheinbar grundlos nichts tat.
+#
+# Schreibbar bleibt die Datei nur für root. Lesbar zu sein ist unbedenklich:
+# Hier stehen Pfade, ein Buchstabe (a/b) und zwei Adressen aus dem eigenen
+# LAN -- keine Zugangsdaten. Die Geheimnisse liegen in infra/.env.ha, und
+# die gehört weiterhin dem Benutzer `prosit` allein.
+sudo chmod 0644 /etc/prosit-ha.env
 
 # root braucht denselben SSH-Zugang zum Partnerknoten wie der `prosit`-
 # Nutzer, sonst scheitert der SSH-Stopp in ha-failover.sh grundlos, sobald es

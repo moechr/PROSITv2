@@ -35,6 +35,26 @@ if [ ! -s "$PGDATA/PG_VERSION" ]; then
 		sleep 2
 	done
 
+	# Einen VERWAISTEN Slot desselben Namens vorher abräumen (echter Vorfall,
+	# 2026-09-05): Beim zweiten Wiederaufbau dieses Standbys existiert der Slot
+	# auf dem Primary noch von der vorigen Beziehung. `--create-slot` scheitert
+	# dann mit "replication slot already exists", der Container löscht sein
+	# halbfertiges PGDATA wieder, startet neu -- und versucht es endlos. Von
+	# außen sieht das exakt aus wie "die Basiskopie dauert eben lange"; real
+	# lief es so eine Viertelstunde, bevor jemand in die Logs sah.
+	#
+	# NUR wenn der Slot gerade NICHT benutzt wird (`active = false`). Ein
+	# aktiver Slot gehört einem laufenden Standby -- den wegzuräumen würde
+	# genau den Schaden anrichten, gegen den der Slot existiert. In dem Fall
+	# bleibt es beim harten Fehlschlag von pg_basebackup, und das ist richtig so.
+	VERWAIST=$(PGPASSWORD="$HA_REPL_PASSWORD" psql -h "$HA_PRIMARY_HOST" -U "$HA_REPL_USER" -d postgres -tAc \
+		"select count(*) from pg_replication_slots where slot_name = '$HA_REPL_SLOT' and not active;" 2>/dev/null || echo 0)
+	if [ "$VERWAIST" = '1' ]; then
+		log "Verwaister Slot '$HA_REPL_SLOT' auf $HA_PRIMARY_HOST gefunden (nicht in Benutzung) -- wird abgeräumt, sonst scheitert --create-slot."
+		PGPASSWORD="$HA_REPL_PASSWORD" psql -h "$HA_PRIMARY_HOST" -U "$HA_REPL_USER" -d postgres -qc \
+			"select pg_drop_replication_slot('$HA_REPL_SLOT');" || log "WARNUNG: Konnte den verwaisten Slot nicht löschen -- pg_basebackup wird gleich scheitern."
+	fi
+
 	# -R  schreibt standby.signal + primary_conninfo selbst -- keine von Hand
 	#     zusammengebaute recovery-Konfiguration, die bei einem Versionswechsel
 	#     veraltet.
