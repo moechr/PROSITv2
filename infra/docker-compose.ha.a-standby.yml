@@ -1,0 +1,32 @@
+# Rollentausch-Overlay: Knoten A NACH einem echten Failover als Standby von
+# B wieder aufbauen (Ebene 10, Redundanz -- siehe docs/architecture.md,
+# infra/ha-rebuild-standby.sh).
+#
+# docker-compose.ha.yml definiert postgres-a fest als Primary (eigener
+# Entrypoint über primary-init.sh) -- nach einem echten Failover ist A aber
+# der NEUE Standby, B der neue Primary. Dieses Overlay legt genau das über
+# die Basisdatei (`docker compose -f docker-compose.ha.yml -f
+# docker-compose.ha.a-standby.yml ...`), statt die Basisdatei selbst mit
+# einer Rollenauswahl-Logik zu verkomplizieren, die im Normalbetrieb (A ist
+# fast immer Primary) nur ungenutzt im Weg läge.
+#
+# NICHT das umgekehrte Overlay für B->Primary nötig: postgres-b ist schon von
+# Haus aus per HA_PRIMARY_HOST_OVERRIDE konfigurierbar (siehe dortiger
+# Kommentar) -- dasselbe Bedürfnis gab es dort schon beim ursprünglichen Bau
+# der Zwei-Rechner-Unterstützung.
+services:
+  postgres-a:
+    entrypoint: ['/usr/local/bin/ha-standby-entrypoint.sh']
+    user: postgres
+    environment:
+      # Zeigt auf die reale LAN-Adresse von Knoten B -- der Compose-interne
+      # Servicename `postgres-b` existiert auf Knoten As eigener Maschine
+      # nicht (jeder Knoten läuft als eigenes Compose-Projekt).
+      HA_PRIMARY_HOST: ${HA_PRIMARY_HOST_OVERRIDE:?HA_PRIMARY_HOST_OVERRIDE muss in infra/.env.ha auf die reale Adresse von Knoten B zeigen}
+      HA_REPL_SLOT: ${HA_REPL_SLOT:-prosit_standby}
+    volumes:
+      - ./ha/standby-entrypoint.sh:/usr/local/bin/ha-standby-entrypoint.sh:ro
+
+  server-a:
+    environment:
+      PROSIT_STANDBY: 'true'
