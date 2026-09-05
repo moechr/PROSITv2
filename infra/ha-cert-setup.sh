@@ -12,7 +12,7 @@
 # diesem Plugin würde denselben, bereits dokumentierten Fehler reproduzieren.
 #
 # acme.sh ist eine komplett unabhängige Implementierung (eigener
-# `dns_hetzner`-Hook) -- holt das Zertifikat für sich, Caddy lädt am Ende nur
+# `dns_hetznercloud`-Hook) -- holt das Zertifikat für sich, Caddy lädt am Ende nur
 # die fertigen Dateien (`tls fullchain.pem privkey.pem` in Caddyfile.ha,
 # siehe Kommentar dort). Exakt dasselbe Prinzip, mit dem auch die Demo ihr
 # Zertifikat bekommt (dort: DSMs eigener Zertifikatsmanager statt acme.sh) --
@@ -49,8 +49,11 @@ fi
 ACME="$HOME/.acme.sh/acme.sh"
 
 log "beantrage/erneuere Zertifikat für $HA_DOMAIN per Hetzner-DNS-01"
-export HETZNER_Token="$HETZNER_API_TOKEN"
-"$ACME" --issue --dns dns_hetzner -d "$HA_DOMAIN" --server letsencrypt
+# Hook heißt `dns_hetznercloud` (nicht `dns_hetzner`) und erwartet
+# HETZNER_TOKEN in Großbuchstaben -- benannt nach der neuen Hetzner-Cloud-
+# DNS-API, real erst beim Ausprobieren so vorgefunden (acme.sh v3.1.5).
+export HETZNER_TOKEN="$HETZNER_API_TOKEN"
+"$ACME" --issue --dns dns_hetznercloud -d "$HA_DOMAIN" --server letsencrypt
 
 mkdir -p "$CERT_DIR"
 chmod 700 "$CERT_DIR"
