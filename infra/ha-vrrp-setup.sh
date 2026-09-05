@@ -84,10 +84,9 @@ fi
 log "Rolle: Knoten $ROLLE (lokal $LOCAL_IP auf $INTERFACE, Partner $PEER_IP, Priorität $PRIORITY)"
 
 # /etc/prosit-ha.env: gemeinsamer Kontext für vrrp-check.sh/vrrp-notify.sh --
-# laufen als der `prosit`-Nutzer (siehe `script_user` in keepalived.conf.tpl),
-# ohne die interaktive Shell, die $ENV_FILE sonst schon geladen hätte. Gehört
-# darum `prosit`, nicht root -- enthält ohnehin nichts, was nicht schon in
-# infra/.env.ha steht (Peer-Host, Repo-Pfad, Referenzadresse, keine Geheimnisse).
+# laufen als root (siehe `script_user` in keepalived.conf.tpl, dortiger
+# Kommentar begründet warum), ohne die interaktive Shell, die $ENV_FILE
+# sonst schon geladen hätte.
 sudo tee /etc/prosit-ha.env >/dev/null <<EOF
 REPO_DIR=$REPO_DIR
 HA_LOCAL_SUFFIX=$ROLLE
@@ -95,7 +94,7 @@ HA_PEER_HOST=${HA_PEER_HOST:-}
 HA_PEER_REPO_DIR=${HA_PEER_REPO_DIR:-$REPO_DIR}
 HA_WITNESS_HOST=${HA_WITNESS_HOST:-}
 EOF
-sudo chown "$(id -un):$(id -gn)" /etc/prosit-ha.env
+sudo chown root:root /etc/prosit-ha.env
 sudo chmod 0600 /etc/prosit-ha.env
 
 # 0700 statt des Repo-üblichen 0755 -- keepalived weist Skripte zurück
@@ -109,11 +108,6 @@ export HA_VRRP_ROUTER_ID HA_VRRP_AUTH_PASS HA_VIP
 export HA_VRRP_PREFIX="${HA_VRRP_PREFIX:-24}"
 export HA_VRRP_STATE=BACKUP
 export HA_VRRP_PRIORITY="$PRIORITY"
-# Tatsächlicher Benutzer/Gruppe dieser Sitzung -- NICHT hartcodiert
-# "prosit prosit": Subiquity vergibt der primären Gruppe manchmal den
-# Hostnamen statt des Benutzernamens (siehe Kommentar in keepalived.conf.tpl).
-export HA_SCRIPT_USER="$(id -un)"
-export HA_SCRIPT_GROUP="$(id -gn)"
 export HA_VRRP_LOCAL_IP="$LOCAL_IP"
 export HA_VRRP_PEER_IP="$PEER_IP"
 export HA_VRRP_CHECK_SCRIPT="$REPO_DIR/infra/ha/vrrp-check.sh"

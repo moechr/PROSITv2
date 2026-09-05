@@ -15,26 +15,26 @@
 # ein toter Peer. Unicast_peer adressiert den Partner direkt, wie ein
 # normales Netzwerkpaket.
 #
-# `script_user`: vrrp-check.sh/vrrp-notify.sh brauchen kein root (nur
-# `docker compose`, `ping`, `ssh` -- alles als der Nutzer selbst möglich, der
-# in der docker-Gruppe steckt, siehe ha-vrrp-setup.sh). Ohne diese Zeile sucht
-# keepalived einen eigens dafür vorgesehenen `keepalived_script`-Systemnutzer,
-# den ha-vrrp-setup.sh nicht anlegt -- real aufgefallen beim ersten Start
-# ("Script user 'keepalived_script' does not exist"). HA_SCRIPT_USER/
-# HA_SCRIPT_GROUP kommen per `id -un`/`id -gn` aus ha-vrrp-setup.sh, NICHT
-# hartcodiert als "prosit prosit" -- Subiquitys Installer vergibt der
-# primären Gruppe manchmal den Hostnamen statt des Benutzernamens (real so
-# auf einem der beiden ersten Knoten passiert: Nutzer `prosit`, Gruppe
-# `prosit-a`). Ein falscher Gruppenname lässt keepalived den GESAMTEN
-# `script_user`-Block verwerfen -- nicht nur eine Warnung, sondern der
-# Track-Script (der Split-Brain-Wächter!) läuft dann gar nicht erst.
+# `script_user root root`, bewusst NICHT der `prosit`-Nutzer selbst (erster
+# Instinkt: geringstmögliche Rechte -- real widerlegt): keepalived setzt beim
+# Rechte-Wechsel für Skripte nur UID/GID, OHNE die ergänzenden Gruppen
+# (initgroups) neu zu laden. `prosit` verliert dadurch seine Mitgliedschaft in
+# der `docker`-Gruppe, und jeder `docker compose`-Aufruf in vrrp-check.sh/
+# vrrp-notify.sh scheitert lautlos gegen den Docker-Socket -- real so
+# aufgefallen: das Track-Script lief zwar wieder, meldete aber dauerhaft
+# "eigene Dienste nicht aktiv", obwohl sie liefen. `root` braucht für den
+# Docker-Socket keine Gruppenmitgliedschaft, das Problem entfällt.
+#
+# Ohne eigene `script_user`-Angabe sucht keepalived stattdessen einen eigens
+# dafür vorgesehenen `keepalived_script`-Systemnutzer, den ha-vrrp-setup.sh
+# nicht anlegt ("Script user 'keepalived_script' does not exist").
 # `enable_script_security` ist die zugehörige, ausdrückliche Bestätigung
 # ("ja, ich habe die Dateiberechtigungen der Skripte geprüft") -- ohne sie
 # beschwert sich keepalived bei jedem Start ("SECURITY VIOLATION"), auch
 # wenn es die Skripte trotzdem ausführt.
 global_defs {
 	enable_script_security
-	script_user ${HA_SCRIPT_USER} ${HA_SCRIPT_GROUP}
+	script_user root root
 }
 
 vrrp_script chk_prosit {
