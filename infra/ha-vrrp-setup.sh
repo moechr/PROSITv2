@@ -109,6 +109,11 @@ export HA_VRRP_ROUTER_ID HA_VRRP_AUTH_PASS HA_VIP
 export HA_VRRP_PREFIX="${HA_VRRP_PREFIX:-24}"
 export HA_VRRP_STATE=BACKUP
 export HA_VRRP_PRIORITY="$PRIORITY"
+# Tatsächlicher Benutzer/Gruppe dieser Sitzung -- NICHT hartcodiert
+# "prosit prosit": Subiquity vergibt der primären Gruppe manchmal den
+# Hostnamen statt des Benutzernamens (siehe Kommentar in keepalived.conf.tpl).
+export HA_SCRIPT_USER="$(id -un)"
+export HA_SCRIPT_GROUP="$(id -gn)"
 export HA_VRRP_LOCAL_IP="$LOCAL_IP"
 export HA_VRRP_PEER_IP="$PEER_IP"
 export HA_VRRP_CHECK_SCRIPT="$REPO_DIR/infra/ha/vrrp-check.sh"
