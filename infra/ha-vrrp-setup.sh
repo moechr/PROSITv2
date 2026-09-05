@@ -14,6 +14,17 @@
 #   sh infra/ha-vrrp-setup.sh a      # auf dem Rechner, der Knoten A ist
 #   sh infra/ha-vrrp-setup.sh b      # auf dem Rechner, der Knoten B ist
 #
+# **Nach JEDER Änderung an vrrp-check.sh/vrrp-notify.sh erneut ausführen --
+# auf BEIDEN Knoten.** Ein `git pull` allein aktualisiert nur den
+# Git-Checkout; die tatsächlich von keepalived ausgeführten Kopien liegen
+# root-eigen unter /etc/keepalived/scripts/ (siehe Kommentar weiter unten,
+# "Unsafe permissions") und werden nur von HIER aus aufgefrischt. Real
+# genau so aufgefallen (2026-09-05): Nach der Rollen-Symmetrisierung von
+# vrrp-notify.sh lief auf Knoten A unbemerkt noch die alte, asymmetrische
+# Kopie weiter -- ein VRRP-Wechsel zu MASTER blieb dadurch folgenlos, statt
+# die eigene Datenbank zu befördern. Nur `git pull` gemacht, dieses Skript
+# nicht erneut ausgeführt.
+#
 # Was hier NICHT automatisiert ist (bewusst, siehe docs/architecture.md):
 # - Die eigentliche Datenbank-Beförderung bleibt an eine Bedingung geknüpft
 #   (siehe infra/ha-failover.sh) -- keepalived löst sie nur aus, ersetzt aber
