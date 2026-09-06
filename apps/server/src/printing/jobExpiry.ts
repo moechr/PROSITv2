@@ -38,6 +38,23 @@ export const MAX_JOB_AGE = '30 minutes';
  *
  * `alias` ist das Tabellen-Präfix der jeweiligen Abfrage ('' oder 'j.').
  */
+/**
+ * SQL-Bedingung für "für diese Position wartet noch ein Auftrag, der
+ * herauskommen wird".
+ *
+ * Bewusst OHNE `not_before` (anders als `deliverableCondition` unten): Ein
+ * Arbeitsbon, dessen Änderungsfenster noch läuft, ist noch nicht auslieferbar
+ * -- aber er WIRD gedruckt. Für die Frage "würde ein zweiter Auftrag ein
+ * Duplikat erzeugen?" zählt genau das, nicht der aktuelle Moment.
+ */
+export function pendingCondition(alias = ''): string {
+	return [
+		`${alias}printed_at is null`,
+		`${alias}expired_at is null`,
+		`${alias}created_at > now() - interval '${MAX_JOB_AGE}'`
+	].join(' and ');
+}
+
 export function deliverableCondition(alias = ''): string {
 	return [
 		`${alias}printed_at is null`,

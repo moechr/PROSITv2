@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { pendingCondition } from './jobExpiry.js';
 
 /**
  * Weckt den serverseitigen Spooler (`spooler.ts`, transport='network').
@@ -46,6 +47,15 @@ export async function enqueuePrintJob(client: PoolClient, orderLineId: string, p
 	await wakeSpooler(client);
 }
 
+export interface ReprintErgebnis {
+	/** Stationen mit zugeordnetem Drucker, die für dieses Produkt zuständig sind. */
+	zustaendig: number;
+	/** Tatsächlich neu eingereihte Aufträge. */
+	eingereiht: number;
+	/** Übersprungen, weil dort schon ein unausgelieferter Auftrag wartet. */
+	schonInWarteschlange: number;
+}
+
 /**
  * Manueller Nachdruck einer einzelnen Position (`POST
  * /order-lines/:id/reprint`, hands-on gemeldet 2026-08-11: "Was soll ich
@@ -68,16 +78,62 @@ export async function enqueuePrintJob(client: PoolClient, orderLineId: string, p
  * gehalten -- tatsächlich aber ein deterministischer Fehler, der jede
  * 'eingang'-Station traf.
  */
-export async function enqueueReprint(client: PoolClient, orderLineId: string, productId: string): Promise<void> {
-	await client.query(
+/**
+ * **Kein zweiter Auftrag, solange der erste noch wartet** (hands-on gemeldet,
+ * 2026-09-06: "es werden aber die bons wiederholt gedruckt").
+ *
+ * Der Ablauf ohne diese Prüfung war im Zelt vorgezeichnet: Der Drucker ist
+ * aus, es passiert sichtbar nichts, der Helfer drückt noch zweimal -- und
+ * sobald der Drucker wieder da ist, kommen drei identische Laufzettel heraus.
+ * Das ist schlechter als gar keiner: Drei Zettel für eine Position heißt, dass
+ * jemand dieselbe Bestellung zweimal an den Tisch trägt.
+ *
+ * Die Grenze verläuft bewusst bei "wartet noch" und nicht bei "gab es schon
+ * mal": Sobald der Bon tatsächlich herausgekommen ist, führt ein erneuter
+ * Klick wieder zu einem frischen Zettel -- der berechtigte Fall "ich brauche
+ * eine zweite Kopie" bleibt also erhalten. Verworfen wird nur die
+ * Ungeduld-Wiederholung, und die ist am ausgeschalteten Drucker der einzige
+ * Grund, mehrfach zu drücken.
+ */
+export async function enqueueReprint(
+	client: PoolClient,
+	orderLineId: string,
+	productId: string
+): Promise<ReprintErgebnis> {
+	// Getrennt gezählt, weil der Aufrufer zwei Lagen unterscheiden muss, die
+	// beide "nichts eingereiht" ergeben, aber völlig Verschiedenes bedeuten:
+	// gar kein Drucker zuständig (Einrichtungsfehler, gehört gemeldet) gegen
+	// steht schon an (alles in Ordnung, nur Geduld).
+	const zustaendig = await client.query<{ count: string }>(
+		`select count(*) from product_stations ps
+		join stations s on s.id = ps.station_id
+		where ps.product_id = $1 and s.print_instance_id is not null`,
+		[productId]
+	);
+
+	const eingereiht = await client.query(
 		`insert into print_jobs (print_instance_id, order_line_id, kind)
 		select s.print_instance_id, $1, 'ticket'
 		from product_stations ps
 		join stations s on s.id = ps.station_id
-		where ps.product_id = $2 and s.print_instance_id is not null`,
+		where ps.product_id = $2 and s.print_instance_id is not null
+		  and not exists (
+		    select 1 from print_jobs pj
+		    where pj.order_line_id = $1
+		      and pj.print_instance_id = s.print_instance_id
+		      and ${pendingCondition('pj.')}
+		  )`,
 		[orderLineId, productId]
 	);
 	await wakeSpooler(client);
+
+	const anzahlZustaendig = Number(zustaendig.rows[0]?.count ?? 0);
+	const anzahlEingereiht = eingereiht.rowCount ?? 0;
+	return {
+		zustaendig: anzahlZustaendig,
+		eingereiht: anzahlEingereiht,
+		schonInWarteschlange: anzahlZustaendig - anzahlEingereiht
+	};
 }
 
 /**

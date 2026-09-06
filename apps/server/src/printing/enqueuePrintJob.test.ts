@@ -122,6 +122,79 @@ describe.skipIf(!process.env.DATABASE_URL)('enqueuePrintJob', () => {
 		return Number(rows[0].count);
 	}
 
+	/**
+	 * Der Ungeduld-Fall am ausgeschalteten Drucker (hands-on gemeldet,
+	 * 2026-09-06: "es werden aber die bons wiederholt gedruckt").
+	 *
+	 * Es passiert sichtbar nichts, also drueckt der Helfer noch zweimal --
+	 * und sobald der Drucker wieder da ist, kommen drei identische
+	 * Laufzettel heraus. Drei Zettel fuer eine Position heisst, dass jemand
+	 * dieselbe Bestellung zweimal an den Tisch traegt: schlechter als gar
+	 * kein Zettel.
+	 */
+	describe('Nachdruck bei wartendem Auftrag', () => {
+		async function reprint(lineId: string, productId: string) {
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				const ergebnis = await enqueueReprint(client, lineId, productId);
+				await client.query('commit');
+				return ergebnis;
+			} finally {
+				client.release();
+			}
+		}
+		async function anzahl(lineId: string): Promise<number> {
+			const { rows } = await pool.query<{ count: string }>(
+				'select count(*) from print_jobs where order_line_id = $1',
+				[lineId]
+			);
+			return Number(rows[0].count);
+		}
+
+		it('erzeugt keinen zweiten Auftrag, solange der erste noch nicht gedruckt ist', async () => {
+			const productId = await setup('fertigstellung');
+			const lineId = await neueZeile(productId);
+
+			const erste = await reprint(lineId, productId);
+			expect(erste.eingereiht).toBe(1);
+
+			const zweite = await reprint(lineId, productId);
+			expect(zweite.eingereiht, 'zweiter Klick darf keinen Bon erzeugen').toBe(0);
+			expect(zweite.schonInWarteschlange).toBe(1);
+			expect(await anzahl(lineId), 'nach drei Klicks trotzdem genau ein Zettel').toBe(1);
+
+			await reprint(lineId, productId);
+			expect(await anzahl(lineId)).toBe(1);
+		});
+
+		it('erlaubt einen neuen Nachdruck, sobald der erste tatsaechlich gedruckt ist', async () => {
+			// Die Grenze verlaeuft bei "wartet noch", nicht bei "gab es schon
+			// mal": Wer nach dem Druck eine zweite Kopie will, bekommt sie.
+			const productId = await setup('fertigstellung');
+			const lineId = await neueZeile(productId);
+			await reprint(lineId, productId);
+			await pool.query('update print_jobs set printed_at = now() where order_line_id = $1', [lineId]);
+
+			const nochmal = await reprint(lineId, productId);
+			expect(nochmal.eingereiht).toBe(1);
+			expect(await anzahl(lineId)).toBe(2);
+		});
+
+		it('meldet getrennt, ob ueberhaupt ein Drucker zustaendig ist', async () => {
+			// Beide Faelle ergeben "nichts eingereiht", bedeuten aber
+			// Verschiedenes: Einrichtungsfehler gegen blosse Geduld. Ohne
+			// diese Unterscheidung meldete die Route faelschlich "kein
+			// Drucker zustaendig", sobald ein Auftrag noch wartete.
+			const ohneDrucker = await setup('fertigstellung', false);
+			const lineId = await neueZeile(ohneDrucker);
+			const ergebnis = await reprint(lineId, ohneDrucker);
+			expect(ergebnis.zustaendig).toBe(0);
+			expect(ergebnis.eingereiht).toBe(0);
+			expect(ergebnis.schonInWarteschlange).toBe(0);
+		});
+	});
+
 	it('reiht den Laufzettel ein, wenn die Ausgabestelle drucken soll', async () => {
 		expect(await enqueueAndCount(await setup('fertigstellung'))).toBe(1);
 	});

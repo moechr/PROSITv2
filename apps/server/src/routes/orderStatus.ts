@@ -635,22 +635,29 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
-			const before = await client.query<{ count: string }>('select count(*) from print_jobs where order_line_id = $1', [
-				params.data.lineId
-			]);
-			await enqueueReprint(client, params.data.lineId, rows[0].product_id);
-			const after = await client.query<{ count: string }>('select count(*) from print_jobs where order_line_id = $1', [
-				params.data.lineId
-			]);
+			const ergebnis = await enqueueReprint(client, params.data.lineId, rows[0].product_id);
 			await commitAndPublish(client);
 
-			const enqueued = Number(after.rows[0].count) - Number(before.rows[0].count);
-			if (enqueued === 0) {
+			// Drei Ausgaenge, die frueher alle als "kein Drucker" endeten --
+			// die Zahl allein sagt eben nicht, WARUM nichts eingereiht wurde.
+			if (ergebnis.zustaendig === 0) {
 				return reply.code(409).send({
 					error: 'no_printer',
 					message: 'Für diese Ausgabestelle ist kein Drucker zuständig — in der Verwaltung zuordnen.'
 				});
 			}
+			if (ergebnis.eingereiht === 0) {
+				// Kein Fehler: Der Bon ist unterwegs, nur der Drucker noch nicht
+				// so weit. Ein weiterer Auftrag wuerde ihn spaeter doppelt
+				// ausgeben (siehe enqueueReprint).
+				return reply.send({
+					lineId: params.data.lineId,
+					enqueued: 0,
+					schonInWarteschlange: ergebnis.schonInWarteschlange,
+					message: 'Der Bon steht schon in der Warteschlange — er kommt, sobald der Drucker wieder da ist.'
+				});
+			}
+			const enqueued = ergebnis.eingereiht;
 			logAction('nachdruck', { product: rows[0].product_name });
 			eventBus.publish({ type: 'orders' });
 			return reply.send({ lineId: params.data.lineId, enqueued });
