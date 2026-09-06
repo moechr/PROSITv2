@@ -76,4 +76,13 @@ describe('buildSetupScript', () => {
 		// entscheidet der Zufall des Startzeitpunkts.
 		expect(script).toContain('Conflicts=getty@tty1.service');
 	});
+
+	it('unterdrückt Chromiums Erstlauf-Begrüßung', () => {
+		// Am 2026-09-06 auf beiden Stationsdisplays zu sehen: "In official
+		// builds this space will show the terms of service" statt der
+		// Ausgabestelle. Auf einem Gerät ohne Tastatur, das niemand
+		// wegklicken soll, ist jede Browser-eigene Einblendung ein Ausfall.
+		expect(script).toContain('--no-first-run');
+		expect(script).toContain('--no-default-browser-check');
+	});
 });

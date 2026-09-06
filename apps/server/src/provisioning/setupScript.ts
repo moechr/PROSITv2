@@ -127,7 +127,13 @@ UtmpMode=user
 # cage bringt seinen eigenen Sitzungsbus mit; ohne XDG_RUNTIME_DIR startet
 # Wayland nicht.
 Environment=XDG_RUNTIME_DIR=/run/user/\$(id -u "\${KIOSK_USER}")
-ExecStart=/usr/bin/cage -- \${CHROMIUM} --kiosk --noerrdialogs --disable-infobars --incognito=false --app=\${ZIEL}
+# --no-first-run/--no-default-browser-check: Ohne die zeigt Chromium beim
+# allerersten Start seine Erstlauf-Begruessung ueber der App -- am Fest
+# stand auf beiden Stationsdisplays "In official builds this space will
+# show the terms of service", statt der Ausgabestelle (2026-09-06 am
+# Bildschirm gesehen). Auf einem Geraet ohne Tastatur, das niemand
+# wegklicken soll, ist jede Browser-eigene Einblendung ein Ausfall.
+ExecStart=/usr/bin/cage -- \${CHROMIUM} --kiosk --noerrdialogs --disable-infobars --no-first-run --no-default-browser-check --incognito=false --app=\${ZIEL}
 Restart=always
 RestartSec=5
 
