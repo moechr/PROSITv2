@@ -67,6 +67,33 @@ esac
 # schreibgeschützt" (kaputt, muss sie abgeben) unterscheiden.
 MASTER_SEIT='/run/prosit-ha-master-since'
 
+# Lebt der Partner -- und ist er Primary? Genau EINE Stelle dafür, weil die
+# Frage an drei Stellen gestellt wird (MASTER-Zweig, Anlaufsperre,
+# Selbstprüfung) und drei leicht verschiedene Fassungen davon der sichere Weg
+# zu drei leicht verschiedenen Fehlern wären.
+#
+# `lage` kommt aus dem echten Datenbankzustand des Partners (siehe
+# apps/server/src/haStatus.ts): 'ok' und 'ohne_reserve' heißen beide "ich bin
+# Primary", 'schreibgeschuetzt' heißt "ich bin Standby". Keine Antwort =
+# Rückgabewert 1, und das heißt ausdrücklich NUR "keine Auskunft", nicht "tot".
+partner_ist_primary() {
+	[ -n "$PEER_SUFFIX" ] && [ -n "${HA_PEER_HOST:-}" ] || return 1
+	_ph="${HA_PEER_HOST#*@}"
+	if [ "$PEER_SUFFIX" = 'a' ]; then _pp="${HA_A_API_PORT:-3001}"; else _pp="${HA_B_API_PORT:-3001}"; fi
+	_antwort=$(curl -fsS --connect-timeout 3 --max-time 5 "http://${_ph}:${_pp}/health" 2>/dev/null || echo '')
+	case "$_antwort" in
+	*'"lage":"ok"'* | *'"lage":"ohne_reserve"'*) return 0 ;;
+	*) return 1 ;;
+	esac
+}
+
+# Hält DIESER Knoten die virtuelle IP gerade wirklich? Tatsache statt
+# gemeldetem VRRP-Zustand -- siehe Begründung im BACKUP-Zweig.
+habe_vip() {
+	[ -n "${HA_VIP:-}" ] || return 1
+	ip -o -4 addr show 2>/dev/null | grep -q "[[:space:]]${HA_VIP}/"
+}
+
 log "VRRP-Zustandswechsel: $STATE (Knoten-Rolle: $HA_LOCAL_SUFFIX)"
 
 case "$STATE" in
@@ -94,18 +121,61 @@ MASTER)
 		# Antwortet der Partner NICHT, bleibt es beim Failover: Das ist der
 		# echte Ausfall, für den die ganze Mechanik da ist. `ha-failover.sh`
 		# prüft anschließend selbst noch einmal gegen (siehe dort).
-		PARTNER_LEBT=''
-		if [ -n "$PEER_SUFFIX" ] && [ -n "${HA_PEER_HOST:-}" ]; then
-			PEER_HOSTNAME="${HA_PEER_HOST#*@}"
-			if [ "$PEER_SUFFIX" = 'a' ]; then PEER_API_PORT="${HA_A_API_PORT:-3001}"; else PEER_API_PORT="${HA_B_API_PORT:-3001}"; fi
-			PARTNER_LEBT=$(curl -fsS --connect-timeout 3 --max-time 5 "http://${PEER_HOSTNAME}:${PEER_API_PORT}/health" 2>/dev/null || echo '')
-		fi
-		case "$PARTNER_LEBT" in
-		*'"lage":"ok"'* | *'"lage":"ohne_reserve"'*)
+		if partner_ist_primary; then
 			log "Partner $PEER_SUFFIX antwortet und ist Primary -- es fehlten also nur seine VRRP-Meldungen (z. B. gemeinsamer Neustart). KEIN Failover; der Partner bedient weiter."
 			exit 0
-			;;
-		esac
+		fi
+
+		# ------------------------------------------------------------------
+		# Anlaufsperre: In den ersten Minuten nach dem eigenen Hochfahren
+		# heißt "der Partner antwortet nicht" noch gar nichts.
+		#
+		# Der Fall: Beide Rechner werden gemeinsam eingeschaltet. Dieser hier
+		# ist ein paar Sekunden schneller, sein Stack läuft, er wird MASTER --
+		# und der Partner ist noch beim Hochfahren, sein Server antwortet
+		# schlicht noch nicht. Die Prüfung oben kann ihn deshalb nicht
+		# bestätigen, obwohl er kerngesund ist. Ohne diese Sperre liefe
+		# daraufhin bei JEDEM gemeinsamen Neustart ein Failover, der den
+		# Partner stilllegt (deshalb stand der keepalived-Autostart bis jetzt
+		# auf "aus").
+		#
+		# Statt zu entscheiden, wird die Entscheidung VERTAGT -- im
+		# Hintergrund, damit keepalived weiterläuft. Nach Ablauf der
+		# Anlaufphase wird die Lage komplett neu bewertet: Halte ich die VIP
+		# überhaupt noch? Ist der Partner inzwischen da? Ist meine eigene
+		# Datenbank inzwischen Primary? Nur wenn dann immer noch alles auf
+		# einen echten Ausfall zeigt, wird befördert.
+		#
+		# Der Preis ist ehrlich: Stirbt der Primary GENAU während dieser
+		# Anlaufphase endgültig, verzögert sich die Übernahme entsprechend.
+		# Dafür passiert der viel häufigere Fall -- ein simpler Neustart --
+		# nie mehr versehentlich.
+		# ------------------------------------------------------------------
+		UPTIME_S=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 999999)
+		ANLAUF_S="${HA_ANLAUF_S:-300}"
+		if [ "$UPTIME_S" -lt "$ANLAUF_S" ]; then
+			REST=$((ANLAUF_S - UPTIME_S))
+			log "Anlaufphase: Dieser Knoten läuft erst seit ${UPTIME_S}s, der Partner antwortet noch nicht -- das kann schlicht am gemeinsamen Hochfahren liegen. Vertage die Entscheidung um ${REST}s, KEIN sofortiger Failover."
+			(
+				sleep "$REST"
+				if ! habe_vip; then
+					log 'Anlaufphase vorbei: Ich halte die VIP nicht mehr -- kein Failover nötig.'
+					exit 0
+				fi
+				if partner_ist_primary; then
+					log "Anlaufphase vorbei: Partner $PEER_SUFFIX ist inzwischen da und Primary -- KEIN Failover."
+					exit 0
+				fi
+				JETZT=$(dc exec -T "postgres-$HA_LOCAL_SUFFIX" psql -U prosit -d prosit -tAc 'select pg_is_in_recovery();' 2>/dev/null | tr -d '' || echo '?')
+				if [ "$JETZT" != 't' ]; then
+					log "Anlaufphase vorbei: Eigene Datenbank ist inzwischen selbst Primary (Antwort: '$JETZT') -- nichts zu tun."
+					exit 0
+				fi
+				log "Anlaufphase vorbei: Ich halte weiterhin die VIP, meine Datenbank ist weiterhin Standby, und Partner $PEER_SUFFIX antwortet immer noch nicht. Das ist ein echter Ausfall -- löse jetzt den Failover aus."
+				sh "$REPO_DIR/infra/ha-failover.sh"
+			) &
+			exit 0
+		fi
 
 		log "Knoten $HA_LOCAL_SUFFIX ist VRRP-MASTER geworden, lokale Datenbank ist noch Standby -- löse Failover aus (ha-failover.sh)."
 		# ha-failover.sh lädt HA_LOCAL_SUFFIX/HA_PEER_HOST/HA_WITNESS_HOST
@@ -192,6 +262,12 @@ BACKUP)
 			log "WARNUNG: Dieser Knoten hält die VIP nicht, seine Datenbank ist aber Primary. Prüfe den Partner ($PEER_SUFFIX)."
 			PEER_HOSTNAME="${HA_PEER_HOST#*@}"
 			if [ "$PEER_SUFFIX" = 'a' ]; then PEER_API_PORT="${HA_A_API_PORT:-3001}"; else PEER_API_PORT="${HA_B_API_PORT:-3001}"; fi
+			# Hier bewusst die rohe Antwort statt partner_ist_primary(): Der
+			# Zweig unterscheidet DREI Fälle -- Partner ist Primary (dann bin
+			# ich der Abgelöste), Partner schweigt (keine Aussage möglich),
+			# Partner ist Standby (kein Split-Brain). Ein Ja/Nein würde die
+			# mittlere Möglichkeit verschlucken, und genau die verlangt
+			# Nichtstun statt einer Maßnahme.
 			PEER_ANTWORT=$(curl -fsS --connect-timeout 3 --max-time 5 "http://${PEER_HOSTNAME}:${PEER_API_PORT}/health" 2>/dev/null || echo '')
 			# `lage` kommt aus dem echten Datenbankzustand des Partners
 			# (siehe apps/server/src/haStatus.ts): 'ok' und 'ohne_reserve'
