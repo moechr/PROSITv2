@@ -331,12 +331,8 @@ export const PAGE_HTML = String.raw`<!doctype html>
 	async function haVorgang(id, vorgang) {
 		const system = stand.systeme.find((s) => s.id === id);
 		const text = vorgang === 'failover'
-			? 'Knoten "' + system.name + '" zum Primary befördern?
-
-Der bisherige Primary wird dabei stillgelegt. Vorher nachsehen, ob der wirklich weg ist -- ein Failover gegen einen lebenden Partner erzeugt zwei Datenbestände.'
-			: 'Knoten "' + system.name + '" als Standby neu aufbauen?
-
-Der dortige Datenbestand wird VERWORFEN und frisch vom Partner kopiert. Bestellungen, die nur dort liegen, sind danach weg.';
+			? 'Knoten "' + system.name + '" zum Primary befördern?\n\nDer bisherige Primary wird dabei stillgelegt. Vorher nachsehen, ob der wirklich weg ist -- ein Failover gegen einen lebenden Partner erzeugt zwei Datenbestände.'
+			: 'Knoten "' + system.name + '" als Standby neu aufbauen?\n\nDer dortige Datenbestand wird VERWORFEN und frisch vom Partner kopiert. Bestellungen, die nur dort liegen, sind danach weg.';
 		if (!confirm(text)) return;
 		melden(id, 'Läuft … (kann einige Minuten dauern, Fenster offen lassen)', false);
 		try {
