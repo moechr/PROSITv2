@@ -59,4 +59,21 @@ describe('buildSetupScript', () => {
 		expect(script).toContain('SERVER="http://server.local:3000"');
 		expect(script).toContain('curl -fsS "${SERVER}/provision/${HOSTNAME_LOWER}"');
 	});
+
+	it('gibt dem Kiosk-Dienst eine echte Anmeldesitzung auf tty1', () => {
+		// Echter Vorfall (2026-09-06, Ausrollen auf die beiden Festserver):
+		// Ohne diese vier Zeilen bekommt cage von logind keinen Sitzplatz
+		// (seat0) und damit weder Bildschirm noch Eingabegeräte. Es scheitert
+		// mit "Failed to start a DRM session", systemd startet es neu -- und
+		// `systemctl is-active` meldet dabei "active". Ein Dienst, der laut
+		// Statusanzeige läuft und trotzdem einen schwarzen Bildschirm
+		// hinterlässt, ist die unangenehmste Sorte Fehler: Man sucht ihn erst,
+		// wenn jemand vor dem dunklen Display steht.
+		expect(script).toContain('PAMName=login');
+		expect(script).toContain('TTYPath=/dev/tty1');
+		expect(script).toContain('StandardInput=tty-fail');
+		// Sonst streiten getty und cage um dasselbe Terminal, und wer gewinnt,
+		// entscheidet der Zufall des Startzeitpunkts.
+		expect(script).toContain('Conflicts=getty@tty1.service');
+	});
 });

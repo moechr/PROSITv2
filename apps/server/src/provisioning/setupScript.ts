@@ -95,11 +95,35 @@ sagen "Kiosk einrichten: \${ZIEL}"
 cat >/etc/systemd/system/prosit-kiosk.service <<EOF
 [Unit]
 Description=PROSIT Kiosk
-After=network-online.target
+After=network-online.target systemd-user-sessions.service getty@tty1.service
 Wants=network-online.target
+# Um tty1 kann sich nur einer kümmern. Ohne das streiten getty und cage
+# darum, und wer gewinnt, entscheidet der Zufall des Startzeitpunkts.
+Conflicts=getty@tty1.service
 
 [Service]
 User=\${KIOSK_USER}
+# **Ohne echte Anmeldesitzung kein Bildschirm** (echter Vorfall, 2026-09-06,
+# beim Ausrollen auf die beiden Festserver): cage ist ein Wayland-Compositor
+# und braucht direkten Zugriff auf Grafik- und Eingabegeräte. Den vergibt
+# logind aber nur an eine SITZUNG auf einem Sitzplatz (seat0), nicht an einen
+# beliebigen Systemdienst. Fehlten die vier Zeilen unten, startete cage,
+# scheiterte mit "Could not open VT for client" / "Failed to start a DRM
+# session", systemd startete es wieder, und \`systemctl is-active\` meldete
+# dabei fröhlich "active" -- ein Dienst, der laut Statusanzeige läuft und
+# trotzdem einen schwarzen Bildschirm hinterlässt.
+#
+# PAMName=login lässt systemd eine richtige Anmeldesitzung öffnen, TTYPath
+# bindet sie an tty1, und StandardInput=tty-fail sorgt dafür, dass der Dienst
+# ehrlich scheitert, wenn das Terminal nicht zu haben ist, statt halb zu
+# laufen.
+PAMName=login
+TTYPath=/dev/tty1
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
 # cage bringt seinen eigenen Sitzungsbus mit; ohne XDG_RUNTIME_DIR startet
 # Wayland nicht.
 Environment=XDG_RUNTIME_DIR=/run/user/\$(id -u "\${KIOSK_USER}")
