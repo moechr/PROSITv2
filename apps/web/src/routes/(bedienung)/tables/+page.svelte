@@ -36,8 +36,36 @@
 		offeneRueckerstattungen(waiterHistory.orders, waiterHistory.erledigteRueckerstattungen)
 	);
 	let inArbeitCount = $derived(offeneZubereitung(waiterHistory.orders));
-	let irgendeinIcon = $derived(
-		waitingCount > 0 || unbezahltCount > 0 || rueckerstattungCount > 0 || inArbeitCount > 0
+	/**
+	 * Ein einzelner Punkt statt vier einzelner Marker -- exakt dieselbe
+	 * Korrektur wie am Status-Knopf in tables/[id]/+page.svelte (dort
+	 * ausführlich begründet: "die vier kamen zusammen breiter als der Knopf").
+	 * Hier zunächst NICHT nötig gewesen ("der Knopf steht allein in einer
+	 * sonst leeren Kopfzeile, kein Breiten-Engpass wie dort"), bis der
+	 * Knopftext um "Meine" wuchs und dafür ein `max-width` bekam (hands-on
+	 * gemeldet, 2026-09-05, per Test: "wenn die symbole dazu kommen, laufen
+	 * die aus dem Bildbereich hinaus" -- bei zwei gleichzeitigen Markern real
+	 * nachgemessen: die Reihe lief ca. 13px über den Bildschirmrand hinaus). */
+	let warnFarbe = $derived(
+		unbezahltCount > 0 || rueckerstattungCount > 0
+			? 'icon-crit'
+			: waitingCount > 0
+				? 'icon-warn'
+				: inArbeitCount > 0
+					? 'icon-muted'
+					: null
+	);
+	let warnText = $derived(
+		[
+			waitingCount > 0 ? `${waitingCount} noch nicht beim Server angekommen oder braucht eine Entscheidung` : null,
+			unbezahltCount > 0 ? `${unbezahltCount} unbezahlte Position${unbezahltCount === 1 ? '' : 'en'} trotz Sofortabrechnung` : null,
+			rueckerstattungCount > 0
+				? `${rueckerstattungCount} offene Rückerstattung${rueckerstattungCount === 1 ? '' : 'en'}`
+				: null,
+			inArbeitCount > 0 ? `${inArbeitCount} Position${inArbeitCount === 1 ? '' : 'en'} noch in Zubereitung` : null
+		]
+			.filter(Boolean)
+			.join(' · ')
 	);
 
 	/**
@@ -155,37 +183,8 @@
 				<path d="M9 12l2 2 4-4" />
 			</svg>
 			<span>Meine Bestellungen</span>
-			{#if irgendeinIcon}
-				<span class="status-icons">
-					{#if waitingCount > 0}
-						<span class="icon icon-warn" title="Noch nicht beim Server angekommen oder braucht eine Entscheidung">{waitingCount}</span>
-					{/if}
-					{#if unbezahltCount > 0}
-						<span
-							class="icon icon-crit"
-							title="{unbezahltCount} unbezahlte Position{unbezahltCount === 1 ? '' : 'en'} trotz Sofortabrechnung"
-						>€</span>
-					{/if}
-					{#if rueckerstattungCount > 0}
-						<span
-							class="icon icon-crit"
-							title="{rueckerstattungCount} offene Rückerstattung{rueckerstattungCount === 1 ? '' : 'en'} -- bereits bezahlt, aber storniert"
-						>
-							<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-								<path d="M9 15 3 9l6-6" />
-								<path d="M3 9h12a5 5 0 0 1 0 10h-4" />
-							</svg>
-						</span>
-					{/if}
-					{#if inArbeitCount > 0}
-						<span class="icon icon-muted" title="{inArbeitCount} Position{inArbeitCount === 1 ? '' : 'en'} noch in Zubereitung">
-							<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-								<circle cx="12" cy="12" r="9" />
-								<path d="M12 7v5l3.5 3.5" />
-							</svg>
-						</span>
-					{/if}
-				</span>
+			{#if warnFarbe}
+				<span class="status-dot {warnFarbe}" title={warnText} aria-hidden="true"></span>
 			{/if}
 		</button>
 	</header>
@@ -386,50 +385,40 @@
 		white-space: normal;
 	}
 
-	/* Tischübergreifende Warnzähler -- gleiche Bausteine wie am Status-Knopf
-	   in tables/[id]/+page.svelte, hier aber inline statt in einer Ecke: der
-	   Knopf hier steht allein in einer sonst leeren Kopfzeile, kein
-	   Breiten-Engpass wie dort. */
-	.status-icons {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.25em;
-	}
-
-	.status-icons .icon {
+	/* Ein einzelner Punkt statt vier Marker -- exakt dasselbe Muster wie am
+	   Status-Knopf in tables/[id]/+page.svelte (`.status-dot`, dort
+	   ausführlich begründet). Ursprünglich war hier eine breitere Reihe
+	   einzelner Icons ("kein Breiten-Engpass, der Knopf steht allein in
+	   einer sonst leeren Kopfzeile") -- das stimmte, bis der Knopftext um
+	   "Meine" wuchs und dafür ein `max-width` bekam (hands-on gemeldet,
+	   2026-09-05, real nachgemessen: zwei gleichzeitige Marker liefen dann
+	   über den Bildschirmrand hinaus). Oben rechts am Knopf, da hier -- anders
+	   als beim Status-Knopf -- keine andere Ecke schon belegt ist. */
+	.status-dot {
+		position: absolute;
+		top: -0.3em;
+		right: -0.3em;
+		width: 0.85em;
+		height: 0.85em;
 		border-radius: 999px;
-		min-width: 1.4em;
-		height: 1.4em;
-		padding: 0 0.35em;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		font-size: 0.72rem;
-		font-weight: 700;
-		line-height: 1;
+		box-shadow: 0 0 0 1px var(--color-surface);
 	}
 
-	.icon-warn {
+	.status-dot.icon-warn {
 		background: var(--color-warn);
-		color: white;
 	}
 
-	/* € (unbezahlt trotz Sofortabrechnung) und ↩ (offene Rückerstattung) --
-	   beide bedeuten offenes Geld in die eine oder andere Richtung und
-	   verlangen eine Handlung, deshalb die kräftige Warnfarbe. */
-	.icon-crit {
-		background: var(--color-crit-bg);
-		color: var(--color-crit);
-		border: 1px solid var(--color-crit);
+	/* Geld in die eine oder andere Richtung (unbezahlt trotz Sofortabrechnung
+	   bzw. offene Rückerstattung) -- die kräftigste Farbe, höchste Priorität
+	   (siehe warnFarbe im Script). */
+	.status-dot.icon-crit {
+		background: var(--color-crit);
 	}
 
 	/* Rein informativ (noch in Zubereitung) -- bewusst zurückhaltend, keine
 	   Handlung der Bedienung nötig, siehe waiterHistory.svelte.ts. */
-	.icon-muted {
-		background: var(--color-bg);
-		color: var(--color-text-muted);
-		border: 1px solid var(--color-border);
-		font-weight: 600;
+	.status-dot.icon-muted {
+		background: var(--color-text-muted);
 	}
 
 	/* Zwei gleich große Hälften über die volle Breite -- kein Zielen nötig. */
