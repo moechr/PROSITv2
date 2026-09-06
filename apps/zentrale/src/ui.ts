@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { anmelden, personen, profilAusrollen, profilZiehen, ueberblick } from './client.js';
 import { defaultConfigPath, loadConfig, saveConfig, type System } from './config.js';
-import { istVorgangName, vorgangAusfuehren } from './ha.js';
+import { VORGAENGE, istVorgangName, knotenZustand, vorgangAusfuehren } from './ha.js';
 import { profilLesen, profilLoeschen, profilSpeichern, profileListe } from './profile.js';
 import { PAGE_HTML } from './ui-page.js';
 
@@ -104,7 +104,14 @@ async function handle(req: IncomingMessage, res: ServerResponse, options: UiOpti
 	if (pfad === '/api/stand') {
 		const config = await loadConfig(configPath);
 		const systeme = await Promise.all(
-			config.systeme.map(async (s) => ({
+			config.systeme.map(async (s) => {
+				const blick = await ueberblick(s);
+				// Nur wenn die API schweigt, ueber SSH nachsehen -- sonst liefe
+				// bei jedem Takt der Uebersicht (20 s) eine eigene
+				// SSH-Verbindung je Knoten, fuer eine Auskunft, die /health
+				// gerade schon gegeben hat.
+				const zustand = !blick.erreichbar && s.sshHost ? await knotenZustand(s) : null;
+				return {
 				id: s.id,
 				name: s.name,
 				url: s.url,
@@ -115,10 +122,21 @@ async function handle(req: IncomingMessage, res: ServerResponse, options: UiOpti
 				// Das Token selbst geht NICHT an die Seite -- sie braucht nur zu
 				// wissen, ob eines hinterlegt ist.
 				token: Boolean(s.token),
-				ueberblick: await ueberblick(s)
-			}))
+				ueberblick: blick,
+				zustand
+				};
+			})
 		);
-		json(res, 200, { systeme, profile: await profileListe(dir), configPath: defaultConfigPath() });
+		json(res, 200, {
+			systeme,
+			profile: await profileListe(dir),
+			configPath: defaultConfigPath(),
+			// Titel und "muss nachgefragt werden" kommen aus EINER Quelle (ha.ts)
+			// statt in der Seite noch einmal getippt zu werden.
+			vorgaenge: Object.fromEntries(
+				Object.entries(VORGAENGE).map(([k, v]) => [k, { titel: v.titel, einschneidend: v.einschneidend }])
+			)
+		});
 		return;
 	}
 

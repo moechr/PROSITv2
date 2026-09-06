@@ -202,11 +202,54 @@ export const PAGE_HTML = String.raw`<!doctype html>
 			+ ' vorher prüfen, welcher der beiden die neueren Bestellungen hat.</div>';
 	}
 
+	/**
+	 * Welche Vorgaenge in DIESER Lage sinnvoll sind -- und nur die.
+	 *
+	 * Ein "Zum Primary befoerdern" auf einem Knoten, der bereits Primary ist,
+	 * waere bestenfalls wirkungslos und schlimmstenfalls ein Fehlgriff um
+	 * Mitternacht. Umgekehrt gilt aber auch: Der Knoten, der einen Handgriff
+	 * braucht, ist nach einem Failover genau der, dessen API schweigt. Frueher
+	 * zeigte die Uebersicht dann GAR KEINEN Knopf und man musste auf die
+	 * Kommandozeile ausweichen. Deshalb entscheidet hier nicht die
+	 * API-Antwort, sondern der beste verfuegbare Kenntnisstand: /health, sonst
+	 * die SSH-Auskunft.
+	 */
+	function haKnoepfe(s) {
+		if (!s.sshHost) return '';
+		const u = s.ueberblick;
+		const z = s.zustand;
+		const knopf = (v) => '<button onclick="haVorgang(' + "'" + s.id + "', '" + v + '\')">' + esc((stand.vorgaenge[v] || {}).titel || v) + '</button>';
+		let html = '';
+		if (u.erreichbar) {
+			if (u.lage === 'schreibgeschuetzt') html += knopf('failover');
+			if (u.lage === 'ok' || u.lage === 'ohne_reserve') html += knopf('standbyAufbauen');
+			html += knopf('diensteStoppen');
+		} else if (z && z.erreichbar) {
+			// Stillgelegter Knoten: Der uebliche Weg zurueck ist der Wiederaufbau
+			// als Standby. "Dienste starten" steht daneben, weil es Faelle gibt,
+			// in denen der dortige Datenbestand noch gebraucht wird -- etwa um
+			// vor dem Verwerfen nachzusehen, was nur hier liegt.
+			html += knopf('standbyAufbauen');
+			html += knopf('diensteStarten');
+		}
+		if (z && z.erreichbar) {
+			html += z.keepalived === 'active' ? knopf('keepalivedStoppen') : knopf('keepalivedStarten');
+		}
+		return html;
+	}
+
 	function systemKarte(s) {
 		const u = s.ueberblick;
 		const klasse = u.erreichbar ? 'an' : 'aus';
 		let html = '<section class="system ' + klasse + '"><div class="kopf"><h2>' + esc(s.name) + '</h2>';
-		html += u.erreichbar ? '<span class="marke">läuft</span>' : '<span class="marke aus">nicht erreichbar</span>';
+		html += u.erreichbar ? '<span class="marke">läuft</span>' : '<span class="marke aus">API antwortet nicht</span>';
+		// Schweigt die API, hat die Zentrale ueber SSH nachgesehen. Das ist der
+		// wichtigste Fall ueberhaupt: Nach jedem Failover wird der abgeloeste
+		// Knoten stillgelegt, seine API ist dann tot -- und genau er braucht
+		// einen Handgriff.
+		if (!u.erreichbar && s.zustand && s.zustand.erreichbar) {
+			html += '<span class="marke warn">Maschine läuft, Dienste liegen still</span>';
+		}
 		html += rollenMarke(u);
 		if (!s.token) html += '<span class="marke warn">kein Zugang</span>';
 		html += '<span class="adresse">' + esc(s.url) + '</span></div>';
@@ -233,6 +276,19 @@ export const PAGE_HTML = String.raw`<!doctype html>
 			if (si.lastError) text += ' <span class="fehler">· ' + esc(si.lastError) + '</span>';
 			html += '<dt>Sicherung</dt><dd>' + text + '</dd>';
 		}
+		if (!u.erreichbar && s.zustand) {
+			const z = s.zustand;
+			html += '<dt>Über SSH</dt>';
+			if (!z.erreichbar) {
+				html += '<dd class="fehler">' + esc(z.fehler || 'nicht erreichbar') + '</dd>';
+			} else {
+				html += '<dd class="gut">Maschine erreichbar</dd>';
+				html += '<dt>Laufende Dienste</dt><dd>' + (z.dienste.length ? esc(z.dienste.join(', ')) : '<span class="warnung">keine</span>') + '</dd>';
+				html += '<dt>keepalived</dt><dd>' + esc(z.keepalived || '–') + '</dd>';
+				html += '<dt>Virtuelle IP</dt><dd>' + (z.haeltVip ? 'liegt hier' : 'liegt nicht hier') + '</dd>';
+				html += '<dt>Datenbank</dt><dd>' + (z.inRecovery === 't' ? 'Standby (schreibgeschützt)' : z.inRecovery === 'f' ? 'Primary (schreibend)' : 'antwortet nicht') + '</dd>';
+			}
+		}
 		html += '</dl>';
 
 		if (u.drucker && u.drucker.length > 0) {
@@ -244,16 +300,7 @@ export const PAGE_HTML = String.raw`<!doctype html>
 		html += '<div class="knopfreihe">';
 		if (!s.token) html += '<button class="haupt" onclick="anmelden(\'' + s.id + '\')">Zugang hinterlegen</button>';
 		if (s.token) html += '<button onclick="profilZiehen(\'' + s.id + '\')">Profil ziehen</button>';
-		// HA-Knöpfe nur zeigen, wo ein SSH-Zugang hinterlegt ist -- und nur den,
-		// der zur aktuellen Lage passt. Ein "Zum Primary befördern" auf einem
-		// Knoten, der bereits Primary ist, wäre bestenfalls wirkungslos und
-		// schlimmstenfalls ein Fehlgriff um Mitternacht.
-		if (s.sshHost && u.lage === 'schreibgeschuetzt') {
-			html += '<button onclick="haVorgang(\'' + s.id + '\', \'failover\')">Zum Primary befördern</button>';
-		}
-		if (s.sshHost && (u.lage === 'ok' || u.lage === 'ohne_reserve')) {
-			html += '<button onclick="haVorgang(\'' + s.id + '\', \'standbyAufbauen\')">Als Standby neu aufbauen</button>';
-		}
+		html += haKnoepfe(s);
 		if (s.token && stand.profile.length > 0) html += '<button onclick="profilAusrollen(\'' + s.id + '\')">Profil ausrollen</button>';
 		html += '<button onclick="systemEntfernen(\'' + s.id + '\')">Entfernen</button>';
 		html += '</div><div id="meldung-' + s.id + '"></div></section>';
@@ -330,6 +377,21 @@ export const PAGE_HTML = String.raw`<!doctype html>
 	 */
 	async function haVorgang(id, vorgang) {
 		const system = stand.systeme.find((s) => s.id === id);
+		const v = stand.vorgaenge[vorgang] || {};
+		if (!v.einschneidend) {
+			melden(id, 'Läuft …', false);
+			try {
+				const erg = await api('/api/systeme/' + id + '/ha', {
+					method: 'POST', headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ vorgang })
+				});
+				melden(id, erg.ausgabe || (erg.ok ? 'Fertig.' : 'Fehlgeschlagen.'), !erg.ok);
+				await aktualisieren();
+			} catch (err) {
+				melden(id, err.message, true);
+			}
+			return;
+		}
 		const text = vorgang === 'failover'
 			? 'Knoten "' + system.name + '" zum Primary befördern?\n\nDer bisherige Primary wird dabei stillgelegt. Vorher nachsehen, ob der wirklich weg ist -- ein Failover gegen einen lebenden Partner erzeugt zwei Datenbestände.'
 			: 'Knoten "' + system.name + '" als Standby neu aufbauen?\n\nDer dortige Datenbestand wird VERWORFEN und frisch vom Partner kopiert. Bestellungen, die nur dort liegen, sind danach weg.';
