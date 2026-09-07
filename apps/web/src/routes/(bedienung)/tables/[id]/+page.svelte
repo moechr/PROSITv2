@@ -599,8 +599,18 @@
 			     (siehe unten). Nur sichtbar, wenn es überhaupt etwas zu
 			     kassieren gibt. -->
 			<!-- Reines Icon statt Icon+"Bezahlen"-Text, gleicher Grund/derselbe
-			     Fund wie am Status-Knopf oben -- der Betrag im Badge bleibt die
-			     eigentlich wichtige Information und ist unverändert sichtbar. -->
+			     Fund wie am Status-Knopf oben. Der Betrag steht seit 2026-09-07
+			     NICHT mehr als Blase an diesem Knopf, sondern rechts in der
+			     Tischzeile darunter (hands-on gemeldet, per Screenshot: "die
+			     blasen mit den beträgen und zahlen sind nun überlappend") --
+			     eine Betrags-Blase ist mit ~57px zwangsläufig breiter als der
+			     46px-Knopf, wuchs also nach links in die Anzahl-Blase des
+			     Status-Knopfes hinein (real nachgemessen: 7px Überlappung, und
+			     zwar bei JEDER Bildschirmbreite, weil beide Blasen aus ihren
+			     Knöpfen herausragen). Dass hier etwas offen ist, zeigt schon das
+			     bloße Erscheinen dieses Knopfes; wie viel, steht eine Zeile
+			     tiefer -- dort größer und besser lesbar als in einer 0.72rem-
+			     Blase. -->
 			<button
 				class="icon-toggle quick-pay"
 				onclick={() => (paymentOpen = true)}
@@ -611,7 +621,6 @@
 					<path d="M6 2h12v18l-2.5-1.5L13 20l-2-1.5L9 20l-2.5-1.5L6 20V2Z" />
 					<path d="M9 7h6M9 10.5h6M9 14h4" />
 				</svg>
-				<span class="badge">{openTotal.toFixed(2)}&nbsp;€</span>
 			</button>
 		{/if}
 		<!-- Kompakter Umschalter statt der vorherigen eigenen Zeile (hands-on
@@ -676,6 +685,18 @@
 	<h1 class="table-line">
 		<span class="room">{table.roomLabel}</span>
 		<span class="table-name">{table.displayName}</span>
+		<!-- Offener Betrag, seit 2026-09-07 hier statt als Blase am Bezahlen-
+		     Knopf (siehe dessen Kommentar oben). Diese Zeile war rechts zu gut
+		     der Hälfte leer, während oben die Blasen kollidierten -- hands-on
+		     gemeldet, per Screenshot: "die bildschirmbreite wird noch ungünstig
+		     genutzt. die blasen mit den beträgen und zahlen sind nun
+		     überlappend". Bewusst der ausgeschriebene Betrag: auf der
+		     Tischliste wurde er 2026-08-13 aus Platzgründen auf ein bloßes
+		     Zeichen gekürzt, ausdrücklich mit der Begründung "wie viel, steht
+		     im Tisch selbst" -- also genau hier. -->
+		{#if openTotal > 0}
+			<span class="open-total">{openTotal.toFixed(2)}&nbsp;€ offen</span>
+		{/if}
 	</h1>
 
 	<!-- Mit hoch in den festen Kopf gezogen statt im scrollenden Bereich
@@ -1001,6 +1022,18 @@
 	.topbar {
 		display: flex;
 		align-items: center;
+		/* Freie Breite gleichmäßig auf ALLE Lücken verteilen statt sie in einer
+		   einzigen Lücke in der Mitte zu sammeln (hands-on gemeldet,
+		   2026-09-07, per Screenshot: "die bildschirmbreite wird noch ungünstig
+		   genutzt"). Vorher schob `.back { margin-right: auto }` die vier
+		   Aktions-Knöpfe als Block an den rechten Rand -- real nachgemessen
+		   lagen dadurch bei 393px ganze 62px totes Loch in der Mitte, während
+		   die Knöpfe rechts mit 4px Abstand aneinanderklebten (genau dort, wo
+		   die Blasen aus den Knöpfen herausragen). `space-between` passt sich
+		   dabei automatisch an: auf breiten Geräten großzügig, auf einem
+		   320px-Bildschirm fällt es auf das `gap`-Minimum zurück, ohne
+		   umzubrechen. */
+		justify-content: space-between;
 		/* Gap UND Innenabstand verkleinert (hands-on gemeldet, 2026-09-06, per
 		   Screenshot: "Mit der Menüleiste gibt es immer wieder Probleme mit
 		   dem Platz" -- bei Status+Bezahlen+Suche+Warenkorb gleichzeitig
@@ -1049,17 +1082,19 @@
 		text-overflow: ellipsis;
 	}
 
-	/* Schiebt alles Folgende an den rechten Rand -- diese Aufgabe hatte vorher
-	   der Titelblock mit `flex: 1`, der jetzt eine eigene Zeile hat. */
-	/* Vorher ein nackter <button> ohne jede Regel -- also native Browser-Optik
-	   (grauer Kasten, eigene Schriftgröße), die auf einem iPhone deutlich aus
-	   der Reihe fiel. Jetzt exakt dieselbe Optik wie die übrigen Kopf-Knöpfe
-	   inklusive Akzentfläche (hands-on gewünscht, 2026-08-29: "Der neue zurück
-	   button ggfs genauso blau hinterlegen wie die andern button?") -- kehrt
-	   die zunächst gewählte gedämpfte Variante um, die den Knopf zwar bewusst
-	   als Nebenweg auswies, in der Reihe aber als Fremdkörper wirkte. */
-	.back {
-		margin-right: auto;
+	/* Rechtsbündig ans Zeilenende, in die Fläche, die hier bisher leer blieb
+	   (siehe Markup-Kommentar). `flex-shrink: 0` + `margin-left: auto`: der
+	   Betrag darf nie umbrechen oder gekürzt werden -- gekürzt wird weiterhin
+	   zuerst der Raumname (`min-width: 0` nur dort, siehe oben). Farbe wie die
+	   übrigen Geld-Hinweise der App (`--color-warn`), damit er sich vom
+	   Tischnamen absetzt, ohne wie eine Fehlermeldung zu wirken. */
+	.table-line .open-total {
+		margin-left: auto;
+		flex-shrink: 0;
+		font-size: 0.9rem;
+		font-weight: 600;
+		color: var(--color-warn);
+		font-variant-numeric: tabular-nums;
 	}
 
 	/* 44px statt des App-üblichen --tap-min (56px) -- EINHEITLICH für alle
