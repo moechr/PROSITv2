@@ -529,19 +529,20 @@
 		     hängen vom Gerätefont ab und sehen je nach Plattform grob oder
 		     verzerrt aus. Ein Chevron rendert überall gleich und erbt
 		     `currentColor`. Optik wie die übrigen Kopf-Knöpfe (eigener Rahmen),
-		     nur zurückhaltend eingefärbt UND (seit `compact-btn`, hands-on
-		     gemeldet 2026-09-06, per Screenshot: "Mit der Menüleiste gibt es
-		     immer wieder Probleme mit dem Platz" -- der Warenkorb-Knopf lief
-		     bei sechs gleichzeitig sichtbaren Knöpfen komplett aus dem Bild)
-		     kleinere Tippfläche als die übrigen: Zurückgehen ist kein Hauptweg
-		     wie Status/Bezahlen/Warenkorb, ein Fehltipp hier auch nicht
-		     folgenreich (führt nur zurück zur Tischliste). Rechnerisch ohne
-		     mindestens EINE Konzession dieser Art passen sechs Knöpfe mit dem
-		     App-üblichen --tap-min (56px) auf keinem heute gängigen
-		     Telefon-Bildschirm nebeneinander -- 44px bleibt weiterhin über der
-		     von Apple/Google empfohlenen Mindestgröße. -->
-		<button class="back compact-btn" onclick={() => goto('/tables')} aria-label="Zurück zu den Tischen">
-			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		     nur zurückhaltend eingefärbt. Größe seit 2026-09-06 EINHEITLICH mit
+		     allen anderen Kopf-Knöpfen (siehe `.icon-toggle`/`.back` unten) --
+		     ein erster Versuch machte NUR Zurück+Umschalter kleiner ("gemischt"
+		     44px/56px), das sah dann unterschiedlich groß aus (hands-on
+		     gemeldet, per Screenshot: "jetzt sind die symbole unterschiedlich
+		     groß"). Rechnerisch ohne mindestens EINE Konzession an die App-
+		     übliche Größe (--tap-min, 56px) passen sechs Knöpfe auf keinem
+		     heute gängigen Telefon-Bildschirm nebeneinander -- jetzt gilt sie
+		     für ALLE sechs gleichermaßen (44px, weiterhin über der von Apple/
+		     Google empfohlenen Mindestgröße), dafür kleinere, aber dicker
+		     gezeichnete Icons (stroke-width 2.5 statt 2) statt schwach
+		     wirkender kleiner Symbole. -->
+		<button class="back" onclick={() => goto('/tables')} aria-label="Zurück zu den Tischen">
+			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<path d="M15 5 8 12l7 7" />
 			</svg>
 		</button>
@@ -561,11 +562,11 @@
 			aria-label={statusExpanded ? 'Status schließen' : 'Status öffnen'}
 		>
 			{#if statusExpanded}
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
 					<path d="M6 6l12 12M18 6L6 18" />
 				</svg>
 			{:else}
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
 					<rect x="5" y="4" width="14" height="17" rx="2" />
 					<path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1Z" />
 					<path d="M9 12l2 2 4-4" />
@@ -606,7 +607,7 @@
 				aria-label="Bezahlen ({openTotal.toFixed(2)} €)"
 				title="Noch offen: {openTotal.toFixed(2)} €"
 			>
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
 					<path d="M6 2h12v18l-2.5-1.5L13 20l-2-1.5L9 20l-2.5-1.5L6 20V2Z" />
 					<path d="M9 7h6M9 10.5h6M9 14h4" />
 				</svg>
@@ -621,19 +622,14 @@
 		     Verwaltung, siehe produktModus/produktModusSetzen() oben. Icon statt
 		     Icon+Text wie beim Warenkorb daneben -- die Topbar ist auf schmalen
 		     Geräten bereits knapp (siehe Kommentar beim Status-Knopf oben). -->
-		<!-- `compact-btn` (kleiner als der App-Standard --tap-min): gemeinsam
-		     mit dem Zurück-Pfeil einer von zwei Knöpfen hier, die seltener
-		     angetippt werden als Status/Bezahlen/Warenkorb (Modus-Wahl statt
-		     Aktion je Bestellung) -- der Platz dafür wird jetzt wirklich
-		     gebraucht, siehe Kommentar am Zurück-Pfeil. -->
 		<button
-			class="icon-toggle compact-btn"
+			class="icon-toggle"
 			class:active={produktModus === 'suche'}
 			onclick={() => produktModusSetzen(produktModus === 'suche' ? 'kacheln' : 'suche')}
 			aria-pressed={produktModus === 'suche'}
 			aria-label={produktModus === 'suche' ? 'Kategorie-Kacheln anzeigen' : 'Buchstaben-Suche anzeigen'}
 		>
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<circle cx="11" cy="11" r="7" />
 				<line x1="21" y1="21" x2="16.65" y2="16.65" />
 			</svg>
@@ -654,11 +650,11 @@
 			aria-label={cartOpen ? 'Warenkorb schließen' : 'Warenkorb'}
 		>
 			{#if cartOpen}
-				<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
 					<path d="M6 6l12 12M18 6L6 18" />
 				</svg>
 			{:else}
-				<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
 					<circle cx="9" cy="20" r="1.4" fill="currentColor" stroke="none" />
 					<circle cx="18" cy="20" r="1.4" fill="currentColor" stroke="none" />
 					<path d="M2 3h2l2.4 12.2a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.6L21 7H6" />
@@ -1010,9 +1006,10 @@
 		   dem Platz" -- bei Status+Bezahlen+Suche+Warenkorb gleichzeitig
 		   sichtbar lief der Warenkorb-Knopf komplett aus dem Bild, real
 		   nachgemessen ~52px Überlauf auf 375px Breite). War vorher
-		   --space-3/--space-4 (12px/16px) -- zusammen mit den beiden
-		   `compact-btn`s und den jetzt reinen Icon-Knöpfen (Status/Bezahlen,
-		   siehe dort) der letzte Baustein, um sechs Knöpfe wieder unterzubringen. */
+		   --space-3/--space-4 (12px/16px) -- zusammen mit der auf 44px
+		   vereinheitlichten Knopfgröße (siehe `.back, .icon-toggle` unten)
+		   und den jetzt reinen Icon-Knöpfen (Status/Bezahlen, siehe dort)
+		   der letzte Baustein, um sechs Knöpfe wieder unterzubringen. */
 		gap: var(--space-1);
 		padding: var(--space-3);
 		/* Menü-Icon sitzt hier drin (AppMenuButton) -- ohne den Zuschlag
@@ -1022,20 +1019,6 @@
 		   diese Topbar bei `top: 0`, sie steht also nach jedem
 		   Zurückscrollen wieder exakt an der Bildschirmkante. */
 		padding-top: calc(var(--space-3) + var(--safe-top));
-	}
-
-	/* Kleinere Tippfläche für die zwei seltener genutzten Knöpfe (Zurück,
-	   Kacheln/Suche-Umschalter) -- siehe deren jeweiligen Markup-Kommentar
-	   für die Begründung/Rechnung. 44px bleibt über der von Apple/Google
-	   empfohlenen Mindestgröße, auch wenn es unter dem App-üblichen
-	   --tap-min (56px) liegt. Zusammengesetzter Selektor (statt nur
-	   `.compact-btn`) nötig, um `.back, .icon-toggle`s `min-width:
-	   var(--tap-min)` weiter unten zuverlässig zu schlagen -- gleiche
-	   Spezifität, aber später im Stylesheet, hätte sonst gewonnen. */
-	.back.compact-btn,
-	.icon-toggle.compact-btn {
-		min-width: 2.75rem;
-		min-height: 2.75rem;
 	}
 
 	/* Raum als kleine Nebeninfo vor dem Tischnamen. Beide bekommen die volle
@@ -1079,10 +1062,19 @@
 		margin-right: auto;
 	}
 
+	/* 44px statt des App-üblichen --tap-min (56px) -- EINHEITLICH für alle
+	   sechs Kopf-Knöpfe (hands-on gemeldet, 2026-09-06: erst nur Zurück+
+	   Umschalter kleiner gemacht, "jetzt sind die symbole unterschiedlich
+	   groß" -- uneinheitliche Größen sahen kaputter aus als gleichmäßig
+	   kompakte). Bleibt über der von Apple/Google empfohlenen Mindestgröße;
+	   ohne diese Konzession passen sechs Knöpfe auf keinem heute gängigen
+	   Telefon-Bildschirm nebeneinander (siehe Kommentar am Zurück-Pfeil).
+	   Icons dafür bewusst dicker gezeichnet (stroke-width 2.5 statt 2), damit
+	   sie bei kleinerer Fläche nicht schwach wirken. */
 	.back,
 	.icon-toggle {
-		min-height: var(--tap-min);
-		min-width: var(--tap-min);
+		min-height: 2.75rem;
+		min-width: 2.75rem;
 		border-radius: var(--radius);
 		border: 1px solid var(--color-border);
 		background: var(--color-surface);
