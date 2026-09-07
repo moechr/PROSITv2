@@ -542,7 +542,7 @@
 		     gezeichnete Icons (stroke-width 2.5 statt 2) statt schwach
 		     wirkender kleiner Symbole. -->
 		<button class="back" onclick={() => goto('/tables')} aria-label="Zurück zu den Tischen">
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<path d="M15 5 8 12l7 7" />
 			</svg>
 		</button>
@@ -562,11 +562,11 @@
 			aria-label={statusExpanded ? 'Status schließen' : 'Status öffnen'}
 		>
 			{#if statusExpanded}
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
 					<path d="M6 6l12 12M18 6L6 18" />
 				</svg>
 			{:else}
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
 					<rect x="5" y="4" width="14" height="17" rx="2" />
 					<path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1Z" />
 					<path d="M9 12l2 2 4-4" />
@@ -600,27 +600,27 @@
 			     kassieren gibt. -->
 			<!-- Reines Icon statt Icon+"Bezahlen"-Text, gleicher Grund/derselbe
 			     Fund wie am Status-Knopf oben. Der Betrag steht seit 2026-09-07
-			     NICHT mehr als Blase an diesem Knopf, sondern rechts in der
-			     Tischzeile darunter (hands-on gemeldet, per Screenshot: "die
-			     blasen mit den beträgen und zahlen sind nun überlappend") --
-			     eine Betrags-Blase ist mit ~57px zwangsläufig breiter als der
-			     46px-Knopf, wuchs also nach links in die Anzahl-Blase des
-			     Status-Knopfes hinein (real nachgemessen: 7px Überlappung, und
-			     zwar bei JEDER Bildschirmbreite, weil beide Blasen aus ihren
-			     Knöpfen herausragen). Dass hier etwas offen ist, zeigt schon das
-			     bloße Erscheinen dieses Knopfes; wie viel, steht eine Zeile
-			     tiefer -- dort größer und besser lesbar als in einer 0.72rem-
-			     Blase. -->
+			     wieder als Blase HIER (hands-on gewünscht: "der offene betrag
+			     soll auch wieder beim warenkorb mit ran") -- zwischenzeitlich
+			     war er nur in der Tischzeile darunter, weil die Blase in die
+			     Anzahl-Blase des Status-Knopfes hineinlief. Gelöst ist das
+			     jetzt über die Größenverhältnisse statt übers Weglassen (siehe
+			     `.badge`/`.icon-toggle svg` unten): kleinere Blasen, die in
+			     ihren Knopf passen, statt aus ihm herauszuwachsen. In der
+			     Tischzeile bleibt der Betrag zusätzlich stehen -- dort
+			     ausgeschrieben und gut lesbar, hier als Marke auf einen Blick
+			     direkt am Knopf, der ihn kassiert. -->
 			<button
 				class="icon-toggle quick-pay"
 				onclick={() => (paymentOpen = true)}
 				aria-label="Bezahlen ({openTotal.toFixed(2)} €)"
 				title="Noch offen: {openTotal.toFixed(2)} €"
 			>
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
 					<path d="M6 2h12v18l-2.5-1.5L13 20l-2-1.5L9 20l-2.5-1.5L6 20V2Z" />
 					<path d="M9 7h6M9 10.5h6M9 14h4" />
 				</svg>
+				<span class="badge">{openTotal.toFixed(2)}&nbsp;€</span>
 			</button>
 		{/if}
 		<!-- Kompakter Umschalter statt der vorherigen eigenen Zeile (hands-on
@@ -638,7 +638,7 @@
 			aria-pressed={produktModus === 'suche'}
 			aria-label={produktModus === 'suche' ? 'Kategorie-Kacheln anzeigen' : 'Buchstaben-Suche anzeigen'}
 		>
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<circle cx="11" cy="11" r="7" />
 				<line x1="21" y1="21" x2="16.65" y2="16.65" />
 			</svg>
@@ -659,11 +659,11 @@
 			aria-label={cartOpen ? 'Warenkorb schließen' : 'Warenkorb'}
 		>
 			{#if cartOpen}
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
 					<path d="M6 6l12 12M18 6L6 18" />
 				</svg>
 			{:else}
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
 					<circle cx="9" cy="20" r="1.4" fill="currentColor" stroke="none" />
 					<circle cx="18" cy="20" r="1.4" fill="currentColor" stroke="none" />
 					<path d="M2 3h2l2.4 12.2a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.6L21 7H6" />
@@ -1022,18 +1022,17 @@
 	.topbar {
 		display: flex;
 		align-items: center;
-		/* Freie Breite gleichmäßig auf ALLE Lücken verteilen statt sie in einer
-		   einzigen Lücke in der Mitte zu sammeln (hands-on gemeldet,
-		   2026-09-07, per Screenshot: "die bildschirmbreite wird noch ungünstig
-		   genutzt"). Vorher schob `.back { margin-right: auto }` die vier
-		   Aktions-Knöpfe als Block an den rechten Rand -- real nachgemessen
-		   lagen dadurch bei 393px ganze 62px totes Loch in der Mitte, während
-		   die Knöpfe rechts mit 4px Abstand aneinanderklebten (genau dort, wo
-		   die Blasen aus den Knöpfen herausragen). `space-between` passt sich
-		   dabei automatisch an: auf breiten Geräten großzügig, auf einem
-		   320px-Bildschirm fällt es auf das `gap`-Minimum zurück, ohne
-		   umzubrechen. */
-		justify-content: space-between;
+		/* Aktions-Knöpfe als Block rechts, nur der Zurück-Pfeil links (hands-on
+		   entschieden, 2026-09-07: "dann nicht gleichmäßig verteilt, sondern
+		   wieder wie früher die icons rechts aligned - außer dem zurück button,
+		   der darf links sein"). Ein zwischenzeitlicher Versuch mit
+		   `space-between` verteilte die freie Breite gleichmäßig auf alle
+		   Lücken -- rechnerisch schöner, aber die zusammengehörenden
+		   Aktions-Knöpfe zerfielen dabei zu einer Reihe Einzelgänger. Das
+		   Zusammenrücken ist hier also gewollt; dass die Blasen trotz nur 4px
+		   Abstand nicht mehr kollidieren, löst stattdessen ihre Größe (siehe
+		   `.badge` unten): eine Blase, die in ihren Knopf passt, kann den
+		   Nachbarn nicht erreichen. */
 		/* Gap UND Innenabstand verkleinert (hands-on gemeldet, 2026-09-06, per
 		   Screenshot: "Mit der Menüleiste gibt es immer wieder Probleme mit
 		   dem Platz" -- bei Status+Bezahlen+Suche+Warenkorb gleichzeitig
@@ -1095,6 +1094,12 @@
 		font-weight: 600;
 		color: var(--color-warn);
 		font-variant-numeric: tabular-nums;
+	}
+
+	/* Schiebt alles Folgende an den rechten Rand -- diese Aufgabe hatte vorher
+	   der Titelblock mit `flex: 1`, der jetzt eine eigene Zeile hat. */
+	.back {
+		margin-right: auto;
 	}
 
 	/* 44px statt des App-üblichen --tap-min (56px) -- EINHEITLICH für alle
@@ -1165,6 +1170,18 @@
 		flex-shrink: 0;
 	}
 
+	/* Sicherheitsabstand nur an DIESER einen Fuge: links davon sitzt die
+	   Anzahl-Blase des Status-Knopfes, rechts die Betrags-Blase -- die einzige
+	   Stelle der Topbar, an der zwei Blasen aufeinander zulaufen. Bei üblichen
+	   Festbeträgen (unter 100 €) bleibt die Betrags-Blase ohnehin in ihrem
+	   Knopf; dreistellige Beträge ragen heraus, und genau dafür sind diese
+	   paar Pixel da. Bewusst nur hier statt als größeres `gap` für die ganze
+	   Leiste: das kostet einmal 8px statt fünfmal, und die Leiste ist auf
+	   schmalen Geräten bis auf den letzten Pixel verplant. */
+	.quick-pay {
+		margin-left: var(--space-2);
+	}
+
 	/* Tischübergreifender Warnpunkt am Status-Knopf (früher vier einzelne
 	   Marker am "Bestellungen"-Bottom-Nav-Knopf, siehe Script). Ein einzelner
 	   Punkt statt vier Marker (hands-on korrigiert, per Screenshot: vier
@@ -1233,21 +1250,52 @@
 	 * eine kleine Zahl auf einer farbigen Fläche und muss auch bei Sonne im
 	 * Zelt lesbar bleiben.
 	 */
+	/*
+	 * Größen hands-on vorgegeben (2026-09-07): "ist es auch denkbar, dass du
+	 * die icons so skalierst, dass diese sich mit den blasen nicht
+	 * überlappen? die icons sollen alle gleich groß sein." Zwei Überlappungen
+	 * auf einmal, beide über die Größenverhältnisse gelöst statt durch
+	 * Weglassen von Information:
+	 *
+	 * 1. Blase über Icon: Die Icons sitzen jetzt einheitlich bei 18px (vorher
+	 *    20px) in einem 44px-Knopf -- der freie Rand oben reicht damit, dass
+	 *    die Blase ÜBER der Oberkante des Icons endet statt auf ihm zu liegen.
+	 *    Bewusst alle sechs gleich groß, auch die ohne Blase (siehe Fall 3 der
+	 *    Topbar-Historie: uneinheitliche Größen sahen kaputter aus als
+	 *    gleichmäßig kompakte).
+	 * 2. Blase über Nachbar-Blase: 0.62rem statt 0.72rem und schmaleres
+	 *    Innenpolster halten die Betrags-Blase bei üblichen Festbeträgen
+	 *    INNERHALB ihres Knopfes -- sie kann den Nachbarn damit gar nicht mehr
+	 *    erreichen, unabhängig vom Abstand (der bei rechtsbündiger Anordnung
+	 *    wieder nur 4px beträgt, siehe `.topbar`). Erst dreistellige Beträge
+	 *    ragen wieder heraus; dafür hält `.quick-pay` (unten) einen eigenen
+	 *    Sicherheitsabstand frei.
+	 *
+	 * Weiß auf Gelb war kaum zu lesen (am Handy gemeldet, 2026-08-13: "die
+	 * zahlen zb im Bezahlen und Status öffnen button haben mit weisser schrift
+	 * auf gelben grund einen schlechten kontrast"). Deshalb heller Grund,
+	 * dunkle Schrift -- rund 15:1 statt gut 2:1, und in beiden Themes gleich.
+	 * Bewusst feste Farben statt Theme-Token: dieses Feld ist eine kleine Zahl
+	 * auf einer farbigen Fläche und muss auch bei Sonne im Zelt lesbar
+	 * bleiben.
+	 */
 	.badge {
 		position: absolute;
-		top: -0.35em;
-		right: -0.35em;
+		/* Nach OBEN darf sie herausragen (dort ist nur Luft), zur SEITE nicht
+		   mehr (dort steht der Nachbar-Knopf mit seiner eigenen Blase). */
+		top: -0.55em;
+		right: 0;
 		background: #fff;
 		color: #1b1b1b;
 		box-shadow: 0 0 0 1px rgb(0 0 0 / 25%);
 		border-radius: 999px;
-		min-width: 1.5em;
-		height: 1.5em;
-		padding: 0 0.3em;
+		min-width: 1.4em;
+		height: 1.4em;
+		padding: 0 0.25em;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		font-size: 0.72rem;
+		font-size: 0.62rem;
 		font-weight: 700;
 		border: 2px solid var(--color-bg);
 	}
