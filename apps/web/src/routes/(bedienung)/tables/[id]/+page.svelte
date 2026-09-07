@@ -528,14 +528,31 @@
 		     Grund wie schon beim Storno-Marker im Bottom-Nav: Unicode-Pfeile
 		     hängen vom Gerätefont ab und sehen je nach Plattform grob oder
 		     verzerrt aus. Ein Chevron rendert überall gleich und erbt
-		     `currentColor`. Optik wie die übrigen Kopf-Knöpfe (eigener Rahmen,
-		     gleiche Tippfläche), nur zurückhaltend eingefärbt: Zurückgehen ist
-		     kein Hauptweg wie Status/Bezahlen/Warenkorb. -->
-		<button class="back" onclick={() => goto('/tables')} aria-label="Zurück zu den Tischen">
+		     `currentColor`. Optik wie die übrigen Kopf-Knöpfe (eigener Rahmen),
+		     nur zurückhaltend eingefärbt UND (seit `compact-btn`, hands-on
+		     gemeldet 2026-09-06, per Screenshot: "Mit der Menüleiste gibt es
+		     immer wieder Probleme mit dem Platz" -- der Warenkorb-Knopf lief
+		     bei sechs gleichzeitig sichtbaren Knöpfen komplett aus dem Bild)
+		     kleinere Tippfläche als die übrigen: Zurückgehen ist kein Hauptweg
+		     wie Status/Bezahlen/Warenkorb, ein Fehltipp hier auch nicht
+		     folgenreich (führt nur zurück zur Tischliste). Rechnerisch ohne
+		     mindestens EINE Konzession dieser Art passen sechs Knöpfe mit dem
+		     App-üblichen --tap-min (56px) auf keinem heute gängigen
+		     Telefon-Bildschirm nebeneinander -- 44px bleibt weiterhin über der
+		     von Apple/Google empfohlenen Mindestgröße. -->
+		<button class="back compact-btn" onclick={() => goto('/tables')} aria-label="Zurück zu den Tischen">
 			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<path d="M15 5 8 12l7 7" />
 			</svg>
 		</button>
+		<!-- Reines Icon statt Icon+"Status"-Text (hands-on gemeldet, 2026-09-06,
+		     per Screenshot: "Mit der Menüleiste gibt es immer wieder Probleme
+		     mit dem Platz" -- der Warenkorb-Knopf lief bei sechs Knöpfen
+		     gleichzeitig komplett aus dem Bildschirm). Die Bedeutung steckt
+		     weiterhin vollständig im `aria-label`, für Screenreader und
+		     e2e-Tests unverändert erreichbar -- nur sichtbar macht sie ab jetzt
+		     allein das Icon (Klemmbrett = Status öffnen, × = schließen), wie es
+		     Suche/Warenkorb daneben schon immer taten. -->
 		<button
 			class="icon-toggle status-toggle"
 			class:active={statusExpanded}
@@ -547,22 +564,12 @@
 				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 					<path d="M6 6l12 12M18 6L6 18" />
 				</svg>
-				<!-- Sichtbar nur "Status", die Richtung sagt das Icon daneben (×
-				     bzw. Klemmbrett) -- hands-on gemeldet (2026-08-29): "das
-				     'schließen' von status schließen ist sehr knapp im rahmen des
-				     buttons". Verbreitern war keine Option: die Topbar endet bei
-				     390px exakt am Rand und lief bei 360/320px schon vorher über
-				     (nachgemessen). Die vollständige Bedeutung steckt im
-				     `aria-label` oben, bleibt also für Screenreader und die
-				     e2e-Tests erhalten. -->
-				<span>Status</span>
 			{:else}
 				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 					<rect x="5" y="4" width="14" height="17" rx="2" />
 					<path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1Z" />
 					<path d="M9 12l2 2 4-4" />
 				</svg>
-				<span>Status</span>
 				{#if openCount > 0}
 					<span class="badge">{openCount}</span>
 				{/if}
@@ -590,6 +597,9 @@
 			     frühere Button in der Statusansicht selbst wurde entfernt
 			     (siehe unten). Nur sichtbar, wenn es überhaupt etwas zu
 			     kassieren gibt. -->
+			<!-- Reines Icon statt Icon+"Bezahlen"-Text, gleicher Grund/derselbe
+			     Fund wie am Status-Knopf oben -- der Betrag im Badge bleibt die
+			     eigentlich wichtige Information und ist unverändert sichtbar. -->
 			<button
 				class="icon-toggle quick-pay"
 				onclick={() => (paymentOpen = true)}
@@ -600,7 +610,6 @@
 					<path d="M6 2h12v18l-2.5-1.5L13 20l-2-1.5L9 20l-2.5-1.5L6 20V2Z" />
 					<path d="M9 7h6M9 10.5h6M9 14h4" />
 				</svg>
-				<span>Bezahlen</span>
 				<span class="badge">{openTotal.toFixed(2)}&nbsp;€</span>
 			</button>
 		{/if}
@@ -612,8 +621,13 @@
 		     Verwaltung, siehe produktModus/produktModusSetzen() oben. Icon statt
 		     Icon+Text wie beim Warenkorb daneben -- die Topbar ist auf schmalen
 		     Geräten bereits knapp (siehe Kommentar beim Status-Knopf oben). -->
+		<!-- `compact-btn` (kleiner als der App-Standard --tap-min): gemeinsam
+		     mit dem Zurück-Pfeil einer von zwei Knöpfen hier, die seltener
+		     angetippt werden als Status/Bezahlen/Warenkorb (Modus-Wahl statt
+		     Aktion je Bestellung) -- der Platz dafür wird jetzt wirklich
+		     gebraucht, siehe Kommentar am Zurück-Pfeil. -->
 		<button
-			class="icon-toggle"
+			class="icon-toggle compact-btn"
 			class:active={produktModus === 'suche'}
 			onclick={() => produktModusSetzen(produktModus === 'suche' ? 'kacheln' : 'suche')}
 			aria-pressed={produktModus === 'suche'}
@@ -991,15 +1005,37 @@
 	.topbar {
 		display: flex;
 		align-items: center;
-		gap: var(--space-3);
-		padding: var(--space-4);
+		/* Gap UND Innenabstand verkleinert (hands-on gemeldet, 2026-09-06, per
+		   Screenshot: "Mit der Menüleiste gibt es immer wieder Probleme mit
+		   dem Platz" -- bei Status+Bezahlen+Suche+Warenkorb gleichzeitig
+		   sichtbar lief der Warenkorb-Knopf komplett aus dem Bild, real
+		   nachgemessen ~52px Überlauf auf 375px Breite). War vorher
+		   --space-3/--space-4 (12px/16px) -- zusammen mit den beiden
+		   `compact-btn`s und den jetzt reinen Icon-Knöpfen (Status/Bezahlen,
+		   siehe dort) der letzte Baustein, um sechs Knöpfe wieder unterzubringen. */
+		gap: var(--space-1);
+		padding: var(--space-3);
 		/* Menü-Icon sitzt hier drin (AppMenuButton) -- ohne den Zuschlag
 		   liefe es auf einem iPhone unter Kerbe/Dynamic Island (hands-on
 		   gemeldet, 2026-08-25, Fix betrifft den ganzen App-Rand, nicht nur
 		   unten). Wirkt hier dauerhaft: `.sticky-head` (siehe unten) hält
 		   diese Topbar bei `top: 0`, sie steht also nach jedem
 		   Zurückscrollen wieder exakt an der Bildschirmkante. */
-		padding-top: calc(var(--space-4) + var(--safe-top));
+		padding-top: calc(var(--space-3) + var(--safe-top));
+	}
+
+	/* Kleinere Tippfläche für die zwei seltener genutzten Knöpfe (Zurück,
+	   Kacheln/Suche-Umschalter) -- siehe deren jeweiligen Markup-Kommentar
+	   für die Begründung/Rechnung. 44px bleibt über der von Apple/Google
+	   empfohlenen Mindestgröße, auch wenn es unter dem App-üblichen
+	   --tap-min (56px) liegt. Zusammengesetzter Selektor (statt nur
+	   `.compact-btn`) nötig, um `.back, .icon-toggle`s `min-width:
+	   var(--tap-min)` weiter unten zuverlässig zu schlagen -- gleiche
+	   Spezifität, aber später im Stylesheet, hätte sonst gewonnen. */
+	.back.compact-btn,
+	.icon-toggle.compact-btn {
+		min-width: 2.75rem;
+		min-height: 2.75rem;
 	}
 
 	/* Raum als kleine Nebeninfo vor dem Tischnamen. Beide bekommen die volle
@@ -1087,33 +1123,19 @@
 		box-shadow: inset 0 0 0 2px var(--color-accent);
 	}
 
-	/* Zweizeilig (Icon über Text) statt einer breiten einzeiligen Fläche --
-	   nimmt der Tischbeschriftung daneben deutlich weniger Platz weg
-	   (Nutzerfeedback), Text bleibt trotzdem als sichtbares Label lesbar
-	   (nicht nur ein Icon, s. frühere Korrektur dazu). Der Bezahlen-Schnell-
-	   zugriff (hands-on gemeldet, 2026-08-07: "sollte beschriftet werden ...
-	   ähnliches Schema wie beim Warenkorb") teilt sich dasselbe zweizeilige
-	   Layout statt des breiteren Standard-`.icon-toggle` -- reiner Icon+Text-
-	   Button wie "Status öffnen", nicht extra eingefärbt (kein Grün, siehe
-	   Nutzerfeedback), damit er sich optisch wie eine gleichwertige dritte
-	   Aktion neben Status/Warenkorb einreiht statt besonders herauszustechen. */
+	/* Reine Icon-Knöpfe (bis 2026-09-06 zweizeilig mit sichtbarem "Status"/
+	   "Bezahlen"-Text darunter) -- der Textwegfall am Markup ist der wirksamste
+	   Beitrag zum Platzproblem der ganzen Topbar (hands-on gemeldet, per
+	   Screenshot: "Mit der Menüleiste gibt es immer wieder Probleme mit dem
+	   Platz", real nachgemessen: der Warenkorb-Knopf lief bei sechs
+	   gleichzeitig sichtbaren Knöpfen ~52px aus dem Bild). Kein eigenes
+	   Größen-Rezept mehr nötig -- fallen jetzt auf dieselbe quadratische
+	   Grundform wie Suche/Warenkorb zurück (`.icon-toggle` oben), nur
+	   `flex-shrink:0` bleibt explizit, damit keiner der sechs Topbar-Knöpfe
+	   sich je gegenseitig zusammendrückt. */
 	.status-toggle,
 	.quick-pay {
 		flex-shrink: 0;
-		flex-direction: column;
-		justify-content: center;
-		gap: 0.15em;
-		/* `min-width` statt fester `width` plus echtes seitliches Innenpolster:
-		   vorher stand hier `padding: var(--space-1) 0`, die Beschriftung
-		   klebte also bündig am Rahmen (hands-on gemeldet, 2026-08-29: "sehr
-		   knapp im rahmen des buttons"). Mit `min-width` behalten beide
-		   Knöpfe ihre gemeinsame Grundbreite, dürfen für einen längeren Text
-		   (der Betrag bei "Bezahlen") aber wachsen, statt ihn zu quetschen. */
-		min-width: 5.2em;
-		padding: var(--space-1) var(--space-2);
-		font-size: 0.7rem;
-		line-height: 1.1;
-		text-align: center;
 	}
 
 	/* Tischübergreifender Warnpunkt am Status-Knopf (früher vier einzelne
