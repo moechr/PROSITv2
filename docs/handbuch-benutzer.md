@@ -465,7 +465,13 @@ Auf schmalen Geräten passen nicht beide Listen nebeneinander. Dort schaltest du
 Der Verkauf über den Tresen, ohne Tisch: Artikel antippen, kassieren, fertig.
 
 Je nach Einstellung werden dabei **Abholscheine** gedruckt — entweder einer je Ausgabestelle (jede
-bekommt nur ihre Positionen) oder ein einzelner Bon über die ganze Bestellung.
+bekommt nur ihre Positionen) oder ein einzelner Bon über die ganze Bestellung. Die Abholnummer
+(„DV-9013") steht darauf sehr groß — danach ruft die Ausgabe den Gast auf.
+
+Auch Küche und Theke bekommen für einen Direktverkauf einen **eigenen Zettel**, der sich klar vom
+Tischbon unterscheidet: oben ein schwarzer Balken **DIREKTVERKAUF**, darunter dieselbe Abholnummer.
+Ob das je Teil ein Zettel ist oder ein **Sammelzettel** mit allem, was die Station für diesen Verkauf
+macht, stellst du unter **Verwaltung → Bon-Layout** ein.
 
 Die Kasse erscheint nur, wenn **Direktverkauf** in der Verwaltung eingeschaltet ist.
 
@@ -553,6 +559,29 @@ einen Bestand — dann sieht die Bedienung beim Zusammenstellen, was knapp wird.
 Der Bon wird aus **Bausteinen** zusammengeklickt. Links die Liste, rechts die Vorschau — sie zeigt
 sofort, wie das Papier aussieht.
 
+Oben wählst du, **welchen Zettel** du gerade einrichtest — jeder hat sein eigenes Layout:
+
+| Zettel | Wer ihn bekommt |
+|---|---|
+| **Tischbon** | Die Station, für jede Position einer Tischbestellung |
+| **DV-Arbeitsbon** | Küche oder Theke, für einen Verkauf an der Kasse — der Gast wartet dort |
+| **DV-Abholschein** | Der Gast, beim Bezahlen an der Kasse; er gibt ihn an der Ausgabe ab |
+
+Beim **DV-Arbeitsbon** stellst du zusätzlich die **Aufteilung** ein:
+
+- **Ein Zettel je Teil** — wie beim Tischbon.
+- **Ein Sammelzettel je Bestellung und Station** — alles, was die Station für diesen Verkauf macht,
+  auf einem Zettel („2x Bratwurst, 1x Pommes"). Arbeitet die Station mit Arbeitsbon beim Eingang,
+  kommt er gleich nach dem Änderungsfenster; druckt sie bei Fertigstellung, kommt er erst, wenn an
+  der Station **alles** für diesen Verkauf fertig ist — dann ist die Bestellung abholbereit. Wird ein
+  Teil storniert, kommt wie gewohnt ein Storno-Zettel für genau dieses Teil.
+
+Ist Direktverkauf oder sind Abholscheine im Event ausgeschaltet, sagt die Seite das gleich oben —
+das Layout greift dann erst, wenn du es unter **Event** einschaltest.
+
+Die beiden DV-Zettel haben ein paar Bausteine mehr: **Abholstelle** („Abholung: Küche"),
+**Positionen mit Preis** (Betrag rechtsbündig), **Summe** und **Anzahl Teile**.
+
 Bausteine hinzufügen, mit **↑ ↓** verschieben, mit **✕** entfernen. Zur Auswahl stehen unter anderem
 Tisch, Artikel, Anmerkung, Preis, Kennung, Bestell- und Druckzeit, freier Text, Trennlinie,
 Leerzeile — sowie **QR-Code** und **Strichcode**.
@@ -575,8 +604,8 @@ Je Baustein einstellbar:
 sich damit einscannen statt abtippen. Trägst du einen eigenen Text ein, wird stattdessen der
 verschlüsselt. Der Strichcode kann nur Ziffern, Großbuchstaben und `-.$/+%`.
 
-**Papierbreite** (58 oder 80 mm) und **Schriftart des Geräts** stehen getrennt darüber — sie
-beschreiben den Drucker, nicht das Layout.
+**Papierbreite** (58 oder 80 mm) und **Schriftart des Geräts** stehen getrennt darunter — sie
+beschreiben den Drucker, nicht das Layout, und gelten für alle drei Zettel.
 
 Die **Zutaten eines zusammenstellbaren Produkts** erscheinen automatisch unter dem Artikelnamen — sie hängen am
 Baustein *Artikel* und brauchen keinen eigenen Baustein. Bestehende Layouts zeigen sie damit ohne

@@ -34,7 +34,15 @@ export type BonBlockTyp =
 	| 'linie'
 	| 'leerzeile'
 	| 'qr'
-	| 'barcode';
+	| 'barcode'
+	// Ab Migration 0048 (eigene Layouts für den Direktverkauf): Bausteine, die
+	// erst auf einem Zettel mit MEHREREN Positionen oder mit einer bekannten
+	// Abholstelle Sinn ergeben -- Sammelzettel und Abholschein. Auf einem
+	// Tischbon bietet der Editor sie gar nicht erst an.
+	| 'station'
+	| 'positionen_preis'
+	| 'summe'
+	| 'anzahl';
 
 export interface BonBlock {
 	typ: BonBlockTyp;
@@ -74,7 +82,11 @@ export const BLOCK_LABELS: Record<BonBlockTyp, string> = {
 	linie: 'Trennlinie',
 	leerzeile: 'Leerzeile',
 	qr: 'QR-Code',
-	barcode: 'Strichcode'
+	barcode: 'Strichcode',
+	station: 'Abholstelle (Abholung: Küche)',
+	positionen_preis: 'Positionen mit Preis',
+	summe: 'Summe',
+	anzahl: 'Anzahl Teile'
 };
 
 /** Bausteine, die keinen eigenen Text und keine Schriftauszeichnung haben. */
@@ -89,6 +101,8 @@ export function blockAnlegen(typ: BonBlockTyp): BonBlock {
 	// Codes stehen mittig: sie sind so breit wie sie sind, links geklebt sähe
 	// das nach Versehen aus.
 	if (typ === 'qr' || typ === 'barcode') return { typ, text: '', groesse: 1, fett: false, ausrichtung: 'center' };
+	if (typ === 'station') return { typ, groesse: 1, fett: true, ausrichtung: 'center' };
+	if (typ === 'summe') return { typ, groesse: 1, fett: true, ausrichtung: 'left' };
 	return { typ, groesse: 1, fett: false, ausrichtung: 'left' };
 }
 
@@ -119,18 +133,124 @@ export function standardBloecke(kopfText: string, fussText: string): BonBlock[] 
 	return bloecke;
 }
 
+/**
+ * Arbeitsbon des Direktverkaufs (Migration 0048). Entworfen für BEIDE
+ * Aufteilungen: "Artikel" und "Anmerkung" passen sich an (siehe
+ * `blockDaten()` in renderTicket.ts) -- auf einem Zettel je Teil steht der
+ * Artikel wie beim Tischbon mit der Anmerkung darunter, auf einem
+ * Sammelzettel eine Liste "2x Bratwurst" mit den Anmerkungen eingerückt, und
+ * die eigene Anmerkungszeile entfällt. Wer die Aufteilung umschaltet, muss
+ * sein Layout also nicht neu bauen.
+ *
+ * Die Kennung "DV-9013" sehr groß: danach ruft die Station den Gast auf, und
+ * genau diese Nummer steht auch auf seinem Abholschein. Kein Preis, kein
+ * "Danke für den Besuch" -- der Zettel ist für die Küche, bezahlt ist ein
+ * Direktverkauf ohnehin immer.
+ */
+export function standardDvBloecke(): BonBlock[] {
+	return [
+		{ typ: 'text', text: 'DIREKTVERKAUF', groesse: 1, fett: true, ausrichtung: 'center', invers: true },
+		{ typ: 'text', text: 'Gast wartet vor Ort', groesse: 1, fett: false, ausrichtung: 'center' },
+		{ typ: 'tisch', groesse: 3, fett: true, ausrichtung: 'center' },
+		{ typ: 'station', groesse: 1, fett: true, ausrichtung: 'center' },
+		{ typ: 'linie', groesse: 1, fett: false, ausrichtung: 'left' },
+		{ typ: 'artikel', groesse: 1, fett: true, ausrichtung: 'left' },
+		{ typ: 'anmerkung', groesse: 1, fett: false, ausrichtung: 'left' },
+		{ typ: 'anzahl', groesse: 1, fett: false, ausrichtung: 'left' },
+		{ typ: 'linie', groesse: 1, fett: false, ausrichtung: 'left' },
+		{ typ: 'kennung', groesse: 1, fett: false, ausrichtung: 'left' },
+		{ typ: 'bestellzeit', groesse: 1, fett: false, ausrichtung: 'left' }
+	];
+}
+
+/**
+ * Abholschein für den Gast (Migration 0048) -- bis dahin fest verdrahtet in
+ * renderReceipt.ts. Übernimmt, was die alten Schalter dort schon regelten
+ * (Kopf-/Fußtext, Preise, Bedienung), damit ein Fest, das nie etwas
+ * umgestellt hat, inhaltlich denselben Zettel bekommt -- nur mit der
+ * Abholnummer so groß, dass der Gast sie auf Zuruf wiederfindet.
+ */
+export function standardAbholscheinBloecke(alt: {
+	kopfText: string;
+	fussText: string;
+	preise: boolean;
+	bedienung: boolean;
+}): BonBlock[] {
+	const bloecke: BonBlock[] = [];
+	if (alt.kopfText) bloecke.push({ typ: 'text', text: alt.kopfText, groesse: 1, fett: true, ausrichtung: 'center' });
+	bloecke.push(
+		{ typ: 'text', text: 'Abholnummer', groesse: 1, fett: false, ausrichtung: 'center' },
+		{ typ: 'tisch', groesse: 3, fett: true, ausrichtung: 'center' },
+		{ typ: 'station', groesse: 1, fett: true, ausrichtung: 'center' },
+		{ typ: 'linie', groesse: 1, fett: false, ausrichtung: 'left' },
+		alt.preise
+			? { typ: 'positionen_preis', groesse: 1, fett: false, ausrichtung: 'left' }
+			: { typ: 'artikel', groesse: 1, fett: false, ausrichtung: 'left' },
+		{ typ: 'linie', groesse: 1, fett: false, ausrichtung: 'left' }
+	);
+	if (alt.preise) bloecke.push({ typ: 'summe', groesse: 1, fett: true, ausrichtung: 'left' });
+	bloecke.push({ typ: 'text', text: 'bezahlt', groesse: 1, fett: false, ausrichtung: 'left' });
+	if (alt.bedienung) bloecke.push({ typ: 'bedienung', groesse: 1, fett: false, ausrichtung: 'left' });
+	bloecke.push({ typ: 'bestellzeit', groesse: 1, fett: false, ausrichtung: 'left' });
+	if (alt.fussText) {
+		bloecke.push(
+			{ typ: 'linie', groesse: 1, fett: false, ausrichtung: 'left' },
+			{ typ: 'text', text: alt.fussText, groesse: 1, fett: false, ausrichtung: 'center' }
+		);
+	}
+	return bloecke;
+}
+
+/** Eine Zeile auf einem Zettel mit mehreren Positionen -- gleiche Varianten schon zusammengefasst. */
+export interface BonPosten {
+	name: string;
+	/** Zutaten eines zusammengestellten Getränks (Migration 0037), bereits als "  + 2x Rum" formatiert. */
+	zutaten: string[];
+	anmerkung: string | null;
+	menge: number;
+	/** Gesamtbetrag dieses Postens (Menge × Einzelpreis). */
+	betrag: number;
+}
+
 /** Inhalt eines Bausteins -- `null` heißt "diese Zeile entfällt" (z. B. keine Anmerkung vorhanden). */
 export interface BlockDaten {
 	tisch: string;
 	artikel: string;
 	anmerkung: string | null;
-	preis: string;
+	preis: string | null;
 	kennung: string;
 	bedienung: string | null;
 	bestellzeit: string;
 	druckzeit: string;
 	/** Reine Bon-Kennung ohne Beiwerk -- das, was ein QR- oder Strichcode verschlüsselt. */
 	code: string;
+	station: string | null;
+	summe: string | null;
+	anzahl: string | null;
+	/** Für "Positionen mit Preis" -- dessen Zeilen hängen von der Papierbreite ab, deshalb erst in `bloeckeZuOps` gesetzt. */
+	posten: BonPosten[];
+}
+
+/**
+ * Posten mit rechtsbündigem Betrag -- "2x Bratwurst        7.00 EUR". Passt
+ * beides nicht in eine Zeile, rutscht der Betrag in die nächste, statt den
+ * Namen abzuschneiden: am Abholschein ist der Name das, woran der Gast sein
+ * Essen erkennt.
+ */
+export function postenMitPreis(posten: BonPosten[], breite: number): string {
+	const zeilen: string[] = [];
+	for (const p of posten) {
+		const links = `${p.menge}x ${p.name}`;
+		const rechts = `${p.betrag.toFixed(2)} EUR`;
+		if (links.length + 1 + rechts.length <= breite) {
+			zeilen.push(links + ' '.repeat(breite - links.length - rechts.length) + rechts);
+		} else {
+			zeilen.push(links, ' '.repeat(Math.max(0, breite - rechts.length)) + rechts);
+		}
+		zeilen.push(...p.zutaten);
+		if (p.anmerkung) zeilen.push(`  Anmerkung: ${p.anmerkung}`);
+	}
+	return zeilen.join('\n');
 }
 
 /**
@@ -183,7 +303,14 @@ export function bloeckeZuOps(
 			continue;
 		}
 
-		const inhalt = block.typ === 'text' ? (block.text ?? '') : daten[block.typ];
+		const inhalt =
+			block.typ === 'text'
+				? (block.text ?? '')
+				: block.typ === 'positionen_preis'
+					? // Größere Schrift heißt weniger Zeichen je Zeile -- sonst stünde der
+						// Betrag bei "Groß" jenseits des Papierrands.
+						postenMitPreis(daten.posten, Math.floor(linienbreite / block.groesse))
+					: daten[block.typ];
 		// Leere Datenfelder fallen weg statt als Leerzeile zu erscheinen: ohne
 		// Anmerkung soll da nichts stehen, auch keine Lücke.
 		if (!inhalt) continue;

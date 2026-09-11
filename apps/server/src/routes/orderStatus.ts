@@ -215,9 +215,13 @@ const lineSelect = `
 	) station on true
 	left join stations st on st.id = station.station_id
 	-- Neuester Druck-Job dieser Position, falls einer existiert (Ebene 8) --
-	-- treibt das Drucker-Icon bei "Zuletzt fertig" an der Station.
+	-- treibt das Drucker-Icon bei "Zuletzt fertig" an der Station. Seit
+	-- Migration 0048 auch ein Sammelzettel, auf dem sie mit draufsteht --
+	-- beide Wege mit eigenem Index (btree bzw. GIN), siehe dort.
 	left join lateral (
-		select pj.id, pj.printed_at, pj.expired_at from print_jobs pj where pj.order_line_id = ol.id order by pj.created_at desc limit 1
+		select pj.id, pj.printed_at, pj.expired_at from print_jobs pj
+		where pj.order_line_id = ol.id or pj.order_line_ids @> array[ol.id]
+		order by pj.created_at desc limit 1
 	) print_job on true
 	-- Zusammenstellung eines gemischten Getränks (Migration 0037). Trifft nur
 	-- die wenigen Zeilen, die überhaupt Zutaten haben -- der Primärschlüssel

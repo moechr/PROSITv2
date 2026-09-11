@@ -165,3 +165,55 @@ test('Papierbreite bestimmt weiterhin die Länge der Trennlinien', async ({ page
 	await page.getByRole('radio', { name: '80 mm' }).check();
 	await expect(vorschau).toContainText('-'.repeat(48), { timeout: 15000 });
 });
+
+/**
+ * Eigene Zettel für den Direktverkauf (Migration 0048, hands-on: "der dv bon
+ * soll ein eigenes layout bekommen. ist auch ein ganz anderer bon typ" -- auf
+ * Rückfrage: Arbeitsbon UND Abholschein, Sammelzettel konfigurierbar).
+ */
+test('Direktverkauf hat eigene Zettel -- jeder mit seiner eigenen Vorschau', async ({ page }) => {
+	await zumBonEditor(page);
+	const vorschau = page.locator('.preview');
+	await expect(vorschau).toContainText('Tisch 7');
+
+	await page.getByRole('radio', { name: 'DV-Arbeitsbon' }).click();
+	await expect(vorschau).toContainText('DIREKTVERKAUF');
+	await expect(vorschau).toContainText('DV-9013');
+	await expect(vorschau).not.toContainText('Tisch 7');
+
+	await page.getByRole('radio', { name: 'DV-Abholschein' }).click();
+	await expect(vorschau).toContainText('Summe');
+	await expect(vorschau).toContainText('Abholnummer');
+
+	// Zurück: der Tischbon ist unverändert da.
+	await page.getByRole('radio', { name: 'Tischbon' }).click();
+	await expect(vorschau).toContainText('Tisch 7');
+	await expect(vorschau).not.toContainText('DIREKTVERKAUF');
+});
+
+test('Sammelzettel und DV-Layout überleben Speichern und Neuladen -- ohne den Tischbon anzufassen', async ({ page }) => {
+	await zumBonEditor(page);
+	const tischBausteine = await page.locator('.block').count();
+
+	await page.getByRole('radio', { name: 'DV-Arbeitsbon' }).click();
+	await page.getByLabel('Ein Sammelzettel je Bestellung und Station').check();
+	await expect(page.locator('.preview')).toContainText('2x Bratwurst');
+	await expect(page.locator('.preview')).toContainText('3 Teile');
+	await page.locator('.block', { hasText: 'Anzahl Teile' }).getByRole('button', { name: 'Entfernen' }).click();
+	await expect(page.locator('.preview')).not.toContainText('3 Teile');
+
+	await page.locator('form').getByRole('button', { name: /Speichern|Gespeichert/ }).click();
+	await expect(page.locator('form').getByRole('button', { name: 'Gespeichert ✓' })).toBeVisible({ timeout: 15000 });
+
+	await page.reload();
+	await expect(page.locator('.preview')).not.toBeEmpty({ timeout: 15000 });
+	// Nach dem Neuladen steht der Editor wieder auf dem Tischbon -- der ist
+	// unverändert, obwohl im selben Formular gespeichert wurde.
+	await expect(page.locator('.block')).toHaveCount(tischBausteine);
+
+	await page.getByRole('radio', { name: 'DV-Arbeitsbon' }).click();
+	await expect(page.getByLabel('Ein Sammelzettel je Bestellung und Station')).toBeChecked();
+	await expect(page.locator('.preview')).toContainText('2x Bratwurst');
+	await expect(page.locator('.preview')).not.toContainText('3 Teile');
+	await expect(page.locator('.blocks')).not.toContainText('Anzahl Teile');
+});

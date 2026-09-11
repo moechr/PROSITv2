@@ -1,5 +1,13 @@
+import type { BonPosten } from './bonBlocks.js';
 import type { EscPosOp } from './escpos.js';
-import { formatDateTime, type BonSettings, type Queryable } from './renderTicket.js';
+import {
+	abholscheinBloecke,
+	ladePosten,
+	renderBon,
+	shortLineId,
+	type BonSettings,
+	type Queryable
+} from './renderTicket.js';
 
 /**
  * Abholschein bei Zahlung an der POS-Kasse (Ebene 11, hands-on gemeldet,
@@ -17,6 +25,12 @@ import { formatDateTime, type BonSettings, type Queryable } from './renderTicket
  * `enqueueReceiptJobs()` für den Auslöser (payTable.ts, nur für
  * Direktverkauf-Tische) und `routes/printing.ts` für die
  * Kind-Verzweigung beim Abrufen der Warteschlange.
+ *
+ * Seit Migration 0048 kein fest verdrahtetes Layout mehr, sondern ein
+ * eigenes im Bon-Baukasten (hands-on: "der dv bon soll ein eigenes layout
+ * bekommen" -- auf Rückfrage ausdrücklich auch dieser Zettel). Der Standard
+ * übernimmt, was die alten Schalter hier regelten, siehe
+ * `abholscheinBloecke()`.
  */
 
 export interface ReceiptLine {
@@ -25,6 +39,8 @@ export interface ReceiptLine {
 	unitPrice: number;
 	/** Wie oft dieselbe Variante (Produkt + Sonderwunsch + Preis) im Bon vorkommt -- order_lines hat pro Einheit eine eigene Zeile (qty immer 1, siehe bookOrder.ts), hier zur Anzeige wieder zusammengefasst. */
 	qty: number;
+	/** Zutaten eines zusammengestellten Getränks, bereits als "  + 2x Rum" formatiert (Migration 0037). */
+	zutaten?: string[];
 }
 
 export interface ReceiptData {
@@ -36,6 +52,8 @@ export interface ReceiptData {
 	total: number;
 	waiterName: string | null;
 	createdAt: Date;
+	/** Kurzkennung der Bestellung (#A3F2) -- für die Bausteine "Kennung", QR- und Strichcode. */
+	shortOrderId?: string;
 }
 
 /**
@@ -62,31 +80,24 @@ export async function loadReceiptData(client: Queryable, orderId: string, statio
 		stationName = stationRows[0]?.name ?? null;
 	}
 
-	const { rows } = await client.query<{ product_name: string; note: string | null; unit_price: string; qty: string }>(
-		`select ol.product_name, ol.note, ol.unit_price, count(*) as qty
-		from order_lines ol
-		${stationId ? 'join product_stations ps on ps.product_id = ol.product_id and ps.station_id = $2' : ''}
-		where ol.order_id = $1 and ol.result = 'gebucht' and ol.status <> 'storniert'
-		group by ol.product_name, ol.note, ol.unit_price
-		order by ol.product_name`,
-		stationId ? [orderId, stationId] : [orderId]
-	);
-
-	const lines = rows.map((r) => ({
-		productName: r.product_name,
-		note: r.note,
-		unitPrice: Number(r.unit_price),
-		qty: Number(r.qty)
+	const posten = await ladePosten(client, { orderId, stationId });
+	const lines = posten.map((p) => ({
+		productName: p.name,
+		note: p.anmerkung,
+		// Einzelpreis zurückgerechnet -- zusammengefasst wird nur, was denselben Preis hat.
+		unitPrice: p.menge > 0 ? Math.round((p.betrag / p.menge) * 100) / 100 : 0,
+		qty: p.menge,
+		zutaten: p.zutaten
 	}));
-	const total = lines.reduce((sum, l) => sum + l.qty * l.unitPrice, 0);
 
 	return {
 		ticketLabel: order.table_label,
 		stationName,
 		lines,
-		total,
+		total: posten.reduce((sum, p) => sum + p.betrag, 0),
 		waiterName: order.waiter_name,
-		createdAt: order.created_at
+		createdAt: order.created_at,
+		shortOrderId: shortLineId(orderId)
 	};
 }
 
@@ -96,42 +107,31 @@ export async function loadReceiptData(client: Queryable, orderId: string, statio
  * Reine, testbare Funktion -- kein DB-/Netzwerkzugriff hier.
  */
 export function renderReceipt(data: ReceiptData, settings: BonSettings): EscPosOp[] {
-	const ops: EscPosOp[] = [{ type: 'init' }, { type: 'align', value: 'center' }];
-
-	if (settings.headerText) {
-		ops.push({ type: 'bold', on: true }, { type: 'text', value: settings.headerText }, { type: 'bold', on: false });
-	}
-
-	ops.push(
-		{ type: 'doubleSize', on: true },
-		{ type: 'bold', on: true },
-		{ type: 'text', value: data.ticketLabel },
-		{ type: 'bold', on: false },
-		{ type: 'doubleSize', on: false },
-		{ type: 'text', value: data.stationName ? `Abholung: ${data.stationName}` : 'Abholschein -- alle Positionen' },
-		{ type: 'align', value: 'left' },
-		{ type: 'rule' }
+	const posten: BonPosten[] = data.lines.map((l) => ({
+		name: l.productName,
+		zutaten: l.zutaten ?? [],
+		anmerkung: l.note,
+		menge: l.qty,
+		betrag: Math.round(l.qty * l.unitPrice * 100) / 100
+	}));
+	return renderBon(
+		{
+			tischLabel: data.ticketLabel,
+			stationName: data.stationName,
+			ohneStation: 'Abholschein -- alle Positionen',
+			posten,
+			// Auch ein Abholschein über genau ein Teil bleibt eine Liste mit
+			// Menge: für den Gast ist "1x Bratwurst" ein Beleg, ein nackter
+			// Artikelname sähe aus wie ein halber Zettel.
+			einzel: null,
+			waiterName: data.waiterName,
+			kennungId: data.shortOrderId ?? '',
+			orderedAt: data.createdAt,
+			// Gedruckt wird er beim Kassieren -- also jetzt.
+			printedAt: new Date()
+		},
+		abholscheinBloecke(settings),
+		settings,
+		false
 	);
-
-	for (const line of data.lines) {
-		const priceText = settings.showPrices ? `  ${(line.qty * line.unitPrice).toFixed(2)} EUR` : '';
-		ops.push({ type: 'text', value: `${line.qty}x ${line.productName}${priceText}` });
-		if (line.note) ops.push({ type: 'text', value: `  Anmerkung: ${line.note}` });
-	}
-
-	ops.push({ type: 'rule' });
-	if (settings.showPrices) {
-		ops.push({ type: 'bold', on: true }, { type: 'text', value: `Summe: ${data.total.toFixed(2)} EUR` }, { type: 'bold', on: false });
-	}
-
-	const metaLine = settings.showWaiter && data.waiterName ? data.waiterName : null;
-	if (metaLine) ops.push({ type: 'text', value: metaLine });
-	ops.push({ type: 'text', value: formatDateTime(data.createdAt) });
-
-	if (settings.footerText) {
-		ops.push({ type: 'rule' }, { type: 'align', value: 'center' }, { type: 'text', value: settings.footerText });
-	}
-
-	ops.push({ type: 'feed', lines: 3 }, { type: 'cut' });
-	return ops;
 }

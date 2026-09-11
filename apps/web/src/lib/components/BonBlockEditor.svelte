@@ -17,12 +17,36 @@
 	 * alles zulässig, alles sofort in der Vorschau sichtbar. Wer etwas
 	 * Unsinniges baut, sieht es, bevor Papier verbraucht wird.
 	 */
+	/** Reihenfolge im Hinzufügen-Menü für den Tischbon: die häufigen zuerst. */
+	const TISCH_ANGEBOT: BonBlockTyp[] = [
+		'text',
+		'tisch',
+		'artikel',
+		'anmerkung',
+		'preis',
+		'kennung',
+		'bedienung',
+		'bestellzeit',
+		'druckzeit',
+		'qr',
+		'barcode',
+		'linie',
+		'leerzeile'
+	];
+
 	let {
 		blocks,
-		onChange
+		onChange,
+		angebot = TISCH_ANGEBOT
 	}: {
 		blocks: BonBlock[];
 		onChange: (neu: BonBlock[]) => void;
+		/**
+		 * Welche Bausteine sich hinzufügen lassen (Migration 0048): Auf einem
+		 * Tischbon steht immer genau ein Teil -- "Summe" oder "Anzahl Teile"
+		 * wären dort nur Rauschen. Die DV-Layouts bekommen alle.
+		 */
+		angebot?: BonBlockTyp[];
 	} = $props();
 
 	const labels: Record<BonBlockTyp, string> = {
@@ -38,25 +62,12 @@
 		linie: 'Trennlinie',
 		leerzeile: 'Leerzeile',
 		qr: 'QR-Code',
-		barcode: 'Strichcode'
+		barcode: 'Strichcode',
+		station: 'Abholstelle (Abholung: Küche)',
+		positionen_preis: 'Positionen mit Preis',
+		summe: 'Summe',
+		anzahl: 'Anzahl Teile'
 	};
-
-	/** Reihenfolge im Hinzufügen-Menü: die häufigen zuerst. */
-	const verfuegbar: BonBlockTyp[] = [
-		'text',
-		'tisch',
-		'artikel',
-		'anmerkung',
-		'preis',
-		'kennung',
-		'bedienung',
-		'bestellzeit',
-		'druckzeit',
-		'qr',
-		'barcode',
-		'linie',
-		'leerzeile'
-	];
 
 	/** Bausteine ohne eigenen Text -- für sie sind Größe/Fett/Ausrichtung ohne Wirkung. */
 	const ohneDarstellung = new Set<BonBlockTyp>(['linie', 'leerzeile']);
@@ -75,6 +86,8 @@
 		if (typ === 'artikel') return { typ, groesse: 1, fett: true, ausrichtung: 'left' };
 		if (typ === 'text') return { typ, text: '', groesse: 1, fett: false, ausrichtung: 'center' };
 		if (codes.has(typ)) return { typ, text: '', groesse: 1, fett: false, ausrichtung: 'center' };
+		if (typ === 'station') return { typ, groesse: 1, fett: true, ausrichtung: 'center' };
+		if (typ === 'summe') return { typ, groesse: 1, fett: true, ausrichtung: 'left' };
 		return { typ, groesse: 1, fett: false, ausrichtung: 'left' };
 	}
 
@@ -239,7 +252,7 @@
 	<div class="hinzufuegen">
 		<label class="sr-only" for="neuer-baustein">Baustein</label>
 		<select id="neuer-baustein" bind:value={neuerTyp}>
-			{#each verfuegbar as typ (typ)}
+			{#each angebot as typ (typ)}
 				<option value={typ}>{labels[typ]}</option>
 			{/each}
 		</select>

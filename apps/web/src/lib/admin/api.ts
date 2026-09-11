@@ -282,7 +282,20 @@ export interface BonSettings {
 	 * gerade gedruckt wird.
 	 */
 	blocks: BonBlock[];
+	/**
+	 * Eigene Layouts für den Direktverkauf (Migration 0048, hands-on: "der dv
+	 * bon soll ein eigenes layout bekommen. ist auch ein ganz anderer bon
+	 * typ"): der Arbeitsbon an der Station und der Abholschein für den Gast.
+	 * Ebenfalls immer die wirksame Liste.
+	 */
+	dvBlocks: BonBlock[];
+	receiptBlocks: BonBlock[];
+	/** Arbeitsbon eines Direktverkaufs je Teil wie bei Tischen, oder ein Sammelzettel je Bestellung und Station. */
+	dvTicketMode: 'je_position' | 'sammel';
 }
+
+/** Welches der drei Layouts im Editor gerade bearbeitet wird. */
+export type BonProfil = 'tisch' | 'dv' | 'abholschein';
 
 export type BonBlockTyp =
 	| 'text'
@@ -297,7 +310,13 @@ export type BonBlockTyp =
 	| 'linie'
 	| 'leerzeile'
 	| 'qr'
-	| 'barcode';
+	| 'barcode'
+	// Migration 0048: nur auf Zetteln mit mehreren Teilen oder bekannter
+	// Abholstelle sinnvoll -- Sammelzettel und Abholschein.
+	| 'station'
+	| 'positionen_preis'
+	| 'summe'
+	| 'anzahl';
 
 export interface BonBlock {
 	typ: BonBlockTyp;
@@ -403,12 +422,15 @@ export interface BonVorschau {
  * browser ... nicht korrekt gerendert?" -- weil es vorher eine Textskizze mit
  * Sternchen war, keine Darstellung).
  */
-export async function previewBonSettings(settings: Partial<BonSettings>): Promise<BonVorschau> {
+export async function previewBonSettings(
+	settings: Partial<BonSettings>,
+	profil: BonProfil = 'tisch'
+): Promise<BonVorschau> {
 	const res = await ok(
 		await authFetch(`${apiBase}/bon-settings/preview`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(settings)
+			body: JSON.stringify({ ...settings, profil })
 		}),
 		'Vorschau konnte nicht geladen werden'
 	);

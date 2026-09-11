@@ -353,4 +353,226 @@ describe.skipIf(!process.env.DATABASE_URL)('enqueuePrintJob', () => {
 			}
 		});
 	});
+
+	/**
+	 * Sammelzettel beim Direktverkauf (Migration 0048, hands-on: Arbeitsbon je
+	 * Teil ODER je Bestellung und Station, "konfigurierbar beide Optionen").
+	 * Die Kernfragen: kommt EIN Zettel statt vieler, kommt er zum richtigen
+	 * Zeitpunkt, und bleiben Storno/Nachdruck/Ersatzartikel dabei ehrlich.
+	 */
+	describe('Sammelzettel (Direktverkauf, dv_ticket_mode = sammel)', () => {
+		let dvOrderId: string;
+		/** Alle hier angelegten Bestellungen -- einzeln abräumen, siehe afterAll ganz oben. */
+		const angelegt: string[] = [];
+
+		beforeAll(async () => {
+			await pool.query(
+				`insert into bon_settings (event_id, dv_ticket_mode) values ($1, 'sammel')
+				 on conflict (event_id) do update set dv_ticket_mode = 'sammel'`,
+				[eventId]
+			);
+			const roomId = (
+				await pool.query<{ id: string }>(
+					'insert into rooms (event_id, label, is_direktverkauf) values ($1, $2, true) returning id',
+					[eventId, 'Direktverkauf']
+				)
+			).rows[0].id;
+			const tableId = (
+				await pool.query<{ id: string }>(
+					'insert into tables (event_id, room_id, table_number, is_direktverkauf) values ($1, $2, 9013, true) returning id',
+					[eventId, roomId]
+				)
+			).rows[0].id;
+			dvOrderId = randomUUID();
+			await pool.query('insert into orders (id, event_id, table_id) values ($1, $2, $3)', [dvOrderId, eventId, tableId]);
+		});
+
+		afterAll(async () => {
+			// Dieselbe zwingende Reihenfolge wie ganz oben: übrig gebliebene
+			// Positionen hielten sonst das Test-Event fest, und es wäre das
+			// jüngste -- für den ganzen Server "das aktuelle Event". Sammelzettel
+			// hängen an der Bestellung (order_id) und gehen mit ihr.
+			const alle = [dvOrderId, ...angelegt];
+			await pool.query(
+				'delete from print_jobs where order_line_id in (select id from order_lines where order_id = any($1::uuid[]))',
+				[alle]
+			);
+			await pool.query('delete from order_lines where order_id = any($1::uuid[])', [alle]);
+			await pool.query('delete from orders where id = any($1::uuid[])', [alle]);
+			await pool.query('delete from bon_settings where event_id = $1', [eventId]);
+		});
+
+		/** Jede Prüfung bekommt ihre eigene DV-Bestellung -- sonst sähe die eine die Zettel der anderen. */
+		async function neueDvBestellung(): Promise<string> {
+			const tableId = (await pool.query<{ table_id: string }>('select table_id from orders where id = $1', [dvOrderId]))
+				.rows[0].table_id;
+			const id = randomUUID();
+			await pool.query('insert into orders (id, event_id, table_id) values ($1, $2, $3)', [id, eventId, tableId]);
+			angelegt.push(id);
+			return id;
+		}
+
+		async function dvZeile(order: string, productId: string, status = 'offen'): Promise<string> {
+			const lineId = randomUUID();
+			await pool.query(
+				`insert into order_lines (id, order_id, product_id, product_name, unit_price, qty, result, status)
+				 values ($1, $2, $3, 'x', 1, 1, 'gebucht', $4)`,
+				[lineId, order, productId, status]
+			);
+			return lineId;
+		}
+
+		async function inTransaktion<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				const ergebnis = await fn(client);
+				await client.query('commit');
+				return ergebnis;
+			} finally {
+				client.release();
+			}
+		}
+
+		async function auftraege(order: string) {
+			const { rows } = await pool.query<{ id: string; kind: string; order_line_ids: string[] | null; station_id: string }>(
+				`select id, kind, order_line_ids, station_id from print_jobs
+				 where order_id = $1 or order_line_id in (select id from order_lines where order_id = $1)
+				 order by created_at`,
+				[order]
+			);
+			return rows;
+		}
+
+		/** Zweites Produkt an DERSELBEN Station wie `productId`. */
+		async function weiteresProduktGleicheStation(productId: string): Promise<string> {
+			const stationId = (
+				await pool.query<{ station_id: string }>('select station_id from product_stations where product_id = $1', [
+					productId
+				])
+			).rows[0].station_id;
+			const zweites = (
+				await pool.query<{ id: string }>('insert into products (event_id, name, price) values ($1, $2, 1) returning id', [
+					eventId,
+					`Produkt-${randomUUID().slice(0, 8)}`
+				])
+			).rows[0].id;
+			await pool.query('insert into product_stations (product_id, station_id) values ($1, $2)', [zweites, stationId]);
+			return zweites;
+		}
+
+		it('Eingang: EIN Zettel mit allen Teilen der Station statt einem je Teil', async () => {
+			const bratwurst = await setup('eingang');
+			const pommes = await weiteresProduktGleicheStation(bratwurst);
+			const order = await neueDvBestellung();
+			const zeilen = [await dvZeile(order, bratwurst), await dvZeile(order, bratwurst), await dvZeile(order, pommes)];
+
+			await inTransaktion((c) => enqueueEntryTickets(c, order));
+
+			const jobs = await auftraege(order);
+			expect(jobs).toHaveLength(1);
+			expect(jobs[0].kind).toBe('sammel');
+			expect([...jobs[0].order_line_ids!].sort()).toEqual([...zeilen].sort());
+		});
+
+		it('Eingang: je Station ein eigener Zettel', async () => {
+			const kueche = await setup('eingang');
+			const theke = await setup('eingang');
+			const order = await neueDvBestellung();
+			await dvZeile(order, kueche);
+			await dvZeile(order, theke);
+
+			await inTransaktion((c) => enqueueEntryTickets(c, order));
+
+			const jobs = await auftraege(order);
+			expect(jobs.map((j) => j.kind)).toEqual(['sammel', 'sammel']);
+			expect(new Set(jobs.map((j) => j.station_id)).size).toBe(2);
+		});
+
+		it('Tischbestellungen bleiben auch im Sammelmodus beim Zettel je Teil', async () => {
+			const productId = await setup('eingang');
+			const lineId = await neueZeile(productId);
+			await inTransaktion((c) => enqueueEntryTickets(c, orderId, [lineId]));
+			const { rows } = await pool.query<{ kind: string }>('select kind from print_jobs where order_line_id = $1', [lineId]);
+			expect(rows.map((r) => r.kind)).toEqual(['ticket']);
+		});
+
+		it('Fertigstellung: kein Zettel, solange an der Station noch etwas offen ist -- dann einer mit allem', async () => {
+			const bratwurst = await setup('fertigstellung');
+			const pommes = await weiteresProduktGleicheStation(bratwurst);
+			const order = await neueDvBestellung();
+			const erste = await dvZeile(order, bratwurst);
+			const zweite = await dvZeile(order, pommes);
+
+			await pool.query("update order_lines set status = 'fertig', finished_at = now() where id = $1", [erste]);
+			await inTransaktion((c) => enqueuePrintJob(c, erste, bratwurst));
+			expect(await auftraege(order), 'Zettel kam, obwohl die Pommes noch fehlen').toHaveLength(0);
+
+			await pool.query("update order_lines set status = 'fertig', finished_at = now() where id = $1", [zweite]);
+			await inTransaktion((c) => enqueuePrintJob(c, zweite, pommes));
+			const jobs = await auftraege(order);
+			expect(jobs).toHaveLength(1);
+			expect([...jobs[0].order_line_ids!].sort()).toEqual([erste, zweite].sort());
+		});
+
+		it('Fertigstellung: ein später ergänzter Ersatzartikel bekommt seinen eigenen Zettel, ohne die anderen zu wiederholen', async () => {
+			const productId = await setup('fertigstellung');
+			const order = await neueDvBestellung();
+			const erste = await dvZeile(order, productId, 'fertig');
+			await inTransaktion((c) => enqueuePrintJob(c, erste, productId));
+
+			const ersatz = await dvZeile(order, productId, 'fertig');
+			await inTransaktion((c) => enqueuePrintJob(c, ersatz, productId));
+
+			const jobs = await auftraege(order);
+			expect(jobs.map((j) => j.order_line_ids)).toEqual([[erste], [ersatz]]);
+		});
+
+		it('Storno vor dem Druck: das Teil fliegt vom Zettel, das letzte Teil nimmt den ganzen Auftrag mit', async () => {
+			const productId = await setup('eingang', true, 300);
+			const order = await neueDvBestellung();
+			const erste = await dvZeile(order, productId);
+			const zweite = await dvZeile(order, productId);
+			await inTransaktion((c) => enqueueEntryTickets(c, order));
+
+			expect(await inTransaktion((c) => enqueueStornoTickets(c, erste))).toBe(0);
+			expect((await auftraege(order)).map((j) => j.order_line_ids)).toEqual([[zweite]]);
+
+			expect(await inTransaktion((c) => enqueueStornoTickets(c, zweite))).toBe(0);
+			expect(await auftraege(order), 'leerer Sammelzettel blieb liegen').toHaveLength(0);
+		});
+
+		it('Storno nach dem Druck: Storno-Bon für genau das eine Teil', async () => {
+			const productId = await setup('eingang');
+			const order = await neueDvBestellung();
+			const erste = await dvZeile(order, productId);
+			await dvZeile(order, productId);
+			await inTransaktion((c) => enqueueEntryTickets(c, order));
+			await pool.query("update print_jobs set printed_at = now() where order_id = $1 and kind = 'sammel'", [order]);
+
+			expect(await inTransaktion((c) => enqueueStornoTickets(c, erste))).toBe(1);
+			const { rows } = await pool.query<{ order_line_id: string }>(
+				"select order_line_id from print_jobs where kind = 'storno' and order_line_id = $1",
+				[erste]
+			);
+			expect(rows).toHaveLength(1);
+		});
+
+		it('Nachdruck: der ganze Zettel neu, aber kein zweiter, solange einer wartet', async () => {
+			const productId = await setup('fertigstellung');
+			const order = await neueDvBestellung();
+			const erste = await dvZeile(order, productId, 'fertig');
+			const zweite = await dvZeile(order, productId, 'fertig');
+
+			const nachdruck = await inTransaktion((c) => enqueueReprint(c, erste, productId));
+			expect(nachdruck.eingereiht).toBe(1);
+			const jobs = await auftraege(order);
+			expect(jobs[0].kind).toBe('sammel');
+			expect([...jobs[0].order_line_ids!].sort()).toEqual([erste, zweite].sort());
+
+			const nochmal = await inTransaktion((c) => enqueueReprint(c, zweite, productId));
+			expect(nochmal.eingereiht).toBe(0);
+			expect(nochmal.schonInWarteschlange).toBe(1);
+		});
+	});
 });

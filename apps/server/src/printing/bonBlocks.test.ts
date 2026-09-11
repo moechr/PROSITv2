@@ -21,7 +21,11 @@ const daten: BlockDaten = {
 	bedienung: 'Christoph',
 	bestellzeit: 'bestellt 13.08., 20:00',
 	druckzeit: 'gedruckt 13.08., 20:05',
-	code: 'A3F2'
+	code: 'A3F2',
+	station: null,
+	summe: 'Summe: 6.50 EUR',
+	anzahl: null,
+	posten: [{ name: 'Currywurst', zutaten: [], anmerkung: 'extra scharf', menge: 1, betrag: 6.5 }]
 };
 
 const ticket: TicketData = {

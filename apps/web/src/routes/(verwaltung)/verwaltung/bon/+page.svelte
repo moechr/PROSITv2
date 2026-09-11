@@ -2,12 +2,15 @@
 	import BonBlockEditor from '$lib/components/BonBlockEditor.svelte';
 	import Loading from '$lib/components/Loading.svelte';
 	import SpeicherLeiste from '$lib/components/SpeicherLeiste.svelte';
+	import { catalog } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import {
 		fetchBonSettings,
 		previewBonSettings,
 		saveBonSettings,
 		type BonBlock,
+		type BonBlockTyp,
+		type BonProfil,
 		type BonSettings,
 		type BonVorschau
 	} from '$lib/admin/api';
@@ -39,8 +42,84 @@
 		productSize: 1,
 		showOrderedAt: true,
 		showPrintedAt: true,
-		blocks: []
+		blocks: [],
+		dvBlocks: [],
+		receiptBlocks: [],
+		dvTicketMode: 'je_position'
 	});
+
+	/**
+	 * Drei Zettel, drei Layouts (Migration 0048, hands-on: "der dv bon soll ein
+	 * eigenes layout bekommen. ist auch ein ganz anderer bon typ" -- auf
+	 * Rückfrage: Arbeitsbon UND Abholschein). Bewusst als Umschalter IN der
+	 * Seite statt dreier eigener Reiter oben: Papierbreite, Schrift und
+	 * Umlaute gelten für alle drei -- sie beschreiben den Drucker, nicht den
+	 * Zettel -- und gehören deshalb auf eine gemeinsame Seite.
+	 */
+	const PROFILE: { id: BonProfil; label: string; erklaerung: string }[] = [
+		{
+			id: 'tisch',
+			label: 'Tischbon',
+			erklaerung: 'Arbeitsbon bzw. Laufzettel der Station für jede Position einer Tischbestellung.'
+		},
+		{
+			id: 'dv',
+			label: 'DV-Arbeitsbon',
+			erklaerung: 'Was Küche oder Theke für einen Verkauf an der Kasse bekommt — der Gast wartet dort vor Ort.'
+		},
+		{
+			id: 'abholschein',
+			label: 'DV-Abholschein',
+			erklaerung: 'Was der Gast beim Bezahlen an der Kasse bekommt und an der Ausgabe abgibt.'
+		}
+	];
+	let profil = $state<BonProfil>('tisch');
+	let profilInfo = $derived(PROFILE.find((p) => p.id === profil)!);
+
+	/** Die Bausteinliste des gerade gewählten Zettels. */
+	let aktuelleBloecke = $derived(
+		profil === 'tisch' ? settings.blocks : profil === 'dv' ? settings.dvBlocks : settings.receiptBlocks
+	);
+
+	function bloeckeSetzen(neu: BonBlock[]) {
+		if (profil === 'tisch') settings.blocks = neu;
+		else if (profil === 'dv') settings.dvBlocks = neu;
+		else settings.receiptBlocks = neu;
+		onFieldChange();
+	}
+
+	/**
+	 * Die DV-Zettel bekommen zusätzlich die Bausteine für mehrere Teile und die
+	 * Abholstelle -- auf dem Tischbon steht immer genau ein Teil, dort wären
+	 * sie nur Rauschen (der Editor bietet dann seine Standardauswahl an).
+	 */
+	const DV_ANGEBOT: BonBlockTyp[] = [
+		'text',
+		'tisch',
+		'station',
+		'artikel',
+		'anmerkung',
+		'anzahl',
+		'positionen_preis',
+		'summe',
+		'preis',
+		'kennung',
+		'bedienung',
+		'bestellzeit',
+		'druckzeit',
+		'qr',
+		'barcode',
+		'linie',
+		'leerzeile'
+	];
+
+	function profilWaehlen(neu: BonProfil) {
+		if (neu === profil) return;
+		profil = neu;
+		// Sofort, nicht entprellt: die Vorschau soll mit dem Umschalten
+		// wechseln, nicht eine Viertelsekunde lang den falschen Zettel zeigen.
+		refreshPreview();
+	}
 
 	/**
 	 * Was die Geräte hergeben, in der Sprache der Bedienung (hands-on
@@ -92,8 +171,12 @@
 
 	let previewTimer: ReturnType<typeof setTimeout> | null = null;
 	async function refreshPreview() {
+		// Das Profil VOR dem Abruf festhalten: kommt die Antwort erst nach einem
+		// weiteren Umschalten, gehört sie zum alten Zettel und wird verworfen.
+		const fuer = profil;
 		try {
-			preview = await previewBonSettings(settings);
+			const neu = await previewBonSettings(settings, fuer);
+			if (fuer === profil) preview = neu;
 		} catch {
 			// Vorschau ist eine Nebensache -- ein Fehlschlag hier soll das
 			// eigentliche Bearbeiten/Speichern nicht blockieren oder verbergen.
@@ -136,18 +219,72 @@
 	<div class="layout">
 		<form class="fields" onsubmit={(e) => (e.preventDefault(), save())}>
 			<div class="field">
+				<span id="zettel-label">Zettel</span>
+				<div class="profile" role="radiogroup" aria-labelledby="zettel-label">
+					{#each PROFILE as p (p.id)}
+						<button
+							type="button"
+							role="radio"
+							aria-checked={profil === p.id}
+							class:aktiv={profil === p.id}
+							onclick={() => profilWaehlen(p.id)}>{p.label}</button
+						>
+					{/each}
+				</div>
+				<p class="hint">{profilInfo.erklaerung}</p>
+				<!-- Ehrlich sagen, wenn ein Layout gerade gar nicht greift -- sonst
+				     richtet jemand liebevoll einen Zettel ein, der nie gedruckt wird,
+				     und sucht den Fehler dann am Drucker. -->
+				{#if profil !== 'tisch' && !catalog.eventSettings.direktverkaufEnabled}
+					<p class="hinweis">
+						Direktverkauf ist in diesem Event ausgeschaltet (Verwaltung → Event). Das Layout greift, sobald er
+						eingeschaltet ist.
+					</p>
+				{:else if profil === 'abholschein' && catalog.eventSettings.posKasseReceiptMode === 'aus'}
+					<p class="hinweis">
+						Abholscheine sind ausgeschaltet (Verwaltung → Event, POS-Kasse). Das Layout greift, sobald dort „pro
+						Ausgabestelle“ oder „Einzelbon“ gewählt ist.
+					</p>
+				{/if}
+			</div>
+
+			{#if profil === 'dv'}
+				<div class="field">
+					<span>Aufteilung</span>
+					<div class="radio-row radio-spalte">
+						<label>
+							<input type="radio" value="je_position" bind:group={settings.dvTicketMode} onchange={refreshPreview} />
+							Ein Zettel je Teil — wie beim Tischbon
+						</label>
+						<label>
+							<input type="radio" value="sammel" bind:group={settings.dvTicketMode} onchange={refreshPreview} />
+							Ein Sammelzettel je Bestellung und Station
+						</label>
+					</div>
+					<p class="hint">
+						Der Sammelzettel listet alles, was eine Station für diesen Verkauf macht. Bei Arbeitsbon „beim Eingang“ kommt
+						er nach dem Änderungsfenster, bei „bei Fertigstellung“ erst, wenn an der Station alles fertig ist. Ein Storno
+						druckt weiterhin einen Storno-Zettel für das einzelne Teil.
+					</p>
+				</div>
+			{/if}
+
+			<div class="field">
 				<span>Bausteine</span>
 				<p class="hint">
 					Reihenfolge von oben nach unten — genau so kommt der Bon aus dem Drucker. Jeder Baustein trägt seine eigene
 					Größe, Ausrichtung und Auszeichnung: fett, unterstrichen, invers, Doppeldruck, Schriftart.
 				</p>
-				<BonBlockEditor
-					blocks={settings.blocks}
-					onChange={(neu: BonBlock[]) => {
-						settings.blocks = neu;
-						onFieldChange();
-					}}
-				/>
+				<!-- Neu aufgebaut je Zettel: sonst bliebe die Auswahl im
+				     Hinzufügen-Menü vom vorigen Zettel stehen, auch wenn es den
+				     Baustein dort gar nicht gibt. -->
+				{#key profil}
+					<BonBlockEditor
+						blocks={aktuelleBloecke}
+						onChange={bloeckeSetzen}
+						angebot={profil === 'tisch' ? undefined : DV_ANGEBOT}
+					/>
+				{/key}
 			</div>
 
 			<div class="field">
@@ -158,6 +295,7 @@
 				</div>
 				<p class="hint">
 					Gerät, nicht Layout: bestimmt, wie viele Zeichen in eine Zeile passen und wie lang die Trennlinien werden.
+					Gilt für alle drei Zettel.
 				</p>
 			</div>
 
@@ -198,7 +336,7 @@
 		</form>
 
 		<div class="preview-panel">
-			<h2>Vorschau</h2>
+			<h2>Vorschau · {profilInfo.label}</h2>
 			<p class="hint">
 				Mit Beispieldaten, exakt derselbe Renderer wie beim echten Druck — Größen, Fettschrift und Ausrichtung so, wie
 				der Drucker sie setzt. Die Breite entspricht dem eingestellten Papier.
@@ -480,5 +618,63 @@
 		margin-top: var(--space-3);
 		color: #999;
 		letter-spacing: 0.1em;
+	}
+
+	/* Umschalter zwischen den drei Zetteln: eine gemeinsame Fläche mit drei
+	   gleich breiten Feldern, das gewählte gefüllt -- dieselbe Anmutung wie
+	   Tischliste/Zahlenfeld in der Bedienung, damit es als "ein Zustand mit
+	   drei Ausprägungen" gelesen wird und nicht als drei Aktionen. */
+	.profile {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: var(--space-1);
+		padding: var(--space-1);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+	}
+
+	/* `[role='radio']` hebt die Spezifität über `.fields button` (der
+	   Speichern-Knopf darüber, volle Akzentfarbe) -- bei gleicher Spezifität
+	   entschiede sonst nur die Reihenfolge im Stylesheet, und die Umschalter
+	   sähen alle wie Speichern-Knöpfe aus. */
+	.profile button[role='radio'] {
+		align-self: stretch;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-2);
+		border: none;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-text);
+		font: inherit;
+		font-size: 0.9rem;
+		font-weight: 600;
+		line-height: 1.2;
+		cursor: pointer;
+	}
+
+	.profile button[role='radio'].aktiv {
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+	}
+
+	.profile button[role='radio']:focus-visible {
+		outline: 3px solid var(--color-accent);
+		outline-offset: 2px;
+	}
+
+	.hinweis {
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius-sm);
+		background: var(--color-warn-bg);
+		color: var(--color-text);
+		font-size: 0.82rem;
+		font-weight: 400;
+	}
+
+	.radio-spalte {
+		flex-direction: column;
+		gap: 0;
 	}
 </style>

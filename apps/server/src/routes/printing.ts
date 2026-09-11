@@ -9,7 +9,19 @@ import { PRINT_JOB_COLUMNS, renderJob, type PrintJobRow } from '../printing/rend
 import { waitForJobSignal } from '../printing/jobSignal.js';
 import { deliverableCondition, expireStaleJobs } from '../printing/jobExpiry.js';
 import { notifySpooler, sendToNetworkPrinter } from '../printing/spooler.js';
-import { DEFAULT_BON_SETTINGS, loadBonSettings, renderTicket, type BonSettings, type TicketData, bonBloecke } from '../printing/renderTicket.js';
+import { renderReceipt, type ReceiptData } from '../printing/renderReceipt.js';
+import {
+	abholscheinBloecke,
+	bonBloecke,
+	DEFAULT_BON_SETTINGS,
+	dvBonBloecke,
+	loadBonSettings,
+	postenZusammenfassen,
+	renderSammel,
+	renderTicket,
+	type BonSettings,
+	type TicketData
+} from '../printing/renderTicket.js';
 
 /**
  * Beispielbon ohne echte Position -- geteilt von der Layout-Vorschau in der
@@ -30,6 +42,79 @@ function sampleTicket(): TicketData {
 		orderedAt: new Date(now.getTime() - 6 * 60_000),
 		printedAt: now
 	};
+}
+
+/**
+ * Beispiel-Direktverkauf für die Vorschau der beiden DV-Layouts (Migration
+ * 0048): zwei gleiche Teile mit Sonderwunsch und ein drittes -- genug, dass
+ * man auf dem Sammelzettel die Zusammenfassung "2x" und die eingerückte
+ * Anmerkung sieht.
+ */
+function sampleDvPosten() {
+	return postenZusammenfassen([
+		{ name: 'Bratwurst', note: 'ohne Senf', preis: 3.5, menge: 2, zutaten: [] },
+		{ name: 'Pommes rot-weiß', note: null, preis: 3, menge: 1, zutaten: [] }
+	]);
+}
+
+/** Vorschau je Layout -- derselbe Renderer wie beim echten Druck, nur mit Beispieldaten. */
+function vorschauOps(profil: 'tisch' | 'dv' | 'abholschein', settings: BonSettings, empfangModus: string) {
+	const now = new Date();
+	const vorVierMinuten = new Date(now.getTime() - 4 * 60_000);
+	if (profil === 'tisch') return renderTicket(sampleTicket(), settings);
+
+	if (profil === 'dv') {
+		if (settings.dvTicketMode === 'sammel') {
+			return renderSammel(
+				{
+					tableLabel: 'DV-9013',
+					stationName: 'Küche',
+					posten: sampleDvPosten(),
+					waiterName: 'Kasse 1',
+					shortOrderId: '7C1E',
+					orderedAt: vorVierMinuten,
+					printedAt: now
+				},
+				settings
+			);
+		}
+		return renderTicket(
+			{
+				productName: 'Bratwurst',
+				note: 'ohne Senf',
+				unitPrice: 3.5,
+				tableLabel: 'DV-9013',
+				waiterName: 'Kasse 1',
+				shortLineId: 'A3F2',
+				orderedAt: vorVierMinuten,
+				printedAt: now,
+				isDirektverkauf: true,
+				stationName: 'Küche'
+			},
+			settings
+		);
+	}
+
+	// Abholschein: Im Modus "Einzelbon" steht keine Station drauf, sondern der
+	// Hinweis "alle Positionen" -- die Vorschau zeigt, was das Fest tatsächlich
+	// eingestellt hat, statt immer den Fall "pro Ausgabestelle".
+	const posten = sampleDvPosten();
+	const beleg: ReceiptData = {
+		ticketLabel: 'DV-9013',
+		stationName: empfangModus === 'einzelbon' ? null : 'Küche',
+		lines: posten.map((p) => ({
+			productName: p.name,
+			note: p.anmerkung,
+			unitPrice: p.betrag / p.menge,
+			qty: p.menge,
+			zutaten: p.zutaten
+		})),
+		total: posten.reduce((s, p) => s + p.betrag, 0),
+		waiterName: 'Kasse 1',
+		createdAt: vorVierMinuten,
+		shortOrderId: '7C1E'
+	};
+	return renderReceipt(beleg, settings);
 }
 
 /**
@@ -243,8 +328,8 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 			// wurden nie gedruckt und wären ohne diesen Zweig endgültig weg.
 			// Die Kopien starten frisch (expired_at null, created_at jetzt) und
 			// sind damit wieder auslieferbar.
-			`insert into print_jobs (print_instance_id, order_line_id, order_id, station_id, kind)
-			select print_instance_id, order_line_id, order_id, station_id, kind
+			`insert into print_jobs (print_instance_id, order_line_id, order_id, station_id, kind, order_line_ids)
+			select print_instance_id, order_line_id, order_id, station_id, kind, order_line_ids
 			from print_jobs
 			where print_instance_id = $1
 			  and (
@@ -588,8 +673,47 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		const settings = await loadBonSettings(pool, eventId);
 		// Immer die WIRKSAME Liste ausliefern, nie eine leere: der Editor soll
 		// mit dem anfangen, was gerade gedruckt wird, statt mit einem leeren
-		// Blatt (und dem Eindruck, es gäbe kein Layout).
-		return reply.send({ ...settings, blocks: bonBloecke(settings) });
+		// Blatt (und dem Eindruck, es gäbe kein Layout). Gilt für alle drei
+		// Layouts (Migration 0048).
+		return reply.send({
+			...settings,
+			blocks: bonBloecke(settings),
+			dvBlocks: dvBonBloecke(settings),
+			receiptBlocks: abholscheinBloecke(settings)
+		});
+	});
+
+	/** Ein Baustein, wie ihn der Editor schickt -- für alle drei Layouts dieselbe Form. */
+	const bonBlockSchema = z.object({
+		typ: z.enum([
+			'text',
+			'tisch',
+			'artikel',
+			'anmerkung',
+			'preis',
+			'kennung',
+			'bedienung',
+			'bestellzeit',
+			'druckzeit',
+			'linie',
+			'leerzeile',
+			'qr',
+			'barcode',
+			'station',
+			'positionen_preis',
+			'summe',
+			'anzahl'
+		]),
+		text: z.string().optional(),
+		groesse: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+		fett: z.boolean(),
+		ausrichtung: z.enum(['left', 'center', 'right']),
+		// Die uebrigen Auszeichnungen sind optional, damit ein Client von
+		// vor dieser Erweiterung weiterhin gueltige Listen schickt.
+		unterstrichen: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
+		invers: z.boolean().optional(),
+		doppelt: z.boolean().optional(),
+		schrift: z.enum(['a', 'b']).optional()
 	});
 
 	const bonSettingsBody = z.object({
@@ -610,37 +734,17 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		 * "Standard verwenden" -- so bleibt ein Client, der davon nichts weiss,
 		 * weiterhin gueltig.
 		 */
-		blocks: z
-			.array(
-				z.object({
-					typ: z.enum([
-						'text',
-						'tisch',
-						'artikel',
-						'anmerkung',
-						'preis',
-						'kennung',
-						'bedienung',
-						'bestellzeit',
-						'druckzeit',
-						'linie',
-						'leerzeile',
-						'qr',
-						'barcode'
-					]),
-					text: z.string().optional(),
-					groesse: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-					fett: z.boolean(),
-					ausrichtung: z.enum(['left', 'center', 'right']),
-					// Die uebrigen Auszeichnungen sind optional, damit ein Client von
-					// vor dieser Erweiterung weiterhin gueltige Listen schickt.
-					unterstrichen: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
-					invers: z.boolean().optional(),
-					doppelt: z.boolean().optional(),
-					schrift: z.enum(['a', 'b']).optional()
-				})
-			)
-			.default([])
+		blocks: z.array(bonBlockSchema).default([]),
+		/**
+		 * Die beiden Direktverkaufs-Layouts und die Aufteilung (Migration
+		 * 0048). Bewusst OHNE Vorgabewert: Ein Client, der sie noch nicht
+		 * kennt (eine ältere, noch zwischengespeicherte App), soll beim
+		 * Speichern des Tischbons nicht nebenbei den Sammelzettel wieder
+		 * abschalten -- fehlt das Feld, bleibt der gespeicherte Wert.
+		 */
+		dvBlocks: z.array(bonBlockSchema).optional(),
+		receiptBlocks: z.array(bonBlockSchema).optional(),
+		dvTicketMode: z.enum(['je_position', 'sammel']).optional()
 	});
 
 	app.patch('/bon-settings', async (request, reply) => {
@@ -654,8 +758,10 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		await pool.query(
 			`insert into bon_settings (
 				event_id, header_text, footer_text, show_prices, show_waiter, ascii_only,
-				paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, blocks, updated_at)
-			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, now())
+				paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, blocks,
+				dv_blocks, receipt_blocks, dv_ticket_mode, updated_at)
+			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb,
+				$14::jsonb, $15::jsonb, coalesce($16, 'je_position'), now())
 			on conflict (event_id) do update set
 				header_text = excluded.header_text,
 				footer_text = excluded.footer_text,
@@ -669,6 +775,10 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 				show_ordered_at = excluded.show_ordered_at,
 				show_printed_at = excluded.show_printed_at,
 				blocks = excluded.blocks,
+				-- Nicht mitgeschickt = nicht angefasst (siehe bonSettingsBody).
+				dv_blocks = coalesce($14::jsonb, bon_settings.dv_blocks),
+				receipt_blocks = coalesce($15::jsonb, bon_settings.receipt_blocks),
+				dv_ticket_mode = coalesce($16, bon_settings.dv_ticket_mode),
 				updated_at = now()`,
 			[
 				eventId,
@@ -683,7 +793,10 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 				body.data.productSize,
 				body.data.showOrderedAt,
 				body.data.showPrintedAt,
-				JSON.stringify(body.data.blocks)
+				JSON.stringify(body.data.blocks),
+				body.data.dvBlocks ? JSON.stringify(body.data.dvBlocks) : null,
+				body.data.receiptBlocks ? JSON.stringify(body.data.receiptBlocks) : null,
+				body.data.dvTicketMode ?? null
 			]
 		);
 		return reply.send(body.data);
@@ -695,11 +808,29 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 	 * in der Verwaltung, live bei jeder Änderung, bevor sie gespeichert wird.
 	 */
 	app.post('/bon-settings/preview', async (request, reply) => {
-		const body = bonSettingsBody.partial().safeParse(request.body);
+		const body = bonSettingsBody
+			.partial()
+			// Welches der drei Layouts (Migration 0048) -- ohne Angabe der
+			// Tischbon, so bleiben Bestandsaufrufe gültig.
+			.extend({ profil: z.enum(['tisch', 'dv', 'abholschein']).default('tisch') })
+			.safeParse(request.body);
 		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
 
-		const settings: BonSettings = { ...DEFAULT_BON_SETTINGS, ...body.data };
-		const ops = renderTicket(sampleTicket(), settings);
+		const { profil, ...felder } = body.data;
+		const settings: BonSettings = { ...DEFAULT_BON_SETTINGS, ...felder };
+		let empfangModus = 'pro_station';
+		if (profil === 'abholschein') {
+			const pool = getPool();
+			const eventId = await currentEventId(pool);
+			if (eventId) {
+				const { rows } = await pool.query<{ pos_kasse_receipt_mode: string }>(
+					'select pos_kasse_receipt_mode from events where id = $1',
+					[eventId]
+				);
+				empfangModus = rows[0]?.pos_kasse_receipt_mode ?? empfangModus;
+			}
+		}
+		const ops = vorschauOps(profil, settings, empfangModus);
 		// Die Vorschau muss dieselbe Zeilenbreite annehmen wie der echte Druck --
 		// sonst zeigt sie bei 80mm-Papier eine zu schmale Spalte und der Umbruch
 		// stimmt nicht.

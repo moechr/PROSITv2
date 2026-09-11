@@ -474,14 +474,63 @@ Rückstau einer ganzen Stunde auf Papier heraus.
 | `pro_station` | je Ausgabestelle ein Bon (nur deren Positionen) |
 | `einzelbon` | ein Bon über die ganze Bestellung |
 
+Sein Aussehen kommt seit Migration 0048 aus einem eigenen Layout im Bon-Baukasten (siehe unten), nicht
+mehr aus festem Code.
+
+### Sammelzettel beim Direktverkauf
+
+Der **Arbeitsbon** eines Direktverkaufs kommt wahlweise wie beim Tisch **je Teil** oder als
+**Sammelzettel je Bestellung und Station** (`bon_settings.dv_ticket_mode`: `je_position` / `sammel`).
+Tischbestellungen sind davon nie betroffen — dort trägt der Helfer jeden Zettel einzeln an den Tisch.
+
+Ein Sammelzettel ist **ein** Druckauftrag (`print_jobs.kind = 'sammel'`) mit den Positionen in
+`order_line_ids` (uuid[]). Ein Auftrag bleibt damit genau ein Stück Papier, und Druck-Agent, Spooler,
+Verfall und Sammel-Nachdruck laufen unverändert. Wann er entsteht, hängt am Bon-Modus der Station:
+
+| Bon-Modus | Sammelzettel |
+|---|---|
+| `eingang` | beim Bestellen, ein Auftrag je Station, ausgeliefert nach dem Änderungsfenster (ab der jüngsten Zeile) |
+| `fertigstellung` | erst, wenn an dieser Station **nichts** von der Bestellung mehr offen ist — dann ist sie abholbereit |
+| `kein` | nichts |
+
+Die übrigen Wege gehen mit:
+
+- **Storno vor dem Druck:** Das Teil fliegt aus `order_line_ids`; war es das letzte, entfällt der
+  Auftrag (ein leerer Sammelzettel ist per Constraint unmöglich).
+- **Storno nach dem Druck:** Storno-Bon für genau das eine Teil, im DV-Layout.
+- **Nachdruck** einer Position: der ganze Zettel neu, mit dem aktuellen Stand (stornierte Teile
+  fallen heraus) — und wie überall kein zweiter, solange einer wartet.
+- **Ersatzartikel:** Ein nachträglich ergänztes Teil steht auf keinem Zettel und bekommt einen
+  eigenen, ohne die schon ausgegebenen zu wiederholen.
+- **Druckstatus an der Station:** Die Abfrage je Position sucht über `order_line_id` **und**
+  `order_line_ids` (btree- bzw. GIN-Index, beide mit 0048 angelegt — vorher gab es für diese
+  Abfrage gar keinen Index).
+
 ## 10. Der Bon-Baukasten
 
 Das Bon-Layout ist eine **Liste von Bausteinen** (`bon_settings.blocks`, JSONB), keine feste
 Reihenfolge mit Schaltern. Die Liste *ist* das Layout: Reihenfolge zählt, Bausteine dürfen doppelt
 vorkommen, und was nicht in der Liste steht, wird nicht gedruckt.
 
+**Drei Layouts** (seit Migration 0048), je eine eigene Liste, in der Verwaltung über einen Umschalter
+auf derselben Seite bearbeitet:
+
+| Zettel | Spalte | Standard, solange nie bearbeitet |
+|---|---|---|
+| Tischbon (Arbeitsbon/Laufzettel) | `blocks` | abgeleitet aus den alten Schaltern |
+| DV-Arbeitsbon | `dv_blocks` | `standardDvBloecke()`: inverser Balken „DIREKTVERKAUF", Nummer sehr groß, Abholstelle, kein Preis |
+| DV-Abholschein | `receipt_blocks` | `standardAbholscheinBloecke()`: Nummer sehr groß, Positionen mit Preis, Summe — liest die alten Kopf-/Fuß-/Preis-Schalter |
+
+Alle drei laufen durch **denselben** Renderer (`renderBon()` in `renderTicket.ts`) über eine
+gemeinsame Form `BonInhalt` — deshalb kann jedes Layout jeden Baustein. „Artikel" passt sich an:
+bei genau einem Teil wie gewohnt (Anmerkung und Preis in eigenen Bausteinen), bei mehreren eine
+Liste „2x Bratwurst" mit eingerückten Anmerkungen, und „Anmerkung"/„Preis" entfallen. Gleiche Teile
+fasst `postenZusammenfassen()` zusammen — gleich heißt Name, Anmerkung, Preis **und** Zutaten.
+
 **Bausteintypen:** Freier Text · Tisch/Bon-Nummer · Artikel · Anmerkung · Preis · Kennung ·
-Bedienung · Bestellzeit · Druckzeit · Trennlinie · Leerzeile · QR-Code · Strichcode
+Bedienung · Bestellzeit · Druckzeit · Trennlinie · Leerzeile · QR-Code · Strichcode — und nur in den
+DV-Layouts angeboten: Abholstelle („Abholung: Küche") · Positionen mit Preis (Betrag rechtsbündig,
+rutscht bei Platzmangel in die nächste Zeile) · Summe · Anzahl Teile (erst ab zwei)
 
 **Je Baustein einstellbar:** Größe (1–3) · Fett · Ausrichtung · Unterstrichen (einfach/dick) ·
 Invers · Doppeldruck · Schriftart A/B
@@ -567,9 +616,9 @@ Die tragenden Tabellen:
 | `orders`, `order_lines` | Bestellungen und Positionen (`paid_qty`, `finished_at`, `added_at`) |
 | `payments`, `payment_lines` | Zahlungen, auch teilweise |
 | `print_instances` | Drucker: `transport`, `host`, `port`, `last_seen_at`, `last_error` |
-| `print_jobs` | Druckwarteschlange: `kind` (`ticket`/`receipt`), `attempts`, `expired_at` |
+| `print_jobs` | Druckwarteschlange: `kind` (`ticket`/`storno`/`receipt`/`sammel`), `order_line_ids` (Sammelzettel), `attempts`, `expired_at` |
 | `print_agents`, `print_pairing_codes` | Agenten und ihre Kopplung |
-| `bon_settings` | Bon-Layout, inkl. `blocks` (JSONB) |
+| `bon_settings` | Bon-Layout: `blocks` (Tischbon), `dv_blocks`, `receipt_blocks` (JSONB), `dv_ticket_mode` |
 | `broadcasts` | Mitteilungen an alle Geräte |
 
 **Migrationen** liegen als nummerierte SQL-Dateien in `apps/server/db/migrations/` und werden über
@@ -889,6 +938,13 @@ Fünf Fallstricke, die Zeit kosten, wenn man sie nicht kennt:
 1. **Die Server-Tests brauchen die Datenbank für sich.** Läuft der Entwicklungsserver parallel, greifen
    Spooler und Verfallslogik in dieselben Zeilen, und Tests schlagen scheinbar zufällig fehl. Erst den
    API-Server stoppen.
+
+   **Und die Testdateien laufen nacheinander** (`fileParallelism: false`, `apps/server/vitest.config.ts`,
+   seit 2026-09-11). Der Server nimmt überall das *jüngste* Event als das aktuelle, und 18 Testdateien
+   legen ihr eigenes an — einige verlassen sich darauf, dass es das jüngste ist (Provisionierung,
+   Geräte-Zuordnung). Parallel stahl die später gestartete Datei der anderen das „aktuelle Event", und
+   wechselnd 1–6 Tests scheiterten mit 403/404, einzeln immer grün. Nacheinander ist der ganze Lauf
+   sogar schneller (22 s statt gut 60 s).
 2. **Die e2e-Tests teilen sich eine Datenbank.** Wer für einen Versuch Einstellungen ändert (Bon-Layout,
    Tischauswahl-Modus), muss den vorgefundenen Stand wiederherstellen — sonst fallen fremde Tests um.
    Die Bon-Editor-Tests machen das in `beforeEach`/`afterEach` vor.

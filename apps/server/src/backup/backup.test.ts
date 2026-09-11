@@ -129,7 +129,12 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			// bearbeitet" -- der Server leitet die Liste dann aus den Feldern
 			// darueber ab. Genau so gehoert sie in die Sicherung, sonst
 			// fixierte ein Export einen Stand, den niemand eingestellt hat.
-			blocks: []
+			blocks: [],
+			// Direktverkaufs-Layouts (Migration 0048) -- dieselbe Regel: leer
+			// = Standard, und die Aufteilung gehört zum eingerichteten Fest.
+			dvBlocks: [],
+			receiptBlocks: [],
+			dvTicketMode: 'je_position'
 		});
 
 		const dish = p.products.find((x) => x.name === 'Currywurst mit Pommes');

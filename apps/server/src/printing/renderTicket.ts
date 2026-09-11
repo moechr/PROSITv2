@@ -1,6 +1,15 @@
 import type { PoolClient } from 'pg';
 import { zeichenProZeile, type EscPosOp, type Groesse, type Schriftart } from './escpos.js';
-import { bloeckeLesen, bloeckeZuOps, standardBloecke, type BlockDaten, type BonBlock } from './bonBlocks.js';
+import {
+	bloeckeLesen,
+	bloeckeZuOps,
+	standardAbholscheinBloecke,
+	standardBloecke,
+	standardDvBloecke,
+	type BlockDaten,
+	type BonBlock,
+	type BonPosten
+} from './bonBlocks.js';
 
 /**
  * Reine Lesezugriffe hier brauchen keine Transaktion -- `Pool` selbst (jede
@@ -27,7 +36,14 @@ export interface TicketData {
 	orderedAt: Date;
 	/** Wann diese Position abgeschlossen/gedruckt wurde (ol.finished_at). Bei der Bon-Layout-Vorschau ohne echte Position: die aktuelle Zeit. */
 	printedAt: Date | null;
+	/** Direktverkauf (`rooms.is_direktverkauf`) -- dann gilt das eigene DV-Layout statt des Tischbons (Migration 0048). */
+	isDirektverkauf?: boolean;
+	/** Station, für die der Auftrag gedacht ist -- für den Baustein "Abholstelle". Fehlt bei Aufträgen von vor Migration 0048. */
+	stationName?: string | null;
 }
+
+/** Wie der DV-Arbeitsbon aufgeteilt wird (Migration 0048): wie bei Tischen je Teil, oder ein Zettel je Bestellung und Station. */
+export type DvTicketMode = 'je_position' | 'sammel';
 
 export interface BonSettings {
 	headerText: string;
@@ -53,6 +69,15 @@ export interface BonSettings {
 	 * sieht aus wie vor dem Editor.
 	 */
 	blocks: BonBlock[];
+	/**
+	 * Eigenes Layout für den Arbeitsbon eines Direktverkaufs (Migration 0048,
+	 * hands-on: "ist auch ein ganz anderer bon typ"). Leer = Standard aus
+	 * `standardDvBloecke()`.
+	 */
+	dvBlocks: BonBlock[];
+	/** Layout des Abholscheins für den Gast (Migration 0048). Leer = Standard aus den alten Kopf/Fuß/Preis-Feldern. */
+	receiptBlocks: BonBlock[];
+	dvTicketMode: DvTicketMode;
 }
 
 export const DEFAULT_BON_SETTINGS: BonSettings = {
@@ -71,7 +96,10 @@ export const DEFAULT_BON_SETTINGS: BonSettings = {
 	productSize: 1,
 	showOrderedAt: true,
 	showPrintedAt: true,
-	blocks: []
+	blocks: [],
+	dvBlocks: [],
+	receiptBlocks: [],
+	dvTicketMode: 'je_position'
 };
 
 /**
@@ -99,18 +127,47 @@ export function bonBloecke(settings: BonSettings): BonBlock[] {
 		);
 }
 
+/** Wirksame Bausteinliste des DV-Arbeitsbons -- die bearbeitete oder der Standard. */
+export function dvBonBloecke(settings: BonSettings): BonBlock[] {
+	return settings.dvBlocks.length > 0 ? settings.dvBlocks : standardDvBloecke();
+}
+
+/**
+ * Wirksame Bausteinliste des Abholscheins. Der Standard liest die alten
+ * Schalter, die renderReceipt.ts bis Migration 0048 direkt ausgewertet hat --
+ * ein Fest, das Preise auf dem Abholschein abgeschaltet hatte, bekommt sie
+ * nach dem Update nicht plötzlich zurück.
+ */
+export function abholscheinBloecke(settings: BonSettings): BonBlock[] {
+	if (settings.receiptBlocks.length > 0) return settings.receiptBlocks;
+	return standardAbholscheinBloecke({
+		kopfText: settings.headerText,
+		fussText: settings.footerText,
+		preise: settings.showPrices,
+		bedienung: settings.showWaiter
+	});
+}
+
 /**
  * Letzte 4 Zeichen der UUID, groß geschrieben -- identisch zur Client-Logik
  * in orderstate/orderStatus.ts (`shortLineId`). Serverseitig noch mal separat
  * gebaut statt geteilt importiert, weil Client/Server bewusst getrennte
  * Build-Ziele sind (kein gemeinsames Paket in diesem Projekt).
  */
-function shortLineId(lineId: string): string {
+export function shortLineId(lineId: string): string {
 	return lineId.replace(/-/g, '').slice(-4).toUpperCase();
 }
 
-/** Holt alles, was für einen Bon zu einer order_line-ID gebraucht wird, in einer Abfrage. */
-export async function loadTicketData(client: Queryable, orderLineId: string): Promise<TicketData | null> {
+/**
+ * Holt alles, was für einen Bon zu einer order_line-ID gebraucht wird, in einer Abfrage.
+ * `stationId` aus dem Druckauftrag (seit Migration 0048 auch bei Arbeitsbons
+ * gesetzt) -- nur für den Baustein "Abholstelle"; ohne sie entfällt er.
+ */
+export async function loadTicketData(
+	client: Queryable,
+	orderLineId: string,
+	stationId: string | null = null
+): Promise<TicketData | null> {
 	const { rows } = await client.query<{
 		product_name: string;
 		note: string | null;
@@ -120,14 +177,19 @@ export async function loadTicketData(client: Queryable, orderLineId: string): Pr
 		id: string;
 		ordered_at: Date;
 		finished_at: Date | null;
+		is_direktverkauf: boolean;
+		station_name: string | null;
 	}>(
 		`select ol.id, ol.product_name, ol.note, ol.unit_price, ol.finished_at,
-			t.display_name as table_label, o.waiter_name, o.created_at as ordered_at
+			t.display_name as table_label, o.waiter_name, o.created_at as ordered_at,
+			r.is_direktverkauf,
+			(select s.name from stations s where s.id = $2) as station_name
 		from order_lines ol
 		join orders o on o.id = ol.order_id
 		join tables t on t.id = o.table_id
+		join rooms r on r.id = t.room_id
 		where ol.id = $1`,
-		[orderLineId]
+		[orderLineId, stationId]
 	);
 	const row = rows[0];
 	if (!row) return null;
@@ -152,7 +214,9 @@ export async function loadTicketData(client: Queryable, orderLineId: string): Pr
 		waiterName: row.waiter_name,
 		shortLineId: shortLineId(row.id),
 		orderedAt: row.ordered_at,
-		printedAt: row.finished_at
+		printedAt: row.finished_at,
+		isDirektverkauf: row.is_direktverkauf,
+		stationName: row.station_name
 	};
 }
 
@@ -175,9 +239,13 @@ export async function loadBonSettings(client: Queryable, eventId: string): Promi
 		show_ordered_at: boolean;
 		show_printed_at: boolean;
 		blocks: unknown;
+		dv_blocks: unknown;
+		receipt_blocks: unknown;
+		dv_ticket_mode: string;
 	}>(
 		`select header_text, footer_text, show_prices, show_waiter, ascii_only,
-		        paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, blocks
+		        paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, blocks,
+		        dv_blocks, receipt_blocks, dv_ticket_mode
 		 from bon_settings where event_id = $1`,
 		[eventId]
 	);
@@ -198,7 +266,10 @@ export async function loadBonSettings(client: Queryable, eventId: string): Promi
 		showPrintedAt: row.show_printed_at,
 		// NULL = noch nie im Editor bearbeitet; dann leitet bonBloecke() die
 		// Liste aus den Feldern darüber ab.
-		blocks: bloeckeLesen(row.blocks)
+		blocks: bloeckeLesen(row.blocks),
+		dvBlocks: bloeckeLesen(row.dv_blocks),
+		receiptBlocks: bloeckeLesen(row.receipt_blocks),
+		dvTicketMode: row.dv_ticket_mode === 'sammel' ? 'sammel' : 'je_position'
 	};
 }
 
@@ -214,11 +285,267 @@ export function formatDateTime(ts: Date | null): string {
 }
 
 /**
+ * Was auf einem Zettel steht, unabhängig davon, welche Art Zettel es ist
+ * (Migration 0048): Tischbon und DV-Zettel je Teil tragen genau EINE
+ * Position, Sammelzettel und Abholschein mehrere. Die Bausteine lesen alle
+ * aus dieser einen Form -- deshalb kann jedes Layout jeden Baustein, und die
+ * Vorschau im Editor läuft über exakt denselben Weg wie der Druck.
+ */
+export interface BonInhalt {
+	tischLabel: string;
+	stationName: string | null;
+	/**
+	 * Was "Abholstelle" zeigt, wenn es keine Station gibt -- beim Abholschein
+	 * im Modus "Einzelbon" steht dort, dass er für ALLE Positionen gilt, statt
+	 * dass die Zeile wortlos fehlt.
+	 */
+	ohneStation?: string;
+	posten: BonPosten[];
+	/**
+	 * Gesetzt, wenn genau ein Teil draufsteht: dann erscheinen Artikel,
+	 * Anmerkung und Preis wie auf dem Tischbon, jeder in seinem eigenen
+	 * Baustein. Bei mehreren Teilen wird "Artikel" zur Liste mit Mengen und
+	 * eingerückten Anmerkungen, und "Anmerkung"/"Preis" entfallen -- ein
+	 * einzelner Preis wäre dort ohne Bezug.
+	 */
+	einzel: { artikel: string; anmerkung: string | null; preis: number } | null;
+	waiterName: string | null;
+	/** Kurzkennung (#A3F2) -- auf einem Zettel je Teil die der Position, sonst die der Bestellung. */
+	kennungId: string;
+	orderedAt: Date;
+	printedAt: Date | null;
+}
+
+/** "2x Bratwurst", darunter Zutaten und Anmerkung eingerückt -- der Inhalt von "Artikel" auf einem Zettel mit mehreren Teilen. */
+export function postenListe(posten: BonPosten[]): string {
+	return posten
+		.flatMap((p) => [`${p.menge}x ${p.name}`, ...p.zutaten, ...(p.anmerkung ? [`  Anmerkung: ${p.anmerkung}`] : [])])
+		.join('\n');
+}
+
+function blockDaten(inhalt: BonInhalt, settings: BonSettings): BlockDaten {
+	const teile = inhalt.posten.reduce((n, p) => n + p.menge, 0);
+	const summe = inhalt.posten.reduce((s, p) => s + p.betrag, 0);
+	const einzel = inhalt.einzel;
+	return {
+		tisch: inhalt.tischLabel,
+		artikel: einzel ? einzel.artikel : postenListe(inhalt.posten),
+		anmerkung: einzel?.anmerkung ? `Anmerkung: ${einzel.anmerkung}` : null,
+		preis: einzel ? `${einzel.preis.toFixed(2)} EUR` : null,
+		// Kennung und Bedienung stehen zusammen auf einer Zeile -- so sah der
+		// Bon vor dem Baukasten aus, und die Vorgabeliste soll ihn exakt
+		// nachbilden. Wer den Namen allein und woanders haben will, nimmt
+		// zusätzlich den Baustein "Bedienung allein" (dann steht er zweimal --
+		// sichtbar in der Vorschau, also eine bewusste Entscheidung).
+		kennung: [`#${inhalt.kennungId}`, settings.showWaiter && inhalt.waiterName ? inhalt.waiterName : null]
+			.filter(Boolean)
+			.join(' · '),
+		bedienung: inhalt.waiterName,
+		bestellzeit: `bestellt ${formatDateTime(inhalt.orderedAt)}`,
+		druckzeit: `gedruckt ${formatDateTime(inhalt.printedAt)}`,
+		code: inhalt.kennungId,
+		station: inhalt.stationName ? `Abholung: ${inhalt.stationName}` : (inhalt.ohneStation ?? null),
+		summe: `Summe: ${summe.toFixed(2)} EUR`,
+		// Erst ab zwei Teilen: "1 Teil" auf einem Einzelzettel ist nur Papier.
+		anzahl: teile > 1 ? `${teile} Teile` : null,
+		posten: inhalt.posten
+	};
+}
+
+/**
+ * Gleiche Varianten zu einem Posten zusammenfassen -- `order_lines` hat pro
+ * Einheit eine eigene Zeile (siehe bookOrder.ts), auf dem Zettel soll aber
+ * "2x Bratwurst" stehen statt zweimal "Bratwurst". Gleich heißt: Name,
+ * Anmerkung, Preis UND Zutaten -- zwei unterschiedlich gemischte Cuba Libre
+ * sind zwei Posten.
+ */
+export function postenZusammenfassen(
+	zeilen: { name: string; note: string | null; preis: number; menge: number; zutaten: { name: string; qty: number }[] }[]
+): BonPosten[] {
+	const nachSchluessel = new Map<string, BonPosten>();
+	for (const z of zeilen) {
+		const zutaten = z.zutaten.map((zu) => `  + ${zu.qty > 1 ? `${zu.qty}x ` : ''}${zu.name}`);
+		const schluessel = JSON.stringify([z.name, z.note ?? '', z.preis, zutaten]);
+		const vorhanden = nachSchluessel.get(schluessel);
+		if (vorhanden) {
+			vorhanden.menge += z.menge;
+			vorhanden.betrag = Math.round((vorhanden.betrag + z.menge * z.preis) * 100) / 100;
+		} else {
+			nachSchluessel.set(schluessel, {
+				name: z.name,
+				zutaten,
+				anmerkung: z.note,
+				menge: z.menge,
+				betrag: Math.round(z.menge * z.preis * 100) / 100
+			});
+		}
+	}
+	return [...nachSchluessel.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+
+/**
+ * Genau ein Teil auf dem Zettel? Dann soll er aussehen wie ein Zettel je Teil
+ * -- ein Sammelzettel mit nur einer Bratwurst braucht keine "1x"-Liste.
+ */
+export function einzelAusPosten(posten: BonPosten[]): BonInhalt['einzel'] {
+	if (posten.length !== 1 || posten[0].menge !== 1) return null;
+	const p = posten[0];
+	return { artikel: [p.name, ...p.zutaten].join('\n'), anmerkung: p.anmerkung, preis: p.betrag };
+}
+
+/**
+ * Lädt die Positionen eines Zettels mit mehreren Teilen (Sammelzettel,
+ * Abholschein) samt Zutaten, bereits zusammengefasst. Stornierte und
+ * ausverkauft abgelehnte Positionen fallen heraus -- ein Nachdruck nach einem
+ * Storno soll das stornierte Teil nicht wieder zeigen.
+ *
+ * Preis mit Preis-Override (Migration 0043): der Gast hat bezahlt, was an der
+ * Kasse eingetragen war, und genau das muss auf seinem Abholschein stehen.
+ */
+export async function ladePosten(
+	client: Queryable,
+	bedingung: { lineIds: string[] } | { orderId: string; stationId: string | null }
+): Promise<BonPosten[]> {
+	const nachIds = 'lineIds' in bedingung;
+	const { rows } = await client.query<{
+		product_name: string;
+		note: string | null;
+		preis: string;
+		qty: number;
+		zutaten: { name: string; qty: number }[];
+	}>(
+		`select ol.product_name, ol.note, coalesce(ol.price_override, ol.unit_price) as preis, ol.qty,
+			coalesce((
+				select json_agg(json_build_object('name', zutat.name, 'qty', olc.qty) order by zutat.name)
+				from order_line_components olc
+				join products zutat on zutat.id = olc.ingredient_id
+				where olc.order_line_id = ol.id
+			), '[]'::json) as zutaten
+		from order_lines ol
+		where ol.result = 'gebucht' and ol.status <> 'storniert'
+		  and ${
+				nachIds
+					? 'ol.id = any($1::uuid[])'
+					: // Modus "pro Ausgabestelle": nur Positionen, deren Produkt dieser
+						// Station zugeordnet ist -- dieselbe m:n-Zuordnung wie beim Einreihen.
+						`ol.order_id = $1 and ($2::uuid is null or exists (
+							select 1 from product_stations ps where ps.product_id = ol.product_id and ps.station_id = $2
+						))`
+			}`,
+		nachIds ? [bedingung.lineIds] : [bedingung.orderId, bedingung.stationId]
+	);
+	return postenZusammenfassen(
+		rows.map((r) => ({ name: r.product_name, note: r.note, preis: Number(r.preis), menge: r.qty, zutaten: r.zutaten }))
+	);
+}
+
+/** Ein DV-Sammelzettel: mehrere Positionen einer Bestellung für eine Station (Migration 0048). */
+export interface SammelData {
+	tableLabel: string;
+	stationName: string | null;
+	posten: BonPosten[];
+	waiterName: string | null;
+	shortOrderId: string;
+	orderedAt: Date;
+	/** Spätester Abschluss der Positionen -- null, solange noch welche offen sind (Arbeitsbon beim Eingang). */
+	printedAt: Date | null;
+}
+
+export async function loadSammelData(
+	client: Queryable,
+	orderId: string,
+	stationId: string | null,
+	lineIds: string[]
+): Promise<SammelData | null> {
+	const { rows } = await client.query<{
+		table_label: string;
+		waiter_name: string | null;
+		created_at: Date;
+		station_name: string | null;
+		zuletzt_fertig: Date | null;
+		alle_fertig: boolean;
+	}>(
+		`select t.display_name as table_label, o.waiter_name, o.created_at,
+			(select s.name from stations s where s.id = $2) as station_name,
+			(select max(ol.finished_at) from order_lines ol where ol.id = any($3::uuid[])) as zuletzt_fertig,
+			(select bool_and(ol.finished_at is not null) from order_lines ol
+			 where ol.id = any($3::uuid[]) and ol.status <> 'storniert') as alle_fertig
+		from orders o
+		join tables t on t.id = o.table_id
+		where o.id = $1`,
+		[orderId, stationId, lineIds]
+	);
+	const row = rows[0];
+	if (!row) return null;
+	const posten = await ladePosten(client, { lineIds });
+	// Alle Teile inzwischen storniert: nichts mehr zu drucken. Der Aufrufer
+	// überspringt den Auftrag dann, wie bei einer gelöschten Position.
+	if (posten.length === 0) return null;
+	return {
+		tableLabel: row.table_label,
+		stationName: row.station_name,
+		posten,
+		waiterName: row.waiter_name,
+		shortOrderId: shortLineId(orderId),
+		orderedAt: row.created_at,
+		printedAt: row.alle_fertig ? row.zuletzt_fertig : null
+	};
+}
+
+/** Tischbon oder DV-Zettel je Teil -- genau eine Position. */
+function ticketInhalt(data: TicketData): BonInhalt {
+	const zutaten = (data.components ?? []).map((z) => `  + ${z.qty > 1 ? `${z.qty}x ` : ''}${z.name}`);
+	return {
+		tischLabel: data.tableLabel,
+		stationName: data.stationName ?? null,
+		posten: [{ name: data.productName, zutaten, anmerkung: data.note, menge: 1, betrag: data.unitPrice }],
+		einzel: { artikel: artikelMitZutaten(data), anmerkung: data.note, preis: data.unitPrice },
+		waiterName: data.waiterName,
+		kennungId: data.shortLineId,
+		orderedAt: data.orderedAt,
+		printedAt: data.printedAt
+	};
+}
+
+/**
  * Baut die Befehlsliste für einen einzelnen Arbeitsbon (Ebene 7/8: eine
  * Position = ein Bon, kein Sammel-Kassenbon). Reine, testbare Funktion --
  * kein DB-/Netzwerkzugriff hier, das erledigen die Aufrufer oben.
+ *
+ * Ein Direktverkauf bekommt sein eigenes Layout (Migration 0048) -- auch als
+ * Storno-Bon: der widerruft einen DV-Zettel und soll neben ihm am selben
+ * Haken als zusammengehörig erkennbar sein.
  */
 export function renderTicket(data: TicketData, settings: BonSettings, storno = false): EscPosOp[] {
+	const bloecke = data.isDirektverkauf ? dvBonBloecke(settings) : bonBloecke(settings);
+	return renderBon(ticketInhalt(data), bloecke, settings, storno);
+}
+
+/** Sammelzettel eines Direktverkaufs: alle Teile einer Bestellung für eine Station auf einem Zettel (Migration 0048). */
+export function renderSammel(data: SammelData, settings: BonSettings): EscPosOp[] {
+	return renderBon(
+		{
+			tischLabel: data.tableLabel,
+			stationName: data.stationName,
+			posten: data.posten,
+			einzel: einzelAusPosten(data.posten),
+			waiterName: data.waiterName,
+			kennungId: data.shortOrderId,
+			orderedAt: data.orderedAt,
+			printedAt: data.printedAt
+		},
+		dvBonBloecke(settings),
+		settings,
+		false
+	);
+}
+
+/**
+ * Der eine Weg vom Inhalt aufs Papier -- für Tischbon, DV-Zettel,
+ * Sammelzettel und Abholschein. Gemeinsam heißt: dieselbe Grundschrift,
+ * dieselbe Storno-Kennzeichnung, derselbe Abriss.
+ */
+export function renderBon(inhalt: BonInhalt, bloecke: BonBlock[], settings: BonSettings, storno: boolean): EscPosOp[] {
 	// Zeilenbreite aus Papier und Schrift -- daran hängen alle Trennlinien.
 	const breite = zeichenProZeile(settings.paperWidthMm, settings.font);
 	const linie: EscPosOp = { type: 'rule', breite };
@@ -249,26 +576,7 @@ export function renderTicket(data: TicketData, settings: BonSettings, storno = f
 		);
 	}
 
-	const daten: BlockDaten = {
-		tisch: data.tableLabel,
-		artikel: artikelMitZutaten(data),
-		anmerkung: data.note ? `Anmerkung: ${data.note}` : null,
-		preis: `${data.unitPrice.toFixed(2)} EUR`,
-		// Kennung und Bedienung stehen zusammen auf einer Zeile -- so sah der
-		// Bon vor dem Baukasten aus, und die Vorgabeliste soll ihn exakt
-		// nachbilden. Wer den Namen allein und woanders haben will, nimmt
-		// zusätzlich den Baustein "Bedienung allein" (dann steht er zweimal --
-		// sichtbar in der Vorschau, also eine bewusste Entscheidung).
-		kennung: [`#${data.shortLineId}`, settings.showWaiter && data.waiterName ? data.waiterName : null]
-			.filter(Boolean)
-			.join(' · '),
-		bedienung: data.waiterName,
-		bestellzeit: `bestellt ${formatDateTime(data.orderedAt)}`,
-		druckzeit: `gedruckt ${formatDateTime(data.printedAt)}`,
-		code: data.shortLineId
-	};
-
-	ops.push(...bloeckeZuOps(bonBloecke(settings), daten, breite, settings.font));
+	ops.push(...bloeckeZuOps(bloecke, blockDaten(inhalt, settings), breite, settings.font));
 
 	if (storno) {
 		// Noch einmal am Ende: wer den Zettel von unten aus dem Drucker zieht,

@@ -2,6 +2,28 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { BACKUP_FORMAT, BACKUP_VERSION } from './exportEventConfig.js';
 
+/**
+ * Ein Baustein aus einer Profildatei. Locker getypt (Zahl/Text statt der
+ * genauen Werte): Die Bausteine werden beim Drucken ohnehin noch einmal
+ * geprüft (`bloeckeLesen()` in bonBlocks.ts, das Unbekanntes verwirft).
+ *
+ * Vorher standen hier nur Typ/Text/Größe/fett/Ausrichtung -- und Zod warf
+ * alles andere still weg: Unterstrichen, invers, Doppeldruck und Schriftart
+ * gingen bei jedem Export→Import verloren (gefunden 2026-09-11 beim
+ * DV-Layout, dessen Standard-Banner invers gedruckt wird).
+ */
+const bonBlockImport = z.object({
+	typ: z.string(),
+	text: z.string().optional(),
+	groesse: z.number(),
+	fett: z.boolean(),
+	ausrichtung: z.string(),
+	unterstrichen: z.number().optional(),
+	invers: z.boolean().optional(),
+	doppelt: z.boolean().optional(),
+	schrift: z.string().optional()
+});
+
 export const importEventConfigSchema = z.object({
 	format: z.literal(BACKUP_FORMAT),
 	version: z.literal(BACKUP_VERSION),
@@ -112,17 +134,15 @@ export const importEventConfigSchema = z.object({
 		showOrderedAt: z.boolean().default(true),
 		showPrintedAt: z.boolean().default(true),
 		/** Bausteinliste (Migration 0029) -- leer heisst "Standard ableiten". */
-		blocks: z
-			.array(
-				z.object({
-					typ: z.string(),
-					text: z.string().optional(),
-					groesse: z.number(),
-					fett: z.boolean(),
-					ausrichtung: z.string()
-				})
-			)
-			.default([])
+		blocks: z.array(bonBlockImport).default([]),
+		/**
+		 * Direktverkaufs-Layouts und Aufteilung (Migration 0048). Optional mit
+		 * Vorgabe: ein Profil von vorher kennt sie nicht und bekommt beim
+		 * Einspielen die Standardlayouts, wie ein frisch angelegtes Fest.
+		 */
+		dvBlocks: z.array(bonBlockImport).default([]),
+		receiptBlocks: z.array(bonBlockImport).default([]),
+		dvTicketMode: z.enum(['je_position', 'sammel']).default('je_position')
 	}),
 
 	/**
@@ -337,8 +357,9 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 	await client.query(
 		`insert into bon_settings (
 			event_id, header_text, footer_text, show_prices, show_waiter, ascii_only,
-			paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, blocks, updated_at)
-		 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, now())
+			paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, blocks,
+			dv_blocks, receipt_blocks, dv_ticket_mode, updated_at)
+		 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15::jsonb, $16, now())
 		 on conflict (event_id) do update set
 			header_text = excluded.header_text,
 			footer_text = excluded.footer_text,
@@ -352,6 +373,9 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 			show_ordered_at = excluded.show_ordered_at,
 			show_printed_at = excluded.show_printed_at,
 			blocks = excluded.blocks,
+			dv_blocks = excluded.dv_blocks,
+			receipt_blocks = excluded.receipt_blocks,
+			dv_ticket_mode = excluded.dv_ticket_mode,
 			updated_at = now()`,
 		[
 			eventId,
@@ -366,7 +390,11 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 			data.bonSettings.productSize,
 			data.bonSettings.showOrderedAt,
 			data.bonSettings.showPrintedAt,
-			JSON.stringify(data.bonSettings.blocks)
+			JSON.stringify(data.bonSettings.blocks),
+			// Leer = Standard (NULL), genau wie bei einem nie bearbeiteten Fest.
+			data.bonSettings.dvBlocks.length ? JSON.stringify(data.bonSettings.dvBlocks) : null,
+			data.bonSettings.receiptBlocks.length ? JSON.stringify(data.bonSettings.receiptBlocks) : null,
+			data.bonSettings.dvTicketMode
 		]
 	);
 

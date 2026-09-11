@@ -14,6 +14,30 @@ async function wakeSpooler(client: PoolClient): Promise<void> {
 }
 
 /**
+ * Bekommt diese Bestellung Sammelzettel statt eines Zettels je Teil?
+ * (Migration 0048, hands-on: "konfigurierbar beide Optionen".) Nur ein
+ * Direktverkauf kann das -- eine Tischbestellung wird weiter je Teil
+ * gedruckt, dort trägt der Helfer jeden Zettel einzeln an den Tisch.
+ */
+async function dvSammelModus(client: PoolClient, orderId: string): Promise<boolean> {
+	const { rows } = await client.query<{ sammel: boolean }>(
+		`select r.is_direktverkauf and coalesce(bs.dv_ticket_mode, 'je_position') = 'sammel' as sammel
+		from orders o
+		join tables t on t.id = o.table_id
+		join rooms r on r.id = t.room_id
+		left join bon_settings bs on bs.event_id = o.event_id
+		where o.id = $1`,
+		[orderId]
+	);
+	return rows[0]?.sammel ?? false;
+}
+
+async function bestellungDerZeile(client: PoolClient, orderLineId: string): Promise<string | null> {
+	const { rows } = await client.query<{ order_id: string }>('select order_id from order_lines where id = $1', [orderLineId]);
+	return rows[0]?.order_id ?? null;
+}
+
+/**
  * Reiht beim Fertigmarkieren den Bon-Job für jede Station ein, die dieses
  * Produkt bedient -- m:n über `product_stations` (Ebene 6: ein Produkt kann
  * mehreren Stationen zugeordnet sein), praktisch fast immer genau eine.
@@ -34,11 +58,51 @@ async function wakeSpooler(client: PoolClient): Promise<void> {
  *   Einreihen ist ein rein additiver Schritt. Anders als oben ist das aber
  *   meist ein Versehen -- die Verwaltung warnt deshalb davor, allerdings nur
  *   für Stationen, die überhaupt drucken sollen.
+ *
+ * Sammelzettel beim Direktverkauf (Migration 0048): statt eines Zettels je
+ * fertigem Teil EIN Zettel, sobald an dieser Station nichts mehr von der
+ * Bestellung offen ist -- dann ist sie abholbereit, und genau dann braucht
+ * die Ausgabe den Zettel. Vorher entsteht nichts; wer die Teile einzeln
+ * abschließt, bekommt beim letzten den ganzen Zettel.
  */
 export async function enqueuePrintJob(client: PoolClient, orderLineId: string, productId: string): Promise<void> {
+	const orderId = await bestellungDerZeile(client, orderLineId);
+	if (orderId && (await dvSammelModus(client, orderId))) {
+		await client.query(
+			`insert into print_jobs (print_instance_id, order_id, station_id, order_line_ids, kind)
+			select s.print_instance_id, $1::uuid, s.id, array_agg(ol.id order by ol.id), 'sammel'
+			from stations s
+			join product_stations ps on ps.station_id = s.id
+			join order_lines ol on ol.product_id = ps.product_id and ol.order_id = $1::uuid
+			where s.id in (select station_id from product_stations where product_id = $2::uuid)
+			  and s.print_instance_id is not null and s.bon_mode = 'fertigstellung'
+			  and ol.result = 'gebucht' and ol.status in ('fertig', 'serviert')
+			  -- Schon auf einem Sammelzettel dieser Station? Dann nicht noch
+			  -- einmal. Ein später ergänzter Ersatzartikel steht auf keinem und
+			  -- bekommt dadurch seinen eigenen Zettel, ohne dass die schon
+			  -- ausgegebenen Teile ein zweites Mal herauskommen.
+			  and not exists (
+			    select 1 from print_jobs pj
+			    where pj.kind = 'sammel' and pj.order_id = $1::uuid and pj.station_id = s.id
+			      and ol.id = any(pj.order_line_ids)
+			  )
+			  -- Erst wenn an dieser Station nichts mehr offen ist.
+			  and not exists (
+			    select 1 from order_lines offen
+			    join product_stations ps2 on ps2.product_id = offen.product_id and ps2.station_id = s.id
+			    where offen.order_id = $1::uuid and offen.result = 'gebucht'
+			      and offen.status in ('offen', 'in_arbeit')
+			  )
+			group by s.id, s.print_instance_id`,
+			[orderId, productId]
+		);
+		await wakeSpooler(client);
+		return;
+	}
+
 	await client.query(
-		`insert into print_jobs (print_instance_id, order_line_id, kind)
-		select s.print_instance_id, $1, 'ticket'
+		`insert into print_jobs (print_instance_id, order_line_id, station_id, kind)
+		select s.print_instance_id, $1, s.id, 'ticket'
 		from product_stations ps
 		join stations s on s.id = ps.station_id
 		where ps.product_id = $2 and s.print_instance_id is not null and s.bon_mode = 'fertigstellung'`,
@@ -111,20 +175,45 @@ export async function enqueueReprint(
 		[productId]
 	);
 
-	const eingereiht = await client.query(
-		`insert into print_jobs (print_instance_id, order_line_id, kind)
-		select s.print_instance_id, $1, 'ticket'
-		from product_stations ps
-		join stations s on s.id = ps.station_id
-		where ps.product_id = $2 and s.print_instance_id is not null
-		  and not exists (
-		    select 1 from print_jobs pj
-		    where pj.order_line_id = $1
-		      and pj.print_instance_id = s.print_instance_id
-		      and ${pendingCondition('pj.')}
-		  )`,
-		[orderLineId, productId]
-	);
+	// Sammelzettel (Migration 0048): Das Papier umfasst die ganze Bestellung
+	// an dieser Station -- ein Nachdruck "dieser Position" ist also der ganze
+	// Zettel neu, mit dem aktuellen Stand (stornierte Teile fallen beim Drucken
+	// heraus, siehe ladePosten).
+	const orderId = await bestellungDerZeile(client, orderLineId);
+	const eingereiht =
+		orderId && (await dvSammelModus(client, orderId))
+			? await client.query(
+					`insert into print_jobs (print_instance_id, order_id, station_id, order_line_ids, kind)
+					select s.print_instance_id, $1::uuid, s.id, array_agg(ol.id order by ol.id), 'sammel'
+					from stations s
+					join product_stations ps on ps.station_id = s.id
+					join order_lines ol on ol.product_id = ps.product_id and ol.order_id = $1::uuid
+					where s.id in (select station_id from product_stations where product_id = $2::uuid)
+					  and s.print_instance_id is not null
+					  and ol.result = 'gebucht' and ol.status <> 'storniert'
+					  and not exists (
+					    select 1 from print_jobs pj
+					    where pj.kind = 'sammel' and pj.order_id = $1::uuid and pj.station_id = s.id
+					      and pj.print_instance_id = s.print_instance_id
+					      and ${pendingCondition('pj.')}
+					  )
+					group by s.id, s.print_instance_id`,
+					[orderId, productId]
+				)
+			: await client.query(
+					`insert into print_jobs (print_instance_id, order_line_id, station_id, kind)
+					select s.print_instance_id, $1, s.id, 'ticket'
+					from product_stations ps
+					join stations s on s.id = ps.station_id
+					where ps.product_id = $2 and s.print_instance_id is not null
+					  and not exists (
+					    select 1 from print_jobs pj
+					    where pj.order_line_id = $1
+					      and pj.print_instance_id = s.print_instance_id
+					      and ${pendingCondition('pj.')}
+					  )`,
+					[orderLineId, productId]
+				);
 	await wakeSpooler(client);
 
 	const anzahlZustaendig = Number(zustaendig.rows[0]?.count ?? 0);
@@ -158,9 +247,34 @@ export async function enqueueEntryTickets(client: PoolClient, orderId: string, o
 	// `onlyLineIds` für nachträglich hinzugefügte Positionen (Ersatzartikel,
 	// siehe appendOrderLines): ohne diese Einschränkung bekämen die bereits
 	// vorhandenen Zeilen derselben Bestellung ein zweites Mal einen Bon.
+	if (await dvSammelModus(client, orderId)) {
+		// Sammelzettel (Migration 0048): EIN Zettel je Station mit allen Teilen
+		// dieser Bestellung. Das Änderungsfenster zählt ab der jüngsten Zeile --
+		// sonst käme ein Ersatzartikel gedruckt heraus, solange er noch
+		// spurlos änderbar ist.
+		await client.query(
+			`insert into print_jobs (print_instance_id, order_id, station_id, order_line_ids, kind, not_before)
+			select s.print_instance_id, $1::uuid, s.id, array_agg(ol.id order by ol.id), 'sammel',
+			       max(coalesce(ol.added_at, o.created_at)) + (s.release_delay_seconds || ' seconds')::interval
+			from order_lines ol
+			join orders o on o.id = ol.order_id
+			join product_stations ps on ps.product_id = ol.product_id
+			join stations s on s.id = ps.station_id
+			where ol.order_id = $1::uuid
+			  and ol.result = 'gebucht'
+			  and ($2::uuid[] is null or ol.id = any($2::uuid[]))
+			  and s.print_instance_id is not null
+			  and s.bon_mode = 'eingang'
+			group by s.id, s.print_instance_id, s.release_delay_seconds`,
+			[orderId, onlyLineIds ?? null]
+		);
+		await wakeSpooler(client);
+		return;
+	}
+
 	await client.query(
-		`insert into print_jobs (print_instance_id, order_line_id, kind, not_before)
-		select s.print_instance_id, ol.id, 'ticket',
+		`insert into print_jobs (print_instance_id, order_line_id, station_id, kind, not_before)
+		select s.print_instance_id, ol.id, s.id, 'ticket',
 		       coalesce(ol.added_at, o.created_at) + (s.release_delay_seconds || ' seconds')::interval
 		from order_lines ol
 		join orders o on o.id = ol.order_id
@@ -201,17 +315,37 @@ export async function enqueueStornoTickets(client: PoolClient, orderLineId: stri
 		[orderLineId]
 	);
 
+	// 1b. Dasselbe für einen noch wartenden Sammelzettel (Migration 0048): das
+	//     Teil fliegt vom Zettel, der Rest kommt wie geplant heraus. Stand es
+	//     allein drauf, entfällt der ganze Auftrag -- zuerst, weil ein leerer
+	//     Sammelzettel per Constraint gar nicht existieren darf.
+	await client.query(
+		`delete from print_jobs
+		where kind = 'sammel' and printed_at is null and expired_at is null and order_line_ids = array[$1::uuid]`,
+		[orderLineId]
+	);
+	await client.query(
+		`update print_jobs set order_line_ids = array_remove(order_line_ids, $1::uuid)
+		where kind = 'sammel' and printed_at is null and expired_at is null and $1::uuid = any(order_line_ids)`,
+		[orderLineId]
+	);
+
 	// 2. Für tatsächlich gedruckte Arbeitsbons je Drucker EINEN Storno-Bon.
-	//    `distinct`, damit ein mehrfach nachgedruckter Bon nicht mehrere
-	//    Widerrufe erzeugt -- einer je Drucker sagt alles Nötige.
+	//    `distinct on`, damit ein mehrfach nachgedruckter Bon nicht mehrere
+	//    Widerrufe erzeugt -- einer je Drucker sagt alles Nötige. Ein
+	//    gedruckter Sammelzettel zählt mit: der Storno-Bon nennt dann genau
+	//    das eine Teil, das von ihm nicht mehr zubereitet werden soll.
 	const { rowCount } = await client.query(
 		// `$1::uuid` explizit: dieselbe Zahl steht einmal im WHERE und einmal als
 		// eingefügter Wert -- ohne Cast kann Postgres den Typ nicht ableiten
 		// ("inconsistent types deduced for parameter $1").
-		`insert into print_jobs (print_instance_id, order_line_id, kind)
-		select distinct pj.print_instance_id, $1::uuid, 'storno'
+		`insert into print_jobs (print_instance_id, order_line_id, station_id, kind)
+		select distinct on (pj.print_instance_id) pj.print_instance_id, $1::uuid, pj.station_id, 'storno'
 		from print_jobs pj
-		where pj.order_line_id = $1::uuid and pj.kind = 'ticket' and pj.printed_at is not null`,
+		where pj.printed_at is not null
+		  and ((pj.kind = 'ticket' and pj.order_line_id = $1::uuid)
+		       or (pj.kind = 'sammel' and $1::uuid = any(pj.order_line_ids)))
+		order by pj.print_instance_id, pj.created_at desc`,
 		[orderLineId]
 	);
 
