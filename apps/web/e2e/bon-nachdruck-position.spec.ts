@@ -62,6 +62,19 @@ test('Nachdruck einer abgeschlossenen Position erzeugt einen neuen Druckauftrag,
 		});
 		await request.post(`${API_BASE}/order-lines/${lineId}/print`, { data: { scope: 'all' } });
 
+		// Den Zettel vom Abschließen als gedruckt bestätigen, wie es der
+		// Druck-Agent täte. Seit 2026-09-06 gibt es bewusst KEINEN zweiten
+		// Auftrag, solange der erste noch wartet (hands-on: "es werden aber die
+		// bons wiederholt gedruckt", siehe enqueueReprint) -- ohne diese
+		// Bestätigung prüfte der Test den Ungeduld-Fall statt des Nachdrucks
+		// und scheiterte seitdem an genau diesem gewollten Schutz (2026-09-11
+		// bemerkt, gegen den unveränderten Server nachgestellt).
+		const ersterZettel = await request
+			.get(`${API_BASE}/print-instances/${instance.id}/next-jobs`)
+			.then((r) => r.json())
+			.then((b) => b.jobs as { id: string }[]);
+		for (const job of ersterZettel) await request.delete(`${API_BASE}/print-jobs/${job.id}`);
+
 		const jobsBefore = await request
 			.get(`${API_BASE}/print-instances/${instance.id}/next-jobs`)
 			.then((r) => r.json())
