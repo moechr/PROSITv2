@@ -37,36 +37,28 @@
 	);
 	let inArbeitCount = $derived(offeneZubereitung(waiterHistory.orders));
 	/**
-	 * Ein einzelner Punkt statt vier einzelner Marker -- exakt dieselbe
-	 * Korrektur wie am Status-Knopf in tables/[id]/+page.svelte (dort
-	 * ausführlich begründet: "die vier kamen zusammen breiter als der Knopf").
-	 * Hier zunächst NICHT nötig gewesen ("der Knopf steht allein in einer
-	 * sonst leeren Kopfzeile, kein Breiten-Engpass wie dort"), bis der
-	 * Knopftext um "Meine" wuchs und dafür ein `max-width` bekam (hands-on
-	 * gemeldet, 2026-09-05, per Test: "wenn die symbole dazu kommen, laufen
-	 * die aus dem Bildbereich hinaus" -- bei zwei gleichzeitigen Markern real
-	 * nachgemessen: die Reihe lief ca. 13px über den Bildschirmrand hinaus). */
-	let warnFarbe = $derived(
-		unbezahltCount > 0 || rueckerstattungCount > 0
-			? 'icon-crit'
-			: waitingCount > 0
-				? 'icon-warn'
-				: inArbeitCount > 0
-					? 'icon-muted'
-					: null
-	);
-	let warnText = $derived(
-		[
-			waitingCount > 0 ? `${waitingCount} noch nicht beim Server angekommen oder braucht eine Entscheidung` : null,
-			unbezahltCount > 0 ? `${unbezahltCount} unbezahlte Position${unbezahltCount === 1 ? '' : 'en'} trotz Sofortabrechnung` : null,
-			rueckerstattungCount > 0
-				? `${rueckerstattungCount} offene Rückerstattung${rueckerstattungCount === 1 ? '' : 'en'}`
-				: null,
-			inArbeitCount > 0 ? `${inArbeitCount} Position${inArbeitCount === 1 ? '' : 'en'} noch in Zubereitung` : null
-		]
-			.filter(Boolean)
-			.join(' · ')
-	);
+	 * Die Marker stehen wieder einzeln, in einer EIGENEN zweiten Zeile im
+	 * Knopf (hands-on gewünscht, 2026-09-11: "würdest du das meine
+	 * bestellungen auch in eine zeile im button bekommen, zweite zeile dann
+	 * für die symbole?") -- und zwar IMMER, nur ihre Farbe wechselt mit dem
+	 * Zustand (direkt nachgeschoben: "die symbole sind ggfs immer da wechsel
+	 * dann aber die farbe je nach zustand?"). Damit steht jedes Symbol immer
+	 * an derselben Stelle und der Knopf springt nie zwischen ein- und
+	 * zweizeilig.
+	 *
+	 * Zwischenzeitlich (e6271ee, 2026-09-06) waren sie zu einem einzigen
+	 * Sammel-Punkt zusammengefasst, weil sie neben dem zweizeilig umbrochenen
+	 * Text in der Breite wuchsen und über den Bildschirmrand liefen. In einer
+	 * eigenen Zeile teilen sie sich die Breite nicht mehr mit dem Text: auch
+	 * alle gleichzeitig aktiv sind sie schmaler als "Meine Bestellungen"
+	 * darüber.
+	 *
+	 * Das €-Symbol nur bei eingeschalteter Sofortabrechnung: ohne sie kann es
+	 * nie aufleuchten (`unbezahltCount` bleibt 0) und wäre bloß Rauschen. Der
+	 * Schalter ist event-weit und ändert sich im Betrieb nicht -- die
+	 * Anordnung bleibt also trotzdem stabil.
+	 */
+	let euroMarkerSichtbar = $derived(catalog.eventSettings.sofortabrechnungEnabled);
 
 	/**
 	 * Womit die Tischauswahl aufgeht -- Liste oder Zahlenfeld (Migration 0026,
@@ -176,16 +168,73 @@
 		     wie ein tischübergreifender Überblick über ALLE Bestellungen,
 		     dabei zeigt die Zielseite nur die eigene Schicht (siehe
 		     my-orders/+page.svelte, dort dieselbe Ergänzung). -->
+		<!-- Zwei Zeilen (hands-on gewünscht, 2026-09-11): oben Icon + Text,
+		     unten die Marker -- immer alle, nur die Farbe zeigt den Zustand
+		     (siehe `euroMarkerSichtbar` im Script). Reihenfolge fest:
+		     Senden, €, Rückerstattung, Zubereitung. -->
 		<button class="bestellungen-btn" onclick={() => goto('/my-orders')} aria-label="Meine Bestellungen">
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-				<rect x="5" y="4" width="14" height="17" rx="2" />
-				<path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1Z" />
-				<path d="M9 12l2 2 4-4" />
-			</svg>
-			<span>Meine Bestellungen</span>
-			{#if warnFarbe}
-				<span class="status-dot {warnFarbe}" title={warnText} aria-hidden="true"></span>
-			{/if}
+			<span class="zeile-titel">
+				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<rect x="5" y="4" width="14" height="17" rx="2" />
+					<path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1Z" />
+					<path d="M9 12l2 2 4-4" />
+				</svg>
+				<span>Meine Bestellungen</span>
+			</span>
+			<span class="status-icons">
+				<!-- Früher nur eine nackte Zahl (erschien ja nur, wenn etwas
+				     hing) -- als dauerhaftes Symbol braucht es eine eigene Form
+				     für den Ruhezustand: Pfeil nach oben = "wird gesendet". Die
+				     Anzahl kommt im aktiven Zustand dazu, weil hier (anders als
+				     bei den drei anderen) die Menge selbst zählt: EINE hängende
+				     Bestellung ist ein Wackler, fünf sind ein Netzproblem. -->
+				<span
+					class="icon"
+					class:icon-warn={waitingCount > 0}
+					title={waitingCount > 0
+						? `${waitingCount} noch nicht beim Server angekommen oder braucht eine Entscheidung`
+						: 'Alles beim Server angekommen'}
+				>
+					<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M12 19V5" />
+						<path d="m5 12 7-7 7 7" />
+					</svg>
+					{#if waitingCount > 0}{waitingCount}{/if}
+				</span>
+				{#if euroMarkerSichtbar}
+					<span
+						class="icon"
+						class:icon-crit={unbezahltCount > 0}
+						title={unbezahltCount > 0
+							? `${unbezahltCount} unbezahlte Position${unbezahltCount === 1 ? '' : 'en'} trotz Sofortabrechnung`
+							: 'Alles bezahlt'}
+					>€</span>
+				{/if}
+				<span
+					class="icon"
+					class:icon-crit={rueckerstattungCount > 0}
+					title={rueckerstattungCount > 0
+						? `${rueckerstattungCount} offene Rückerstattung${rueckerstattungCount === 1 ? '' : 'en'} -- bereits bezahlt, aber storniert`
+						: 'Keine offene Rückerstattung'}
+				>
+					<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M9 15 3 9l6-6" />
+						<path d="M3 9h12a5 5 0 0 1 0 10h-4" />
+					</svg>
+				</span>
+				<span
+					class="icon"
+					class:icon-info={inArbeitCount > 0}
+					title={inArbeitCount > 0
+						? `${inArbeitCount} Position${inArbeitCount === 1 ? '' : 'en'} noch in Zubereitung`
+						: 'Nichts mehr in Zubereitung'}
+				>
+					<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<circle cx="12" cy="12" r="9" />
+						<path d="M12 7v5l3.5 3.5" />
+					</svg>
+				</span>
+			</span>
 		</button>
 	</header>
 
@@ -330,8 +379,15 @@
 	.topbar {
 		display: flex;
 		align-items: center;
-		gap: var(--space-3);
-		padding: var(--space-4);
+		/* Rand wie in der Tisch-Ansicht (tables/[id]/+page.svelte, dort
+		   2026-09-06 aus Platznot verkleinert) -- vorher 16px hier und 12px
+		   dort, das Menü-Icon sprang beim Wechsel zwischen Tischliste und Tisch
+		   also um 4px. Gleichzeitig der Platz, den "Tische" auf 320px-Geräten
+		   neben dem jetzt einzeiligen "Meine Bestellungen" braucht (2026-09-11).
+		   Abstand bewusst etwas größer als dort (8px statt 4px): hier stehen nur
+		   drei Elemente, keine sechs. */
+		gap: var(--space-2);
+		padding: var(--space-3);
 		/* Menü-Icon sitzt hier drin (AppMenuButton) -- ohne den Zuschlag
 		   liefe es auf einem iPhone unter Kerbe/Dynamic Island (hands-on
 		   gemeldet, 2026-08-25, Fix betrifft den ganzen App-Rand, nicht nur
@@ -339,7 +395,7 @@
 		   Raum-Tabs bei `top: 0`, sie stehen also nach jedem Zurückscrollen
 		   wieder exakt an der Bildschirmkante (gleiches Muster wie in
 		   tables/[id]/+page.svelte). */
-		padding-top: calc(var(--space-4) + var(--safe-top));
+		padding-top: calc(var(--space-3) + var(--safe-top));
 	}
 
 	h1 {
@@ -352,23 +408,26 @@
 		text-overflow: ellipsis;
 	}
 
-	/* "Meine" ergänzt (hands-on gemeldet, 2026-09-03: "der bestellungen
-	   button ... entspricht ja 'meinen bestellungen' ... im button ...
-	   ergänzen") -- der längere Text hätte sonst den Tischnamen daneben
-	   verdrängt (h1 hat schon eine Ellipsis-Notbremse, aber "Tische" lief auf
-	   einem iPhone SE bereits auf "Ti…" zusammen, real per Screenshot
-	   gefunden). Text bricht deshalb jetzt in zwei Zeilen ("Meine" /
-	   "Bestellungen") statt in der Breite zu wachsen, `max-width` erzwingt
-	   den Umbruch zuverlässig statt auf zufälliges Wrapping zu hoffen. */
+	/* Zwei Zeilen übereinander statt Icon/Text/Marker nebeneinander
+	   (hands-on gewünscht, 2026-09-11: "meine bestellungen auch in eine zeile
+	   im button ..., zweite zeile dann für die symbole"). Vorgeschichte: mit
+	   "Meine" (2026-09-03) wurde der Text so lang, dass er den Tischnamen
+	   daneben verdrängte -- ein `max-width` brach ihn deshalb zweizeilig um
+	   ("Meine" / "Bestellungen"), und die Marker daneben liefen dann aus dem
+	   Bild (2026-09-05) und schrumpften zu einem Sammel-Punkt. Jetzt bekommt
+	   der Text seine Zeile ungebrochen und die Marker ihre eigene darunter --
+	   beides passt in dieselbe Knopfhöhe (--tap-min), die er ohnehin hatte. */
 	.bestellungen-btn {
-		position: relative;
 		flex-shrink: 0;
 		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
+		flex-direction: column;
+		justify-content: center;
+		align-items: flex-start;
+		gap: 0.2rem;
 		min-height: var(--tap-min);
-		max-width: 8rem;
-		padding: 0 var(--space-2);
+		/* 6px statt --space-2 (8px) seitlich: auf 320px-Geräten fehlten
+		   "Tische" daneben sonst genau 2px (nachgemessen: 64 statt 66px). */
+		padding: var(--space-1) 0.375rem;
 		border-radius: var(--radius);
 		border: 1px solid var(--color-border);
 		background: var(--color-surface);
@@ -381,44 +440,75 @@
 		cursor: pointer;
 	}
 
-	.bestellungen-btn span {
-		white-space: normal;
+	.zeile-titel {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		white-space: nowrap;
 	}
 
-	/* Ein einzelner Punkt statt vier Marker -- exakt dasselbe Muster wie am
-	   Status-Knopf in tables/[id]/+page.svelte (`.status-dot`, dort
-	   ausführlich begründet). Ursprünglich war hier eine breitere Reihe
-	   einzelner Icons ("kein Breiten-Engpass, der Knopf steht allein in
-	   einer sonst leeren Kopfzeile") -- das stimmte, bis der Knopftext um
-	   "Meine" wuchs und dafür ein `max-width` bekam (hands-on gemeldet,
-	   2026-09-05, real nachgemessen: zwei gleichzeitige Marker liefen dann
-	   über den Bildschirmrand hinaus). Oben rechts am Knopf, da hier -- anders
-	   als beim Status-Knopf -- keine andere Ecke schon belegt ist. */
-	.status-dot {
-		position: absolute;
-		top: -0.3em;
-		right: -0.3em;
-		width: 0.85em;
-		height: 0.85em;
+	/* Zweite Zeile: unter dem TEXT ausgerichtet statt unter dem Icon (Einzug
+	   = Icon-Breite + Abstand) -- liest sich als Unterzeile zu "Meine
+	   Bestellungen", nicht als eigene lose Reihe. */
+	.status-icons {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25em;
+		padding-left: calc(18px + var(--space-1));
+	}
+
+	/* Grundzustand = AUS: blasser Umriss ohne Füllung. Die aktiven Zustände
+	   unten unterscheiden sich davon nicht nur im Farbton, sondern auch durch
+	   Füllung und volle Deckkraft -- "an" bleibt so auch ohne Farbsehen
+	   erkennbar. */
+	.status-icons .icon {
 		border-radius: 999px;
-		box-shadow: 0 0 0 1px var(--color-surface);
+		min-width: 1.4em;
+		height: 1.4em;
+		padding: 0 0.35em;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.15em;
+		font-size: 0.72rem;
+		font-weight: 700;
+		line-height: 1;
+		background: transparent;
+		color: var(--color-text-muted);
+		border: 1px solid var(--color-border);
+		opacity: 0.55;
 	}
 
-	.status-dot.icon-warn {
-		background: var(--color-warn);
+	/* Sendestau -- braucht Aufmerksamkeit, aber noch kein Geld im Spiel.
+	   Zarter Grund + kräftige Schrift wie bei den beiden anderen aktiven
+	   Stufen (vorher weiß auf vollem Orange -- im Dunkelmodus, wo --color-warn
+	   hell ist, kaum zu lesen). */
+	.status-icons .icon.icon-warn {
+		background: var(--color-warn-bg);
+		color: var(--color-warn);
+		border-color: var(--color-warn);
+		opacity: 1;
 	}
 
-	/* Geld in die eine oder andere Richtung (unbezahlt trotz Sofortabrechnung
-	   bzw. offene Rückerstattung) -- die kräftigste Farbe, höchste Priorität
-	   (siehe warnFarbe im Script). */
-	.status-dot.icon-crit {
-		background: var(--color-crit);
+	/* € (unbezahlt trotz Sofortabrechnung) und ↩ (offene Rückerstattung) --
+	   beide bedeuten offenes Geld in die eine oder andere Richtung und
+	   verlangen eine Handlung, deshalb die kräftige Warnfarbe. */
+	.status-icons .icon.icon-crit {
+		background: var(--color-crit-bg);
+		color: var(--color-crit);
+		border-color: var(--color-crit);
+		opacity: 1;
 	}
 
-	/* Rein informativ (noch in Zubereitung) -- bewusst zurückhaltend, keine
-	   Handlung der Bedienung nötig, siehe waiterHistory.svelte.ts. */
-	.status-dot.icon-muted {
-		background: var(--color-text-muted);
+	/* Rein informativ (noch in Zubereitung), keine Handlung der Bedienung
+	   nötig, siehe waiterHistory.svelte.ts. War vorher grau -- das ginge bei
+	   dauerhaft sichtbaren Symbolen im blassen AUS-Zustand unter, deshalb
+	   jetzt das zarte Akzent-Blau: klar "an", aber ruhiger als Orange/Rot. */
+	.status-icons .icon.icon-info {
+		background: var(--color-accent-soft);
+		color: var(--color-accent);
+		border-color: var(--color-accent);
+		opacity: 1;
 	}
 
 	/* Zwei gleich große Hälften über die volle Breite -- kein Zielen nötig. */
