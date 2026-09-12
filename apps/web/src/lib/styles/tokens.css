@@ -283,6 +283,18 @@ button {
 	background-attachment: local, local, scroll, scroll;
 }
 
+/* Stationsdisplay (Kiosk, siehe kiosk.svelte.ts): kein Mauszeiger.
+   Bedient wird dort per Finger; ein Pfeil, der unbewegt mitten im Bild steht,
+   stört nur (hands-on gemeldet, 2026-09-06). Auf jedem anderen Geraet waere
+   ein fehlender Zeiger dagegen ein Defekt -- deshalb nur unter data-kiosk.
+   Das deckt den Zeiger ab, sobald er ueber der Seite ist; den, den der
+   Compositor vor dem ersten Bewegen selbst zeichnet, blendet das
+   Einrichtungsskript mit einem leeren Zeiger-Thema aus. */
+:root[data-kiosk],
+:root[data-kiosk] * {
+	cursor: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	* {
 		transition: none !important;

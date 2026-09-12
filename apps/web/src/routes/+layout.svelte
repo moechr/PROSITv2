@@ -5,11 +5,13 @@
 	import '$lib/styles/tokens.css';
 	import ConnectionBanner from '$lib/components/ConnectionBanner.svelte';
 	import HaBanner from '$lib/components/HaBanner.svelte';
+	import Bildschirmtastatur from '$lib/components/Bildschirmtastatur.svelte';
 	import BroadcastToast from '$lib/components/BroadcastToast.svelte';
 	import { broadcast } from '$lib/broadcast.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import { haStatus } from '$lib/haStatus.svelte';
+	import { kiosk } from '$lib/kiosk.svelte';
 	import { session } from '$lib/session.svelte';
 	import { theme } from '$lib/theme.svelte';
 	import { festgefahrenesUpdateHeilen, starteUpdateWache, updateVersuchMerken } from '$lib/appUpdate';
@@ -74,6 +76,10 @@
 		document.addEventListener('gesturechange', preventGesture, { passive: false });
 		document.addEventListener('touchmove', preventPinchMove, { passive: false });
 
+		// Zuerst: Ob das ein Stationsdisplay ist, entscheidet ueber Zeiger und
+		// Bildschirmtastatur -- beides soll schon beim allerersten Bild stimmen
+		// (siehe kiosk.svelte.ts).
+		kiosk.init();
 		connectionStatus.init();
 		catalog.init();
 		// Redundanz-Lage des Verbunds (Ebene 10) -- siehe haStatus.svelte.ts:
@@ -169,4 +175,5 @@
 <HaBanner />
 <ConnectionBanner />
 <BroadcastToast />
+<Bildschirmtastatur />
 {@render children()}
