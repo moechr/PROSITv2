@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import GridCubeSpinner from './GridCubeSpinner.svelte';
 
 	/**
@@ -28,12 +29,15 @@
 	 * Deshalb bewusst opt-in an den beiden Listen-Aufrufstellen, statt eine
 	 * der beiden Umgebungen falsch aussehen zu lassen.
 	 */
-	let { label = 'Lädt…', inset = false }: { label?: string; inset?: boolean } = $props();
+	// Ohne eigene Beschriftung "Lädt…" in der gültigen Sprache -- als
+	// Ausdruck im Markup statt als Vorgabewert, damit ein Sprachwechsel auch
+	// eine gerade sichtbare Anzeige erreicht.
+	let { label, inset = false }: { label?: string; inset?: boolean } = $props();
 </script>
 
 <p class="loading" class:inset>
 	<GridCubeSpinner />
-	{label}
+	{label ?? t('allgemein.laedt')}
 </p>
 
 <style>

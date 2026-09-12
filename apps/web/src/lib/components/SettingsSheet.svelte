@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
 	import type { Ansicht } from '$lib/admin/api';
@@ -76,12 +77,12 @@
 	 */
 	let views = $derived<{ href: string; label: string; ansicht: Ansicht }[]>(
 		[
-			{ href: '/tables', label: 'Bestellung', ansicht: 'bedienung' as const },
-			{ href: '/station', label: 'Ausgabe', ansicht: 'station' as const },
+			{ href: '/tables', label: t('menue.bestellung'), ansicht: 'bedienung' as const },
+			{ href: '/station', label: t('menue.ausgabe'), ansicht: 'station' as const },
 			...(catalog.eventSettings.direktverkaufEnabled
-				? [{ href: '/kasse', label: 'POS-Kasse', ansicht: 'kasse' as const }]
+				? [{ href: '/kasse', label: t('ansicht.kasse'), ansicht: 'kasse' as const }]
 				: []),
-			{ href: '/verwaltung', label: 'Verwaltung', ansicht: 'verwaltung' as const }
+			{ href: '/verwaltung', label: t('ansicht.verwaltung'), ansicht: 'verwaltung' as const }
 		].filter((v) => session.darf(v.ansicht))
 	);
 
@@ -118,8 +119,8 @@
 
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet scroll-shadows">
-	<h2>Menü</h2>
-	<p class="user">Angemeldet als <strong>{session.currentUser ?? '–'}</strong></p>
+	<h2>{t('allgemein.menue')}</h2>
+	<p class="user">{t('menue.angemeldetAls')} <strong>{session.currentUser ?? '–'}</strong></p>
 
 	{#if views.length > 1}
 		<!-- Bleibt komplett weg, wenn nach der `session.darf()`-Filterung nur
@@ -130,7 +131,7 @@
 		     zeigen, auf der man schon steht -- kein echter Umschalter mehr,
 		     nur toter Platz im Menü. -->
 		<div class="field">
-			<span>Ansicht wechseln</span>
+			<span>{t('menue.ansichtWechseln')}</span>
 			<!-- Je ein passendes Icon (hands-on gewünscht, 2026-09-03: "für die
 			     ansicht wechseln buttons noch icons ergänzen") -- Kaffeetasse für
 			     die Bedienung (Getränke/Speisen am Tisch), Glocke für die Ausgabe
@@ -183,8 +184,8 @@
 
 	{#if inEinerStation}
 		<div class="field">
-			<span>Ausgabestelle</span>
-			<a class="station-wechsel" href="/station" onclick={onClose}>Andere Ausgabestelle wählen</a>
+			<span>{t('ansicht.station')}</span>
+			<a class="station-wechsel" href="/station" onclick={onClose}>{t('menue.andereStation')}</a>
 		</div>
 	{/if}
 
@@ -213,7 +214,7 @@
 					<span class="badge">{broadcast.unreadCount}</span>
 				{/if}
 			</span>
-			<span class="menu-row-label">Nachrichten</span>
+			<span class="menu-row-label">{t('nachrichten.titel')}</span>
 		</button>
 
 		<!-- "Wie viel ist noch da?" -- die Frage kommt punktuell, kurz bevor man
@@ -233,7 +234,7 @@
 					<path d="M16 10a4 4 0 0 1-8 0" />
 				</svg>
 			</span>
-			<span class="menu-row-label">Restmengen</span>
+			<span class="menu-row-label">{t('restmengen.titel')}</span>
 		</button>
 
 		<!-- Schriftgröße, Darstellung, Bestätigung vor dem Kassieren,
@@ -253,7 +254,7 @@
 					<line x1="17" y1="16" x2="23" y2="16" />
 				</svg>
 			</span>
-			<span class="menu-row-label">Einstellungen</span>
+			<span class="menu-row-label">{t('einstellungen.titel')}</span>
 		</button>
 	</div>
 
@@ -263,9 +264,9 @@
 			<path d="M16 17l5-5-5-5" />
 			<path d="M21 12H9" />
 		</svg>
-		Abmelden
+		{t('menue.abmelden')}
 	</button>
-	<button class="close" onclick={onClose}>Schließen</button>
+	<button class="close" onclick={onClose}>{t('allgemein.schliessen')}</button>
 </div>
 
 {#if broadcastOpen}

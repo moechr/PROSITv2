@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { goto } from '$app/navigation';
 	import { friendlyError } from '$lib/friendlyError';
 	import { session } from '$lib/session.svelte';
@@ -48,13 +49,13 @@
 		pinError = '';
 		try {
 			const ok = await zugriff.freischalten(view, pinInput.trim());
-			if (!ok) pinError = 'Falscher PIN.';
+			if (!ok) pinError = t('sperre.pinFalsch');
 			pinInput = '';
 		} catch (err) {
 			// Ohne Verbindung lässt sich der PIN nicht prüfen -- das ist keine
 			// Falscheingabe und muss anders klingen, sonst tippt jemand
 			// minutenlang einen richtigen PIN erneut ein.
-			pinError = friendlyError(err, 'PIN konnte nicht geprüft werden — keine Verbindung?');
+			pinError = friendlyError(err, t('sperre.pinPruefFehler'));
 		} finally {
 			checking = false;
 		}
@@ -73,35 +74,34 @@
 
 {#if !darf}
 	<div class="lock-screen">
-		<h1>Kein Zugriff</h1>
+		<h1>{t('sperre.keinZugriff')}</h1>
 		<p class="hint">
-			{session.currentUser ?? 'Dieses Gerät'} ist für „{titel}“ nicht freigegeben. Das lässt sich in der
-			Verwaltung unter Personal ändern.
+			{t('sperre.nichtFreigegeben', { wer: session.currentUser ?? t('sperre.diesesGeraet'), titel })}
 		</p>
-		<button class="leave" onclick={zurueck}>Zurück zur Anmeldung</button>
+		<button class="leave" onclick={zurueck}>{t('sperre.zurueck')}</button>
 	</div>
 {:else if gesperrt}
 	<div class="lock-screen">
-		<h1>{titel} gesperrt</h1>
-		<p class="hint">Bitte PIN eingeben, um fortzufahren.</p>
+		<h1>{t('sperre.gesperrt', { titel })}</h1>
+		<p class="hint">{t('sperre.pinBitte')}</p>
 		<form onsubmit={(e) => (e.preventDefault(), submitPin())}>
 			<input
 				type="password"
 				inputmode="numeric"
 				autocomplete="off"
 				bind:value={pinInput}
-				placeholder="PIN"
-				aria-label="PIN"
+				placeholder={t('anmeldung.pin')}
+				aria-label={t('anmeldung.pin')}
 				use:focusOnMount
 			/>
 			{#if pinError}
 				<p class="error">{pinError}</p>
 			{/if}
-			<button type="submit" disabled={checking || !pinInput.trim()}>{checking ? 'Prüft …' : 'Entsperren'}</button>
+			<button type="submit" disabled={checking || !pinInput.trim()}>{checking ? t('sperre.prueft') : t('sperre.entsperren')}</button>
 		</form>
 		<!-- Der Rückweg gehört auf JEDEN Sperrbildschirm: Ohne ihn ist ein Gerät
 		     hier gefangen, wenn niemand den PIN weiß. -->
-		<button class="leave" onclick={zurueck}>Zurück zur Anmeldung</button>
+		<button class="leave" onclick={zurueck}>{t('sperre.zurueck')}</button>
 	</div>
 {:else}
 	{@render children()}

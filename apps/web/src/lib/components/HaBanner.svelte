@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { haStatus } from '$lib/haStatus.svelte';
 
 	/**
@@ -24,13 +25,13 @@
 
 {#if lage === 'schreibgeschuetzt'}
 	<div class="ha-banner kritisch" role="alert">
-		⚠ Dieser Server kann gerade nichts speichern — <strong>bitte sofort den Admin holen.</strong>
-		Bestellungen bleiben so lange auf dem Gerät gespeichert.
+		{t('ha.schreibgeschuetzt.lage')} <strong>{t('ha.schreibgeschuetzt.aktion')}</strong>
+		{t('ha.schreibgeschuetzt.folge')}
 	</div>
 {:else if lage === 'ohne_reserve'}
 	<div class="ha-banner notbetrieb" role="alert">
-		⚠ Notbetrieb: Der Ersatzserver fehlt — <strong>bitte den Admin holen.</strong>
-		Bestellen, Kassieren und Drucken laufen ganz normal weiter.
+		{t('ha.ohneReserve.lage')} <strong>{t('ha.ohneReserve.aktion')}</strong>
+		{t('ha.ohneReserve.folge')}
 	</div>
 {/if}
 

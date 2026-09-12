@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { page } from '$app/stores';
 	import { catalog } from '$lib/catalog.svelte';
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
@@ -79,7 +80,7 @@
 	);
 </script>
 
-<AnsichtSperre view="verwaltung" titel="Verwaltung">
+<AnsichtSperre view="verwaltung" titel={t('ansicht.verwaltung')}>
 	<div class="shell">
 		<header class="topbar">
 			<AppMenuButton />

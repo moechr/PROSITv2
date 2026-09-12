@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	/**
 	 * sk-grid-cube (hands-on gewünscht, 2026-08-25: "wenn gewartet werden muss
 	 * und ein lädt angezeigt wird, soll noch ein kleiner animierter spinner
@@ -29,7 +30,7 @@
 	let { size = '1.1em' }: { size?: string } = $props();
 </script>
 
-<span class="sk-grid" style:width={size} style:height={size} role="status" aria-label="Lädt">
+<span class="sk-grid" style:width={size} style:height={size} role="status" aria-label={t('allgemein.laedtAria')}>
 	<span class="sk-grid-cube"></span>
 	<span class="sk-grid-cube"></span>
 	<span class="sk-grid-cube"></span>

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
+	import type { TextSchluessel } from '$lib/i18n/de';
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
 
 	/**
@@ -54,16 +56,24 @@
 	 */
 	let { compact = false }: { compact?: boolean } = $props();
 
-	const beschriftung: Record<typeof stufe, string> = {
-		ok: 'Verbindung zum Server steht',
-		instabil: 'Verbindung wackelt gerade -- wird automatisch weiterversucht',
-		gestoert: 'Keine Verbindung zum Server'
+	// Schlüssel statt fertiger Texte -- übersetzt wird erst beim Anzeigen,
+	// damit ein Sprachwechsel auch den gerade sichtbaren Punkt erreicht.
+	const beschriftung: Record<typeof stufe, TextSchluessel> = {
+		ok: 'verbindung.titel.ok',
+		instabil: 'verbindung.titel.instabil',
+		gestoert: 'verbindung.titel.gestoert'
 	};
 
-	const wort: Record<typeof stufe, string> = {
-		ok: 'Online',
-		instabil: 'Verbinde …',
-		gestoert: 'Offline'
+	const wort: Record<typeof stufe, TextSchluessel> = {
+		ok: 'verbindung.wort.ok',
+		instabil: 'verbindung.wort.instabil',
+		gestoert: 'verbindung.wort.gestoert'
+	};
+
+	const aria: Record<typeof stufe, TextSchluessel> = {
+		ok: 'verbindung.aria.ok',
+		instabil: 'verbindung.aria.instabil',
+		gestoert: 'verbindung.aria.gestoert'
 	};
 
 	// Im knappen Modus (siehe oben) bleibt es beim bisherigen Verhalten: nur
@@ -75,11 +85,11 @@
 	<span
 		class="status-notch {stufe}"
 		role="status"
-		aria-label="Verbindung zum Server: {stufe === 'ok' ? 'online' : stufe === 'instabil' ? 'instabil' : 'offline'}"
-		title={beschriftung[stufe]}
+		aria-label={t(aria[stufe])}
+		title={t(beschriftung[stufe])}
 	></span>
 	{#if zeigeWort}
-		<span class="notch-label {stufe}">{wort[stufe]}</span>
+		<span class="notch-label {stufe}">{t(wort[stufe])}</span>
 	{/if}
 </span>
 

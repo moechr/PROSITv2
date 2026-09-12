@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { broadcast, formatBroadcastTime } from '$lib/broadcast.svelte';
 	import BroadcastSheet from './BroadcastSheet.svelte';
 
@@ -51,7 +52,7 @@
 				<span class="text">{msg.message}</span>
 			</span>
 		</button>
-		<button class="dismiss" onclick={() => broadcast.dismissToast()} aria-label="Nachricht ausblenden">✕</button>
+		<button class="dismiss" onclick={() => broadcast.dismissToast()} aria-label={t('nachrichten.ausblenden')}>✕</button>
 	</div>
 {/if}
 

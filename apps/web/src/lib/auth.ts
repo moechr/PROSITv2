@@ -1,6 +1,7 @@
 import { apiBase } from './api';
 import { session } from './session.svelte';
 import type { Sprache } from './i18n/sprache';
+import { t } from './i18n/index.svelte';
 
 /**
  * Client-Seite der echten Anmeldung (Trial-Branch "experiment/token-auth",
@@ -11,19 +12,19 @@ import type { Sprache } from './i18n/sprache';
 
 export class PinRequiredError extends Error {
 	constructor() {
-		super('Für diese Person ist ein PIN hinterlegt.');
+		super(t('anmeldung.pinNoetig'));
 	}
 }
 
 export class InvalidPinError extends Error {
 	constructor() {
-		super('PIN stimmt nicht.');
+		super(t('anmeldung.pinFalsch'));
 	}
 }
 
 export class OfflineLoginError extends Error {
 	constructor() {
-		super('Ohne Verbindung und ohne zuvor auf diesem Gerät gespeicherte Anmeldung -- einmalig Netz nötig.');
+		super(t('anmeldung.offlineOhneToken'));
 	}
 }
 
@@ -62,10 +63,10 @@ export async function login(staffId: string, pin?: string): Promise<LoginResult>
 	if (res.status === 401) {
 		const body = await res.json().catch(() => null);
 		if (body?.error === 'pin_required') throw new PinRequiredError();
-		throw new Error(body?.message ?? 'Anmeldung fehlgeschlagen.');
+		throw new Error(body?.message ?? t('anmeldung.fehlgeschlagenPunkt'));
 	}
 	if (res.status === 403) throw new InvalidPinError();
-	if (!res.ok) throw new Error(`Anmeldung fehlgeschlagen (${res.status}).`);
+	if (!res.ok) throw new Error(t('anmeldung.fehlgeschlagenStatus', { status: res.status }));
 
 	return res.json();
 }

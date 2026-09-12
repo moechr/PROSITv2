@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { onMount } from 'svelte';
 	import { initWakeLock } from '$lib/wakeLock';
 	import AnsichtSperre from '$lib/components/AnsichtSperre.svelte';
@@ -28,6 +29,6 @@
 <!-- Kritischer Bereich: hier wird Geld angefasst (Migration 0031, hands-on
      gewünscht 2026-08-16: "Kritische bereiche bedürfen einer pin"). Die
      Sperre prüft erst die Berechtigung, dann -- falls hinterlegt -- den PIN. -->
-<AnsichtSperre view="kasse" titel="POS-Kasse">
+<AnsichtSperre view="kasse" titel={t('ansicht.kasse')}>
 	{@render children()}
 </AnsichtSperre>

@@ -19,6 +19,7 @@
 	import { fetchDeviceRole, type DeviceRole } from '$lib/deviceRole';
 	import { fetchProvisionProfile } from '$lib/provisioning';
 	import { SPRACHEN, SPRACHNAMEN, i18n, t, type Sprache } from '$lib/i18n/index.svelte';
+	import type { TextSchluessel } from '$lib/i18n/de';
 	import { session } from '$lib/session.svelte';
 	import { zugriff } from '$lib/zugriff.svelte';
 	import { cacheStaff, loadCachedStaff } from '$lib/staffCache';
@@ -65,11 +66,13 @@
 		admin: 'verwaltung'
 	};
 
-	const alleViews: { id: ViewOption; label: string }[] = [
-		{ id: 'bedienung', label: 'Bedienung' },
-		{ id: 'kasse', label: 'POS-Kasse' },
-		{ id: 'station', label: 'Ausgabestelle' },
-		{ id: 'verwaltung', label: 'Verwaltung' }
+	// Schlüssel statt fertiger Beschriftung: Die Liste entsteht einmal, die
+	// Sprache kann sich danach noch ändern (Umschalter oben).
+	const alleViews: { id: ViewOption; label: TextSchluessel }[] = [
+		{ id: 'bedienung', label: 'ansicht.bedienung' },
+		{ id: 'kasse', label: 'ansicht.kasse' },
+		{ id: 'station', label: 'ansicht.station' },
+		{ id: 'verwaltung', label: 'ansicht.verwaltung' }
 	];
 
 	/**
@@ -208,7 +211,7 @@
 		} catch (err) {
 			// Mit gespeicherter Liste ist das kein Fehler, sondern Normalbetrieb
 			// ohne Netz: die Namen stehen da, nur eben von vorhin.
-			if (staff.length === 0) loadError = friendlyError(err, 'Personal konnte nicht geladen werden');
+			if (staff.length === 0) loadError = friendlyError(err, t('anmeldung.personalFehler'));
 		} finally {
 			loading = false;
 		}
@@ -270,7 +273,7 @@
 						return;
 					}
 				} else {
-					loginError = friendlyError(err, 'Anmeldung fehlgeschlagen');
+					loginError = friendlyError(err, t('anmeldung.fehlgeschlagen'));
 					loggingIn = false;
 					return;
 				}
@@ -336,7 +339,7 @@
 		<img src="/icon-192.png" alt="" width="40" height="40" class="logo" />
 		<h1>PROSIT</h1>
 	</div>
-	<p class="subtitle">Bestellsystem für Vereinsfeste</p>
+	<p class="subtitle">{t('anmeldung.untertitel')}</p>
 
 	<!-- Ganz oben und in der jeweils eigenen Schreibweise ("English"): Wer
 	     kein Deutsch liest, muss den Umschalter finden, ohne irgendetwas auf
@@ -371,7 +374,7 @@
 	{/if}
 
 	<label class="field">
-		<span>Personal</span>
+		<span>{t('anmeldung.personal')}</span>
 		{#if loading}
 			<Loading />
 		{:else if staff.length > 0}
@@ -383,24 +386,24 @@
 			{#if ausSpeicher}
 				<!-- Ehrlich sagen, woher die Namen kommen: wer gerade erst
 				     angelegt wurde, steht noch nicht dabei. -->
-				<p class="hint">Ohne Verbindung -- zuletzt bekannte Liste.</p>
+				<p class="hint">{t('anmeldung.ohneVerbindungListe')}</p>
 			{/if}
 		{:else}
-			<input type="text" placeholder="Name eingeben" bind:value={manualName} />
-			<p class="hint">Noch kein Personal angelegt -- Name frei eingeben, oder in der Verwaltung → Personal fest anlegen.</p>
+			<input type="text" placeholder={t('anmeldung.namePlatzhalter')} bind:value={manualName} />
+			<p class="hint">{t('anmeldung.keinPersonal')}</p>
 		{/if}
 	</label>
 
 	<label class="field">
-		<span>Ansicht</span>
+		<span>{t('anmeldung.ansicht')}</span>
 		{#if views.length === 0}
 			<!-- Person ohne jede Berechtigung: ehrlich sagen, woran es liegt.
 			     Ein leeres Auswahlfeld sähe nach einem Fehler aus. -->
-			<p class="hint">Für diese Person ist keine Ansicht freigegeben — in der Verwaltung → Personal ändern.</p>
+			<p class="hint">{t('anmeldung.keineAnsicht')}</p>
 		{:else}
 			<select bind:value={view}>
 				{#each views as v (v.id)}
-					<option value={v.id}>{v.label}</option>
+					<option value={v.id}>{t(v.label)}</option>
 				{/each}
 			</select>
 		{/if}
@@ -411,8 +414,8 @@
 		     erst beim Öffnen einer kritischen Ansicht: Ein Token, das erst
 		     nachträglich volle Rechte bekommt, ergibt keinen Sinn. -->
 		<label class="field">
-			<span>PIN</span>
-			<input type="password" inputmode="numeric" autocomplete="off" placeholder="PIN eingeben" bind:value={pin} />
+			<span>{t('anmeldung.pin')}</span>
+			<input type="password" inputmode="numeric" autocomplete="off" placeholder={t('anmeldung.pinPlatzhalter')} bind:value={pin} />
 		</label>
 	{/if}
 
@@ -421,7 +424,7 @@
 	{/if}
 
 	<Button onclick={login} disabled={!canLogin || loggingIn}>
-		{loggingIn ? 'Wird angemeldet …' : 'Einloggen'}
+		{loggingIn ? t('anmeldung.wirdAngemeldet') : t('anmeldung.einloggen')}
 	</Button>
 
 	<!-- Klein am Fuß der Seite, dieselbe Kennung wie in den persönlichen
@@ -433,7 +436,7 @@
 	<p class="build">
 		{BUILD_KENNUNG}
 		<br />
-		<span class="build-label">Server:</span>
+		<span class="build-label">{t('anmeldung.server')}</span>
 		{serverAdresse}
 	</p>
 </div>

@@ -1,3 +1,4 @@
+import { t } from '$lib/i18n/index.svelte';
 /**
  * Was "ohne Verbindung" in der gerade geöffneten Ansicht konkret bedeutet
  * (hands-on gewünscht, 2026-08-13: "dem bediener ohne internet deutlich an
@@ -27,74 +28,58 @@ export interface OfflineErklaerung {
 	brauchtVerbindung: string[];
 }
 
-const BESTELLEN_LAEUFT = 'Bestellen: die Bestellung wird auf dem Gerät gespeichert und geht automatisch raus, sobald es wieder geht.';
-
 export function erklaerungFuer(pfad: string): OfflineErklaerung {
 	// Reihenfolge zählt: die spezielleren Pfade zuerst.
 	if (pfad.startsWith('/station')) {
 		return {
-			kurz: 'Die Liste zeigt den letzten bekannten Stand.',
-			laeuftWeiter: ['Ansehen, was zuletzt bekannt war -- die Liste bleibt stehen.'],
-			evtlVeraltet: [
-				'Neue Bestellungen fehlen, solange die Verbindung weg ist.',
-				'Stornierte oder geänderte Positionen können hier noch als offen stehen.'
-			],
-			brauchtVerbindung: [
-				'Fertig markieren und Bon drucken -- das läuft über den Server und wird gerade abgelehnt.'
-			]
+			kurz: t('offline.station.kurz'),
+			laeuftWeiter: [t('offline.station.laeuft')],
+			evtlVeraltet: [t('offline.station.alt1'), t('offline.station.alt2')],
+			brauchtVerbindung: [t('offline.station.braucht')]
 		};
 	}
 
 	if (pfad.startsWith('/kasse')) {
 		return {
-			kurz: 'Kassieren braucht die Verbindung.',
-			laeuftWeiter: ['Artikel zusammenstellen -- die Auswahl bleibt erhalten.'],
-			evtlVeraltet: ['Bestände und Preise sind der Stand vom letzten Abruf.'],
-			brauchtVerbindung: [
-				'Kassieren und Bon-Nummer vergeben. Ohne Verbindung entsteht kein Bon -- lieber warten, statt Ware ohne Beleg herauszugeben.'
-			]
+			kurz: t('offline.kasse.kurz'),
+			laeuftWeiter: [t('offline.kasse.laeuft')],
+			evtlVeraltet: [t('offline.kasse.alt')],
+			brauchtVerbindung: [t('offline.kasse.braucht')]
 		};
 	}
 
 	if (pfad.startsWith('/verwaltung')) {
 		return {
-			kurz: 'Angezeigte Zahlen sind der Stand vom letzten Abruf.',
-			laeuftWeiter: ['Ansehen und Nachschlagen.'],
-			evtlVeraltet: [
-				'Auswertung, Umsätze und Bestände: der Stand vom letzten erfolgreichen Abruf, nicht von jetzt.'
-			],
-			brauchtVerbindung: [
-				'Speichern. Änderungen gehen ohne Verbindung verloren -- erst wieder verbinden, dann eintragen.'
-			]
+			kurz: t('offline.verwaltung.kurz'),
+			laeuftWeiter: [t('offline.verwaltung.laeuft')],
+			evtlVeraltet: [t('offline.verwaltung.alt')],
+			brauchtVerbindung: [t('offline.verwaltung.braucht')]
 		};
 	}
 
 	if (pfad.startsWith('/my-orders')) {
 		return {
-			kurz: 'Der Status ist der letzte bekannte.',
-			laeuftWeiter: ['Ansehen, was von hier aus abgeschickt wurde.'],
-			evtlVeraltet: ['Ob etwas inzwischen fertig ist, kann hier gerade nicht ankommen.'],
+			kurz: t('offline.meine.kurz'),
+			laeuftWeiter: [t('offline.meine.laeuft')],
+			evtlVeraltet: [t('offline.meine.alt')],
 			brauchtVerbindung: []
 		};
 	}
 
 	if (pfad.startsWith('/tables/')) {
 		return {
-			kurz: 'Bestellen geht weiter, Zahlen können alt sein.',
-			laeuftWeiter: [BESTELLEN_LAEUFT, 'Warenkorb ändern, Sonderwünsche eintragen.'],
-			evtlVeraltet: [
-				'Der Status der Positionen (in Arbeit/fertig) und der offene Betrag.',
-				'Bestände: was hier noch verfügbar aussieht, kann anderswo schon weg sein.'
-			],
-			brauchtVerbindung: ['Bezahlen, Stornieren und Ändern bereits gesendeter Positionen.']
+			kurz: t('offline.bestellenGehtWeiter'),
+			laeuftWeiter: [t('offline.bestellenLaeuft'), t('offline.tisch.laeuft')],
+			evtlVeraltet: [t('offline.tisch.alt1'), t('offline.tisch.alt2')],
+			brauchtVerbindung: [t('offline.tisch.braucht')]
 		};
 	}
 
 	// Tischliste und alles Übrige.
 	return {
-		kurz: 'Bestellen geht weiter, Zahlen können alt sein.',
-		laeuftWeiter: [BESTELLEN_LAEUFT, 'Tische öffnen und Bestellungen aufnehmen.'],
-		evtlVeraltet: ['Offene Beträge und die Anzahl offener Positionen je Tisch.'],
-		brauchtVerbindung: ['Bezahlen.']
+		kurz: t('offline.bestellenGehtWeiter'),
+		laeuftWeiter: [t('offline.bestellenLaeuft'), t('offline.liste.laeuft')],
+		evtlVeraltet: [t('offline.liste.alt')],
+		brauchtVerbindung: [t('offline.liste.braucht')]
 	};
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	let {
 		label,
 		maxLength = 4,
@@ -91,9 +92,9 @@
 		{#if allowDecimal}
 			<button class="key" onclick={pressComma} disabled={value.includes(',')}>,</button>
 		{/if}
-		<button class="key backspace" onclick={backspace} aria-label="Löschen">&#9664;</button>
+		<button class="key backspace" onclick={backspace} aria-label={t('allgemein.loeschen')}>&#9664;</button>
 		<button class="key" onclick={() => press('0')}>0</button>
-		<button class="key confirm" onclick={confirm}>OK</button>
+		<button class="key confirm" onclick={confirm}>{t('allgemein.ok')}</button>
 	</div>
 </div>
 

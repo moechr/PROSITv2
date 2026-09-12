@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { broadcast } from '$lib/broadcast.svelte';
 	import ConnectionNotch from './ConnectionNotch.svelte';
 	import SettingsSheet from './SettingsSheet.svelte';
@@ -20,7 +21,7 @@
 </script>
 
 <div class="app-chrome">
-	<button class="menu-btn" onclick={() => (settingsOpen = true)} aria-label="Menü">
+	<button class="menu-btn" onclick={() => (settingsOpen = true)} aria-label={t('allgemein.menue')}>
 		<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			<path d="M4 6h16" />
 			<path d="M4 12h16" />

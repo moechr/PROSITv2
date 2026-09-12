@@ -5,6 +5,7 @@
 	import { persistStaffPreferences } from '$lib/auth';
 	import { scrollLock } from '$lib/scrollLock';
 	import { SPRACHEN, SPRACHNAMEN, i18n, t, type Sprache } from '$lib/i18n/index.svelte';
+	import type { TextSchluessel } from '$lib/i18n/de';
 	import {
 		session,
 		type FontScale,
@@ -63,11 +64,12 @@
 	 * `session.fontScale` wirkt sofort aufs ganze Sheet, ein Ziehen am Regler
 	 * zeigt live, wie es aussieht -- kein eigenes Vorschau-Element nötig.
 	 */
-	const fontScaleOptions: { value: FontScale; label: string }[] = [
-		{ value: 'klein', label: 'Klein' },
-		{ value: 'normal', label: 'Normal' },
-		{ value: 'gross', label: 'Groß' },
-		{ value: 'sehr-gross', label: 'Sehr groß' }
+	// Beschriftungen als Schlüssel -- übersetzt wird erst beim Anzeigen.
+	const fontScaleOptions: { value: FontScale; label: TextSchluessel }[] = [
+		{ value: 'klein', label: 'einstellungen.schrift.klein' },
+		{ value: 'normal', label: 'einstellungen.schrift.normal' },
+		{ value: 'gross', label: 'einstellungen.schrift.gross' },
+		{ value: 'sehr-gross', label: 'einstellungen.schrift.sehrGross' }
 	];
 	let fontScaleIndex = $derived(Math.max(0, fontScaleOptions.findIndex((o) => o.value === session.fontScale)));
 
@@ -75,10 +77,10 @@
 		fontScaleWaehlen(fontScaleOptions[index].value);
 	}
 
-	const themeOptions: { value: Theme; label: string }[] = [
-		{ value: 'system', label: 'System' },
-		{ value: 'light', label: 'Hell' },
-		{ value: 'dark', label: 'Dunkel' }
+	const themeOptions: { value: Theme; label: TextSchluessel }[] = [
+		{ value: 'system', label: 'einstellungen.theme.system' },
+		{ value: 'light', label: 'einstellungen.theme.hell' },
+		{ value: 'dark', label: 'einstellungen.theme.dunkel' }
 	];
 
 	/** Alle vier Felder auf einmal, siehe routes/auth.ts PATCH /staff/me/preferences und lib/auth.ts's persistStaffPreferences(). */
@@ -114,9 +116,9 @@
 	 * (reine Geschmacksfrage), deshalb ein einfacher Zwei-Wege-Umschalter statt
 	 * eines dreistufigen mit "Automatisch".
 	 */
-	const keyboardLayoutOptions: { value: KeyboardLayout; label: string }[] = [
-		{ value: 'alphabet', label: 'Alphabet' },
-		{ value: 'qwertz', label: 'Tastatur' }
+	const keyboardLayoutOptions: { value: KeyboardLayout; label: TextSchluessel }[] = [
+		{ value: 'alphabet', label: 'einstellungen.alphabet' },
+		{ value: 'qwertz', label: 'einstellungen.tastatur' }
 	];
 
 	function keyboardLayoutWaehlen(wert: KeyboardLayout) {
@@ -139,7 +141,7 @@
 
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet scroll-shadows">
-	<h2>Einstellungen</h2>
+	<h2>{t('einstellungen.titel')}</h2>
 
 	<!-- Ganz oben: Wer kein Deutsch liest, muss seine Sprache finden, ohne
 	     den Rest dieses Blatts verstehen zu müssen. Die Sprachnamen stehen
@@ -157,7 +159,7 @@
 	</div>
 
 	<div class="field">
-		<span>Schriftgröße</span>
+		<span>{t('einstellungen.schriftgroesse')}</span>
 		<input
 			type="range"
 			class="font-scale-slider"
@@ -166,57 +168,57 @@
 			step="1"
 			value={fontScaleIndex}
 			oninput={(e) => fontScaleIndexWaehlen(Number(e.currentTarget.value))}
-			aria-label="Schriftgröße"
-			aria-valuetext={fontScaleOptions[fontScaleIndex].label}
+			aria-label={t('einstellungen.schriftgroesse')}
+			aria-valuetext={t(fontScaleOptions[fontScaleIndex].label)}
 		/>
 		<div class="font-scale-ticks" aria-hidden="true">
 			{#each fontScaleOptions as option, i (option.value)}
-				<span class:active={i === fontScaleIndex}>{option.label}</span>
+				<span class:active={i === fontScaleIndex}>{t(option.label)}</span>
 			{/each}
 		</div>
 	</div>
 
 	<div class="field">
-		<span>Darstellung</span>
+		<span>{t('einstellungen.darstellung')}</span>
 		<div class="switch">
 			{#each themeOptions as option (option.value)}
 				<button class:active={theme.current === option.value} onclick={() => theme.set(option.value)}>
-					{option.label}
+					{t(option.label)}
 				</button>
 			{/each}
 		</div>
 	</div>
 
 	<div class="field">
-		<span>Bestätigung vor dem Kassieren</span>
+		<span>{t('einstellungen.bestaetigung')}</span>
 		<div class="switch">
 			<button class:active={session.confirmBeforePayment === null} onclick={() => confirmBeforePaymentWaehlen(null)}>
-				Automatisch ({catalog.eventSettings.confirmBeforePayment ? 'an' : 'aus'})
+				{t('einstellungen.automatisch', { wert: catalog.eventSettings.confirmBeforePayment ? t('allgemein.an') : t('allgemein.aus') })}
 			</button>
 			<button class:active={session.confirmBeforePayment === true} onclick={() => confirmBeforePaymentWaehlen(true)}>
-				Immer
+				{t('einstellungen.immer')}
 			</button>
 			<button class:active={session.confirmBeforePayment === false} onclick={() => confirmBeforePaymentWaehlen(false)}>
-				Nie
+				{t('einstellungen.nie')}
 			</button>
 		</div>
-		<p class="hint">Übersteuert nur für dich die Vorgabe aus der Verwaltung.</p>
+		<p class="hint">{t('einstellungen.uebersteuert')}</p>
 	</div>
 
 	<div class="field">
-		<span>Tischauswahl öffnet mit</span>
+		<span>{t('einstellungen.tischauswahl')}</span>
 		<div class="switch">
 			<button class:active={session.tableEntryMode === null} onclick={() => tableEntryModeWaehlen(null)}>
-				Automatisch ({catalog.eventSettings.tableEntryMode === 'nummer' ? 'Zahlenfeld' : 'Liste'})
+				{t('einstellungen.automatisch', { wert: catalog.eventSettings.tableEntryMode === 'nummer' ? t('einstellungen.zahlenfeld') : t('einstellungen.liste') })}
 			</button>
 			<button class:active={session.tableEntryMode === 'liste'} onclick={() => tableEntryModeWaehlen('liste')}>
-				Liste
+				{t('einstellungen.liste')}
 			</button>
 			<button class:active={session.tableEntryMode === 'nummer'} onclick={() => tableEntryModeWaehlen('nummer')}>
-				Zahlenfeld
+				{t('einstellungen.zahlenfeld')}
 			</button>
 		</div>
-		<p class="hint">Übersteuert nur für dich die Vorgabe aus der Verwaltung.</p>
+		<p class="hint">{t('einstellungen.uebersteuert')}</p>
 	</div>
 
 	<!-- Der schnelle Wechsel läuft über den Umschalter im Kopf der
@@ -225,19 +227,19 @@
 	     "Automatisch", den ein reiner Zwei-Zustand-Umschalter im Kopf nicht
 	     ausdrücken kann. -->
 	<div class="field">
-		<span>Produktauswahl öffnet mit</span>
+		<span>{t('einstellungen.produktauswahl')}</span>
 		<div class="switch">
 			<button class:active={session.productPickerMode === null} onclick={() => productPickerModeWaehlen(null)}>
-				Automatisch ({catalog.eventSettings.productPickerMode === 'suche' ? 'Suche' : 'Kacheln'})
+				{t('einstellungen.automatisch', { wert: catalog.eventSettings.productPickerMode === 'suche' ? t('einstellungen.suche') : t('einstellungen.kacheln') })}
 			</button>
 			<button class:active={session.productPickerMode === 'kacheln'} onclick={() => productPickerModeWaehlen('kacheln')}>
-				Kacheln
+				{t('einstellungen.kacheln')}
 			</button>
 			<button class:active={session.productPickerMode === 'suche'} onclick={() => productPickerModeWaehlen('suche')}>
-				Suche
+				{t('einstellungen.suche')}
 			</button>
 		</div>
-		<p class="hint">Übersteuert nur für dich die Vorgabe aus der Verwaltung.</p>
+		<p class="hint">{t('einstellungen.uebersteuert')}</p>
 	</div>
 
 	<!-- Zog aus der Schnellsuche selbst hierher (hands-on gewünscht,
@@ -245,11 +247,11 @@
 	     verlagern"). Kein "Automatisch"-Zustand nötig (anders als oben) --
 	     reine Geschmacksfrage ohne Vorgabe aus der Verwaltung. -->
 	<div class="field">
-		<span>Tastatur der Produktsuche</span>
+		<span>{t('einstellungen.suchtastatur')}</span>
 		<div class="switch">
 			{#each keyboardLayoutOptions as option (option.value)}
 				<button class:active={session.keyboardLayout === option.value} onclick={() => keyboardLayoutWaehlen(option.value)}>
-					{option.label}
+					{t(option.label)}
 				</button>
 			{/each}
 		</div>
@@ -260,15 +262,15 @@
 	     sich selbst aktuell (siehe appUpdate.ts); die Kennung bleibt sichtbar,
 	     weil man am Gerät ablesen können muss, welcher Stand läuft. -->
 	<div class="field">
-		<span>Stand dieser App</span>
+		<span>{t('einstellungen.stand')}</span>
 		<p class="build">{BUILD_KENNUNG}</p>
 		<p class="build server-line">
-			<span class="build-label">Server:</span>
+			<span class="build-label">{t('anmeldung.server')}</span>
 			{serverAdresse}
 		</p>
 	</div>
 
-	<button class="close" onclick={onClose}>Schließen</button>
+	<button class="close" onclick={onClose}>{t('allgemein.schliessen')}</button>
 </div>
 
 <style>

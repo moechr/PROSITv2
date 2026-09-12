@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { page } from '$app/stores';
 	import { catalog } from '$lib/catalog.svelte';
 	import { connectionStatus, STUCK_ORDER_WARNING_MS } from '$lib/connectionStatus.svelte';
@@ -59,14 +60,14 @@
 {#if severe}
 	<div class="banner severe" role="alert">
 		{#if stuckOrderMinutes !== null}
-			⚠ Eine Bestellung hängt seit {stuckOrderMinutes}&nbsp;Min. fest und ist noch nicht raus — Verbindung prüfen.
+			{t('verbindung.haengtSeit', { minuten: stuckOrderMinutes })}
 		{:else}
-			⚠ Verbindung seit {sseDownMinutes}&nbsp;Min. gestört — Verbindung prüfen.
+			{t('verbindung.gestoertSeit', { minuten: sseDownMinutes ?? 0 })}
 		{/if}
 	</div>
 {:else if subtle}
-	<div class="banner subtle" title="Verbindung gerade instabil, wird automatisch weiterversucht">
-		! Verbindung instabil — {erklaerung.kurz}
+	<div class="banner subtle" title={t('verbindung.instabilTitel')}>
+		{t('verbindung.instabilPraefix')} {erklaerung.kurz}
 	</div>
 {/if}
 
@@ -76,13 +77,13 @@
 		aria-expanded={detailsOffen}
 		onclick={() => (detailsOffen = !detailsOffen)}
 	>
-		{detailsOffen ? 'Erklärung ausblenden' : 'Was heißt das gerade?'}
+		{detailsOffen ? t('verbindung.erklaerungAusblenden') : t('verbindung.wasHeisstDas')}
 	</button>
 
 	{#if detailsOffen}
 		<div class="erklaerung">
 			{#if erklaerung.laeuftWeiter.length > 0}
-				<p class="rubrik weiter">Läuft weiter</p>
+				<p class="rubrik weiter">{t('verbindung.laeuftWeiter')}</p>
 				<ul>
 					{#each erklaerung.laeuftWeiter as satz (satz)}
 						<li>{satz}</li>
@@ -90,7 +91,7 @@
 				</ul>
 			{/if}
 			{#if erklaerung.evtlVeraltet.length > 0}
-				<p class="rubrik alt">Kann veraltet sein</p>
+				<p class="rubrik alt">{t('verbindung.kannVeraltetSein')}</p>
 				<ul>
 					{#each erklaerung.evtlVeraltet as satz (satz)}
 						<li>{satz}</li>
@@ -98,21 +99,21 @@
 				</ul>
 			{/if}
 			{#if erklaerung.brauchtVerbindung.length > 0}
-				<p class="rubrik wartet">Geht erst wieder mit Verbindung</p>
+				<p class="rubrik wartet">{t('verbindung.brauchtVerbindung')}</p>
 				<ul>
 					{#each erklaerung.brauchtVerbindung as satz (satz)}
 						<li>{satz}</li>
 					{/each}
 				</ul>
 			{/if}
-			<p class="schluss">Sobald die Verbindung wieder steht, holt sich die App den aktuellen Stand von selbst.</p>
+			<p class="schluss">{t('verbindung.schluss')}</p>
 		</div>
 	{/if}
 {/if}
 
 {#if catalog.stale}
-	<div class="banner subtle" title="Speisekarte/Sitzplan konnten beim Start nicht neu geladen werden, letzter bekannter Stand wird angezeigt">
-		! Speisekarte evtl. veraltet — wird automatisch aktualisiert
+	<div class="banner subtle" title={t('verbindung.speisekarteVeraltetTitel')}>
+		{t('verbindung.speisekarteVeraltet')}
 	</div>
 {/if}
 

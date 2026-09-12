@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { scrollLock } from '$lib/scrollLock';
 	import { session } from '$lib/session.svelte';
@@ -40,11 +41,11 @@
 		sending = true;
 		sendError = null;
 		try {
-			await broadcast.send(session.currentUser ?? 'Unbekannt', message);
+			await broadcast.send(session.currentUser ?? t('allgemein.unbekannt'), message);
 			text = '';
 			broadcast.markRead();
 		} catch (err) {
-			sendError = err instanceof Error ? err.message : 'Nachricht konnte nicht gesendet werden';
+			sendError = err instanceof Error ? err.message : t('nachrichten.sendenFehler');
 		} finally {
 			sending = false;
 		}
@@ -55,8 +56,8 @@
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet">
 	<header>
-		<h2>Nachrichten</h2>
-		<button class="close" onclick={onClose} aria-label="Nachrichten schließen">✕</button>
+		<h2>{t('nachrichten.titel')}</h2>
+		<button class="close" onclick={onClose} aria-label={t('nachrichten.schliessen')}>✕</button>
 	</header>
 
 	{#if broadcast.error}
@@ -65,7 +66,7 @@
 
 	<div class="messages" bind:this={listEl}>
 		{#if broadcast.messages.length === 0}
-			<p class="muted">Noch keine Nachrichten.</p>
+			<p class="muted">{t('nachrichten.keine')}</p>
 		{:else}
 			{#each broadcast.messages as msg (msg.id)}
 				<div class="message">
@@ -80,8 +81,8 @@
 	</div>
 
 	<form class="composer" onsubmit={(e) => (e.preventDefault(), send())}>
-		<input type="text" placeholder="Nachricht an alle…" bind:value={text} aria-label="Nachricht" maxlength="500" />
-		<button type="submit" disabled={sending || !text.trim()}>Senden</button>
+		<input type="text" placeholder={t('nachrichten.platzhalter')} bind:value={text} aria-label={t('nachrichten.feld')} maxlength="500" />
+		<button type="submit" disabled={sending || !text.trim()}>{t('nachrichten.senden')}</button>
 	</form>
 	{#if sendError}
 		<p class="error">{sendError}</p>

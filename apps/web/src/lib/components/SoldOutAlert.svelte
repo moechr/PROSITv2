@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import ErsatzSheet from './ErsatzSheet.svelte';
 	import type { Product } from '$lib/catalog.svelte';
 	import { bucheErsatz } from '$lib/ersatz';
@@ -61,7 +62,7 @@
 		hinweis =
 			ergebnis.grund === 'ausverkauft'
 				? `${ergebnis.produktName} ist ebenfalls ausverkauft — bitte etwas anderes wählen.`
-				: friendlyError(ergebnis.fehler, 'Ersatz konnte nicht gebucht werden');
+				: friendlyError(ergebnis.fehler, t('ausverkauft.ersatzFehler'));
 	}
 </script>
 
@@ -73,7 +74,7 @@
 {#if current && !ersatzFuer}
 	<div class="backdrop" use:scrollLock onclick={acknowledge} role="presentation"></div>
 	<div class="alert" role="alertdialog" aria-labelledby="sold-out-title">
-		<h2 id="sold-out-title">Leider ausverkauft</h2>
+		<h2 id="sold-out-title">{t('ausverkauft.titel')}</h2>
 		<p class="table">{current.tableLabel}</p>
 		<ul class="lines">
 			{#each soldOutLines as line (line.lineId)}
@@ -84,7 +85,7 @@
 						disabled={ersatzBusy}
 						onclick={() => ((ersatzFuer = { orderId: current!.id, line }), (hinweis = null))}
 					>
-						Ersatz wählen
+						{t('ausverkauft.ersatzWaehlen')}
 					</button>
 				</li>
 			{/each}
@@ -93,12 +94,12 @@
 			<p class="hinweis">{hinweis}</p>
 		{/if}
 		<div class="actions">
-			<button class="remove" onclick={remove}>Ersatzlos, erledigt</button>
+			<button class="remove" onclick={remove}>{t('ausverkauft.ersatzlos')}</button>
 			<!-- Nicht "OK": es ist nichts in Ordnung. Die Bestellung bleibt mit
 			     Warnung in "Meine Bestellungen" stehen, bis jemand entscheidet. -->
-			<button class="ack" onclick={acknowledge}>Später entscheiden</button>
+			<button class="ack" onclick={acknowledge}>{t('ausverkauft.spaeter')}</button>
 		</div>
-		<p class="footnote">Ungelöste Fälle stehen weiter unter „Bestellungen“.</p>
+		<p class="footnote">{t('ausverkauft.fussnote')}</p>
 	</div>
 {/if}
 

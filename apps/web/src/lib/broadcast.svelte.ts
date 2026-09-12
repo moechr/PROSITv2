@@ -1,3 +1,4 @@
+import { gebietsschema, t } from '$lib/i18n/index.svelte';
 import { browser } from '$app/environment';
 import { apiBase } from './api';
 import { fetchWithTimeout } from './fetchWithTimeout';
@@ -79,7 +80,7 @@ class Broadcast {
 			this.messages = incoming;
 			this.error = null;
 		} catch (err) {
-			this.error = friendlyError(err, 'Nachrichten konnten nicht geladen werden');
+			this.error = friendlyError(err, t('nachrichten.ladenFehler'));
 		}
 	}
 
@@ -89,7 +90,7 @@ class Broadcast {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ senderName, message })
 		});
-		if (!res.ok) throw new Error(`Nachricht konnte nicht gesendet werden (${res.status})`);
+		if (!res.ok) throw new Error(t('nachrichten.sendenFehlerStatus', { status: res.status }));
 		await this.load();
 	}
 
@@ -123,8 +124,8 @@ export const broadcast = new Broadcast();
  */
 export function formatBroadcastTime(ts: number): string {
 	const date = new Date(ts);
-	const time = date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+	const time = date.toLocaleTimeString(gebietsschema(), { hour: '2-digit', minute: '2-digit' });
 	if (date.toDateString() === new Date().toDateString()) return time;
-	const dateText = date.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+	const dateText = date.toLocaleDateString(gebietsschema(), { day: '2-digit', month: '2-digit' });
 	return `${dateText} ${time}`;
 }

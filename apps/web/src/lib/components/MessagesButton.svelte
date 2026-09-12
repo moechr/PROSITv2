@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { broadcast } from '$lib/broadcast.svelte';
 	import BroadcastSheet from './BroadcastSheet.svelte';
 
@@ -27,7 +28,7 @@
      sichtbar sind (dieser Button UNTER dem geöffneten Menü-Sheet) --
      `getByRole('button', {name:'Nachrichten'})` traf dann zwei Elemente
      gleichzeitig, echte a11y-Mehrdeutigkeit, kein reines Test-Problem. -->
-<button class="icon-toggle" onclick={() => (sheetOpen = true)} aria-label="Nachrichten anzeigen">
+<button class="icon-toggle" onclick={() => (sheetOpen = true)} aria-label={t('nachrichten.anzeigen')}>
 	<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 		<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
 	</svg>

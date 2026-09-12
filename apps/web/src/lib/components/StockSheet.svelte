@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { catalog, isLowStock, type Product } from '$lib/catalog.svelte';
 	import { scrollLock } from '$lib/scrollLock';
 
@@ -37,32 +38,31 @@
 </script>
 
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
-<section class="sheet" aria-label="Restmengen">
+<section class="sheet" aria-label={t('restmengen.titel')}>
 	<header>
-		<h2>Restmengen</h2>
+		<h2>{t('restmengen.titel')}</h2>
 		<p class="hint">
-			Nur Artikel mit Bestandsführung. Bei Gerichten ist die Zahl schon über die Zutaten gerechnet — sie sagt, wie viele
-			davon noch machbar sind.
+			{t('restmengen.hinweis')}
 		</p>
 	</header>
 
 	{#if tracked.length === 0}
-		<p class="empty">Für keinen Artikel wird ein Bestand geführt.</p>
+		<p class="empty">{t('restmengen.keine')}</p>
 	{:else}
 		<ul class="scroll-shadows">
 			{#each tracked as product (product.id)}
 				<li class:out={product.stock <= 0} class:low={isLowStock(product)}>
 					<span class="name">{product.name}</span>
-					<span class="count">{product.stock <= 0 ? 'aus' : product.stock}</span>
+					<span class="count">{product.stock <= 0 ? t('restmengen.aus') : product.stock}</span>
 				</li>
 			{/each}
 		</ul>
 		{#if ausverkauft > 0}
-			<p class="summary">{ausverkauft} {ausverkauft === 1 ? 'Artikel ist' : 'Artikel sind'} ausverkauft.</p>
+			<p class="summary">{t('restmengen.ausverkauft', { anzahl: ausverkauft })}</p>
 		{/if}
 	{/if}
 
-	<button class="close" onclick={onClose}>Schließen</button>
+	<button class="close" onclick={onClose}>{t('allgemein.schliessen')}</button>
 </section>
 
 <style>

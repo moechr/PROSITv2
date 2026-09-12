@@ -1,3 +1,5 @@
+import { t } from './i18n/index.svelte';
+
 /**
  * Browser-eigene fetch()-Netzwerkfehler haben uneinheitliche, technische
  * Texte (Safari: "Load failed", Chrome: "Failed to fetch", Firefox:
@@ -6,9 +8,9 @@
  * nicht gesetzt werden (500)") sind dagegen ein normaler Error und bleiben
  * unverändert, die sind schon verständlich.
  */
-export function friendlyError(err: unknown, fallback = 'Unbekannter Fehler'): string {
+export function friendlyError(err: unknown, fallback = t('fehler.unbekannt')): string {
 	if (err instanceof TypeError) {
-		return 'Keine Verbindung zum Server.';
+		return t('fehler.keineVerbindung');
 	}
 	if (err instanceof Error) {
 		return err.message;
