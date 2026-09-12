@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t, uhrzeit } from '$lib/i18n/index.svelte';
+	import type { TextSchluessel } from '$lib/i18n/de';
 	import { untrack } from 'svelte';
 	import { fade, slide } from 'svelte/transition';
 	import { flip } from 'svelte/animate';
@@ -372,10 +374,10 @@
 	 */
 	type SortMode = 'wait' | 'qty' | 'name';
 	let sortMode = $state<SortMode>('wait');
-	const SORT_MODES: { id: SortMode; label: string }[] = [
-		{ id: 'wait', label: 'Wartezeit' },
-		{ id: 'qty', label: 'Anzahl' },
-		{ id: 'name', label: 'Name' }
+	const SORT_MODES: { id: SortMode; label: TextSchluessel }[] = [
+		{ id: 'wait', label: 'uebersicht.wartezeit' },
+		{ id: 'qty', label: 'uebersicht.anzahl' },
+		{ id: 'name', label: 'uebersicht.name' }
 	];
 
 	/**
@@ -617,7 +619,7 @@
 		// ist genauso "auf einmal 15 Stück abschließen" wie 15 einzelne Zeilen.
 		if (
 			group.qty >= CONFIRM_PRINT_ALL_THRESHOLD &&
-			!confirm(`Wirklich ${group.qty}× "${group.name}" auf einmal drucken?`)
+			!confirm(t('uebersicht.wirklichDrucken', { anzahl: group.qty, name: group.name }))
 		) {
 			return;
 		}
@@ -652,11 +654,11 @@
 	 * wird, nicht nur ein statisches Bild.
 	 */
 	let clock = $derived(
-		new Date(now).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+		uhrzeit(now, true)
 	);
 
 	function formatTimeShort(ts: number) {
-		return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+		return uhrzeit(ts);
 	}
 
 	interface FinishedGroup {
@@ -785,19 +787,19 @@
 			     Platz, der sonst ungenutzt geblieben wäre. -->
 			<div class="kiosk-header-row">
 				<h2 class="big">
-					Insgesamt herzustellen
+					{t('uebersicht.insgesamt')}
 					{#if totalItems > 0}
 						<span class="total big">{totalItems}</span>
 					{/if}
 				</h2>
 				<div class="clock-block">
-					<p class="clock-hint">Aktuelle Uhrzeit</p>
+					<p class="clock-hint">{t('uebersicht.uhrzeit')}</p>
 					<p class="clock">{clock}</p>
 				</div>
 			</div>
 		{:else}
 			<h2>
-				Insgesamt herzustellen
+				{t('uebersicht.insgesamt')}
 				{#if totalItems > 0}
 					<span class="total">{totalItems}</span>
 				{/if}
@@ -806,13 +808,13 @@
 			     Buttons -- auf einem Touchscreen gibt es kein Hover, ein "title"
 			     wird dort nie gesehen (hands-on gemeldet, 2026-08-04). -->
 			<p class="hint">
-				<strong>1×</strong> schließt die älteste Einheit ab, <strong>alle</strong> die ganze Menge —
-				beides druckt zugleich den Bon und räumt die Position aus dieser Liste.
+				<strong>1×</strong> {t('uebersicht.hinweisEins')} <strong>{t('ausgabe.alle')}</strong>
+				{t('uebersicht.hinweisAlle')}
 			</p>
 			{#if summary.length > 1}
-				<div class="sort-switch" role="group" aria-label="Sortierung">
+				<div class="sort-switch" role="group" aria-label={t('uebersicht.sortierung')}>
 					{#each SORT_MODES as mode (mode.id)}
-						<button class:active={sortMode === mode.id} onclick={() => (sortMode = mode.id)}>{mode.label}</button>
+						<button class:active={sortMode === mode.id} onclick={() => (sortMode = mode.id)}>{t(mode.label)}</button>
 					{/each}
 				</div>
 			{/if}
@@ -825,13 +827,13 @@
 				<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="M12 19V5M5 12l7-7 7 7" />
 				</svg>
-				weitere Artikel oberhalb
+				{t('uebersicht.weitereArtikel')}
 			</button>
 		{/if}
 
 		<div class="kiosk-fit" bind:this={kioskFitEl}>
 		{#if summary.length === 0}
-			<p class="empty" class:big={!interactive}>Nichts offen.</p>
+			<p class="empty" class:big={!interactive}>{t('ausgabe.nichtsOffen')}</p>
 		{:else}
 			<div
 				class="rows"
@@ -909,13 +911,13 @@
 											     wird. -->
 											<span
 												class="direkt-share"
-												title="{group.direktverkaufQty} von {group.qty} sind Direktverkauf -- die Gäste warten vor Ort"
+												title={t('uebersicht.direktAnteilTitel', { anteil: group.direktverkaufQty, anzahl: group.qty })}
 											>
-												⚡ {group.direktverkaufQty}× Direktverkauf
+												{t('uebersicht.direktAnteil', { anzahl: group.direktverkaufQty })}
 											</span>
 										{/if}
 									</span>
-									<span class="wait variant-{waitVariant(groupWait)}">seit {formatWaitTime(groupWait)}</span>
+									<span class="wait variant-{waitVariant(groupWait)}">{t('uebersicht.seit', { dauer: formatWaitTime(groupWait) })}</span>
 									<span class="chevron-badge" class:open={expanded}>
 										<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 											<path d="m6 9 6 6 6-6" />
@@ -932,10 +934,10 @@
 										class:is-slow={pending.isSlow(group.key)}
 										disabled={pending.has(group.key)}
 										onclick={() => pending.run(group.key, () => printOldest(group))}
-										aria-label="Einen Bon drucken und abschließen"
+										aria-label={t('uebersicht.einBon')}
 										title={pending.isSlow(group.key)
-											? 'Wird gesendet – dauert länger als gewöhnlich'
-											: 'Einen Bon drucken und abschließen'}
+											? t('tischstatus.langsam')
+											: t('uebersicht.einBon')}
 									>
 										{@render actionIcon(group.key, 16)}
 										1×
@@ -956,13 +958,13 @@
 										tabindex={group.qty <= 1 ? -1 : 0}
 										aria-hidden={group.qty <= 1}
 										onclick={() => pending.run(group.key, () => printAll(group))}
-										aria-label="Alle Bons dieser Position drucken und abschließen"
+										aria-label={t('uebersicht.alleBons')}
 										title={pending.isSlow(group.key)
-											? 'Wird gesendet – dauert länger als gewöhnlich'
-											: 'Alle Bons dieser Position drucken und abschließen'}
+											? t('tischstatus.langsam')
+											: t('uebersicht.alleBons')}
 									>
 										{@render actionIcon(group.key, 16)}
-										alle
+										{t('ausgabe.alle')}
 									</button>
 								</div>
 							{:else}
@@ -977,7 +979,7 @@
 									     drauf, aber wartende Gäste sind gerade da die Information,
 									     die von Weitem sichtbar sein muss. -->
 									{#if group.direktverkaufQty > 0}
-										<span class="direkt-share">⚡ {group.direktverkaufQty}× Direktverkauf</span>
+										<span class="direkt-share">{t('uebersicht.direktAnteil', { anzahl: group.direktverkaufQty })}</span>
 									{/if}
 								</span>
 							{/if}
@@ -995,14 +997,14 @@
 						     die Anzeige wandert beim schnellen Abarbeiten also mit. -->
 						{#if interactive && next}
 							<p class="next-up">
-								<span class="next-label">als Nächstes</span>
+								<span class="next-label">{t('uebersicht.alsNaechstes')}</span>
 								{#if next.line.isDirektverkauf}
-									<span class="next-direkt" title="Direktverkauf -- Gast wartet vor Ort">⚡ Direktverkauf</span>
+									<span class="next-direkt" title={t('uebersicht.direktTitel')}>{t('uebersicht.direkt')}</span>
 								{/if}
 								<span class="next-table">{next.order.tableLabel}</span>
 								<span class="next-id">#{shortLineId(next.line.lineId)}</span>
 								{#if next.order.waiterName}<span class="next-waiter">· {next.order.waiterName}</span>{/if}
-								<span class="next-wait">· seit {formatWaitTime(minutesSince(next.line.orderedAt))}</span>
+								<span class="next-wait">· {t('uebersicht.seit', { dauer: formatWaitTime(minutesSince(next.line.orderedAt)) })}</span>
 								{#if next.line.note}<span class="next-note">{next.line.note}</span>{/if}
 							</p>
 						{/if}
@@ -1023,10 +1025,10 @@
 								class:is-slow={pending.isSlow(group.key)}
 								disabled={pending.has(group.key)}
 								onclick={() => pending.run(group.key, () => printOldest(group))}
-								aria-label="Eine Einheit abschließen"
+								aria-label={t('uebersicht.eineEinheit')}
 								title={pending.isSlow(group.key)
-									? 'Wird gesendet – dauert länger als gewöhnlich'
-									: 'Eine Einheit abschließen'}
+									? t('tischstatus.langsam')
+									: t('uebersicht.eineEinheit')}
 							>
 								{@render actionIcon(group.key, 20)}
 							</button>
@@ -1041,7 +1043,7 @@
 							     dann mitten im Text statt sauber daneben. Im normalen Fluss
 							     danach kann nichts mehr überlappen, unabhängig davon, wie viele
 							     Zeilen der Name braucht. -->
-							<span class="wait-line variant-{waitVariant(groupWait)}">seit {formatWaitTime(groupWait)}</span>
+							<span class="wait-line variant-{waitVariant(groupWait)}">{t('uebersicht.seit', { dauer: formatWaitTime(groupWait) })}</span>
 						{/if}
 						<!-- Direkt an der Produktgruppe statt nur im allgemeinen Banner
 						     (hands-on gemeldet, 2026-08-05, per HAR belegt) -- die konkrete
@@ -1058,7 +1060,7 @@
 										<span class="breakdown-table">{order.tableLabel}</span>
 										<span>
 											{line.qty}×
-											<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
+											<span class="line-id" title={t('tischstatus.kennung')}>#{shortLineId(line.lineId)}</span>
 											{#if order.waiterName}<span class="muted">· {order.waiterName}</span>{/if}
 										</span>
 										<span class="breakdown-wait variant-{waitVariant(lineWait)}">{formatWaitTime(lineWait)}</span>
@@ -1095,12 +1097,10 @@
 		     Fassung mit wenig Höhe zurückgeholt, siehe `{:else}` unten. -->
 		<div class="panel-footer">
 			<h2 class="finished-head" class:big={!interactive}>
-				Zuletzt fertig / storniert
+				{t('uebersicht.zuletztFertigStorniert')}
 				{#if finishedHistoryHours !== null}
 					<span class="history-hint">
-						— Verlauf der letzten {finishedHistoryHours} Stunden{finishedHistoryLimit !== null
-							? `, höchstens die neuesten ${finishedHistoryLimit}`
-							: ''}
+						{t('uebersicht.verlauf', { stunden: finishedHistoryHours, hoechstens: finishedHistoryLimit })}
 					</span>
 				{/if}
 			</h2>
@@ -1119,11 +1119,11 @@
 									<span>
 										<span class="finished-time">{formatTimeShort(line.finishedAt ?? line.orderedAt)}</span>
 										{line.qty}× {line.name}
-										<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
+										<span class="line-id" title={t('tischstatus.kennung')}>#{shortLineId(line.lineId)}</span>
 										{#if line.printStatus}
 											<span
 												class="print-status {line.printStatus}"
-												title={line.printStatus === 'printed' ? 'Bon gedruckt' : 'Bon in der Druck-Warteschlange'}
+												title={line.printStatus === 'printed' ? t('uebersicht.bonGedruckt') : t('uebersicht.bonWarteschlange')}
 											>
 												<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 													<path d="M6 9V2h12v7" />
@@ -1139,9 +1139,9 @@
 							{#if interactive && group.entries.length > COLLAPSED_BATCH_ROWS}
 								<button class="batch-row-expander" onclick={() => toggleBatchExpanded(group.key)}>
 									{#if batchExpanded}
-										einklappen
+										{t('uebersicht.einklappen')}
 									{:else}
-										… {group.entries.length - COLLAPSED_BATCH_ROWS} weitere in dieser Gruppe
+										{t('uebersicht.weitereInGruppe', { anzahl: group.entries.length - COLLAPSED_BATCH_ROWS })}
 									{/if}
 								</button>
 							{/if}
@@ -1155,13 +1155,13 @@
 								>
 									{#if pending.has(group.key)}
 										<Spinner size={14} />
-										{pending.isSlow(group.key) ? 'Dauert länger …' : 'Wird zurückgeholt …'}
+										{pending.isSlow(group.key) ? t('ausgabe.dauertLaenger') : t('uebersicht.wirdZurueckgeholt')}
 									{:else}
 										<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 											<path d="M9 14 4 9l5-5" />
 											<path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
 										</svg>
-										alle {group.entries.length} zurückholen
+										{t('uebersicht.alleZurueckholen', { anzahl: group.entries.length })}
 									{/if}
 								</button>
 							{/if}
@@ -1181,11 +1181,11 @@
 							<span>
 								<span class="finished-time">{formatTimeShort(line.finishedAt ?? line.cancelledAt ?? line.orderedAt)}</span>
 								{line.qty}× {line.name}
-								<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
+								<span class="line-id" title={t('tischstatus.kennung')}>#{shortLineId(line.lineId)}</span>
 								{#if line.printStatus}
 									<span
 										class="print-status {line.printStatus}"
-										title={line.printStatus === 'printed' ? 'Bon gedruckt' : 'Bon in der Druck-Warteschlange'}
+										title={line.printStatus === 'printed' ? t('uebersicht.bonGedruckt') : t('uebersicht.bonWarteschlange')}
 									>
 										<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 											<path d="M6 9V2h12v7" />
@@ -1197,7 +1197,7 @@
 								<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
 							</span>
 							{#if line.status === 'storniert'}
-								<span class="storno-marker">storniert</span>
+								<span class="storno-marker">{t('status.storniert')}</span>
 							{:else if interactive}
 								<button
 									class="undo"
@@ -1208,13 +1208,13 @@
 								>
 									{#if pending.has(line.lineId)}
 										<Spinner size={14} />
-										{pending.isSlow(line.lineId) ? 'Dauert länger …' : 'Wird zurückgeholt …'}
+										{pending.isSlow(line.lineId) ? t('ausgabe.dauertLaenger') : t('uebersicht.wirdZurueckgeholt')}
 									{:else}
 										<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 											<path d="M9 14 4 9l5-5" />
 											<path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
 										</svg>
-										zurückholen
+										{t('uebersicht.zurueckholen')}
 									{/if}
 								</button>
 							{/if}
@@ -1227,9 +1227,9 @@
 				{#if interactive && finishedGroups.length > COLLAPSED_FINISHED_GROUPS}
 					<button class="finished-expander" onclick={() => (finishedExpanded = !finishedExpanded)}>
 						{#if finishedExpanded}
-							einklappen
+							{t('uebersicht.einklappen')}
 						{:else}
-							… {finishedGroups.length - COLLAPSED_FINISHED_GROUPS} weitere anzeigen
+							{t('uebersicht.weitereAnzeigen', { anzahl: finishedGroups.length - COLLAPSED_FINISHED_GROUPS })}
 						{/if}
 					</button>
 				{/if}
@@ -1257,7 +1257,7 @@
 			     wie in der ausfuehrlichen Fassung, plus ein kleiner
 			     Zurueckholen-Button (nur bei nicht storniert). -->
 			<div class="kiosk-finished">
-				<h2 class="kiosk-finished-head">Zuletzt fertig</h2>
+				<h2 class="kiosk-finished-head">{t('uebersicht.zuletztFertig')}</h2>
 				<div class="kiosk-finished-strip">
 					{#each finished.slice(0, KIOSK_FINISHED_COUNT) as { order, line } (line.lineId)}
 						<span class="kiosk-finished-chip" class:cancelled={line.status === 'storniert'}>
@@ -1265,7 +1265,7 @@
 							{#if line.printStatus}
 								<span
 									class="print-status {line.printStatus}"
-									title={line.printStatus === 'printed' ? 'Bon gedruckt' : 'Bon in der Druck-Warteschlange'}
+									title={line.printStatus === 'printed' ? t('uebersicht.bonGedruckt') : t('uebersicht.bonWarteschlange')}
 								>
 									<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 										<path d="M6 9V2h12v7" />
@@ -1275,7 +1275,7 @@
 								</span>
 							{/if}
 							{#if line.status === 'storniert'}
-								<span class="storno-marker">storniert</span>
+								<span class="storno-marker">{t('status.storniert')}</span>
 							{:else}
 								<button
 									class="kiosk-finished-undo"
@@ -1283,8 +1283,8 @@
 									class:is-slow={pending.isSlow(line.lineId)}
 									disabled={pending.has(line.lineId)}
 									onclick={() => pending.run(line.lineId, () => onSetStatus?.(line.lineId, 'offen'))}
-									aria-label="Zurückholen"
-									title={pending.isSlow(line.lineId) ? 'Wird zurückgeholt – dauert länger als gewöhnlich' : 'Zurückholen'}
+									aria-label={t('uebersicht.zurueckholenAktion')}
+									title={pending.isSlow(line.lineId) ? t('uebersicht.zurueckholenLangsam') : t('uebersicht.zurueckholenAktion')}
 								>
 									{#if pending.has(line.lineId)}
 										<Spinner size={13} />

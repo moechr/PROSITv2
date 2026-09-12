@@ -1,3 +1,4 @@
+import { t } from '$lib/i18n/index.svelte';
 import { fetchWithTimeout } from './fetchWithTimeout';
 import type { OrderLine, SubmitResult } from './outbox/types';
 
@@ -124,9 +125,9 @@ export const submitOrder: SubmitOrderFn = async (orderId, lines, options = {}) =
 		// landete er als `fehlgeschlagen` und die Bestellung müsste nach dem
 		// Neuanmelden von Hand einzeln erneut angestoßen werden.
 		if (res.status === 401) {
-			throw new AuthRequiredError('Anmeldung abgelaufen -- bitte erneut anmelden.');
+			throw new AuthRequiredError(t('fehler.anmeldungAbgelaufen'));
 		}
-		const message = `Server hat die Bestellung abgelehnt (${res.status})`;
+		const message = t('fehler.bestellungAbgelehnt', { status: res.status });
 		if (res.status >= 400 && res.status < 500) throw new PermanentSubmitError(message);
 		throw new Error(message);
 	}

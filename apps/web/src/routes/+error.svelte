@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { page } from '$app/stores';
 	// Nicht auf das Root-Layout verlassen (das könnte selbst die Ursache des
 	// Fehlers sein) -- die Tokens direkt hier importieren, damit diese Seite
@@ -43,25 +44,24 @@
 </script>
 
 <svelte:head>
-	<title>PROSIT · {istNichtGefunden ? 'Nicht gefunden' : 'Fehler'}</title>
+	<title>PROSIT · {istNichtGefunden ? t('fehlerseite.nichtGefunden') : t('fehlerseite.fehler')}</title>
 </svelte:head>
 
 <div class="error-screen">
 	<p class="status">{status}</p>
 	{#if istNichtGefunden}
-		<h1>Seite nicht gefunden</h1>
-		<p class="hint">Diese Adresse gibt es nicht (mehr). Vielleicht ein alter Link oder ein Tippfehler.</p>
+		<h1>{t('fehlerseite.seiteNichtGefunden')}</h1>
+		<p class="hint">{t('fehlerseite.adresseGibtEsNicht')}</p>
 	{:else}
-		<h1>Etwas ist schiefgelaufen</h1>
+		<h1>{t('fehlerseite.schiefgelaufen')}</h1>
 		<p class="hint">
-			Meist reicht ein erneuter Versuch -- v. a. wenn gerade das WLAN geschwächelt hat, während die
-			Seite geladen wurde.
+			{t('fehlerseite.erneutVersuchen')}
 		</p>
 	{/if}
 
 	<div class="actions">
-		<button class="primary" onclick={neuLaden}>Erneut versuchen</button>
-		<button class="secondary" onclick={zurZurAnmeldung}>Zurück zur Anmeldung</button>
+		<button class="primary" onclick={neuLaden}>{t('allgemein.erneutVersuchen')}</button>
+		<button class="secondary" onclick={zurZurAnmeldung}>{t('sperre.zurueck')}</button>
 	</div>
 
 	{#if message}

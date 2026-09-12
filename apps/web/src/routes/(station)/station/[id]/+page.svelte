@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
+	import type { TextSchluessel } from '$lib/i18n/de';
 	import { get } from 'svelte/store';
 	import { page } from '$app/stores';
 	import { goto, replaceState } from '$app/navigation';
@@ -172,10 +174,10 @@
 		reprinting = true;
 		try {
 			const count = await reprintSince(printerStatus.id, printerStatus.reprintSince);
-			reprintNotice = count === 0 ? 'Es gab nichts nachzudrucken.' : `${count} Bon(s) erneut in die Warteschlange gestellt.`;
+			reprintNotice = count === 0 ? t('station.nichtsNachzudrucken') : t('station.nachgedruckt', { anzahl: count });
 			printerStatus = null;
 		} catch (err) {
-			reprintNotice = friendlyError(err, 'Nachdruck fehlgeschlagen');
+			reprintNotice = friendlyError(err, t('station.nachdruckFehler'));
 		} finally {
 			reprinting = false;
 		}
@@ -227,7 +229,7 @@
 			// würde ein Fetch-Fehler unsichtbar verpuffen, der Klick hätte
 			// scheinbar "nichts gemacht", ohne erkennbar zu machen, welche
 			// Position betroffen war.
-			reportLineError(err, lineId, 'Status konnte nicht gesetzt werden');
+			reportLineError(err, lineId, t('station.statusFehler'));
 		}
 	}
 
@@ -237,8 +239,8 @@
 		} catch (err) {
 			// Zusätzlich zum Banner (Batch als Ganzes gescheitert) die konkrete
 			// Zeile markieren, falls der Server sie benennen konnte.
-			loadError = friendlyError(err, 'Status konnte nicht gesetzt werden');
-			reportLineError(err, lineIds[0], 'Status konnte nicht gesetzt werden');
+			loadError = friendlyError(err, t('station.statusFehler'));
+			reportLineError(err, lineIds[0], t('station.statusFehler'));
 		}
 	}
 
@@ -264,8 +266,8 @@
 			await printLine(lineId, scope);
 			return true;
 		} catch (err) {
-			reportLineError(err, lineId, 'Drucken fehlgeschlagen');
-			if (!(err instanceof LineActionError)) loadError = friendlyError(err, 'Drucken fehlgeschlagen');
+			reportLineError(err, lineId, t('station.druckenFehler'));
+			if (!(err instanceof LineActionError)) loadError = friendlyError(err, t('station.druckenFehler'));
 			return false;
 		}
 	}
@@ -282,8 +284,8 @@
 			await reload();
 			return true;
 		} catch (err) {
-			reportLineError(err, lineId, 'Nachdruck fehlgeschlagen');
-			if (!(err instanceof LineActionError)) loadError = friendlyError(err, 'Nachdruck fehlgeschlagen');
+			reportLineError(err, lineId, t('station.nachdruckFehler'));
+			if (!(err instanceof LineActionError)) loadError = friendlyError(err, t('station.nachdruckFehler'));
 			return false;
 		}
 	}
@@ -293,8 +295,8 @@
 			await printLinesBatch(lineIds, scope);
 			return true;
 		} catch (err) {
-			loadError = friendlyError(err, 'Drucken fehlgeschlagen');
-			reportLineError(err, lineIds[0], 'Drucken fehlgeschlagen');
+			loadError = friendlyError(err, t('station.druckenFehler'));
+			reportLineError(err, lineIds[0], t('station.druckenFehler'));
 			return false;
 		}
 	}
@@ -409,9 +411,9 @@
 		return () => clearInterval(timer);
 	});
 
-	const modes: { id: ViewMode; label: string }[] = [
-		{ id: 'beide', label: 'Beides' },
-		{ id: 'gesamt', label: 'Gesamt' }
+	const modes: { id: ViewMode; label: TextSchluessel }[] = [
+		{ id: 'beide', label: 'station.beides' },
+		{ id: 'gesamt', label: 'station.gesamt' }
 	];
 
 	/**
@@ -437,7 +439,7 @@
 			<AppMenuButton />
 			{#if catalog.loaded && catalog.stations.length > 1}
 				<label class="station-switch">
-					<span class="sr-only">Ausgabestelle wechseln</span>
+					<span class="sr-only">{t('station.wechseln')}</span>
 					<select value={stationId} onchange={switchStation}>
 						{#each catalog.stations as s (s.id)}
 							<option value={s.id}>{s.name}</option>
@@ -445,20 +447,20 @@
 						<!-- Supervision (Ebene 11, hands-on gemeldet, 2026-08-08): alle
 						     Stationen kombiniert, direkt aus dem Umschalter erreichbar wie
 						     jede echte Station. -->
-						<option value={SUPERVISION_STATION_ID}>Alle Stationen (Supervision)</option>
+						<option value={SUPERVISION_STATION_ID}>{t('station.alleSupervision')}</option>
 					</select>
 					<svg class="chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<path d="m6 9 6 6 6-6" />
 					</svg>
 				</label>
 			{:else if supervision}
-				<h1>Alle Stationen <span class="supervision-tag">Supervision</span></h1>
+				<h1>{t('station.alleStationen')} <span class="supervision-tag">{t('station.supervision')}</span></h1>
 			{:else}
 				<h1>
 					{#if catalog.loaded}
 						{catalog.stationLabel(stationId)}
 					{:else}
-						<GridCubeSpinner /> Lädt…
+						<GridCubeSpinner /> {t('allgemein.laedt')}
 					{/if}
 				</h1>
 			{/if}
@@ -470,10 +472,10 @@
 		     ausführlich begründet), hier nur auf zwei kompakte statt volle
 		     Breite angewandt: `role="tablist"`/`role="tab"` bleiben, nur das
 		     `<span>` fürs Kissen ist neu. -->
-		<div class="modeswitch" role="tablist" aria-label="Ansicht">
+		<div class="modeswitch" role="tablist" aria-label={t('station.ansicht')}>
 			<span class="modeswitch-kissen" class:rechts={mode === 'gesamt'} aria-hidden="true"></span>
 			{#each modes as m (m.id)}
-				<button role="tab" aria-selected={mode === m.id} class:active={mode === m.id} onclick={() => setMode(m.id)}>{m.label}</button>
+				<button role="tab" aria-selected={mode === m.id} class:active={mode === m.id} onclick={() => setMode(m.id)}>{t(m.label)}</button>
 			{/each}
 		</div>
 	</header>
@@ -490,17 +492,17 @@
 	{#if printerStatus?.lastError}
 		<div class="printer-alarm">
 			<div class="printer-alarm-text">
-				<strong>Drucker „{printerStatus.name}“ meldet ein Problem.</strong>
+				<strong>{t('station.druckerProblem', { name: printerStatus.name })}</strong>
 				{printerStatus.lastError}
 				{#if printerStatus.affectedJobs > 0}
 					<span class="printer-alarm-count">
-						{printerStatus.affectedJobs} Bon(s) seitdem gelten als gedruckt — sie sind möglicherweise nie herausgekommen.
+						{t('station.alsGedruckt', { anzahl: printerStatus.affectedJobs })}
 					</span>
 				{/if}
 			</div>
 			{#if printerStatus.affectedJobs > 0}
 				<button class="reprint" disabled={reprinting} onclick={doReprint}>
-					{reprinting ? 'Wird eingereiht …' : `${printerStatus.affectedJobs} Bon(s) erneut drucken`}
+					{reprinting ? t('station.wirdEingereiht') : t('station.erneutDrucken', { anzahl: printerStatus.affectedJobs })}
 				</button>
 			{/if}
 		</div>
@@ -512,12 +514,11 @@
 	{#if ungedruckt.verfallen > 0 || ungedruckt.wartet > 0}
 		<p class="unprinted-banner" class:kritisch={ungedruckt.verfallen > 0}>
 			{#if ungedruckt.verfallen > 0}
-				<strong>{ungedruckt.verfallen} Bon(s) wurden nie gedruckt.</strong>
-				Sie waren zu lange unterwegs und kommen nicht mehr von allein — die Positionen gelten hier trotzdem als
-				abgearbeitet.
+				<strong>{t('station.nieGedruckt', { anzahl: ungedruckt.verfallen })}</strong>
+				{t('station.nieGedrucktErklaerung')}
 			{/if}
 			{#if ungedruckt.wartet > 0}
-				{ungedruckt.wartet} Bon(s) warten noch auf den Drucker.
+				{t('station.wartenAufDrucker', { anzahl: ungedruckt.wartet })}
 			{/if}
 		</p>
 	{/if}
@@ -527,14 +528,14 @@
 	{/if}
 
 	{#if mode === 'beide'}
-		<div class="spalten-umschalter" role="tablist" aria-label="Sichtbare Liste">
+		<div class="spalten-umschalter" role="tablist" aria-label={t('station.sichtbareListe')}>
 			<button
 				role="tab"
 				aria-selected={mobileSpalte === 'tische'}
 				class:active={mobileSpalte === 'tische'}
 				onclick={() => (mobileSpalte = 'tische')}
 			>
-				Nach Tisch
+				{t('station.nachTisch')}
 			</button>
 			<button
 				role="tab"
@@ -542,7 +543,7 @@
 				class:active={mobileSpalte === 'gesamt'}
 				onclick={() => (mobileSpalte = 'gesamt')}
 			>
-				Insgesamt
+				{t('station.insgesamt')}
 			</button>
 		</div>
 	{/if}

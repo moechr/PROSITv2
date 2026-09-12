@@ -3,6 +3,7 @@ import { session } from '../session.svelte';
 import { de } from './de';
 import { en } from './en';
 import { betrag, browserSprache, eingabeBetrag, gebietsschema, i18n, t, uhrzeit, wirksameSprache } from './index.svelte';
+import { formatWaitTime, statusLabel } from '../orderstate/orderStatus';
 
 afterEach(() => {
 	session.language = null;
@@ -86,5 +87,14 @@ describe('Formate', () => {
 		session.language = 'en';
 		expect(gebietsschema()).toBe('en-GB');
 		expect(uhrzeit(new Date(2026, 8, 12, 20, 5))).toBe('20:05');
+	});
+});
+
+describe('Texte aus Modulkonstanten', () => {
+	it('Statusnamen folgen einem Sprachwechsel, ohne neu gebaut zu werden', () => {
+		expect(statusLabel.offen).toBe('wartet auf Bearbeitung');
+		i18n.geraetWahl = 'en';
+		expect(statusLabel.offen).toBe('waiting to be prepared');
+		expect(formatWaitTime(42)).toBe('42 min');
 	});
 });

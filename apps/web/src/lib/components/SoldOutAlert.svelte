@@ -61,7 +61,7 @@
 		}
 		hinweis =
 			ergebnis.grund === 'ausverkauft'
-				? `${ergebnis.produktName} ist ebenfalls ausverkauft — bitte etwas anderes wählen.`
+				? t('tisch.ebenfallsAusverkauft', { name: ergebnis.produktName })
 				: friendlyError(ergebnis.fehler, t('ausverkauft.ersatzFehler'));
 	}
 </script>

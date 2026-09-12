@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { fade, slide } from 'svelte/transition';
 	import type { PrintScope, StationLine } from '$lib/orderstate/api';
 	import { formatWaitTime, shortLineId, waitMinutes, waitVariant, type ServerLine } from '$lib/orderstate/orderStatus';
@@ -321,7 +322,7 @@
 
 <div class="panel">
 	<div class="panel-header">
-		<h2>Offene Bestellungen</h2>
+		<h2>{t('ausgabe.offeneBestellungen')}</h2>
 	</div>
 
 	<div class="panel-body scroll-shadows" bind:this={scrollEl} onscroll={handleScroll}>
@@ -330,12 +331,12 @@
 				<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="M12 19V5M5 12l7-7 7 7" />
 				</svg>
-				weitere Tische oberhalb
+				{t('ausgabe.weitereTische')}
 			</button>
 		{/if}
 
 		{#if groups.length === 0}
-			<p class="empty">Nichts offen.</p>
+			<p class="empty">{t('ausgabe.nichtsOffen')}</p>
 		{:else}
 			{#each groups as group (group.tableId)}
 				{@const hasPrintable = group.lines.some((g) => !g.pendingPrintOnly && realLines.some((r) => r.key === g.key))}
@@ -352,7 +353,7 @@
 						     nicht erst beim genauen Hinsehen auf ein kleines Symbol. -->
 						<div class="direktverkauf-banner">
 							<span class="direktverkauf-bolt" aria-hidden="true">⚡</span>
-							Direktverkauf — Gast wartet vor Ort
+							{t('ausgabe.direktverkaufWartet')}
 						</div>
 					{/if}
 					<div class="lines">
@@ -384,7 +385,7 @@
 											     gemeldet, 2026-08-04) -- beides zusammen beantwortet "welche
 											     Position, von wem" auf einen Blick, auch etwas größer als
 											     vorher für bessere Lesbarkeit. -->
-											<span class="identity" title="Kennung dieser Position">
+											<span class="identity" title={t('tischstatus.kennung')}>
 												<span class="line-id">#{shortLineId(line.lineId)}</span>
 												{#if waiterName}<span class="waiter">· {waiterName}</span>{/if}
 											</span>
@@ -418,12 +419,12 @@
 											       alt): kommt NIE von selbst. Genau hier braucht es den
 											       Nachdruck, sonst wartet man vergeblich. -->
 											{#if printState === 'queued'}
-												<span class="pending-print" title="Der Druckauftrag liegt bereit und wird gedruckt, sobald der Drucker wieder erreichbar ist.">
+												<span class="pending-print" title={t('ausgabe.druckauftragBereit')}>
 													<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 														<circle cx="12" cy="12" r="9" />
 														<path d="M12 7v5l3 2" />
 													</svg>
-													wartet auf Drucker
+													{t('ausgabe.wartetAufDrucker')}
 												</span>
 											{:else if onReprint}
 												<button
@@ -432,22 +433,22 @@
 													disabled={pending.has(line.lineId)}
 													onclick={() => pending.run(line.lineId, () => onReprint!(line.lineId))}
 													title={printState === 'expired'
-														? 'Der Bon war zu alt zum Drucken und kommt nicht mehr von selbst — hier neu einreihen.'
-														: 'Für diese Position wurde nie ein Bon erzeugt — hier nachträglich drucken.'}
+														? t('ausgabe.bonZuAltTitel')
+														: t('ausgabe.nieBonTitel')}
 												>
 													{#if pending.has(line.lineId)}
 														<Spinner size={14} />
-														wird gesendet…
+														{t('ausgabe.wirdGesendetKurz')}
 													{:else}
 														<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 															<path d="M3 12a9 9 0 1 0 3-6.7" />
 															<path d="M3 4v5h5" />
 														</svg>
-														{printState === 'expired' ? 'Bon zu alt — neu drucken' : 'kein Bon — jetzt drucken'}
+														{printState === 'expired' ? t('ausgabe.bonZuAlt') : t('ausgabe.keinBon')}
 													{/if}
 												</button>
 											{:else}
-												<span class="pending-print">nicht gedruckt</span>
+												<span class="pending-print">{t('ausgabe.nichtGedruckt')}</span>
 											{/if}
 										{:else}
 											<button
@@ -458,14 +459,14 @@
 												onclick={() => pending.run(line.lineId, () => printOne(line.lineId))}
 												aria-label={pending.has(line.lineId)
 													? pending.isSlow(line.lineId)
-														? 'Wird gesendet – dauert länger als gewöhnlich'
-														: 'Wird gesendet …'
-													: 'Bon drucken und abschließen'}
+														? t('tischstatus.langsam')
+														: t('tisch.wirdGesendet')
+													: t('ausgabe.bonDrucken')}
 												title={pending.has(line.lineId)
 													? pending.isSlow(line.lineId)
-														? 'Wird gesendet – dauert länger als gewöhnlich'
-														: 'Wird gesendet …'
-													: 'Bon drucken und abschließen'}
+														? t('tischstatus.langsam')
+														: t('tisch.wirdGesendet')
+													: t('ausgabe.bonDrucken')}
 											>
 												<!-- Das Häkchen weicht dem Spinner, statt danebenzustehen: die
 												     Aktion ist noch nicht passiert, ein weiterhin sichtbares
@@ -505,7 +506,7 @@
 						-->
 						<button
 							class="print-all"
-							aria-label="Alle Bons für {group.tableLabel} drucken"
+							aria-label={t('ausgabe.alleBonsTisch', { tisch: group.tableLabel })}
 							class:is-pending={pending.has(`table:${group.tableId}`)}
 							class:is-slow={pending.isSlow(`table:${group.tableId}`)}
 							disabled={!hasPrintable || pending.has(`table:${group.tableId}`)}
@@ -513,12 +514,12 @@
 						>
 							{#if pending.has(`table:${group.tableId}`)}
 								<Spinner size={16} />
-								{pending.isSlow(`table:${group.tableId}`) ? 'Dauert länger …' : 'Wird gesendet …'}
+								{pending.isSlow(`table:${group.tableId}`) ? t('ausgabe.dauertLaenger') : t('tisch.wirdGesendet')}
 							{:else}
 								<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 									<path d="M20 6 9 17l-5-5" />
 								</svg>
-								alle
+								{t('ausgabe.alle')}
 							{/if}
 						</button>
 					</div>

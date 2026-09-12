@@ -1,3 +1,4 @@
+import { t } from '$lib/i18n/index.svelte';
 import { apiBase } from '../api';
 import { fetchWithTimeout } from '../fetchWithTimeout';
 import type { LineStatus, ServerLine, ServerOrder } from './orderStatus';
@@ -41,14 +42,14 @@ export interface StationLine {
 export async function fetchTableOrders(tableId: string): Promise<ServerOrder[]> {
 	// Der Uhrabgleich passiert in fetchWithTimeout für alle Aufrufe.
 	const res = await fetchWithTimeout(`${apiBase}/tables/${tableId}/orders`);
-	if (!res.ok) throw new Error(`Bestellstatus konnte nicht geladen werden (${res.status})`);
+	if (!res.ok) throw new Error(`${t('fehler.bestellstatusLaden')} (${res.status})`);
 	return res.json();
 }
 
 /** Server-gestützte Bestellhistorie einer Bedienung (Freitext-Name) — für "Meine Bestellungen", übersteht Reload/Geräte-/App-Wechsel. */
 export async function fetchWaiterOrders(waiterName: string): Promise<ServerOrder[]> {
 	const res = await fetchWithTimeout(`${apiBase}/waiters/${encodeURIComponent(waiterName)}/orders`);
-	if (!res.ok) throw new Error(`Bestellhistorie konnte nicht geladen werden (${res.status})`);
+	if (!res.ok) throw new Error(`${t('fehler.bestellhistorieLaden')} (${res.status})`);
 	return res.json();
 }
 
@@ -87,7 +88,7 @@ export async function fetchStationLines(stationId: string): Promise<StationLines
 			? `${apiBase}/stations/open-lines/all`
 			: `${apiBase}/stations/${stationId}/open-lines`;
 	const res = await fetchWithTimeout(url);
-	if (!res.ok) throw new Error(`Stationsdaten konnten nicht geladen werden (${res.status})`);
+	if (!res.ok) throw new Error(`${t('fehler.stationsdatenLaden')} (${res.status})`);
 	const finishedHistoryHours = parseIntHeader(res, 'X-Finished-History-Hours');
 	const finishedHistoryLimit = parseIntHeader(res, 'X-Finished-History-Limit');
 	const lines: StationLine[] = await res.json();
@@ -122,7 +123,7 @@ export async function setLineStatus(lineId: string, status: LineStatus): Promise
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ status })
 	});
-	if (!res.ok) await throwLineActionError(res, 'Status konnte nicht gesetzt werden');
+	if (!res.ok) await throwLineActionError(res, t('station.statusFehler'));
 }
 
 /**
@@ -139,7 +140,7 @@ export async function setLineStatusBatch(lineIds: string[], status: LineStatus):
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ lineIds, status })
 	});
-	if (!res.ok) await throwLineActionError(res, 'Status konnte nicht gesetzt werden');
+	if (!res.ok) await throwLineActionError(res, t('station.statusFehler'));
 }
 
 export type PrintScope = 'one' | 'all';
@@ -158,7 +159,7 @@ export async function printLine(lineId: string, scope: PrintScope): Promise<void
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ scope })
 	});
-	if (!res.ok) await throwLineActionError(res, 'Drucken fehlgeschlagen');
+	if (!res.ok) await throwLineActionError(res, t('station.druckenFehler'));
 }
 
 /**
@@ -172,7 +173,7 @@ export async function printLine(lineId: string, scope: PrintScope): Promise<void
  */
 export async function reprintLine(lineId: string): Promise<void> {
 	const res = await fetchWithTimeout(`${apiBase}/order-lines/${lineId}/reprint`, { method: 'POST' });
-	if (!res.ok) await throwLineActionError(res, 'Nachdruck fehlgeschlagen');
+	if (!res.ok) await throwLineActionError(res, t('station.nachdruckFehler'));
 }
 
 /**
@@ -189,7 +190,7 @@ export async function printLinesBatch(lineIds: string[], scope: PrintScope): Pro
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ lineIds, scope })
 	});
-	if (!res.ok) await throwLineActionError(res, 'Drucken fehlgeschlagen');
+	if (!res.ok) await throwLineActionError(res, t('station.druckenFehler'));
 }
 
 /**
@@ -198,7 +199,7 @@ export async function printLinesBatch(lineIds: string[], scope: PrintScope): Pro
  */
 export async function cancelLine(lineId: string): Promise<void> {
 	const res = await fetchWithTimeout(`${apiBase}/order-lines/${lineId}/cancel`, { method: 'POST' });
-	if (!res.ok) throw new Error(`Stornieren fehlgeschlagen (${res.status})`);
+	if (!res.ok) throw new Error(`${t('tisch.stornierenFehler')} (${res.status})`);
 }
 
 export interface LineEdit {
@@ -225,7 +226,7 @@ export async function editLine(lineId: string, edit: LineEdit): Promise<void> {
 	});
 	if (!res.ok) {
 		const body = await res.json().catch(() => null);
-		throw new Error(body?.message ?? `Bearbeiten fehlgeschlagen (${res.status})`);
+		throw new Error(body?.message ?? `${t('tisch.bearbeitenFehler')} (${res.status})`);
 	}
 }
 
@@ -248,7 +249,7 @@ export interface TableBill {
 /** Grundlage für den Zahldialog (Ebene 1) — Summe der aktuell offenen, unbezahlten Positionen eines Tisches. */
 export async function fetchTableBill(tableId: string): Promise<TableBill> {
 	const res = await fetchWithTimeout(`${apiBase}/tables/${tableId}/bill`);
-	if (!res.ok) throw new Error(`Rechnung konnte nicht geladen werden (${res.status})`);
+	if (!res.ok) throw new Error(`${t('fehler.rechnungLaden')} (${res.status})`);
 	return res.json();
 }
 
@@ -281,7 +282,7 @@ export async function payTable(
 	});
 	if (!res.ok) {
 		const body = await res.json().catch(() => null);
-		throw new Error(body?.message ?? `Bezahlen fehlgeschlagen (${res.status})`);
+		throw new Error(body?.message ?? `${t('fehler.bezahlen')} (${res.status})`);
 	}
 	return res.json();
 }
@@ -296,7 +297,7 @@ export interface TableOverview {
 /** Auf-einen-Blick-Übersicht für die Tischliste (Ebene 1) — für alle Tische auf einmal. */
 export async function fetchTableOverview(): Promise<Record<string, TableOverview>> {
 	const res = await fetchWithTimeout(`${apiBase}/tables/overview`);
-	if (!res.ok) throw new Error(`Tischübersicht konnte nicht geladen werden (${res.status})`);
+	if (!res.ok) throw new Error(`${t('fehler.tischuebersichtLaden')} (${res.status})`);
 	const body = await res.json();
 	return body.overview;
 }
@@ -341,7 +342,7 @@ export async function reprintSince(printInstanceId: string, since: number): Prom
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ since })
 	});
-	if (!res.ok) throw new Error(`Nachdruck fehlgeschlagen (${res.status})`);
+	if (!res.ok) throw new Error(`${t('station.nachdruckFehler')} (${res.status})`);
 	const data = (await res.json()) as { reprinted: number };
 	return data.reprinted;
 }
@@ -377,7 +378,7 @@ export async function appendOrderLines(
 	});
 	if (!res.ok) {
 		const body = await res.json().catch(() => null);
-		throw new Error(body?.message ?? `Ersatz konnte nicht gebucht werden (${res.status})`);
+		throw new Error(body?.message ?? `${t('ausverkauft.ersatzFehler')} (${res.status})`);
 	}
 	const data = (await res.json()) as { lines: { lineId: string; result: 'gebucht' | 'ausverkauft' }[] };
 	return data.lines;

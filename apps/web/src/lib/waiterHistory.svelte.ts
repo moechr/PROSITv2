@@ -1,3 +1,4 @@
+import { t } from '$lib/i18n/index.svelte';
 import { browser } from '$app/environment';
 import { friendlyError } from './friendlyError';
 import { fetchWaiterOrders, POLL_INTERVAL_MS } from './orderstate/api';
@@ -74,7 +75,7 @@ class WaiterHistory {
 			this.orders = await fetchWaiterOrders(waiter);
 			this.error = null;
 		} catch (err) {
-			this.error = friendlyError(err, 'Verlauf konnte nicht geladen werden');
+			this.error = friendlyError(err, t('fehler.verlaufLaden'));
 		}
 	}
 

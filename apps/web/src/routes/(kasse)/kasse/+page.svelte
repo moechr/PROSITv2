@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { betrag, eingabeBetrag, t } from '$lib/i18n/index.svelte';
 	import { onMount } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
@@ -155,7 +156,7 @@
 		return (cents / 100).toFixed(2);
 	}
 	function formatGivenDigits(digits: string): string {
-		return `${centsToAmountText(digits).replace('.', ',')} €`;
+		return eingabeBetrag(centsToAmountText(digits));
 	}
 	let givenAmount = $derived.by(() => {
 		const parsed = parseFloat(givenText.replace(',', '.'));
@@ -177,7 +178,7 @@
 			});
 			if (!ticketRes.ok) {
 				const body = (await ticketRes.json().catch(() => null)) as { message?: string } | null;
-				throw new Error(body?.message ?? `Bon konnte nicht angelegt werden (${ticketRes.status})`);
+				throw new Error(body?.message ?? `${t('kasse.bonFehler')} (${ticketRes.status})`);
 			}
 			const ticket = (await ticketRes.json()) as { tableId: string; ticketLabel: string };
 			ticketTableId = ticket.tableId;
@@ -201,7 +202,7 @@
 
 			if (soldOutIds.size === lines.length) {
 				bookedLines = [];
-				bookError = 'Alle gewählten Artikel sind gerade ausverkauft -- nichts zu kassieren.';
+				bookError = t('kasse.allesAusverkauft');
 			} else {
 				// NICHT die ursprünglich gesendeten Mengen für payTable
 				// wiederverwenden (real gefunden, 2026-08-09: "Ungültige Menge
@@ -220,7 +221,7 @@
 				bookedLines = bill.lines.map((l) => ({ lineId: l.lineId, qty: l.openQty }));
 			}
 		} catch (err) {
-			bookError = friendlyError(err, 'Bon konnte nicht angelegt werden');
+			bookError = friendlyError(err, t('kasse.bonFehler'));
 		} finally {
 			booking = false;
 			slowBooking.stop();
@@ -230,7 +231,7 @@
 	async function confirmPayment() {
 		if (bookedLines.length === 0) return;
 		if (catalog.eventSettings.confirmBeforePayment) {
-			if (!window.confirm(`${total.toFixed(2)} € jetzt kassieren?`)) return;
+			if (!window.confirm(t('kasse.jetztKassieren', { betrag: betrag(total) }))) return;
 		}
 		paying = true;
 		payError = '';
@@ -239,7 +240,7 @@
 			await payTable(ticketTableId, bookedLines, 0, session.currentUser);
 			step = 'done';
 		} catch (err) {
-			payError = friendlyError(err, 'Kassieren fehlgeschlagen');
+			payError = friendlyError(err, t('kasse.kassierenFehler'));
 		} finally {
 			paying = false;
 			slowPaying.stop();
@@ -273,7 +274,7 @@
 			bookedLines = fehlgeschlagen;
 			stornoLaufend = false;
 			if (fehlgeschlagen.length > 0) {
-				stornoFehler = `${fehlgeschlagen.length} Position${fehlgeschlagen.length === 1 ? '' : 'en'} konnte${fehlgeschlagen.length === 1 ? '' : 'n'} nicht storniert werden -- bitte erneut versuchen.`;
+				stornoFehler = t('kasse.stornoFehler', { anzahl: fehlgeschlagen.length });
 				return;
 			}
 		}
@@ -302,7 +303,7 @@
 		if (!offeneBuchung) return;
 		if (
 			!confirm(
-				`Noch nicht bezahlt: ${ticketLabel}. Beim Verlassen bleibt der Bon offen, bis er hier storniert oder bezahlt wird.\n\nOK = trotzdem verlassen, Abbrechen = hierbleiben.`
+				t('kasse.verlassen', { bon: ticketLabel })
 			)
 		) {
 			navigation.cancel();
@@ -319,7 +320,7 @@
 </script>
 
 <svelte:head>
-	<title>POS-Kasse · Direktverkauf</title>
+	<title>{t('kasse.seitentitel')}</title>
 </svelte:head>
 
 <div class="kasse-layout">
@@ -327,8 +328,8 @@
 		<header class="topbar">
 			<AppMenuButton />
 			<MessagesButton />
-			<button class="back" onclick={() => goto('/tables')} aria-label="Zurück">&#8617;</button>
-			<h1>POS-Kasse</h1>
+			<button class="back" onclick={() => goto('/tables')} aria-label={t('allgemein.zurueck')}>&#8617;</button>
+			<h1>{t('ansicht.kasse')}</h1>
 			<!-- Kompakter Umschalter statt der vorherigen breiten Kissen-Fläche
 			     (hands-on gemeldet, per Screenshot aus der Bedienung: "der
 			     Umschalter oben als toggle Button in den Header?" -- hier
@@ -341,7 +342,7 @@
 				class:active={produktModus === 'suche'}
 				onclick={() => produktModusSetzen(produktModus === 'suche' ? 'kacheln' : 'suche')}
 				aria-pressed={produktModus === 'suche'}
-				aria-label={produktModus === 'suche' ? 'Kategorie-Kacheln anzeigen' : 'Buchstaben-Suche anzeigen'}
+				aria-label={produktModus === 'suche' ? t('tisch.kachelnAnzeigen') : t('tisch.sucheAnzeigen')}
 			>
 				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<circle cx="11" cy="11" r="7" />
@@ -368,7 +369,11 @@
 								<button
 									class="product-tile"
 									disabled={!product.available}
-									aria-label={!product.available ? `${product.name} Aus` : isLowStock(product) ? `${product.name} nur noch ${product.stock}×` : product.name}
+									aria-label={!product.available
+										? `${product.name} ${t('produkt.aus')}`
+										: isLowStock(product)
+											? `${product.name} ${t('produkt.nurNoch', { anzahl: product.stock ?? 0 })}`
+											: product.name}
 									onclick={() => addToCart(product)}
 								>
 									{#if inCartQty > 0}
@@ -376,11 +381,11 @@
 									{/if}
 									<span class="title">{product.name}</span>
 									{#if !product.available}
-										<span class="subtitle">Aus</span>
+										<span class="subtitle">{t('produkt.aus')}</span>
 									{:else if isLowStock(product)}
-										<span class="subtitle low-stock">nur noch {product.stock}×</span>
+										<span class="subtitle low-stock">{t('produkt.nurNoch', { anzahl: product.stock ?? 0 })}</span>
 									{/if}
-									<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
+									<span class="price">{betrag(product.price)}</span>
 								</button>
 							{/each}
 						</div>
@@ -392,9 +397,9 @@
 
 	<aside class="ticket">
 		{#if step === 'idle'}
-			<h2>Bon</h2>
+			<h2>{t('kasse.bon')}</h2>
 			{#if cart.length === 0}
-				<p class="empty">Noch keine Artikel gewählt.</p>
+				<p class="empty">{t('kasse.keineArtikel')}</p>
 			{:else}
 				<div class="lines">
 					{#each cart as line (line.lineId)}
@@ -409,13 +414,13 @@
 								     beide träfen (Namenskollision, dieselbe Fallenklasse wie schon
 								     an anderer Stelle im Projekt real gefunden). Gleicher Name wie
 								     das identische Bearbeiten-Icon in tables/[id]/+page.svelte. -->
-								<button class="edit" onclick={() => (editingLineId = line.lineId)} aria-label="{line.name} bearbeiten">
+								<button class="edit" onclick={() => (editingLineId = line.lineId)} aria-label={t('tisch.zeileBearbeiten', { name: line.name })}>
 										<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 											<path d="M12 20h9" />
 											<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
 										</svg>
 									</button>
-									<button class="remove" onclick={() => removeCartLine(line.lineId)} aria-label="{line.name} entfernen">&times;</button>
+									<button class="remove" onclick={() => removeCartLine(line.lineId)} aria-label={t('tisch.zeileEntfernen', { name: line.name })}>&times;</button>
 								</div>
 							</div>
 							{#if line.note}
@@ -423,37 +428,37 @@
 							{/if}
 							<div class="bottom-row">
 								<div class="stepper">
-									<button class="step" onclick={() => stepLine(line, -1)} aria-label="{line.name}: weniger">&minus;</button>
+									<button class="step" onclick={() => stepLine(line, -1)} aria-label={t('kasse.weniger', { name: line.name })}>&minus;</button>
 									<span class="value">{line.qty}</span>
-									<button class="step" onclick={() => stepLine(line, 1)} aria-label="{line.name}: mehr">+</button>
+									<button class="step" onclick={() => stepLine(line, 1)} aria-label={t('kasse.mehr', { name: line.name })}>+</button>
 								</div>
-								<span class="line-total">{(line.qty * (line.priceOverride ?? line.basePrice)).toFixed(2)}&nbsp;€</span>
+								<span class="line-total">{betrag(line.qty * (line.priceOverride ?? line.basePrice))}</span>
 							</div>
 						</div>
 					{/each}
 				</div>
-				<p class="total">Summe: {total.toFixed(2).replace('.', ',')}&nbsp;€</p>
-				<button class="primary" onclick={startCheckout}>Kassieren ({count})</button>
+				<p class="total">{t('kasse.summe', { betrag: eingabeBetrag(total) })}</p>
+				<button class="primary" onclick={startCheckout}>{t('kasse.kassierenAnzahl', { anzahl: count })}</button>
 			{/if}
 		{:else if step === 'checkout'}
-			<h2>Kassieren</h2>
+			<h2>{t('kasse.kassieren')}</h2>
 			{#if booking}
 				<p class="hint pending-hint">
 					<Spinner size={15} />
-					{slowBooking.value ? 'Bon wird angelegt … dauert länger als gewöhnlich' : 'Bon wird angelegt…'}
+					{slowBooking.value ? t('kasse.bonWirdAngelegtLangsam') : t('kasse.bonWirdAngelegt')}
 				</p>
 			{:else if bookError}
 				<p class="error">{bookError}</p>
-				<button class="secondary" onclick={newSale}>Neuer Verkauf</button>
+				<button class="secondary" onclick={newSale}>{t('kasse.neuerVerkauf')}</button>
 			{:else}
-				<p class="ticket-hint">Bon <strong>{ticketLabel}</strong></p>
+				<p class="ticket-hint">{t('kasse.bon')} <strong>{ticketLabel}</strong></p>
 				{#if soldOutNames.length > 0}
-					<p class="error">Gerade ausverkauft, nicht im Bon: {soldOutNames.join(', ')}</p>
+					<p class="error">{t('kasse.ausverkauftNichtImBon', { namen: soldOutNames.join(', ') })}</p>
 				{/if}
-				<p class="total">Zu zahlen: {total.toFixed(2).replace('.', ',')}&nbsp;€</p>
+				<p class="total">{t('bezahlen.zuZahlen', { betrag: eingabeBetrag(total) })}</p>
 
 				{#if givenAmount !== null && givenAmount >= total}
-					<p class="change">Rückgeld: {change.toFixed(2).replace('.', ',')}&nbsp;€</p>
+					<p class="change">{t('bezahlen.rueckgeld', { betrag: eingabeBetrag(change) })}</p>
 				{/if}
 
 				{#if payError}
@@ -466,17 +471,17 @@
 				<button class="primary" onclick={confirmPayment} disabled={paying || stornoLaufend}>
 					{#if paying}
 						<Spinner size={15} />
-						{slowPaying.value ? 'Wird gebucht … dauert länger als gewöhnlich' : 'Wird gebucht…'}
+						{slowPaying.value ? t('bezahlen.wirdGebuchtLangsam') : t('kasse.wirdGebucht')}
 					{:else}
-						Als bezahlt markieren
+						{t('bezahlen.alsBezahltMarkieren')}
 					{/if}
 				</button>
 				<button class="secondary" onclick={newSale} disabled={paying || stornoLaufend}>
 					{#if stornoLaufend}
 						<Spinner size={15} />
-						Wird storniert…
+						{t('kasse.wirdStorniert')}
 					{:else}
-						Abbrechen
+						{t('allgemein.abbrechen')}
 					{/if}
 				</button>
 
@@ -491,7 +496,7 @@
 				     Zahldialog. -->
 				<BanknoteSuggestions {total} onSelect={(amount) => (givenText = amount.toFixed(2))} />
 				<NumericKeypad
-					label="Erhalten (optional)"
+					label={t('kasse.erhaltenOptional')}
 					maxLength={6}
 					allowDecimal
 					formatDisplay={formatGivenDigits}
@@ -500,9 +505,9 @@
 			{/if}
 		{:else}
 			<div class="done">
-				<h2>Bon Nr. {ticketLabel}</h2>
-				<p class="hint">Bezahlt -- an der Ausgabestelle abholen.</p>
-				<button class="primary" onclick={newSale}>Neuer Verkauf</button>
+				<h2>{t('kasse.bonNr', { bon: ticketLabel })}</h2>
+				<p class="hint">{t('kasse.bezahltAbholen')}</p>
+				<button class="primary" onclick={newSale}>{t('kasse.neuerVerkauf')}</button>
 			</div>
 		{/if}
 	</aside>

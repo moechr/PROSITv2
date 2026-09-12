@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import ListRow from '$lib/components/ListRow.svelte';
@@ -39,24 +40,24 @@
 
 <header class="topbar">
 	<AppMenuButton />
-	<h1>Ausgabestelle wählen</h1>
+	<h1>{t('ausgabe.waehlen')}</h1>
 </header>
 
 <div class="list">
 	{#if !catalog.loaded && catalog.error}
 		<p class="empty">
-			Die Ausgabestellen konnten nicht geladen werden — {catalog.error}
+			{t('ausgabe.ladenFehler', { fehler: catalog.error })}
 		</p>
 		<div class="ausweg">
-			<button onclick={() => catalog.init()}>Erneut versuchen</button>
-			<button onclick={() => goto('/')}>Zurück zur Anmeldung</button>
+			<button onclick={() => catalog.init()}>{t('allgemein.erneutVersuchen')}</button>
+			<button onclick={() => goto('/')}>{t('sperre.zurueck')}</button>
 		</div>
 	{:else if !catalog.loaded}
 		<!-- `inset` wie in der Tischliste: `.list` rückt nicht selbst ein,
 		     das macht jede Zeile für sich (siehe `.empty` unten). -->
 		<Loading inset />
 	{:else if catalog.stations.length === 0}
-		<p class="empty">Keine Ausgabestellen konfiguriert.</p>
+		<p class="empty">{t('ausgabe.keine')}</p>
 	{:else}
 		{#each catalog.stations as station (station.id)}
 			<ListRow title={station.name} onclick={() => goto(`/station/${station.id}`)} />

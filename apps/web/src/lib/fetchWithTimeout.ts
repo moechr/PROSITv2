@@ -1,3 +1,4 @@
+import { t } from '$lib/i18n/index.svelte';
 /**
  * `fetch()` mit hartem Timeout. Ohne das kann ein Request, dessen
  * Verbindung genau im falschen Moment hängen bleibt (statt sauber zu
@@ -25,7 +26,7 @@ import { clockSync } from './clockSync.svelte';
 
 export class TimeoutError extends Error {
 	constructor(timeoutMs: number) {
-		super(`Zeitüberschreitung (${Math.round(timeoutMs / 1000)}s) -- bitte Verbindung prüfen und erneut versuchen.`);
+		super(t('fehler.zeitueberschreitung', { sekunden: Math.round(timeoutMs / 1000) }));
 		this.name = 'TimeoutError';
 	}
 }

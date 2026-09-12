@@ -1,3 +1,7 @@
+<script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
+</script>
+
 <!--
 	Ersatzansicht für Verwaltungsseiten, die in der öffentlichen Vorführung
 	(`PUBLIC_DEMO=true`) nicht verfügbar sind -- Personal, Drucker, Geräte,
@@ -12,10 +16,9 @@
 	Datenabfrage sehen -- verwirrend statt erklärend.
 -->
 <div class="gesperrt">
-	<p class="titel">Nicht in der öffentlichen Vorführung verfügbar</p>
+	<p class="titel">{t('demo.titel')}</p>
 	<p class="text">
-		Dieser Bereich ist in dieser Vorführinstanz bewusst nicht erreichbar. Auf einem echten System steht er wie
-		gewohnt zur Verfügung.
+		{t('demo.text')}
 	</p>
 </div>
 
