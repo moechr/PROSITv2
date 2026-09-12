@@ -90,6 +90,18 @@ CHROMIUM="$(command -v chromium || command -v chromium-browser)"
 # der Browser beim ersten Start selbst der richtigen Ausgabestelle zu, ohne
 # dass jemand am Gerät etwas auswählt.
 ZIEL="\${WEB}/?geraet=\${HOSTNAME_LOWER}"
+# Sprache des Kiosks = Sprache des Systems (hands-on, 2026-09-12). Nachgemessen
+# auf den Festservern: System auf de_DE.UTF-8, der Kiosk-Chromium lief trotzdem
+# OHNE jede Spracheinstellung und meldete sich deshalb als en-US. Seit die App
+# zweisprachig ist und sich vor der Anmeldung nach der Browsersprache richtet,
+# hätte jedes Stationsdisplay die Anmeldung auf Englisch gezeigt. Nur zwei
+# Buchstaben als Sprache ("de"); ein C.UTF-8 oder Unbekanntes wird Deutsch.
+KIOSK_LANG="$(. /etc/default/locale 2>/dev/null; printf '%s' "\${LANG:-}")"
+KIOSK_SPRACHE="\${KIOSK_LANG%%_*}"
+case "\${KIOSK_SPRACHE}" in
+	[a-z][a-z]) : ;;
+	*) KIOSK_LANG="de_DE.UTF-8"; KIOSK_SPRACHE="de" ;;
+esac
 sagen "Kiosk einrichten: \${ZIEL}"
 
 cat >/etc/systemd/system/prosit-kiosk.service <<EOF
@@ -129,13 +141,14 @@ UtmpMode=user
 Environment=XDG_RUNTIME_DIR=/run/user/\$(id -u "\${KIOSK_USER}")
 # Leeres Zeiger-Thema, siehe Abschnitt "Mauszeiger aus" weiter unten.
 Environment=XCURSOR_THEME=prosit-leer
+Environment=LANG=\${KIOSK_LANG}
 # --no-first-run/--no-default-browser-check: Ohne die zeigt Chromium beim
 # allerersten Start seine Erstlauf-Begruessung ueber der App -- am Fest
 # stand auf beiden Stationsdisplays "In official builds this space will
 # show the terms of service", statt der Ausgabestelle (2026-09-06 am
 # Bildschirm gesehen). Auf einem Geraet ohne Tastatur, das niemand
 # wegklicken soll, ist jede Browser-eigene Einblendung ein Ausfall.
-ExecStart=/usr/bin/cage -- \${CHROMIUM} --kiosk --noerrdialogs --disable-infobars --no-first-run --no-default-browser-check --incognito=false --app=\${ZIEL}
+ExecStart=/usr/bin/cage -- \${CHROMIUM} --kiosk --noerrdialogs --disable-infobars --no-first-run --no-default-browser-check --lang=\${KIOSK_SPRACHE} --incognito=false --app=\${ZIEL}
 Restart=always
 RestartSec=5
 

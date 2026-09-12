@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -139,5 +139,47 @@ describe('buildSetupScript', () => {
 			expect(d.readUInt32LE(pos + 20)).toBe(1);
 			expect(d.readUInt32LE(pos + 36), 'Pixel muss durchsichtig sein').toBe(0);
 		}
+	});
+
+	it('gibt dem Kiosk die Sprache des Systems mit', () => {
+		// Nachgemessen auf den Festservern (2026-09-12): System auf
+		// de_DE.UTF-8, der Kiosk-Chromium lief trotzdem ohne jede
+		// Spracheinstellung und meldete sich als en-US. Seit die App sich vor
+		// der Anmeldung nach der Browsersprache richtet, hätte jedes
+		// Stationsdisplay die Anmeldung auf Englisch gezeigt.
+		expect(script).toContain('Environment=LANG=${KIOSK_LANG}');
+		expect(script).toContain('--lang=${KIOSK_SPRACHE}');
+	});
+
+	it('leitet die Kiosk-Sprache robust aus /etc/default/locale ab', () => {
+		const schnipsel = /^KIOSK_LANG=[\s\S]*?^esac$/m.exec(script)?.[0];
+		expect(schnipsel, 'Sprach-Abschnitt nicht gefunden').toBeTruthy();
+		const ordner = mkdtempSync(join(tmpdir(), 'prosit-locale-'));
+
+		const ermittle = (inhalt: string | null) => {
+			const datei = join(ordner, inhalt === null ? 'fehlt' : 'locale');
+			if (inhalt !== null) writeFileSync(datei, inhalt);
+			// Unter denselben Bedingungen wie das echte Skript: set -euo pipefail.
+			// Schrägstriche statt Backslashes: Unter Windows (Git Bash) läse Bash die
+			// Backslashes des Pfads als Escape-Zeichen, fände die Datei nicht und
+			// fiele still auf Deutsch zurück -- der Deutsch-Fall bestünde dann nur
+			// zufällig. Genau so beim ersten Lauf dieses Tests passiert.
+			const pfad = datei.split('\\').join('/');
+			const code = `set -euo pipefail\n${schnipsel!.replace('/etc/default/locale', pfad)}\necho "$KIOSK_LANG $KIOSK_SPRACHE"`;
+			return spawnSync('bash', ['-c', code], { encoding: 'utf-8' });
+		};
+
+		const probe = ermittle('LANG=de_DE.UTF-8\n');
+		// Ohne Bash auf diesem Rechner: überspringen, wie beim Syntaxtest oben.
+		if (probe.error && (probe.error as NodeJS.ErrnoException).code === 'ENOENT') return;
+
+		expect(probe.stdout.trim()).toBe('de_DE.UTF-8 de');
+		expect(ermittle('LANG=en_GB.UTF-8\n').stdout.trim()).toBe('en_GB.UTF-8 en');
+		// C.UTF-8 ist keine Sprache -- daraus darf kein "--lang=C.UTF-8" werden.
+		expect(ermittle('LANG=C.UTF-8\n').stdout.trim()).toBe('de_DE.UTF-8 de');
+		// Keine Datei: darf das Einrichten nicht abbrechen, sondern gilt als Deutsch.
+		const ohne = ermittle(null);
+		expect(ohne.status, ohne.stderr).toBe(0);
+		expect(ohne.stdout.trim()).toBe('de_DE.UTF-8 de');
 	});
 });
