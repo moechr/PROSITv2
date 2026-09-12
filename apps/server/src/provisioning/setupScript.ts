@@ -127,6 +127,8 @@ UtmpMode=user
 # cage bringt seinen eigenen Sitzungsbus mit; ohne XDG_RUNTIME_DIR startet
 # Wayland nicht.
 Environment=XDG_RUNTIME_DIR=/run/user/\$(id -u "\${KIOSK_USER}")
+# Leeres Zeiger-Thema, siehe Abschnitt "Mauszeiger aus" weiter unten.
+Environment=XCURSOR_THEME=prosit-leer
 # --no-first-run/--no-default-browser-check: Ohne die zeigt Chromium beim
 # allerersten Start seine Erstlauf-Begruessung ueber der App -- am Fest
 # stand auf beiden Stationsdisplays "In official builds this space will
@@ -145,6 +147,60 @@ EOF
 loginctl enable-linger "\${KIOSK_USER}" || true
 systemctl daemon-reload
 systemctl enable prosit-kiosk.service >/dev/null
+
+# ----------------------------------------------------------- Mauszeiger aus
+# Ein Stationsdisplay wird per Finger bedient; ein Pfeil, der unbewegt mitten
+# im Bild steht, stört nur (hands-on gemeldet, 2026-09-06). Den Zeiger über
+# der Seite blendet die App selbst aus (Kiosk-Modus, siehe
+# apps/web/src/lib/kiosk.svelte.ts) -- den, den cage vor der ersten Bewegung
+# SELBST zeichnet, erreicht sie nicht.
+#
+# Warum ein eigenes, leeres Thema und nicht XCURSOR_SIZE=1: Auf einem
+# schlanken Server ist oft gar kein Zeiger-Thema installiert (real so auf den
+# beiden Festservern). cage zeichnet dann den fest eingebauten Ersatz-Zeiger
+# von wlroots, und der lässt sich nicht verkleinern -- ein Versuch mit
+# XCURSOR_SIZE=1 änderte am Bildschirm schlicht nichts. Ein Thema, dessen
+# Zeiger ein einziges durchsichtiges Pixel ist, greift dagegen immer.
+sagen "Mauszeiger ausblenden"
+LEER=/usr/share/icons/prosit-leer
+mkdir -p "\${LEER}/cursors"
+# Xcursor-Format von Hand: Kopf, Inhaltsverzeichnis, je Nenngröße ein Bild aus
+# einem durchsichtigen Pixel. Kein xcursorgen nötig -- das bräuchte ein ganzes
+# X11-Werkzeugpaket auf einem Rechner, der kein X11 hat.
+python3 - "\${LEER}/cursors/leer" <<'PY'
+import struct, sys
+groessen = [16, 24, 32, 48, 64]
+bilder = [struct.pack('<9I', 36, 0xfffd0002, g, 1, 1, 1, 0, 0, 0) + struct.pack('<I', 0) for g in groessen]
+kopf = struct.pack('<4sIII', b'Xcur', 16, 0x10000, len(groessen))
+pos = 16 + 12 * len(groessen)
+verzeichnis = b""
+for g, bild in zip(groessen, bilder):
+    verzeichnis += struct.pack('<III', 0xfffd0002, g, pos)
+    pos += len(bild)
+open(sys.argv[1], 'wb').write(kopf + verzeichnis + b"".join(bilder))
+PY
+printf '[Icon Theme]\\nName=PROSIT leer\\nComment=Unsichtbarer Mauszeiger fuer Stationsdisplays\\n' >"\${LEER}/index.theme"
+for n in left_ptr default arrow top_left_arrow pointer hand1 hand2 text xterm watch wait progress \\
+	left_ptr_watch crosshair cross grab grabbing fleur move all-scroll not-allowed help question_arrow \\
+	col-resize row-resize n-resize s-resize e-resize w-resize ne-resize nw-resize se-resize sw-resize \\
+	ew-resize ns-resize nesw-resize nwse-resize sb_h_double_arrow sb_v_double_arrow context-menu copy \\
+	alias cell vertical-text zoom-in zoom-out; do
+	ln -sf leer "\${LEER}/cursors/\${n}"
+done
+# cage 0.1.5 fragt womöglich gar nicht nach XCURSOR_THEME, sondern nach dem
+# Thema "default". Das zeigt deshalb für den Kiosk-Benutzer auf dasselbe leere
+# Thema -- nur für ihn, nicht systemweit. Ein schon vorhandenes eigenes
+# default-Thema (etwa auf einem Desktop-System) bleibt unangetastet.
+KIOSK_HOME="$(getent passwd "\${KIOSK_USER}" | cut -d: -f6)"
+if [ -n "\${KIOSK_HOME}" ]; then
+	mkdir -p "\${KIOSK_HOME}/.icons"
+	if [ -e "\${KIOSK_HOME}/.icons/default" ] && [ ! -L "\${KIOSK_HOME}/.icons/default" ]; then
+		sagen "Hinweis: \${KIOSK_HOME}/.icons/default existiert schon -- belassen."
+	else
+		ln -sfn "\${LEER}" "\${KIOSK_HOME}/.icons/default"
+	fi
+	chown -h "\${KIOSK_USER}": "\${KIOSK_HOME}/.icons" "\${KIOSK_HOME}/.icons/default" 2>/dev/null || true
+fi
 
 # ------------------------------------------------------------ Bildschirm an
 # Ein Stationsdisplay, das nach zehn Minuten schwarz wird, ist im Zelt ein

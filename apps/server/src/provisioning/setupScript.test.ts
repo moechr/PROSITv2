@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildSetupScript } from './setupScript.js';
 
@@ -84,5 +87,57 @@ describe('buildSetupScript', () => {
 		// wegklicken soll, ist jede Browser-eigene Einblendung ein Ausfall.
 		expect(script).toContain('--no-first-run');
 		expect(script).toContain('--no-default-browser-check');
+	});
+
+	it('blendet den Mauszeiger des Compositors mit einem leeren Thema aus', () => {
+		// Hands-on gemeldet (2026-09-06): "bei den stationsdisplays ist der
+		// mauszeiger noch sichtbar". Den Zeiger über der Seite blendet die App
+		// selbst aus; den, den cage vor der ersten Bewegung zeichnet, nur ein
+		// Zeiger-Thema. XCURSOR_SIZE=1 half nachweislich nicht -- auf den
+		// Festservern ist gar kein Thema installiert, cage malt dann den fest
+		// eingebauten Ersatz-Zeiger.
+		expect(script).toContain('Environment=XCURSOR_THEME=prosit-leer');
+		expect(script).toContain('LEER=/usr/share/icons/prosit-leer');
+		expect(script).toContain('ln -sf leer "${LEER}/cursors/${n}"');
+		// Falls cage nach "default" statt nach XCURSOR_THEME fragt -- nur für
+		// den Kiosk-Benutzer, nicht systemweit.
+		expect(script).toContain('ln -sfn "${LEER}" "${KIOSK_HOME}/.icons/default"');
+		// Der wirkungslose Versuch von vorher darf nicht mehr gesetzt werden
+		// (erwaehnt wird er nur noch im Kommentar, als Begruendung).
+		expect(script).not.toMatch(/^Environment=XCURSOR_SIZE/m);
+	});
+
+	it('schreibt eine gültige, völlig durchsichtige Zeigerdatei', () => {
+		// Der Python-Teil schreibt das Xcursor-Format von Hand. Ist darin ein
+		// Byte falsch, verwirft der Compositor die Datei stillschweigend und
+		// zeichnet wieder seinen Ersatz-Pfeil -- am Bildschirm sähe das aus
+		// wie "hat nichts gebracht", ohne jeden Hinweis auf die Ursache.
+		const code = /<<'PY'\n([\s\S]*?)\nPY\n/.exec(script)?.[1];
+		expect(code, 'Python-Teil nicht gefunden').toBeTruthy();
+
+		const ziel = join(mkdtempSync(join(tmpdir(), 'prosit-zeiger-')), 'leer');
+		// Ein echtes Python 3 suchen: Unter Windows ist `python3` oft nur ein
+		// Platzhalter, der auf den Store verweist und mit Fehler endet, statt
+		// schlicht zu fehlen. Ohne Python überspringen statt scheitern, wie
+		// beim Bash-Test oben.
+		const python = ['python3', 'python'].find(
+			(befehl) => spawnSync(befehl, ['-c', 'import sys; print(sys.version_info[0])'], { encoding: 'utf-8' }).stdout?.trim() === '3'
+		);
+		if (!python) return;
+		const lauf = spawnSync(python, ['-', ziel], { input: code, encoding: 'utf-8' });
+		expect(lauf.status, lauf.stderr).toBe(0);
+
+		const d = readFileSync(ziel);
+		expect(d.subarray(0, 4).toString('latin1')).toBe('Xcur');
+		const eintraege = d.readUInt32LE(12);
+		expect(eintraege).toBeGreaterThan(0);
+		for (let i = 0; i < eintraege; i++) {
+			const pos = d.readUInt32LE(16 + 12 * i + 8);
+			expect(d.readUInt32LE(pos + 4), 'Bild-Typ').toBe(0xfffd0002);
+			// Jedes Bild: ein einziges Pixel, Alpha 0.
+			expect(d.readUInt32LE(pos + 16)).toBe(1);
+			expect(d.readUInt32LE(pos + 20)).toBe(1);
+			expect(d.readUInt32LE(pos + 36), 'Pixel muss durchsichtig sein').toBe(0);
+		}
 	});
 });
