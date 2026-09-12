@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t, uhrzeit } from '$lib/i18n/index.svelte';
 	import { onDestroy } from 'svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { clockSync } from '$lib/clockSync.svelte';
@@ -92,7 +93,7 @@
 			agents = await fetchPrintAgents();
 			agentError = null;
 		} catch (err) {
-			agentError = friendlyError(err, 'Druck-Agenten konnten nicht geladen werden');
+			agentError = friendlyError(err, t('drucker.agentenLadenFehler'));
 		}
 	}
 
@@ -101,17 +102,17 @@
 			pairing = await createPairingCode();
 			agentError = null;
 		} catch (err) {
-			agentError = friendlyError(err, 'Kopplungscode konnte nicht erzeugt werden');
+			agentError = friendlyError(err, t('drucker.kopplungscodeFehler'));
 		}
 	}
 
 	async function removeAgent(id: string) {
-		if (!confirm('Diesen Agenten wirklich entfernen? Er kann danach nichts mehr drucken, bis er neu gekoppelt wird.')) return;
+		if (!confirm(t('drucker.agentEntfernenFrage'))) return;
 		try {
 			await deletePrintAgent(id);
 			agents = agents.filter((a) => a.id !== id);
 		} catch (err) {
-			agentError = friendlyError(err, 'Agent konnte nicht entfernt werden');
+			agentError = friendlyError(err, t('drucker.agentEntfernenFehler'));
 		}
 	}
 
@@ -126,10 +127,10 @@
 	 */
 	function formatSince(timestamp: number): string {
 		const seconds = Math.max(0, Math.round((clockSync.now() - timestamp) / 1000));
-		if (seconds < 60) return 'gerade eben';
+		if (seconds < 60) return t('zeit.geradeEben');
 		const minutes = Math.round(seconds / 60);
-		if (minutes < 60) return `vor ${minutes} Min.`;
-		return `vor ${Math.round(minutes / 60)} Std.`;
+		if (minutes < 60) return t('zeit.vorMinuten', { minuten: minutes });
+		return t('zeit.vorStunden', { stunden: Math.round(minutes / 60) });
 	}
 
 	async function saveConfig(instance: PrintInstance, patch: Partial<PrintInstanceConfig>) {
@@ -149,7 +150,7 @@
 			await load();
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Drucker-Einstellungen konnten nicht gespeichert werden');
+			error = friendlyError(err, t('drucker.einstellungenFehler'));
 		} finally {
 			const cleared = new Set(configSaving);
 			cleared.delete(instance.id);
@@ -186,12 +187,12 @@
 		configSaving = next;
 		try {
 			await testPrint(instanceId);
-			testPrintNotice = { ...testPrintNotice, [instanceId]: { ok: true, text: 'Testdruck rausgeschickt.' } };
+			testPrintNotice = { ...testPrintNotice, [instanceId]: { ok: true, text: t('drucker.testdruckRaus') } };
 			await load();
 		} catch (err) {
 			testPrintNotice = {
 				...testPrintNotice,
-				[instanceId]: { ok: false, text: friendlyError(err, 'Testdruck fehlgeschlagen') }
+				[instanceId]: { ok: false, text: friendlyError(err, t('drucker.testdruckFehler')) }
 			};
 		} finally {
 			const cleared = new Set(configSaving);
@@ -212,7 +213,7 @@
 			queueJobs = await fetchNextPrintJobs(instanceId);
 			queueError = null;
 		} catch (err) {
-			queueError = friendlyError(err, 'Warteschlange konnte nicht geladen werden');
+			queueError = friendlyError(err, t('drucker.warteschlangeFehler'));
 		} finally {
 			queueLoading = false;
 		}
@@ -244,7 +245,7 @@
 			await ackPrintJob(jobId);
 			queueJobs = queueJobs.filter((j) => j.id !== jobId);
 		} catch (err) {
-			queueError = friendlyError(err, 'Druck-Job konnte nicht bestätigt werden');
+			queueError = friendlyError(err, t('drucker.jobBestaetigenFehler'));
 		} finally {
 			const cleared = new Set(ackingJobs);
 			cleared.delete(jobId);
@@ -258,7 +259,7 @@
 			instances = await fetchPrintInstances();
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Drucker konnten nicht geladen werden');
+			error = friendlyError(err, t('drucker.ladenFehler'));
 		} finally {
 			loading = false;
 		}
@@ -279,12 +280,12 @@
 			instances = [...instances, created].sort((a, b) => a.name.localeCompare(b.name, 'de'));
 			newInstanceName = '';
 		} catch (err) {
-			error = friendlyError(err, 'Drucker konnte nicht angelegt werden');
+			error = friendlyError(err, t('drucker.anlegenFehler'));
 		}
 	}
 
 	async function removeInstance(id: string) {
-		if (!confirm('Diesen Drucker wirklich entfernen? Zugeordnete Stationen verlieren dadurch ihre Zuordnung.')) return;
+		if (!confirm(t('drucker.entfernenFrage'))) return;
 		try {
 			await deletePrintInstance(id);
 			instances = instances.filter((i) => i.id !== id);
@@ -293,7 +294,7 @@
 			}
 			if (expandedQueue === id) toggleQueue(id);
 		} catch (err) {
-			error = friendlyError(err, 'Drucker konnte nicht gelöscht werden');
+			error = friendlyError(err, t('drucker.loeschenFehler'));
 		}
 	}
 
@@ -307,7 +308,7 @@
 			await assignStationPrinter(stationId, printInstanceId);
 			catalog.setStationPrintInstance(stationId, printInstanceId);
 		} catch (err) {
-			error = friendlyError(err, 'Zuordnung konnte nicht gespeichert werden');
+			error = friendlyError(err, t('drucker.zuordnungFehler'));
 		} finally {
 			const cleared = new Set(saving);
 			cleared.delete(stationId);
@@ -335,7 +336,7 @@
 		try {
 			posEvent = await fetchEvent();
 		} catch (err) {
-			posError = friendlyError(err, 'POS-Kasse-Einstellungen konnten nicht geladen werden');
+			posError = friendlyError(err, t('drucker.posLadenFehler'));
 		}
 	}
 	loadPosKasseSettings();
@@ -354,7 +355,7 @@
 			await saveEvent(rest);
 		} catch (err) {
 			posEvent = previous;
-			posError = friendlyError(err, 'POS-Kasse-Einstellungen konnten nicht gespeichert werden');
+			posError = friendlyError(err, t('drucker.posSpeichernFehler'));
 		} finally {
 			posSaving = false;
 		}
@@ -365,7 +366,7 @@
 </script>
 
 <svelte:head>
-	<title>Verwaltung · Drucker</title>
+	<title>{t('drucker.seitentitel')}</title>
 </svelte:head>
 
 {#if gesperrt}
@@ -373,10 +374,9 @@
 {:else}
 
 <section>
-	<h2>Drucker</h2>
+	<h2>{t('drucker.titel')}</h2>
 	<p class="hint">
-		Ein Drucker (unten "Instanz" genannt) kann von mehreren Ausgabestellen gemeinsam genutzt werden -- weist einfach
-		mehreren Stationen denselben Drucker zu.
+		{t('drucker.hinweis')}
 	</p>
 
 	{#if error}
@@ -393,29 +393,29 @@
 						<span>{instance.name}</span>
 						<div class="instance-actions">
 							<button class="queue-toggle" onclick={() => toggleQueue(instance.id)}>
-								{expandedQueue === instance.id ? 'Warteschlange ausblenden' : 'Warteschlange anzeigen'}
+								{expandedQueue === instance.id ? t('drucker.warteschlangeAusblenden') : t('drucker.warteschlangeAnzeigen')}
 							</button>
-							<button class="remove" onclick={() => removeInstance(instance.id)} aria-label="Drucker entfernen">✕</button>
+							<button class="remove" onclick={() => removeInstance(instance.id)} aria-label={t('drucker.entfernen')}>✕</button>
 						</div>
 					</div>
 
 					<div class="transport">
 						<label class="transport-field">
-							<span>Anbindung</span>
+							<span>{t('drucker.anbindung')}</span>
 							<select
 								value={instance.transport}
 								disabled={configSaving.has(instance.id)}
 								onchange={(e) => changeTransport(instance, (e.target as HTMLSelectElement).value as PrintTransport)}
 							>
-								<option value="manual">Nur Warteschlange (hier bestätigen)</option>
-								<option value="network">Netzwerkdrucker (Server druckt direkt)</option>
-								<option value="agent">Lokaler Druck-Agent (USB)</option>
+								<option value="manual">{t('drucker.nurWarteschlange')}</option>
+								<option value="network">{t('drucker.netzwerk')}</option>
+								<option value="agent">{t('drucker.agentUsb')}</option>
 							</select>
 						</label>
 
 						{#if instance.transport === 'network'}
 							<label class="transport-field host">
-								<span>Adresse</span>
+								<span>{t('drucker.adresse')}</span>
 								<input
 									type="text"
 									placeholder="192.168.1.50"
@@ -425,7 +425,7 @@
 								/>
 							</label>
 							<label class="transport-field port">
-								<span>Port</span>
+								<span>{t('drucker.port')}</span>
 								<input
 									type="number"
 									value={instance.port ?? DEFAULT_PRINTER_PORT}
@@ -438,7 +438,7 @@
 								disabled={configSaving.has(instance.id) || !instance.host}
 								onclick={() => runTestPrint(instance.id)}
 							>
-								Testdruck
+								{t('drucker.testdruck')}
 							</button>
 						{/if}
 					</div>
@@ -450,31 +450,31 @@
 						     Testdruck ist der Beweis, dass sie hier stimmt -- und
 						     genau er räumt diesen Hinweis weg. -->
 						<p class="adresse-ungeprueft">
-							Adresse noch nicht bestätigt — mit <strong>Testdruck</strong> prüfen, ob sie an diesem Ort
-							stimmt.
+							{t('drucker.adresseUngeprueft')} <strong>{t('drucker.testdruck')}</strong>
+							{t('drucker.adresseUngeprueftRest')}
 						</p>
 					{/if}
 
 					<p class="printer-status">
 						{#if instance.transport === 'agent'}
-							<span class="status-label">Wartet auf einen lokalen Agenten.</span>
+							<span class="status-label">{t('drucker.wartetAufAgent')}</span>
 						{/if}
 						{#if instance.lastError}
-							<span class="status-error">Letzter Fehler: {instance.lastError}</span>
+							<span class="status-error">{t('drucker.letzterFehler', { fehler: instance.lastError })}</span>
 						{:else if instance.lastSeenAt}
-							<span class="status-ok">Zuletzt aktiv: {formatSince(instance.lastSeenAt)}</span>
+							<span class="status-ok">{t('drucker.zuletztAktiv', { seit: formatSince(instance.lastSeenAt) })}</span>
 						{:else if instance.transport !== 'manual'}
-							<span class="status-label">Noch kein Lebenszeichen.</span>
+							<span class="status-label">{t('drucker.keinLebenszeichen')}</span>
 						{/if}
 						{#if instance.pendingJobs > 0}
-							<span class="status-pending">{instance.pendingJobs} wartend</span>
+							<span class="status-pending">{t('drucker.wartend', { anzahl: instance.pendingJobs })}</span>
 						{/if}
 						{#if instance.expiredJobs > 0}
 							<!-- Sichtbar machen, was NICHT gedruckt wurde: stillschweigend
 							     verworfene Bons wären schlimmer als gar kein Schutz. Der
 							     Nachdruck an der Station holt sie bei Bedarf zurück. -->
-							<span class="status-expired" title="Zu alt zum Drucken (älter als 30 Minuten) — nicht gedruckt, aber nicht verloren. Über „Nachdruck“ an der Ausgabestelle wieder einreihbar.">
-								{instance.expiredJobs} zu alt, nicht gedruckt
+							<span class="status-expired" title={t('drucker.zuAltTitel')}>
+								{t('drucker.zuAlt', { anzahl: instance.expiredJobs })}
 							</span>
 						{/if}
 						{#if testPrintNotice[instance.id]}
@@ -491,7 +491,7 @@
 							{#if queueLoading}
 								<Loading />
 							{:else if queueJobs.length === 0}
-								<p class="muted">Nichts in der Warteschlange.</p>
+								<p class="muted">{t('drucker.nichtsInWarteschlange')}</p>
 							{:else}
 								<ul class="job-list">
 									{#each queueJobs as job (job.id)}
@@ -502,21 +502,20 @@
 												disabled={ackingJobs.has(job.id)}
 												onclick={() => ackJob(job.id)}
 											>
-												als gedruckt bestätigen
+												{t('drucker.alsGedrucktBestaetigen')}
 											</button>
 										</li>
 									{/each}
 								</ul>
 							{/if}
 							<p class="hint queue-hint">
-								Aktualisiert sich automatisch alle paar Sekunden.
+								{t('drucker.aktualisiertSich')}
 								{#if instance.transport === 'network'}
-									Bei einem Netzwerkdrucker arbeitet der Server die Warteschlange selbst ab -- was hier steht, ist noch
-									nicht gedruckt (z. B. weil der Drucker aus ist). "Bestätigen" verwirft den Job von Hand.
+									{t('drucker.hinweisNetzwerk')}
 								{:else if instance.transport === 'agent'}
-									Diese Jobs holt der lokale Druck-Agent ab.
+									{t('drucker.hinweisAgent')}
 								{:else}
-									Bei dieser Anbindung ist "bestätigen" der einzige Weg, einen Job aus der Warteschlange zu entfernen.
+									{t('drucker.hinweisManuell')}
 								{/if}
 							</p>
 						</div>
@@ -524,13 +523,13 @@
 				</li>
 			{/each}
 			{#if instances.length === 0}
-				<li class="muted">Noch kein Drucker angelegt.</li>
+				<li class="muted">{t('drucker.nochKeiner')}</li>
 			{/if}
 		</ul>
 
 		<form class="add-instance" onsubmit={(e) => (e.preventDefault(), addInstance())}>
-			<input type="text" placeholder="Name, z. B. „Theke-Drucker“" bind:value={newInstanceName} />
-			<button type="submit">Hinzufügen</button>
+			<input type="text" placeholder={t('drucker.namePlatzhalter')} bind:value={newInstanceName} />
+			<button type="submit">{t('verwaltung.hinzufuegen')}</button>
 		</form>
 	{/if}
 </section>
@@ -540,11 +539,9 @@
      ohne Aufgabe. -->
 {#if instances.some((i) => i.transport === 'agent') || agents.length > 0}
 	<section>
-		<h2>Druck-Agenten</h2>
+		<h2>{t('drucker.agenten')}</h2>
 		<p class="hint">
-			Für Drucker mit der Anbindung „Lokaler Druck-Agent“: ein kleines Programm auf dem Rechner, an dem der Drucker hängt
-			(Windows oder Linux). Es holt die Bons ab und gibt sie an das Drucksystem weiter — ein Agent kann dabei mehrere
-			Drucker gleichzeitig bedienen.
+			{t('drucker.agentenHinweis')}
 		</p>
 
 		{#if agentError}
@@ -556,36 +553,35 @@
 				<li class="agent-item">
 					<span class="agent-name">{agent.name}</span>
 					{#if agent.lastSeenAt}
-						<span class="status-ok">aktiv · zuletzt {formatSince(agent.lastSeenAt)}</span>
+						<span class="status-ok">{t('drucker.agentAktiv', { seit: formatSince(agent.lastSeenAt) })}</span>
 					{:else}
-						<span class="status-label">noch kein Abruf — läuft der Agent schon?</span>
+						<span class="status-label">{t('drucker.nochKeinAbruf')}</span>
 					{/if}
-					<button class="remove" onclick={() => removeAgent(agent.id)} aria-label="Agent entfernen">✕</button>
+					<button class="remove" onclick={() => removeAgent(agent.id)} aria-label={t('drucker.agentEntfernen')}>✕</button>
 				</li>
 			{/each}
 			{#if agents.length === 0}
-				<li class="muted">Noch kein Agent gekoppelt.</li>
+				<li class="muted">{t('drucker.keinAgent')}</li>
 			{/if}
 		</ul>
 
 		{#if pairing}
 			<div class="pairing">
-				<p class="pairing-label">Diesen Code am Agenten eingeben:</p>
+				<p class="pairing-label">{t('drucker.codeEingeben')}</p>
 				<p class="pairing-code">{pairing.code}</p>
 				<p class="hint">
-					Gültig bis {new Date(pairing.expiresAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} und
-					nur einmal verwendbar. Am Zielrechner im Ordner <code>apps/print-agent</code>:
+					{t('drucker.gueltigBis', { zeit: uhrzeit(pairing.expiresAt) })} <code>apps/print-agent</code>:
 					<code>npm run setup</code>
 				</p>
 			</div>
 		{:else}
-			<button class="pairing-start" onclick={newPairingCode}>Agent koppeln</button>
+			<button class="pairing-start" onclick={newPairingCode}>{t('drucker.agentKoppeln')}</button>
 		{/if}
 	</section>
 {/if}
 
 <section>
-	<h2>Zuordnung je Ausgabestelle</h2>
+	<h2>{t('drucker.zuordnungTitel')}</h2>
 	{#if !catalog.loaded}
 		<Loading />
 	{:else}
@@ -597,10 +593,8 @@
 			     kommen nirgends heraus, und das fällt erst im Betrieb auf, wenn
 			     jemand vor dem Drucker steht und wartet. -->
 			<p class="assign-warning">
-				⚠ {unassignedStations.length === 1
-					? 'Eine Ausgabestelle hat'
-					: `${unassignedStations.length} Ausgabestellen haben`} keinen Drucker:
-				<strong>{unassignedStations.map((s) => s.name).join(', ')}</strong>. Dort wird nichts gedruckt.
+				⚠ {t('drucker.ohneDruckerStationen', { anzahl: unassignedStations.length })}
+				<strong>{unassignedStations.map((s) => s.name).join(', ')}</strong>. {t('drucker.dortNichts')}
 			</p>
 		{/if}
 		<ul class="station-list">
@@ -611,11 +605,11 @@
 						{#if station.bonMode === 'kein'}
 							<!-- Sichtbar machen, warum hier bewusst kein Drucker steht --
 							     sonst sieht es wie eine vergessene Zuordnung aus. -->
-							<span class="digital-only">rein digital, kein Bon</span>
+							<span class="digital-only">{t('drucker.reinDigital')}</span>
 						{/if}
 					</span>
 					<select value={station.printInstanceId ?? ''} onchange={(e) => assign(station.id, e)} disabled={saving.has(station.id)}>
-						<option value="">Kein Drucker</option>
+						<option value="">{t('verwaltung.keinDrucker')}</option>
 						{#each instances as instance (instance.id)}
 							<option value={instance.id}>{instance.name}</option>
 						{/each}
@@ -628,10 +622,9 @@
 
 {#if catalog.eventSettings.direktverkaufEnabled}
 	<section>
-		<h2>POS-Kasse (Abholscheine)</h2>
+		<h2>{t('drucker.posTitel')}</h2>
 		<p class="hint">
-			Druckt beim Kassieren an der POS-Kasse sofort Abholscheine -- unabhängig davon, wann eine Station eine Position
-			später als fertig markiert.
+			{t('drucker.posHinweis')}
 		</p>
 
 		{#if posError}
@@ -643,7 +636,7 @@
 		{:else}
 			<div class="pos-kasse-settings">
 				<label class="pos-field">
-					<span>Modus</span>
+					<span>{t('verwaltung.modus')}</span>
 					<select
 						value={posEvent.posKasseReceiptMode}
 						disabled={posSaving}
@@ -652,15 +645,15 @@
 								posKasseReceiptMode: (e.target as HTMLSelectElement).value as AdminEvent['posKasseReceiptMode']
 							})}
 					>
-						<option value="aus">Aus</option>
-						<option value="pro_station">Ein Bon pro Ausgabestelle</option>
-						<option value="einzelbon">Ein Sammelbon</option>
+						<option value="aus">{t('verwaltung.aus')}</option>
+						<option value="pro_station">{t('drucker.proStation')}</option>
+						<option value="einzelbon">{t('drucker.sammelbon')}</option>
 					</select>
 				</label>
 
 				{#if posEvent.posKasseReceiptMode !== 'aus'}
 					<label class="pos-field">
-						<span>POS-Kassendrucker</span>
+						<span>{t('drucker.posDrucker')}</span>
 						<select
 							value={posEvent.posKassePrintInstanceId ?? ''}
 							disabled={posSaving}
@@ -669,7 +662,7 @@
 								savePosKasseSettings({ posKassePrintInstanceId: value === '' ? null : value });
 							}}
 						>
-							<option value="">Kein Drucker</option>
+							<option value="">{t('verwaltung.keinDrucker')}</option>
 							{#each instances as instance (instance.id)}
 								<option value={instance.id}>{instance.name}</option>
 							{/each}
@@ -678,14 +671,12 @@
 					{#if !posEvent.posKassePrintInstanceId}
 						<p class="pos-hint warn">
 							{posEvent.posKasseReceiptMode === 'pro_station'
-								? 'Ohne Drucker werden keine Abholscheine gedruckt.'
-								: 'Ohne Drucker wird kein Sammelbon gedruckt.'}
+								? t('drucker.ohneDruckerKeineAbholscheine')
+								: t('drucker.ohneDruckerKeinSammelbon')}
 						</p>
 					{:else if posEvent.posKasseReceiptMode === 'pro_station'}
 						<p class="pos-hint">
-							Alle Einzelzettel (einer pro betroffener Ausgabestelle) kommen an diesem einen Drucker heraus -- die
-							Ausgabestellen selbst bekommen dabei keinen eigenen Abholschein, sondern drucken wie gewohnt nur
-							ihren normalen Arbeitsbon beim Fertigmarkieren.
+							{t('drucker.posEinzelzettel')}
 						</p>
 					{/if}
 				{/if}

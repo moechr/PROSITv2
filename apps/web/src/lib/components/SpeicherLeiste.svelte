@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { onMount } from 'svelte';
 
@@ -28,7 +29,7 @@
 		saving = false,
 		gespeichert = false,
 		onSave,
-		label = 'Speichern'
+		label
 	}: {
 		/** true, sobald sich etwas gegenüber dem gespeicherten Stand unterscheidet. */
 		dirty: boolean;
@@ -55,8 +56,7 @@
 	beforeNavigate((navigation) => {
 		if (!dirty || saving) return;
 		const ziel = navigation.to?.url.pathname ?? '';
-		const was = ziel === '/' ? 'Abmelden' : 'Weiterklicken';
-		if (!confirm(`Ungespeicherte Änderungen gehen beim ${was} verloren.\n\nOK = verwerfen, Abbrechen = hierbleiben und speichern.`)) {
+		if (!confirm(ziel === '/' ? t('speichern.verlorenAbmelden') : t('speichern.verlorenWeiter'))) {
 			navigation.cancel();
 		}
 	});
@@ -77,15 +77,15 @@
 	<div class="speicher-leiste" class:fertig={gespeichert && !dirty && !saving} role="status">
 		<span class="text">
 			{#if saving}
-				Speichert…
+				{t('speichern.speichert')}
 			{:else if gespeichert && !dirty}
-				Gespeichert ✓
+				{t('speichern.gespeichert')}
 			{:else}
-				<strong>Ungespeicherte Änderungen</strong> — sie wirken erst nach dem Speichern.
+				<strong>{t('speichern.ungespeichert')}</strong> {t('speichern.wirkenErst')}
 			{/if}
 		</span>
 		{#if dirty || saving}
-			<button type="button" disabled={saving} onclick={onSave}>{saving ? 'Speichert…' : label}</button>
+			<button type="button" disabled={saving} onclick={onSave}>{saving ? t('speichern.speichert') : (label ?? t('speichern.speichern'))}</button>
 		{/if}
 	</div>
 {/if}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/index.svelte';
+	import type { TextSchluessel } from '$lib/i18n/de';
 	import { page } from '$app/stores';
 	import { catalog } from '$lib/catalog.svelte';
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
@@ -33,22 +34,22 @@
 	// erst nach Klick auf "Stationen" zeigt, hätte diese Tests brechen
 	// lassen. "Drucker" bleibt dabei unter `/verwaltung` (Startseite) --
 	// reine Nav-Optik, keine Routenänderung.
-	const ALLE_TAB_GRUPPEN = [
+	const ALLE_TAB_GRUPPEN: { href: string; label: TextSchluessel }[][] = [
 		[
-			{ href: '/verwaltung/speisekarte', label: 'Speisekarte' },
-			{ href: '/verwaltung/zuordnung', label: 'Zuordnung' }
+			{ href: '/verwaltung/speisekarte', label: 'verwaltung.reiter.speisekarte' },
+			{ href: '/verwaltung/zuordnung', label: 'verwaltung.reiter.zuordnung' }
 		],
-		[{ href: '/verwaltung/personal', label: 'Personal' }],
-		[{ href: '/verwaltung/raeume', label: 'Räume & Tische' }],
+		[{ href: '/verwaltung/personal', label: 'verwaltung.reiter.personal' }],
+		[{ href: '/verwaltung/raeume', label: 'verwaltung.reiter.raeume' }],
 		[
-			{ href: '/verwaltung/stationen', label: 'Stationen' },
-			{ href: '/verwaltung', label: 'Drucker' },
-			{ href: '/verwaltung/bon', label: 'Bon-Layout' }
+			{ href: '/verwaltung/stationen', label: 'verwaltung.reiter.stationen' },
+			{ href: '/verwaltung', label: 'verwaltung.reiter.drucker' },
+			{ href: '/verwaltung/bon', label: 'verwaltung.reiter.bon' }
 		],
-		[{ href: '/verwaltung/event', label: 'Event' }],
-		[{ href: '/verwaltung/auswertung', label: 'Auswertung' }],
-		[{ href: '/verwaltung/geraete', label: 'Geräte' }],
-		[{ href: '/verwaltung/sicherung', label: 'Sicherung' }]
+		[{ href: '/verwaltung/event', label: 'verwaltung.reiter.event' }],
+		[{ href: '/verwaltung/auswertung', label: 'verwaltung.reiter.auswertung' }],
+		[{ href: '/verwaltung/geraete', label: 'verwaltung.reiter.geraete' }],
+		[{ href: '/verwaltung/sicherung', label: 'verwaltung.reiter.sicherung' }]
 	];
 
 	/**
@@ -84,14 +85,14 @@
 	<div class="shell">
 		<header class="topbar">
 			<AppMenuButton />
-			<h1>Verwaltung</h1>
+			<h1>{t('ansicht.verwaltung')}</h1>
 		</header>
 
 		<nav class="tabs">
 			{#each tabGroups as group, i (i)}
 				<div class="tab-group" class:clustered={group.length > 1}>
 					{#each group as tab (tab.href)}
-						<a href={tab.href} class:active={$page.url.pathname === tab.href}>{tab.label}</a>
+						<a href={tab.href} class:active={$page.url.pathname === tab.href}>{t(tab.label)}</a>
 					{/each}
 				</div>
 			{/each}

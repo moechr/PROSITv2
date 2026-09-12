@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { datumUhrzeit, t } from '$lib/i18n/index.svelte';
+	import type { TextSchluessel } from '$lib/i18n/de';
 	import { catalog } from '$lib/catalog.svelte';
 	import { apiBase } from '$lib/api';
 	import {
@@ -41,12 +43,12 @@
 	 * Abmeldung: im Zelt meldet sich kein Gerät ab, es geht aus oder verliert
 	 * WLAN.
 	 */
-	const rollenLabel: Record<AdminDevice['rolle'], string> = {
-		bedienung: 'Bedienung',
-		station: 'Ausgabestelle',
-		kasse: 'POS-Kasse',
-		verwaltung: 'Verwaltung',
-		unbekannt: 'unbekannt'
+	const rollenLabel: Record<AdminDevice['rolle'], TextSchluessel> = {
+		bedienung: 'ansicht.bedienung',
+		station: 'ansicht.station',
+		kasse: 'ansicht.kasse',
+		verwaltung: 'ansicht.verwaltung',
+		unbekannt: 'geraete.unbekannt'
 	};
 
 	let devices = $state<AdminDevice[]>([]);
@@ -69,7 +71,7 @@
 			zugeordnetOffline = daten.zugeordnetOffline;
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Geräte konnten nicht geladen werden');
+			error = friendlyError(err, t('geraete.ladenFehler'));
 		} finally {
 			geladen = true;
 		}
@@ -101,14 +103,14 @@
 			await load();
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Zuordnung konnte nicht gespeichert werden');
+			error = friendlyError(err, t('drucker.zuordnungFehler'));
 		} finally {
 			speichert = null;
 		}
 	}
 
 	function stationsName(id: string | null): string {
-		return stationen.find((s) => s.id === id)?.name ?? 'unbekannte Ausgabestelle';
+		return stationen.find((s) => s.id === id)?.name ?? t('geraete.unbekannteStation');
 	}
 
 	load();
@@ -175,7 +177,7 @@
 			provisioningUntil = daten.provisioningUntil;
 			profilFehler = null;
 		} catch (err) {
-			profilFehler = friendlyError(err, 'Geräteprofile konnten nicht geladen werden');
+			profilFehler = friendlyError(err, t('geraete.profileLadenFehler'));
 		} finally {
 			profilGeladen = true;
 		}
@@ -203,7 +205,7 @@
 			provisioningUntil = res.provisioningUntil;
 			profilFehler = null;
 		} catch (err) {
-			profilFehler = friendlyError(err, 'Aufbaufenster konnte nicht geändert werden');
+			profilFehler = friendlyError(err, t('geraete.fensterFehler'));
 		} finally {
 			fensterAendertSich = false;
 		}
@@ -263,7 +265,7 @@
 	async function profilSpeichern() {
 		if (!bearbeitet) return;
 		if (!bearbeitet.hostname.trim()) {
-			profilFehler = 'Bitte einen Hostnamen angeben.';
+			profilFehler = t('geraete.hostnameFehlt');
 			return;
 		}
 		profilSpeichert = true;
@@ -273,7 +275,7 @@
 			await profileLaden();
 			profilFehler = null;
 		} catch (err) {
-			profilFehler = friendlyError(err, 'Geräteprofil konnte nicht gespeichert werden');
+			profilFehler = friendlyError(err, t('geraete.profilSpeichernFehler'));
 		} finally {
 			profilSpeichert = false;
 		}
@@ -286,17 +288,17 @@
 			await profileLaden();
 			profilFehler = null;
 		} catch (err) {
-			profilFehler = friendlyError(err, 'Geräteprofil konnte nicht gelöscht werden');
+			profilFehler = friendlyError(err, t('geraete.profilLoeschenFehler'));
 		} finally {
 			profilLoescht = null;
 		}
 	}
 
-	const rollenLabelProfil: Record<AdminDeviceProfile['role'], string> = {
-		bedienung: 'Bedienung',
-		station: 'Ausgabestelle',
-		kasse: 'POS-Kasse',
-		verwaltung: 'Verwaltung'
+	const rollenLabelProfil: Record<AdminDeviceProfile['role'], TextSchluessel> = {
+		bedienung: 'ansicht.bedienung',
+		station: 'ansicht.station',
+		kasse: 'ansicht.kasse',
+		verwaltung: 'ansicht.verwaltung'
 	};
 
 	function stationsNameProfil(id: string | null): string {
@@ -320,7 +322,7 @@
 	}
 
 	function zeitpunkt(ms: number): string {
-		return new Date(ms).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+		return datumUhrzeit(ms);
 	}
 	import OeffentlicheDemoGesperrt from '$lib/components/OeffentlicheDemoGesperrt.svelte';
 
@@ -331,16 +333,12 @@
 	<OeffentlicheDemoGesperrt />
 {:else}
 
-<h2>Geräte</h2>
+<h2>{t('geraete.titel')}</h2>
 <p class="hint">
-	Wer gerade mit dem Server verbunden ist. Die Liste entsteht aus den laufenden Verbindungen — ein Gerät verschwindet
-	von selbst, wenn es ausgeht oder das WLAN verliert, und bleibt danach noch eine Weile mit Zeitstempel stehen.
+	{t('geraete.hinweis1')}
 </p>
 <p class="hint">
-	Ein Gerät kann fest einer Ausgabestelle zugeordnet werden. Es geht beim Einschalten dann direkt dorthin, statt dass
-	beim Aufbau an jedem Display jemand durch die Liste tippt — und die Zuordnung wandert mit dem Festprofil ans nächste
-	Fest mit. Voraussetzung ist, dass das Gerät einmal angemeldet wurde; die Anmeldung bleibt darauf. Eine andere
-	Ausgabestelle wählt man dort jederzeit über Menü → „Andere Ausgabestelle wählen".
+	{t('geraete.hinweis2')}
 </p>
 
 {#if error}
@@ -348,9 +346,9 @@
 {/if}
 
 {#if geladen && devices.length === 0}
-	<p class="empty">Kein Gerät verbunden.</p>
+	<p class="empty">{t('geraete.keinGeraet')}</p>
 {:else if devices.length > 0}
-	<p class="summary">{onlineAnzahl} von {devices.length} {devices.length === 1 ? 'Gerät' : 'Geräten'} online.</p>
+	<p class="summary">{t('geraete.onlineZusammenfassung', { online: onlineAnzahl, gesamt: devices.length })}</p>
 	<ul class="devices">
 		{#each devices as geraet (geraet.id)}
 			<!-- Kennung am Element: Zwei Geräte können denselben Namen tragen
@@ -362,36 +360,36 @@
 					<span class="punkt" class:an={geraet.online} aria-hidden="true"></span>
 					<span class="haupt">
 						<span class="name">
-							{geraet.name ?? geraet.zugewiesenerName ?? 'Ohne Namen'}
-							{#if geraet.id === eigeneId}<span class="marker">dieses Gerät</span>{/if}
+							{geraet.name ?? geraet.zugewiesenerName ?? t('geraete.ohneNamen')}
+							{#if geraet.id === eigeneId}<span class="marker">{t('geraete.diesesGeraet')}</span>{/if}
 						</span>
 						<span class="meta">
-							{rollenLabel[geraet.rolle]}
+							{t(rollenLabel[geraet.rolle])}
 							{#if geraet.plattform}
 								· {geraet.plattform}
 							{/if}
 							{#if geraet.verbindungen > 1}
-								· {geraet.verbindungen} Fenster
+								{t('geraete.fenster', { anzahl: geraet.verbindungen })}
 							{/if}
 							·
 							{#if geraet.online}
-								seit {dauer(jetzt - (geraet.verbundenSeit ?? jetzt))} verbunden
+								{t('geraete.verbundenSeit', { dauer: dauer(jetzt - (geraet.verbundenSeit ?? jetzt)) })}
 							{:else}
-								zuletzt vor {dauer(jetzt - geraet.zuletztGesehen)}
+								{t('geraete.zuletztVor', { dauer: dauer(jetzt - geraet.zuletztGesehen) })}
 							{/if}
 						</span>
 					</span>
-					<span class="status">{geraet.online ? 'online' : 'weg'}</span>
+					<span class="status">{geraet.online ? t('geraete.online') : t('geraete.weg')}</span>
 				</div>
 				{#if stationen.length > 0}
 					<label class="zuordnung">
-						<span>Feste Ausgabestelle</span>
+						<span>{t('geraete.festeStation')}</span>
 						<select
 							value={geraet.stationId ?? ''}
 							disabled={speichert === geraet.id}
 							onchange={(e) => zuordnen(geraet, e.currentTarget.value)}
 						>
-							<option value="">— keine —</option>
+							<option value="">{t('geraete.keine')}</option>
 							{#each stationen as station (station.id)}
 								<option value={station.id}>{station.name}</option>
 							{/each}
@@ -407,10 +405,9 @@
 
 {#if zugeordnetOffline.length > 0}
 	<section class="fehlend">
-		<h3>Zugeordnet, aber nicht da</h3>
+		<h3>{t('geraete.fehlendTitel')}</h3>
 		<p class="hint">
-			Diese Geräte haben eine feste Ausgabestelle, sind aber gerade nicht verbunden. Beim Aufbau ist das die
-			eigentliche Checkliste: Was hier steht, fehlt noch.
+			{t('geraete.fehlendHinweis')}
 		</p>
 		<!-- Eigene Klasse statt `.devices`: Das ist eine ANDERE Liste (was fehlt,
 		     nicht wer da ist). Über denselben Namen zählten Tests und Blick
@@ -421,7 +418,7 @@
 					<div class="zeile">
 						<span class="punkt" aria-hidden="true"></span>
 						<span class="haupt">
-							<span class="name">{zuordnung.name ?? 'Ohne Namen'}</span>
+							<span class="name">{zuordnung.name ?? t('geraete.ohneNamen')}</span>
 							<span class="meta">{stationsName(zuordnung.stationId)}</span>
 						</span>
 						<button
@@ -429,7 +426,7 @@
 							disabled={speichert === zuordnung.deviceId}
 							onclick={() => zuordnen({ id: zuordnung.deviceId, name: zuordnung.name }, '')}
 						>
-							Zuordnung lösen
+							{t('geraete.zuordnungLoesen')}
 						</button>
 					</div>
 				</li>
@@ -439,25 +436,23 @@
 {/if}
 
 <section class="provisionierung">
-	<h3>Auto-Provisionierung</h3>
+	<h3>{t('geraete.provTitel')}</h3>
 	<p class="hint">
-		Für Maschinen, die es noch gar nicht gibt: Ein Geräteprofil legt am Hostnamen fest, was eine frisch aufgesetzte
-		Station werden soll — Ansicht, Ausgabestelle, ob dort ein Druck-Agent läuft und welche Drucker er bedient. Vor Ort
-		reicht dann ein einziger Befehl.
+		{t('geraete.provHinweis')}
 	</p>
 
 	<div class="aufbaufenster" class:offen={provisioningUntil !== null}>
 		{#if provisioningUntil !== null}
 			<p>
-				<strong>Aufbaumodus offen</strong> — noch {restMinuten} min (bis {zeitpunkt(provisioningUntil)}). In dieser Zeit
-				holt sich jede angefragte Maschine ihr Profil, auch ohne Anmeldung.
+				<strong>{t('geraete.aufbaumodusOffen')}</strong>
+				{t('geraete.aufbaumodusRest', { minuten: restMinuten, bis: zeitpunkt(provisioningUntil) })}
 			</p>
-			<button onclick={() => fensterOeffnen(0)} disabled={fensterAendertSich}>Jetzt schließen</button>
+			<button onclick={() => fensterOeffnen(0)} disabled={fensterAendertSich}>{t('geraete.jetztSchliessen')}</button>
 		{:else}
-			<p>Aufbaumodus ist geschlossen. Ohne ihn liefert der Server keine Profile aus.</p>
+			<p>{t('geraete.aufbaumodusZu')}</p>
 			<div class="knopfreihe">
-				<button onclick={() => fensterOeffnen(60)} disabled={fensterAendertSich}>1 Stunde öffnen</button>
-				<button onclick={() => fensterOeffnen(240)} disabled={fensterAendertSich}>4 Stunden öffnen</button>
+				<button onclick={() => fensterOeffnen(60)} disabled={fensterAendertSich}>{t('geraete.eineStunde')}</button>
+				<button onclick={() => fensterOeffnen(240)} disabled={fensterAendertSich}>{t('geraete.vierStunden')}</button>
 			</div>
 		{/if}
 	</div>
@@ -467,7 +462,7 @@
 	{/if}
 
 	{#if profilGeladen && profile.length === 0 && !bearbeitet}
-		<p class="empty">Noch kein Geräteprofil angelegt.</p>
+		<p class="empty">{t('geraete.keinProfil')}</p>
 	{:else if profile.length > 0}
 		<ul class="profile">
 			{#each profile as p (p.hostname)}
@@ -479,30 +474,29 @@
 								{#if p.label}<span class="meta">({p.hostname})</span>{/if}
 							</span>
 							<span class="meta">
-								{rollenLabelProfil[p.role]}
+								{t(rollenLabelProfil[p.role])}
 								{#if p.role === 'station'}
 									→ {stationsNameProfil(p.stationId)}
 								{/if}
 								{#if p.agentEnabled}
-									· Druck-Agent ({p.printers.length}
-									{p.printers.length === 1 ? 'Drucker' : 'Drucker'})
+									{t('geraete.druckAgent', { anzahl: p.printers.length })}
 								{/if}
 								{#if staffName(p.staffId)}
-									· Auto-Login: {staffName(p.staffId)}
+									{t('geraete.autoLogin', { name: staffName(p.staffId) ?? '' })}
 								{/if}
 							</span>
 							<span class="meta">
 								{#if p.provisionedAt}
-									eingerichtet {zeitpunkt(p.provisionedAt)}
+									{t('geraete.eingerichtet', { wann: zeitpunkt(p.provisionedAt) })}
 								{:else}
-									noch nicht abgeholt
+									{t('geraete.nochNichtAbgeholt')}
 								{/if}
 							</span>
 						</span>
 						<div class="knopfreihe">
-							<button onclick={() => profilBearbeiten(p)}>Bearbeiten</button>
+							<button onclick={() => profilBearbeiten(p)}>{t('geraete.bearbeiten')}</button>
 							<button class="loesen" disabled={profilLoescht === p.hostname} onclick={() => profilLoeschen(p.hostname)}>
-								Löschen
+								{t('allgemein.loeschen')}
 							</button>
 						</div>
 					</div>
@@ -515,47 +509,46 @@
 
 	{#if bearbeitet}
 		<form class="profil-formular" onsubmit={(e) => { e.preventDefault(); profilSpeichern(); }}>
-			<h4>{bearbeitetIstNeu ? 'Neues Geräteprofil' : `Profil „${bearbeitet.hostname}“`}</h4>
+			<h4>{bearbeitetIstNeu ? t('geraete.neuesProfil') : t('geraete.profilName', { name: bearbeitet.hostname })}</h4>
 
 			<label class="feld">
-				<span>Hostname</span>
+				<span>{t('geraete.hostname')}</span>
 				<input
 					type="text"
 					bind:value={bearbeitet.hostname}
 					disabled={!bearbeitetIstNeu}
-					placeholder="z. B. kueche-pi"
+					placeholder={t('geraete.hostnameBeispiel')}
 					pattern="[a-z0-9][a-z0-9-]*"
 				/>
 			</label>
 			{#if bearbeitetIstNeu}
 				<p class="hint klein">
-					Wie das Gerät sich später selbst nennt (Kleinbuchstaben, Ziffern, Bindestriche) — beim Raspberry Pi schon beim
-					Flashen vergeben, bei Ubuntu bei der Installation.
+					{t('geraete.hostnameHinweis')}
 				</p>
 			{/if}
 
 			<label class="feld">
-				<span>Anzeigename (optional)</span>
-				<input type="text" value={bearbeitet.label ?? ''} oninput={(e) => (bearbeitet!.label = e.currentTarget.value || null)} placeholder="z. B. Küchen-Display" />
+				<span>{t('geraete.anzeigename')}</span>
+				<input type="text" value={bearbeitet.label ?? ''} oninput={(e) => (bearbeitet!.label = e.currentTarget.value || null)} placeholder={t('geraete.anzeigenameBeispiel')} />
 			</label>
 
 			<label class="feld">
-				<span>Ansicht</span>
+				<span>{t('station.ansicht')}</span>
 				<select bind:value={bearbeitet.role}>
 					{#each Object.entries(rollenLabelProfil) as [wert, label] (wert)}
-						<option value={wert}>{label}</option>
+						<option value={wert}>{t(label)}</option>
 					{/each}
 				</select>
 			</label>
 
 			{#if bearbeitet.role === 'station'}
 				<label class="feld">
-					<span>Ausgabestelle</span>
+					<span>{t('ansicht.station')}</span>
 					<select
 						value={bearbeitet.stationId ?? ''}
 						onchange={(e) => (bearbeitet!.stationId = e.currentTarget.value || null)}
 					>
-						<option value="">— wählen —</option>
+						<option value="">{t('geraete.waehlen')}</option>
 						{#each stationen as station (station.id)}
 							<option value={station.id}>{station.name}</option>
 						{/each}
@@ -564,38 +557,37 @@
 			{/if}
 
 			<label class="feld">
-				<span>Auto-Login als</span>
+				<span>{t('geraete.autoLoginAls')}</span>
 				<select
 					value={bearbeitet.staffId ?? ''}
 					onchange={(e) => (bearbeitet!.staffId = e.currentTarget.value || null)}
 				>
-					<option value="">— keine, Anmeldemaske bleibt —</option>
+					<option value="">{t('geraete.keineAnmeldemaske')}</option>
 					{#each staff as person (person.id)}
 						<option value={person.id}>{person.name}</option>
 					{/each}
 				</select>
 			</label>
 			<p class="hint klein">
-				Nur beim allerersten Start gebraucht. Eine eigene, PIN-lose Person je Ausgabestelle ("Küche") ist meist
-				sinnvoller als der Name einer echten Person.
+				{t('geraete.autoLoginHinweis')}
 			</p>
 
 			<label class="checkbox">
 				<input type="checkbox" bind:checked={bearbeitet.agentEnabled} />
-				<span>Druck-Agent auf diesem Gerät einrichten</span>
+				<span>{t('geraete.agentEinrichten')}</span>
 			</label>
 
 			{#if bearbeitet.agentEnabled}
 				{@const gemeldet = lokaleDrucker(bearbeitet.hostname)}
 				<div class="drucker-liste">
-					<span class="feld-label">Drucker</span>
+					<span class="feld-label">{t('verwaltung.reiter.drucker')}</span>
 					{#each bearbeitet.printers as zuordnung, i (i)}
 						<div class="drucker-zeile">
 							<select
 								value={zuordnung.printInstanceId}
 								onchange={(e) => (bearbeitet!.printers[i].printInstanceId = e.currentTarget.value)}
 							>
-								<option value="">— Server-Drucker wählen —</option>
+								<option value="">{t('geraete.serverDruckerWaehlen')}</option>
 								{#each printInstances as pi (pi.id)}
 									<option value={pi.id}>{pi.name}</option>
 								{/each}
@@ -609,7 +601,7 @@
 							/>
 							<label class="checkbox klein">
 								<input type="checkbox" bind:checked={zuordnung.autoCreate} />
-								<span>anlegen</span>
+								<span>{t('geraete.anlegen')}</span>
 							</label>
 							<button type="button" class="loesen" onclick={() => druckerEntfernen(i)}>×</button>
 						</div>
@@ -621,51 +613,45 @@
 							<option value="os:{p.name}">{p.name}{p.detail ? ` (${p.detail})` : ''}</option>
 						{/each}
 					</datalist>
-					<button type="button" onclick={druckerHinzufuegen}>+ Drucker</button>
+					<button type="button" onclick={druckerHinzufuegen}>{t('geraete.plusDrucker')}</button>
 					<p class="hint klein">
-						Ziel <code>os:Name</code> lässt das Skript die Warteschlange bei Netzwerkdruckern selbst anlegen (Häkchen
-						„anlegen"). Bei einem USB-Drucker meldet der Agent seine lokal gefundenen Warteschlangen zurück — das
-						Zielfeld schlägt sie dann vor, den Namen also nicht abtippen, sondern aus der Liste wählen (Häkchen
-						„anlegen" dabei aus lassen).
+						{t('geraete.zielHinweisA')} <code>os:Name</code> {t('geraete.zielHinweisB')}
 					</p>
 					{#if bearbeitet.printers.some((z) => !z.autoCreate) && gemeldet.length === 0}
 						<p class="hint klein">
-							Dieses Gerät hat noch keine lokalen Drucker gemeldet — dafür muss der Agent dort mindestens einmal
-							gestartet worden sein. Danach hier neu laden.
+							{t('geraete.keineLokalen')}
 						</p>
 					{/if}
 				</div>
 			{/if}
 
 			<div class="knopfreihe">
-				<button type="submit" class="primaer" disabled={profilSpeichert}>Profil speichern</button>
-				<button type="button" onclick={bearbeitungAbbrechen}>Abbrechen</button>
+				<button type="submit" class="primaer" disabled={profilSpeichert}>{t('geraete.profilSpeichern')}</button>
+				<button type="button" onclick={bearbeitungAbbrechen}>{t('allgemein.abbrechen')}</button>
 			</div>
 		</form>
 	{:else}
-		<button onclick={neuesProfil}>+ Neues Geräteprofil</button>
+		<button onclick={neuesProfil}>{t('geraete.plusNeuesProfil')}</button>
 	{/if}
 
 	{#if profile.length > 0}
 		<p class="hint klein befehl">
-			Auf der frischen Maschine: <code>curl -fsSL {apiBase}/setup-station.sh | sudo bash</code>
+			{t('geraete.frischeMaschine')} <code>curl -fsSL {apiBase}/setup-station.sh | sudo bash</code>
 		</p>
 	{/if}
 </section>
 
 <section class="eigenes-geraet">
-	<h3>Name dieses Geräts</h3>
+	<h3>{t('geraete.nameTitel')}</h3>
 	<p class="hint">
-		Ohne eigenen Namen steht hier das angemeldete Personal, dazu Gerät und Browser. Ein fester Name („Theke links“,
-		„Küche“) ist dann sinnvoll, wenn dasselbe Gerät immer am selben Platz steht — er bleibt auf dem Gerät und hat sonst
-		keine Wirkung.
+		{t('geraete.nameHinweis')}
 	</p>
 	<div class="namensfeld">
-		<input type="text" bind:value={eigenerName} placeholder="z. B. Theke links" aria-label="Gerätename" />
-		<button onclick={nameSpeichern}>Speichern</button>
+		<input type="text" bind:value={eigenerName} placeholder={t('geraete.nameBeispiel')} aria-label={t('geraete.geraetename')} />
+		<button onclick={nameSpeichern}>{t('speichern.speichern')}</button>
 	</div>
 	{#if namensHinweis}
-		<p class="gespeichert">Gespeichert — wirkt beim nächsten Verbindungsaufbau.</p>
+		<p class="gespeichert">{t('geraete.nameGespeichert')}</p>
 	{/if}
 </section>
 

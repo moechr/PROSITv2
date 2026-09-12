@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { gebietsschema, t } from '$lib/i18n/index.svelte';
 	import { onMount } from 'svelte';
 	import { apiBase } from '$lib/api';
 	import { authHeaders } from '$lib/auth';
@@ -54,7 +55,7 @@
 			a.click();
 			URL.revokeObjectURL(url);
 		} catch (err) {
-			exportError = friendlyError(err, 'Export konnte nicht geladen werden');
+			exportError = friendlyError(err, t('sicherung.exportFehler'));
 		} finally {
 			exporting = false;
 		}
@@ -78,20 +79,26 @@
 			const text = await file.text();
 			const parsed = JSON.parse(text);
 			if (parsed?.format !== 'prosit-event-config') {
-				throw new Error('Das ist keine PROSIT-Event-Konfigurationsdatei (falsches Format).');
+				throw new Error(t('sicherung.falschesFormat'));
 			}
 			pendingData = parsed;
 		} catch (err) {
-			importError = err instanceof Error ? err.message : 'Datei konnte nicht gelesen werden.';
+			importError = err instanceof Error ? err.message : t('sicherung.dateiNichtLesbar');
 		}
 	}
 
 	async function runImport() {
 		if (!pendingData) return;
-		const summaryText = `${pendingData.categories.length} Kategorien, ${pendingData.products.length} Produkte, ${pendingData.rooms.length} Räume, ${pendingData.stations.length} Stationen, ${pendingData.staff.length} Personen`;
+		const summaryText = t('sicherung.zusammenfassung', {
+			kategorien: pendingData.categories.length,
+			produkte: pendingData.products.length,
+			raeume: pendingData.rooms.length,
+			stationen: pendingData.stations.length,
+			personen: pendingData.staff.length
+		});
 		if (
 			!confirm(
-				`Import ERSETZT die komplette aktuelle Speisekarte, Räume & Tische, Stationen, Personal und das Bon-Layout mit dem Inhalt dieser Datei (${summaryText}). Das kann nicht rückgängig gemacht werden. Fortfahren?`
+				t('sicherung.importFrage', { inhalt: summaryText })
 			)
 		) {
 			return;
@@ -105,7 +112,7 @@
 			selectedFileName = null;
 			if (fileInput) fileInput.value = '';
 		} catch (err) {
-			importError = err instanceof Error ? err.message : 'Import fehlgeschlagen.';
+			importError = err instanceof Error ? err.message : t('sicherung.importFehlgeschlagen');
 		} finally {
 			importing = false;
 		}
@@ -133,7 +140,7 @@
 			const res = await fetch(`${apiBase}/database-backup`, { headers: authHeaders() });
 			if (!res.ok) {
 				const body = (await res.json().catch(() => null)) as { message?: string } | null;
-				throw new Error(body?.message ?? `Sicherung fehlgeschlagen (${res.status})`);
+				throw new Error(body?.message ?? `${t('sicherung.sicherungFehlgeschlagenStatus')} (${res.status})`);
 			}
 			const blob = await res.blob();
 			const disposition = res.headers.get('Content-Disposition') ?? '';
@@ -148,7 +155,7 @@
 			a.click();
 			URL.revokeObjectURL(url);
 		} catch (err) {
-			dbBackupError = err instanceof Error ? err.message : 'Sicherung fehlgeschlagen.';
+			dbBackupError = err instanceof Error ? err.message : t('sicherung.sicherungFehlgeschlagen');
 		} finally {
 			dbBackupLoading = false;
 		}
@@ -181,7 +188,7 @@
 		if (!file) return;
 		if (
 			!confirm(
-				'Das ERSETZT die komplette Datenbank dieses Systems mit dem Inhalt dieser Datei. Nur für ein frisches, leeres System vorgesehen -- der Server lehnt ab, sobald schon eine Bestellung existiert. Das kann nicht rückgängig gemacht werden. Fortfahren?'
+				t('sicherung.wiederherstellenFrage')
 			)
 		) {
 			return;
@@ -198,14 +205,14 @@
 			});
 			if (!res.ok) {
 				const body = (await res.json().catch(() => null)) as { message?: string } | null;
-				throw new Error(body?.message ?? `Wiederherstellung fehlgeschlagen (${res.status})`);
+				throw new Error(body?.message ?? `${t('sicherung.wiederherstellungFehlgeschlagenStatus')} (${res.status})`);
 			}
 			restoreDone = true;
 			restoreFileName = null;
 			if (restoreFileInput) restoreFileInput.value = '';
 			await catalog.refreshCatalog();
 		} catch (err) {
-			restoreError = err instanceof Error ? err.message : 'Wiederherstellung fehlgeschlagen.';
+			restoreError = err instanceof Error ? err.message : t('sicherung.wiederherstellungFehlgeschlagen');
 		} finally {
 			restoring = false;
 		}
@@ -227,7 +234,7 @@
 		logError = null;
 		try {
 			const res = await fetch(`${apiBase}/server-log`, { headers: authHeaders() });
-			if (!res.ok) throw new Error(`Log konnte nicht geladen werden (${res.status})`);
+			if (!res.ok) throw new Error(`${t('sicherung.logFehlerStatus')} (${res.status})`);
 			const blob = await res.blob();
 			const disposition = res.headers.get('Content-Disposition') ?? '';
 			const fallbackStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
@@ -239,7 +246,7 @@
 			a.click();
 			URL.revokeObjectURL(url);
 		} catch (err) {
-			logError = err instanceof Error ? err.message : 'Log konnte nicht geladen werden.';
+			logError = err instanceof Error ? err.message : t('sicherung.logFehler');
 		} finally {
 			logLoading = false;
 		}
@@ -259,7 +266,7 @@
 		actionLogError = null;
 		try {
 			const res = await fetch(`${apiBase}/action-log`, { headers: authHeaders() });
-			if (!res.ok) throw new Error(`Log konnte nicht geladen werden (${res.status})`);
+			if (!res.ok) throw new Error(`${t('sicherung.logFehlerStatus')} (${res.status})`);
 			const blob = await res.blob();
 			const disposition = res.headers.get('Content-Disposition') ?? '';
 			const fallbackStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
@@ -271,7 +278,7 @@
 			a.click();
 			URL.revokeObjectURL(url);
 		} catch (err) {
-			actionLogError = err instanceof Error ? err.message : 'Log konnte nicht geladen werden.';
+			actionLogError = err instanceof Error ? err.message : t('sicherung.logFehler');
 		} finally {
 			actionLogLoading = false;
 		}
@@ -307,7 +314,7 @@
 	});
 
 	async function runDemoReset() {
-		if (!confirm('Das ERSETZT das komplette Demo-Fest (Speisekarte, Räume/Tische, Personal, Bestellhistorie) mit einem frischen Datensatz. Das kann nicht rückgängig gemacht werden. Fortfahren?')) {
+		if (!confirm(t('sicherung.demoFrage'))) {
 			return;
 		}
 		demoResetting = true;
@@ -318,7 +325,7 @@
 			demoResetResult = summary;
 			await catalog.refreshCatalog();
 		} catch (err) {
-			demoResetError = friendlyError(err, 'Demodaten konnten nicht zurückgesetzt werden');
+			demoResetError = friendlyError(err, t('sicherung.demoFehler'));
 		} finally {
 			demoResetting = false;
 		}
@@ -341,7 +348,7 @@
 	async function naechstesFest() {
 		if (
 			!confirm(
-				'Alle Bestellungen, Zahlungen und Mitteilungen des letzten Fests LÖSCHEN?\n\nSpeisekarte, Tische, Personal, Drucker und Bon-Layout bleiben unverändert.\n\nVorher wird automatisch eine vollständige Sicherung angelegt. Trotzdem: Das ist die Abrechnungsgrundlage des letzten Fests. Wirklich fortfahren?'
+				t('sicherung.festFrage')
 			)
 		) {
 			return;
@@ -353,7 +360,7 @@
 			festErgebnis = await naechstesFestVorbereiten();
 			await catalog.refreshCatalog();
 		} catch (err) {
-			festError = friendlyError(err, 'Vorbereiten fehlgeschlagen');
+			festError = friendlyError(err, t('sicherung.festFehler'));
 		} finally {
 			festBusy = false;
 		}
@@ -393,7 +400,7 @@
 			// Sicherung melden (Pfad nicht beschreibbar, pg_dump fehlt) -- das
 			// steht dann in `backupStatus.lastError` und wird oben angezeigt.
 		} catch (err) {
-			backupNowError = friendlyError(err, 'Sicherung konnte nicht ausgelöst werden');
+			backupNowError = friendlyError(err, t('sicherung.jetztFehler'));
 		} finally {
 			backupNowLoading = false;
 		}
@@ -404,7 +411,7 @@
 </script>
 
 <svelte:head>
-	<title>Verwaltung · Sicherung</title>
+	<title>{t('sicherung.seitentitel')}</title>
 </svelte:head>
 
 {#if gesperrt}
@@ -413,12 +420,9 @@
 
 {#if demoModeEnabled}
 	<section>
-		<h2>Demodaten füllen</h2>
+		<h2>{t('sicherung.demoTitel')}</h2>
 		<p class="hint warn">
-			Nur auf dieser Vorführinstanz sichtbar (DEMO_MODE). Ersetzt das komplette „Demo-Fest“ -- Speisekarte, Räume/Tische,
-			Personal, Bestellhistorie -- mit einem frischen Datensatz. Läuft nicht mehr automatisch nachts (früher
-			`infra/demo-deploy.sh`, abgeschafft: eine noch lokal wartende Bestellung verlor sonst mitten in der Nacht ihren
-			Tisch), sondern nur noch bewusst hier ausgelöst.
+			{t('sicherung.demoHinweis')}
 		</p>
 		{#if demoResetError}
 			<p class="error">{demoResetError}</p>
@@ -427,35 +431,31 @@
 			<p class="result">{demoResetResult}</p>
 		{/if}
 		<button class="primary danger" onclick={runDemoReset} disabled={demoResetting}>
-			{demoResetting ? 'Wird zurückgesetzt…' : 'Demodaten füllen (ersetzt alles)'}
+			{demoResetting ? t('sicherung.wirdZurueckgesetzt') : t('sicherung.demoKnopf')}
 		</button>
 	</section>
 {/if}
 
 <section>
-	<h2>Konfiguration exportieren</h2>
+	<h2>{t('sicherung.exportTitel')}</h2>
 	<p class="hint">
-		Lädt eine Datei mit Speisekarte (inkl. Kategorien/Komponenten), Räumen & Tischen, Stationen, Personal, Event-Profil
-		und Bon-Layout herunter -- zum Übertragen auf ein anderes System oder als Startpunkt fürs nächste Fest. Enthält
-		bewusst keine Bestellhistorie und keine Drucker-Zuordnung.
+		{t('sicherung.exportHinweis')}
 	</p>
 	{#if exportError}
 		<p class="error">{exportError}</p>
 	{/if}
 	<button class="primary" onclick={exportConfig} disabled={exporting}>
-		{exporting ? 'Wird geladen…' : 'Exportieren'}
+		{exporting ? t('sicherung.wirdGeladen') : t('sicherung.exportieren')}
 	</button>
 </section>
 
 <section>
-	<h2>Konfiguration importieren</h2>
+	<h2>{t('sicherung.importTitel')}</h2>
 	<p class="hint warn">
-		Ersetzt die komplette aktuelle Speisekarte, Räume & Tische, Stationen, Personal und das Bon-Layout mit dem Inhalt
-		der Datei. Nur für ein frisches, leeres Event gedacht -- der Server lehnt den Import ab, sobald schon eine
-		Bestellung existiert.
+		{t('sicherung.importHinweis')}
 	</p>
 
-	<input bind:this={fileInput} type="file" accept="application/json" onchange={handleFileChange} aria-label="Konfigurationsdatei" />
+	<input bind:this={fileInput} type="file" accept="application/json" onchange={handleFileChange} aria-label={t('sicherung.konfigurationsdatei')} />
 
 	{#if importError}
 		<p class="error">{importError}</p>
@@ -465,20 +465,32 @@
 		<div class="preview">
 			<p class="file-name">{selectedFileName}</p>
 			<p>
-				Event „{pendingData.event.name}“ · {pendingData.categories.length} Kategorien · {pendingData.products.length} Produkte
-				· {pendingData.rooms.length} Räume ({pendingData.rooms.reduce((s, r) => s + r.tables.length, 0)} Tische) ·
-				{pendingData.stations.length} Stationen · {pendingData.staff.length} Personen
+				{t('sicherung.vorschau', {
+					name: pendingData.event.name,
+					kategorien: pendingData.categories.length,
+					produkte: pendingData.products.length,
+					raeume: pendingData.rooms.length,
+					tische: pendingData.rooms.reduce((s, r) => s + r.tables.length, 0),
+					stationen: pendingData.stations.length,
+					personen: pendingData.staff.length
+				})}
 			</p>
 			<button class="primary danger" onclick={runImport} disabled={importing}>
-				{importing ? 'Wird importiert…' : 'Importieren (ersetzt alles)'}
+				{importing ? t('sicherung.wirdImportiert') : t('sicherung.importieren')}
 			</button>
 		</div>
 	{/if}
 
 	{#if importResult}
 		<p class="result">
-			Import abgeschlossen: {importResult.categories} Kategorien, {importResult.products} Produkte, {importResult.rooms}
-			Räume, {importResult.tables} Tische, {importResult.stations} Stationen, {importResult.staff} Personen.
+			{t('sicherung.importErgebnis', {
+				kategorien: importResult.categories,
+				produkte: importResult.products,
+				raeume: importResult.rooms,
+				tische: importResult.tables,
+				stationen: importResult.stations,
+				personen: importResult.staff
+			})}
 		</p>
 	{/if}
 </section>
@@ -489,106 +501,98 @@
      merkt es genau dann, wenn man sie braucht. Deshalb steht der Fehlerfall
      hier genauso deutlich wie der Erfolg. -->
 <section>
-	<h2>Nächstes Fest vorbereiten</h2>
+	<h2>{t('sicherung.festTitel')}</h2>
 	<p class="hint">
-		Löscht <strong>Bestellungen, Zahlungen und Mitteilungen</strong> des letzten Fests. Speisekarte,
-		Räume &amp; Tische, Personal, Ausgabestellen, Drucker und Bon-Layout bleiben unverändert
-		stehen — genau das, was beim nächsten Aufbau wieder gebraucht wird.
+		{t('sicherung.festLoescht')} <strong>{t('sicherung.festWas')}</strong> {t('sicherung.festRest')}
 	</p>
 	<p class="hint">
-		Vorher legt der Server automatisch eine vollständige Sicherung an. Ohne eingerichtete
-		Sicherung wird nichts gelöscht. Der Bestand wird <strong>nicht</strong> zurückgesetzt — was noch
-		im Regal steht, weißt nur ihr.
+		{t('sicherung.festVorher')} <strong>{t('sicherung.festNicht')}</strong> {t('sicherung.festBestand')}
 	</p>
 	{#if festError}
 		<p class="error">{festError}</p>
 	{/if}
 	{#if festErgebnis}
 		<p class="result">
-			Gelöscht: {festErgebnis.geloescht.bestellungen} Bestellungen, {festErgebnis.geloescht.zahlungen}
-			Zahlungen, {festErgebnis.geloescht.mitteilungen} Mitteilungen.
+			{t('sicherung.geloescht', {
+				bestellungen: festErgebnis.geloescht.bestellungen,
+				zahlungen: festErgebnis.geloescht.zahlungen,
+				mitteilungen: festErgebnis.geloescht.mitteilungen
+			})}
 			{#if festErgebnis.gesichertAls}
-				Vorher gesichert als <code>{festErgebnis.gesichertAls}</code>.
+				{t('sicherung.vorherGesichert')} <code>{festErgebnis.gesichertAls}</code>.
 			{/if}
 		</p>
 	{/if}
 	<button class="primary danger" onclick={naechstesFest} disabled={festBusy}>
-		{festBusy ? 'Wird vorbereitet…' : 'Nächstes Fest vorbereiten'}
+		{festBusy ? t('sicherung.wirdVorbereitet') : t('sicherung.festKnopf')}
 	</button>
 </section>
 
 <section>
-	<h2>Automatische Sicherung</h2>
+	<h2>{t('sicherung.autoTitel')}</h2>
 	{#if backupStatus === null}
-		<p class="hint">Status wird geladen…</p>
+		<p class="hint">{t('sicherung.statusLaedt')}</p>
 	{:else if !backupStatus.enabled}
 		<p class="hint">
-			Nicht eingeschaltet. Der Server sichert nur automatisch, wenn beim Start ein Zielverzeichnis
-			gesetzt ist (<code>BACKUP_DIR</code>) -- am besten ein externer Datenträger, damit die Stände
-			einen Ausfall dieses Rechners überleben.
+			{t('sicherung.nichtEingeschaltet')}<code>BACKUP_DIR</code>{t('sicherung.nichtEingeschaltetRest')}
 		</p>
 	{:else}
 		{#if backupStatus.lastError}
 			<p class="error" role="alert">
-				Letzte Sicherung FEHLGESCHLAGEN{backupStatus.lastErrorAt
-					? ` (${new Date(backupStatus.lastErrorAt).toLocaleString('de-DE')})`
-					: ''}: {backupStatus.lastError}
+				{t('sicherung.letzteFehlgeschlagen', {
+					wann: backupStatus.lastErrorAt ? ` (${new Date(backupStatus.lastErrorAt).toLocaleString(gebietsschema())})` : ''
+				})}: {backupStatus.lastError}
 			</p>
 		{:else if backupStatus.lastSuccessAt}
 			<p class="backup-ok">
-				✓ Zuletzt gesichert: {new Date(backupStatus.lastSuccessAt).toLocaleString('de-DE')}
+				{t('sicherung.zuletztGesichert', { wann: new Date(backupStatus.lastSuccessAt).toLocaleString(gebietsschema()) })}
 				{#if backupStatus.lastSizeBytes}
 					· {Math.round(backupStatus.lastSizeBytes / 1024)} KB
 				{/if}
 			</p>
 		{:else}
-			<p class="hint">Eingeschaltet, aber noch keine Sicherung gelaufen.</p>
+			<p class="hint">{t('sicherung.nochKeine')}</p>
 		{/if}
 		<p class="hint">
-			Ziel: <code>{backupStatus.directory}</code> · alle {backupStatus.intervalMinutes} Minuten ·
-			{backupStatus.keep} Stände werden aufgehoben
+			{t('sicherung.ziel')} <code>{backupStatus.directory}</code> ·
+			{t('sicherung.intervall', { minuten: backupStatus.intervalMinutes, staende: backupStatus.keep })}
 			{#if backupStatus.lastFile}
-				<br />Letzte Datei: <code>{backupStatus.lastFile}</code>
+				<br />{t('sicherung.letzteDatei')} <code>{backupStatus.lastFile}</code>
 			{/if}
 		</p>
 		{#if backupNowError}
 			<p class="error">{backupNowError}</p>
 		{/if}
 		<button class="secondary" onclick={backupJetzt} disabled={backupNowLoading}>
-			{backupNowLoading ? 'Wird gesichert…' : 'Jetzt sichern'}
+			{backupNowLoading ? t('sicherung.wirdGesichert') : t('sicherung.jetztSichern')}
 		</button>
 	{/if}
 </section>
 
 <section>
-	<h2>Vollständige Datenbank-Sicherung</h2>
+	<h2>{t('sicherung.dbTitel')}</h2>
 	<p class="hint">
-		Exakter Schnappschuss der kompletten Datenbank inkl. Bestellhistorie, Zahlungen und Nachrichten -- für die
-		Wiederherstellung nach einem Totalausfall auf einem identischen System. Anders als die Konfigurationsdatei oben
-		NICHT zum Übertragen zwischen unterschiedlichen Systemen gedacht (keine Namens-Auflösung, 1:1-Abbild der
-		Datenbank).
+		{t('sicherung.dbHinweis')}
 	</p>
 	{#if dbBackupError}
 		<p class="error">{dbBackupError}</p>
 	{/if}
 	<button class="primary" onclick={downloadDatabaseBackup} disabled={dbBackupLoading}>
-		{dbBackupLoading ? 'Wird erstellt…' : 'Datenbank-Sicherung herunterladen'}
+		{dbBackupLoading ? t('sicherung.wirdErstellt') : t('sicherung.dbHerunterladen')}
 	</button>
 
 	<details class="restore-hint">
-		<summary>Per Kommandozeile wiederherstellen</summary>
-		<p>Auf dem Zielsystem, App vorher anhalten (nichts darf während der Wiederherstellung gleichzeitig schreiben):</p>
+		<summary>{t('sicherung.kommandozeile')}</summary>
+		<p>{t('sicherung.kommandozeileHinweis')}</p>
 		<pre>psql "$DATABASE_URL" &lt; prosit-db-backup-JJJJ-MM-TT.sql</pre>
-		<p class="hint">Ersetzt den kompletten Inhalt der Zieldatenbank -- nur auf einer leeren/neuen Datenbank ausführen.</p>
+		<p class="hint">{t('sicherung.kommandozeileWarnung')}</p>
 	</details>
 </section>
 
 <section>
-	<h2>Datenbank wiederherstellen</h2>
+	<h2>{t('sicherung.restoreTitel')}</h2>
 	<p class="hint warn">
-		Ersetzt die komplette Datenbank DIESES Systems mit dem Inhalt der hochgeladenen Sicherungsdatei -- Speisekarte,
-		Personal, Bestellhistorie, wirklich alles. Nur für ein frisches, leeres System gedacht (z. B. ein neu
-		aufgesetzter Rechner vor dem Fest): der Server lehnt ab, sobald hier schon eine Bestellung existiert.
+		{t('sicherung.restoreHinweis')}
 	</p>
 
 	<input
@@ -596,50 +600,46 @@
 		type="file"
 		accept=".sql,application/sql"
 		onchange={handleRestoreFileChange}
-		aria-label="Datenbank-Sicherungsdatei"
+		aria-label={t('sicherung.dbDatei')}
 	/>
 
 	{#if restoreError}
 		<p class="error">{restoreError}</p>
 	{/if}
 	{#if restoreDone}
-		<p class="result">Wiederhergestellt. Die Ansicht lädt gleich den neuen Stand.</p>
+		<p class="result">{t('sicherung.wiederhergestellt')}</p>
 	{/if}
 
 	{#if restoreFileName}
 		<button class="primary danger" onclick={runRestore} disabled={restoring}>
-			{restoring ? 'Wird wiederhergestellt…' : 'Wiederherstellen (ersetzt alles)'}
+			{restoring ? t('sicherung.wirdWiederhergestellt') : t('sicherung.wiederherstellen')}
 		</button>
 	{/if}
 </section>
 
 <section>
-	<h2>Transaktionsprotokoll</h2>
+	<h2>{t('sicherung.protokollTitel')}</h2>
 	<p class="hint">
-		Wer hat was getan: bestellt, storniert, bearbeitet, fertig gemeldet, nachgedruckt, bezahlt -- mit Zeit, Person
-		und Tisch/Artikel, so weit bekannt. Der erste Blick bei einer Reklamation oder Unstimmigkeit ("wer hat Tisch 7
-		bezahlt?"). Läuft im Hintergrund immer mit, größenbegrenzt (~10 MB).
+		{t('sicherung.protokollHinweis')}
 	</p>
 	{#if actionLogError}
 		<p class="error">{actionLogError}</p>
 	{/if}
 	<button class="primary" onclick={downloadActionLog} disabled={actionLogLoading}>
-		{actionLogLoading ? 'Wird geladen…' : 'Transaktionsprotokoll herunterladen'}
+		{actionLogLoading ? t('sicherung.wirdGeladen') : t('sicherung.protokollHerunterladen')}
 	</button>
 </section>
 
 <section>
-	<h2>Server-Debug-Log</h2>
+	<h2>{t('sicherung.debugTitel')}</h2>
 	<p class="hint">
-		Für den Fall, dass am Fest etwas nicht wie erwartet läuft und niemand vor Ort ins Terminal schauen kann: die
-		letzten Server-Ereignisse (Anfragen, Fehler) als Datei -- Systemdiagnose, nicht der Ablauf des Betriebs (dafür
-		siehe Transaktionsprotokoll oben). Läuft im Hintergrund immer mit, größenbegrenzt (~10 MB).
+		{t('sicherung.debugHinweis')}
 	</p>
 	{#if logError}
 		<p class="error">{logError}</p>
 	{/if}
 	<button class="primary" onclick={downloadServerLog} disabled={logLoading}>
-		{logLoading ? 'Wird geladen…' : 'Server-Log herunterladen'}
+		{logLoading ? t('sicherung.wirdGeladen') : t('sicherung.serverLogHerunterladen')}
 	</button>
 </section>
 
