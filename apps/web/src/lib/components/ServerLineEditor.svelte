@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { betrag, t } from '$lib/i18n/index.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { noteMemory } from '$lib/noteMemory.svelte';
 	import type { ServerLine } from '$lib/orderstate/orderStatus';
@@ -55,7 +56,7 @@
 	function apply() {
 		const parsed = parsePriceOverride();
 		if (parsed === 'error') {
-			priceError = 'Ungültiger Preis';
+			priceError = t('allgemein.ungueltigerPreis');
 			return;
 		}
 		priceError = '';
@@ -69,15 +70,15 @@
 <div class="sheet scroll-shadows">
 	<h2>{line.name}</h2>
 	<p class="unit-price">
-		{effectiveUnitPrice.toFixed(2)}&nbsp;€ / Stück
+		{t('position.proStueck', { preis: betrag(effectiveUnitPrice) })}
 		{#if effectiveUnitPrice !== listPrice}
-			<span class="original">statt {listPrice.toFixed(2)}&nbsp;€</span>
+			<span class="original">{t('position.statt', { preis: betrag(listPrice) })}</span>
 		{/if}
 	</p>
 
 	<label class="field">
-		<span>Sonderwunsch</span>
-		<input type="text" bind:value={note} placeholder="z. B. ohne Zwiebeln" />
+		<span>{t('position.sonderwunsch')}</span>
+		<input type="text" bind:value={note} placeholder={t('position.sonderwunschBeispiel')} />
 	</label>
 
 	{#if noteMemory.recentFor(line.productId).length > 0}
@@ -90,7 +91,7 @@
 
 	{#if mayChangePrice}
 		<label class="field">
-			<span>Preis pro Stück abweichend</span>
+			<span>{t('position.preisAbweichend')}</span>
 			<input type="text" inputmode="decimal" bind:value={priceText} placeholder={listPrice.toFixed(2)} />
 		</label>
 		{#if priceError}
@@ -99,8 +100,8 @@
 	{/if}
 
 	<div class="actions">
-		<button class="cancel" onclick={onClose}>Abbrechen</button>
-		<button class="apply" onclick={apply}>Übernehmen</button>
+		<button class="cancel" onclick={onClose}>{t('allgemein.abbrechen')}</button>
+		<button class="apply" onclick={apply}>{t('allgemein.uebernehmen')}</button>
 	</div>
 </div>
 

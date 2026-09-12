@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { betrag, t } from '$lib/i18n/index.svelte';
 	import { scrollLock } from '$lib/scrollLock';
 	import { noteMemory } from '$lib/noteMemory.svelte';
 	import type { MixChoice, Product } from '$lib/catalog.svelte';
@@ -75,9 +76,9 @@
      Klasse braucht denselben Element, das auch tatsächlich scrollt). -->
 <div class="sheet">
 	<div class="sheet-head">
-		<h2>{product.name} zusammenstellen</h2>
+		<h2>{t('mix.titel', { name: product.name })}</h2>
 		{#if choices.length > 0}
-			<p class="hint">Zutaten antippen. Mehrfach tippen für doppelt.</p>
+			<p class="hint">{t('mix.hinweis')}</p>
 		{/if}
 	</div>
 
@@ -86,8 +87,7 @@
 			<!-- Kann nur passieren, wenn in der Verwaltung noch keine Zutaten
 			     hinterlegt sind. Ehrlich sagen, statt ein leeres Sheet zu zeigen. -->
 			<p class="hint">
-				Für dieses Getränk sind noch keine Zutaten hinterlegt -- das geht in der Verwaltung unter
-				Speisekarte.
+				{t('mix.keineZutaten')}
 			</p>
 		{:else}
 			<ul class="choices">
@@ -97,16 +97,16 @@
 						<button class="choice-main" onclick={() => schritt(choice, 1)} disabled={!choice.available}>
 							<span class="choice-name">{choice.name}</span>
 							{#if !choice.available}
-								<span class="tag">aus</span>
+								<span class="tag">{t('restmengen.aus')}</span>
 							{:else if choice.stock !== null && choice.stock <= 3}
 								<!-- Gleiche Schwelle wie die Kachel-Warnung in der Bestellliste
 								     (LOW_STOCK_THRESHOLD) -- knapp ist knapp, egal wo. -->
-								<span class="tag knapp">noch {choice.stock}</span>
+								<span class="tag knapp">{t('produkt.noch', { anzahl: choice.stock })}</span>
 							{/if}
 						</button>
 						{#if menge > 0}
 							<span class="menge">
-								<button class="step" onclick={() => schritt(choice, -1)} aria-label="{choice.name} weniger">−</button>
+								<button class="step" onclick={() => schritt(choice, -1)} aria-label={t('mix.weniger', { name: choice.name })}>−</button>
 								<span class="menge-zahl">{menge}×</span>
 							</span>
 						{/if}
@@ -118,8 +118,8 @@
 
 	<div class="sheet-foot">
 		<label class="field">
-			<span>Zusatz (frei)</span>
-			<input bind:value={note} placeholder="z. B. wenig Eis, extra Limette" />
+			<span>{t('mix.zusatz')}</span>
+			<input bind:value={note} placeholder={t('mix.zusatzBeispiel')} />
 		</label>
 		{#if noteMemory.recentFor(product.id).length > 0}
 			<div class="suggestions">
@@ -136,9 +136,9 @@
 		{/if}
 
 		<button class="primary" onclick={bestaetigen} disabled={!darfBestaetigen}>
-			In den Warenkorb · {product.price.toFixed(2)} €
+			{t('mix.inDenWarenkorb', { preis: betrag(product.price) })}
 		</button>
-		<button class="close" onclick={onClose}>Abbrechen</button>
+		<button class="close" onclick={onClose}>{t('allgemein.abbrechen')}</button>
 	</div>
 </div>
 

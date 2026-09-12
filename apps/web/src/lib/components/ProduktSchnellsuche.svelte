@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { betrag, t } from '$lib/i18n/index.svelte';
 	import { isLowStock, type Product } from '$lib/catalog.svelte';
 	import { ALPHABET, QWERTZ_ROWS, aktivePraefixe, segmente, vorkommendeBuchstaben, woerter } from '$lib/produktsuche';
 	import { session } from '$lib/session.svelte';
@@ -103,9 +104,9 @@
 				class="tile"
 				disabled={!product.available}
 				aria-label={!product.available
-					? `${product.name} Aus`
+					? `${product.name} ${t('produkt.aus')}`
 					: isLowStock(product)
-						? `${product.name} nur noch ${product.stock}×`
+						? `${product.name} ${t('produkt.nurNoch', { anzahl: product.stock ?? 0 })}`
 						: product.name}
 				onclick={() => auswaehlen(product)}
 			>
@@ -116,19 +117,19 @@
 						{/each}
 					</span>
 					{#if !product.available}
-						<span class="subtitle">Aus</span>
+						<span class="subtitle">{t('produkt.aus')}</span>
 					{:else if isLowStock(product)}
-						<span class="subtitle low-stock">nur noch {product.stock}×</span>
+						<span class="subtitle low-stock">{t('produkt.nurNoch', { anzahl: product.stock ?? 0 })}</span>
 					{/if}
 				</span>
 				{#if inCartQty > 0}
 					<span class="qty-badge">{inCartQty}</span>
 				{/if}
-				<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
+				<span class="price">{betrag(product.price)}</span>
 			</button>
 		{/each}
 		{#if treffer.length === 0}
-			<p class="empty">Kein Artikel passt.</p>
+			<p class="empty">{t('produkt.keinTreffer')}</p>
 		{/if}
 	</div>
 
@@ -154,17 +155,17 @@
 				{#if query}
 					<span>{query}</span>
 				{:else}
-					<span class="placeholder">Buchstabe antippen …</span>
+					<span class="placeholder">{t('produkt.buchstabeAntippen')}</span>
 				{/if}
 			</div>
-			<button class="icon-btn" onclick={onBackspace} disabled={!query} aria-label="Zeichen löschen">
+			<button class="icon-btn" onclick={onBackspace} disabled={!query} aria-label={t('tastatur.loeschen')}>
 				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z" />
 					<line x1="18" y1="9" x2="12" y2="15" />
 					<line x1="12" y1="9" x2="18" y2="15" />
 				</svg>
 			</button>
-			<button class="icon-btn" onclick={onReset} disabled={!query} aria-label="Neu anfangen">
+			<button class="icon-btn" onclick={onReset} disabled={!query} aria-label={t('produkt.neuAnfangen')}>
 				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
 					<path d="M3 3v5h5" />

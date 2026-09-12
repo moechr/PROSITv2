@@ -1,3 +1,4 @@
+import { t } from '$lib/i18n/index.svelte';
 import { browser } from '$app/environment';
 import { apiBase } from './api';
 import { fetchWithTimeout } from './fetchWithTimeout';
@@ -76,7 +77,7 @@ export function isLowStock(product: Pick<Product, 'stock' | 'available'>): boole
  */
 export function formatPrepMinutes(waitSeconds: number | null): string | null {
 	if (waitSeconds == null) return null;
-	return `dauert normalerweise ~${Math.max(1, Math.round(waitSeconds / 60))} Min`;
+	return t('produkt.dauertNormalerweise', { minuten: Math.max(1, Math.round(waitSeconds / 60)) });
 }
 
 /**
@@ -327,7 +328,7 @@ class Catalog {
 			// versucht, nie bei einer Server-Entscheidung) gibt es hier keine
 			// vergleichbare "Ablehnung" — jeder Fehlschlag hier ist ein Netz-/
 			// Ladeproblem, also wird immer erneut versucht.
-			this.error = friendlyError(err, 'Katalog konnte nicht geladen werden');
+			this.error = friendlyError(err, t('katalog.ladenFehler'));
 			// Kaltstart-Fehlschlag (noch nie erfolgreich geladen): letzten
 			// bekannten Stand aus dem letzten erfolgreichen Lauf zeigen, statt
 			// Sitzplan/Speisekarte komplett leer zu lassen — veraltet, aber
@@ -496,7 +497,7 @@ class Catalog {
 	}
 
 	categoryLabel(categoryId: string | null): string {
-		if (!categoryId) return 'Ohne Kategorie';
+		if (!categoryId) return t('produkt.ohneKategorie');
 		return this.categories.find((c) => c.id === categoryId)?.name ?? categoryId;
 	}
 

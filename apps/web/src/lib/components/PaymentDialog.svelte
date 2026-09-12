@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { betrag, eingabeBetrag, t, uhrzeit } from '$lib/i18n/index.svelte';
 	import BanknoteSuggestions from '$lib/components/BanknoteSuggestions.svelte';
 	import ConnectionNotch from '$lib/components/ConnectionNotch.svelte';
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
@@ -98,7 +99,7 @@
 			);
 		} catch (err) {
 			if (seq !== loadSeq) return;
-			error = friendlyError(err, 'Rechnung konnte nicht geladen werden.');
+			error = friendlyError(err, t('bezahlen.ladenFehler'));
 		} finally {
 			if (seq === loadSeq) loading = false;
 		}
@@ -188,7 +189,7 @@
 			const lines = [...byKey.values()];
 			return {
 				id: order.id,
-				uhrzeit: new Date(order.createdAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }),
+				uhrzeit: uhrzeit(order.createdAt),
 				summe: lines.reduce((s, l) => s + l.qty * l.unitPrice, 0),
 				lines
 			};
@@ -304,7 +305,7 @@
 
 	/** Live-Anzeige im Zifferblock selbst -- mit Komma/€ statt der rohen Ziffernfolge, damit beim Tippen sofort erkennbar ist, welcher Betrag dabei herauskommt. */
 	function formatGivenDigits(digits: string): string {
-		return `${centsToAmountText(digits).replace('.', ',')} €`;
+		return eingabeBetrag(centsToAmountText(digits));
 	}
 
 	function confirmGivenAmount(digits: string) {
@@ -362,7 +363,7 @@
 			// Dialog für die nächste Runde offen (Rest ist noch da).
 			if (!bill || bill.lines.length === 0) onClose();
 		} catch (err) {
-			error = friendlyError(err, 'Bezahlen fehlgeschlagen.');
+			error = friendlyError(err, t('bezahlen.fehlgeschlagen'));
 		} finally {
 			paying = false;
 			slow.stop();
@@ -414,7 +415,7 @@
 	     darunter ist. -->
 	<header class="dialog-header">
 		<div class="header-title">
-			<h2>Bezahlen</h2>
+			<h2>{t('bezahlen.titel')}</h2>
 			{#if tableInfo}
 				<p class="table-label">{tableInfo.roomLabel} · {tableInfo.table.displayName}</p>
 			{/if}
@@ -431,7 +432,7 @@
 			     Schließen-Kreuz -- bleibt beim knappen Punkt (Rot weiterhin
 			     mit "Offline"-Wort). -->
 			<ConnectionNotch compact />
-			<button class="close-x" onclick={onClose} aria-label="Schließen">
+			<button class="close-x" onclick={onClose} aria-label={t('allgemein.schliessen')}>
 				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="M6 6l12 12M18 6L6 18" />
 				</svg>
@@ -441,7 +442,7 @@
 
 	<div class="scroll-area scroll-shadows">
 		{#if loading}
-			<p class="hint"><Spinner size={15} /> Lade Rechnung …</p>
+			<p class="hint"><Spinner size={15} /> {t('bezahlen.laedt')}</p>
 		{:else if error}
 			<!-- Kein "vertrau der letzten bekannten Rechnung" -- die Buchung
 			     unten bleibt gesperrt, solange dieser Fehler steht (siehe
@@ -450,7 +451,7 @@
 			     gewünscht, 2026-08-25: "es sollte ja nur abgerechnet werden,
 			     wenn man online ist und dies auch vom server bestätigt werden
 			     kann"). -->
-			<p class="error">{error} — Abrechnen ist pausiert, bis die Rechnung wieder erfolgreich geladen werden konnte.</p>
+			<p class="error">{t('bezahlen.pausiert', { fehler: error })}</p>
 		{/if}
 
 		{#if pendingOrders.length > 0}
@@ -469,24 +470,24 @@
 				<p class="pending-hint">
 					<Spinner size={13} />
 					{pendingOrders.length === 1
-						? 'Diese Bestellung ist noch nicht angekommen — sobald sie gebucht ist, kannst du sie hier abrechnen.'
-						: `${pendingOrders.length} Bestellungen sind noch nicht angekommen — sobald sie gebucht sind, kannst du sie hier abrechnen.`}
+						? t('bezahlen.eineUnterwegs')
+						: t('bezahlen.mehrereUnterwegs', { anzahl: pendingOrders.length })}
 				</p>
 				{#each pendingOrders as order (order.id)}
 					<div class="pending-order">
 						<div class="pending-order-head">
-							<span class="pending-order-time">{order.uhrzeit} Uhr</span>
-							<span class="pending-tag">wird gesendet</span>
+							<span class="pending-order-time">{t('zeit.uhr', { zeit: order.uhrzeit })}</span>
+							<span class="pending-tag">{t('bezahlen.wirdGesendet')}</span>
 						</div>
 						<ul class="pending-lines">
 							{#each order.lines as line (line.key)}
 								<li>
 									<span>{line.qty}× {line.name}</span>
-									<span class="pending-line-sum">{(line.qty * line.unitPrice).toFixed(2)} €</span>
+									<span class="pending-line-sum">{betrag(line.qty * line.unitPrice)}</span>
 								</li>
 							{/each}
 						</ul>
-						<div class="pending-order-sum">Summe {order.summe.toFixed(2)} €</div>
+						<div class="pending-order-sum">{t('bezahlen.summe', { betrag: betrag(order.summe) })}</div>
 					</div>
 				{/each}
 			</div>
@@ -495,10 +496,10 @@
 		{#if bill}
 			{#if bill.lines.length === 0}
 				{#if pendingOrders.length === 0}
-					<p class="hint">Keine offenen, unbezahlten Positionen an diesem Tisch.</p>
+					<p class="hint">{t('bezahlen.nichtsOffen')}</p>
 				{/if}
 			{:else}
-				<p class="tap-hint">Position antippen, um sie zur Abrechnung hinzuzufügen.</p>
+				<p class="tap-hint">{t('bezahlen.antippen')}</p>
 				<ul class="lines">
 					{#each groups as group (group.key)}
 						{@const count = groupSelectedCount(group)}
@@ -525,17 +526,17 @@
 									     der einzelpreis noch beim artikel angezeigt werden") --
 									     bei größeren Mengen war bisher nur die Summe zu sehen,
 									     der Preis pro Stück nirgends nachprüfbar. -->
-									<span class="unit-price">à {group.unitPrice.toFixed(2)}&nbsp;€</span>
+									<span class="unit-price">{t('bezahlen.einzelpreis', { preis: betrag(group.unitPrice) })}</span>
 								</span>
 								<span class="amount">
-									{(count > 0 ? count * group.unitPrice : group.totalOpenQty * group.unitPrice).toFixed(2)}&nbsp;€
+									{betrag(count > 0 ? count * group.unitPrice : group.totalOpenQty * group.unitPrice)}
 								</span>
 							</button>
 							{#if count > 0}
 								<button
 									class="line-minus"
 									onclick={() => decrementGroup(group)}
-									aria-label="Eine Einheit von {group.name} aus der Abrechnung entfernen"
+									aria-label={t('bezahlen.einheitEntfernen', { name: group.name })}
 								>
 									&minus;
 								</button>
@@ -554,19 +555,25 @@
 	{#if bill && bill.lines.length > 0}
 		<div class="footer">
 			<button class="total" onclick={toggleAll}>
-				<span>{isFullSelection ? 'Alles ausgewählt · abwählen' : hasSelection ? 'Teilbetrag · alles auswählen' : 'Alles auswählen'}</span>
-				<span>{selectedTotal.toFixed(2)}&nbsp;€</span>
+				<span
+					>{isFullSelection
+						? t('bezahlen.allesAbwaehlen')
+						: hasSelection
+							? t('bezahlen.teilbetragAlles')
+							: t('bezahlen.allesAuswaehlen')}</span
+				>
+				<span>{betrag(selectedTotal)}</span>
 			</button>
 
 			<!-- Eingabe und Scheinauswahl in einer Zeile statt zwei (Nutzerfeedback:
 			     Platz sparen) -- das Feld nimmt den Rest der Breite, die Scheine
 			     bleiben klein und fest daneben. -->
 			<div class="erhalten-row">
-				<button class="erhalten-display" onclick={() => (keypadOpen = true)} aria-label="Erhaltenen Betrag eingeben">
+				<button class="erhalten-display" onclick={() => (keypadOpen = true)} aria-label={t('bezahlen.erhaltenEingeben')}>
 					{#if givenText}
-						{givenText.replace('.', ',')}&nbsp;€
+						{eingabeBetrag(givenText)}
 					{:else}
-						<span class="erhalten-placeholder">{selectedTotal.toFixed(2).replace('.', ',')}&nbsp;€</span>
+						<span class="erhalten-placeholder">{eingabeBetrag(selectedTotal)}</span>
 					{/if}
 				</button>
 				<BanknoteSuggestions total={selectedTotal} onSelect={(amount) => (givenText = amount.toFixed(2))} />
@@ -582,15 +589,17 @@
 			     erscheint). -->
 			<div class="change-area" class:tall={catalog.eventSettings.tipAsChangeEnabled}>
 				{#if givenTooLow}
-					<p class="error">Erhaltener Betrag ist niedriger als {isFullSelection ? 'die Gesamtsumme' : 'der Teilbetrag'}.</p>
+					<p class="error">{isFullSelection ? t('bezahlen.zuNiedrigGesamt') : t('bezahlen.zuNiedrigTeil')}</p>
 				{:else if difference > 0}
 					<p class="change" class:tip={keepAsTip}>
-						{keepAsTip ? 'Trinkgeld' : 'Rückgeld'}: {difference.toFixed(2)}&nbsp;€
+						{keepAsTip
+							? t('bezahlen.trinkgeld', { betrag: betrag(difference) })
+							: t('bezahlen.rueckgeld', { betrag: betrag(difference) })}
 					</p>
 					{#if catalog.eventSettings.tipAsChangeEnabled}
 						<label class="tip-toggle">
 							<input type="checkbox" bind:checked={keepAsTip} />
-							Gast lässt das Rückgeld als Trinkgeld da
+							{t('bezahlen.trinkgeldDa')}
 						</label>
 					{/if}
 				{/if}
@@ -605,9 +614,9 @@
 			<button class="confirm" onclick={confirm} disabled={paying || !hasSelection || givenTooLow || !!error}>
 				{#if paying}
 					<Spinner size={15} />
-					{slow.value ? 'Wird gebucht … dauert länger als gewöhnlich' : 'Wird gebucht …'}
+					{slow.value ? t('bezahlen.wirdGebuchtLangsam') : t('bezahlen.wirdGebucht')}
 				{:else}
-					Als bezahlt markieren
+					{t('bezahlen.alsBezahltMarkieren')}
 				{/if}
 			</button>
 		</div>
@@ -625,15 +634,15 @@
 		     gemeldet, 2026-08-07: "bei der ausgeklappten Tastatur sollte der zu
 		     zahlende Betrag auch sichtbar sein") -- sonst müsste zum Vergleichen
 		     zwischendurch immer wieder der Zifferblock weggetippt werden. -->
-		<p class="keypad-total">Zu zahlen: {selectedTotal.toFixed(2).replace('.', ',')}&nbsp;€</p>
+		<p class="keypad-total">{t('bezahlen.zuZahlen', { betrag: eingabeBetrag(selectedTotal) })}</p>
 		<NumericKeypad
-			label="Erhalten"
+			label={t('bezahlen.erhalten')}
 			maxLength={6}
 			allowDecimal
 			formatDisplay={formatGivenDigits}
 			onConfirm={confirmGivenAmount}
 		/>
-		<button class="keypad-close" onclick={() => (keypadOpen = false)}>Schließen</button>
+		<button class="keypad-close" onclick={() => (keypadOpen = false)}>{t('allgemein.schliessen')}</button>
 	</div>
 {/if}
 
@@ -643,7 +652,9 @@
 	<div class="backdrop confirm-backdrop" use:scrollLock onclick={dismissConfirm} role="presentation"></div>
 	<div class="confirm-popup" role="alertdialog" aria-modal="true" aria-labelledby="confirm-payment-text">
 		<p id="confirm-payment-text">
-			{selectedTotal.toFixed(2).replace('.', ',')}&nbsp;€ ({isFullSelection ? 'die Gesamtsumme' : 'den Teilbetrag'}) jetzt als bezahlt markieren?
+			{isFullSelection
+				? t('bezahlen.bestaetigenGesamt', { betrag: eingabeBetrag(selectedTotal) })
+				: t('bezahlen.bestaetigenTeil', { betrag: eingabeBetrag(selectedTotal) })}
 		</p>
 		<ul class="confirm-popup-lines">
 			{#each selectedGroups as group (group.key)}
@@ -651,8 +662,8 @@
 			{/each}
 		</ul>
 		<div class="confirm-popup-actions">
-			<button class="confirm-popup-cancel" onclick={dismissConfirm}>Abbrechen</button>
-			<button class="confirm-popup-accept" onclick={payAfterConfirm}>Bezahlt markieren</button>
+			<button class="confirm-popup-cancel" onclick={dismissConfirm}>{t('allgemein.abbrechen')}</button>
+			<button class="confirm-popup-accept" onclick={payAfterConfirm}>{t('bezahlen.bezahltMarkieren')}</button>
 		</div>
 	</div>
 {/if}

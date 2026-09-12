@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { betrag, t } from '$lib/i18n/index.svelte';
 	import { scrollLock } from '$lib/scrollLock';
 	import { shortLineId, statusLabel, type ServerLine } from '$lib/orderstate/orderStatus';
 
@@ -59,11 +60,11 @@
 
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet scroll-shadows">
-	<h2>{name} stornieren</h2>
-	<p class="hint">Welche Einheiten sollen storniert werden?</p>
+	<h2>{t('storno.titel', { name })}</h2>
+	<p class="hint">{t('storno.welche')}</p>
 
 	<button class="alle" onclick={alleUmschalten}>
-		{gewaehlt.size === lines.length ? 'Auswahl aufheben' : `Alle ${lines.length} auswählen`}
+		{gewaehlt.size === lines.length ? t('storno.auswahlAufheben') : t('storno.alleAuswaehlen', { anzahl: lines.length })}
 	</button>
 
 	<ul class="units">
@@ -81,7 +82,7 @@
 						{#if (line.paidAmount ?? 0) > 0}
 							<!-- Sichtbar machen, BEVOR storniert wird -- danach ist es eine
 							     offene Rückerstattung, um die sich jemand kümmern muss. -->
-							<span class="unit-paid">bezahlt {(line.paidAmount ?? 0).toFixed(2)} €</span>
+							<span class="unit-paid">{t('storno.bezahlt', { betrag: betrag(line.paidAmount ?? 0) })}</span>
 						{/if}
 					</span>
 				</label>
@@ -91,15 +92,14 @@
 
 	{#if rueckgabeBetrag > 0}
 		<p class="warnung" role="alert">
-			Davon bereits bezahlt: {rueckgabeBetrag.toFixed(2)} € — dieser Betrag muss dem Gast
-			zurückgegeben werden.
+			{t('storno.rueckgabe', { betrag: betrag(rueckgabeBetrag) })}
 		</p>
 	{/if}
 
 	<button class="primary" onclick={() => onConfirm([...gewaehlt])} disabled={anzahl === 0}>
-		{anzahl === 0 ? 'Nichts ausgewählt' : `${anzahl} stornieren`}
+		{anzahl === 0 ? t('storno.nichtsAusgewaehlt') : t('storno.anzahlStornieren', { anzahl })}
 	</button>
-	<button class="close" onclick={onClose}>Abbrechen</button>
+	<button class="close" onclick={onClose}>{t('allgemein.abbrechen')}</button>
 </div>
 
 <style>

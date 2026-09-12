@@ -1,3 +1,4 @@
+import { t } from '$lib/i18n/index.svelte';
 /**
  * Status einer einzelnen Bestellposition, wie ihn der Server führt.
  *
@@ -77,15 +78,29 @@ export interface ServerOrder {
 	lines: ServerLine[];
 }
 
+// Getter statt fester Texte: `statusLabel[status]` bleibt an allen
+// Aufrufstellen unverändert, übersetzt aber bei jedem Zugriff in der gerade
+// gültigen Sprache -- ein fertig gebautes Objekt zeigte nach einem
+// Sprachwechsel weiter die alte.
 export const statusLabel: Record<LineStatus, string> = {
 	// "in der Warteschlange" war uneindeutig (Warteschlange wovon/wo?) — sagt jetzt direkt,
 	// dass an dieser Position noch niemand dran war.
-	offen: 'wartet auf Bearbeitung',
-	in_arbeit: 'wird zubereitet',
+	get offen() {
+		return t('status.offen');
+	},
+	get in_arbeit() {
+		return t('status.inArbeit');
+	},
 	// Gekürzt von "fertig – bitte abholen" (hands-on gewünscht, 2026-09-03).
-	fertig: 'abgeschlossen',
-	serviert: 'serviert',
-	storniert: 'storniert'
+	get fertig() {
+		return t('status.fertig');
+	},
+	get serviert() {
+		return t('status.serviert');
+	},
+	get storniert() {
+		return t('status.storniert');
+	}
 };
 
 export const statusVariant: Record<LineStatus, 'ok' | 'warn' | 'crit'> = {
@@ -126,7 +141,7 @@ export function waitMinutes(line: ServerLine, now = Date.now()): number {
 
 /** Unter einer Stunde in Minuten ("42 Min"), darüber als Stunden:Minuten ("1:05 h") — eine dreistellige Minutenzahl liest sich sonst schwerer ab. */
 export function formatWaitTime(minutes: number): string {
-	if (minutes < 60) return `${minutes} Min`;
+	if (minutes < 60) return t('zeit.minuten', { minuten: minutes });
 	const hours = Math.floor(minutes / 60);
 	const rest = minutes % 60;
 	return `${hours}:${String(rest).padStart(2, '0')} h`;

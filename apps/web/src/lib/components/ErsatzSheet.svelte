@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { betrag, t } from '$lib/i18n/index.svelte';
 	import { catalog, isLowStock, type Product } from '$lib/catalog.svelte';
 	import { scrollLock } from '$lib/scrollLock';
 
@@ -36,7 +37,7 @@
 	let kategorieDesErsetzten = $derived(catalog.products.find((p) => p.id === ersetzt.productId)?.categoryId ?? null);
 
 	function kategorieName(id: string | null): string {
-		return catalog.categories.find((c) => c.id === id)?.name ?? 'Übrige';
+		return catalog.categories.find((c) => c.id === id)?.name ?? t('produkt.uebrige');
 	}
 
 	let treffer = $derived.by(() => {
@@ -57,25 +58,24 @@
 </script>
 
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
-<section class="sheet" aria-label="Ersatzartikel wählen">
+<section class="sheet" aria-label={t('ersatz.waehlen')}>
 	<header>
-		<h2>Ersatz für {ersetzt.name}</h2>
+		<h2>{t('ersatz.titel', { name: ersetzt.name })}</h2>
 		<p class="hint">
-			Der gewählte Artikel wird derselben Bestellung zugeordnet — nicht als zweite Bestellung. Die Ausgabestelle sieht
-			weiterhin einen Vorgang.
+			{t('ersatz.hinweis')}
 		</p>
 	</header>
 
 	<input
 		type="search"
-		placeholder="Suchen…"
+		placeholder={t('allgemein.suchen')}
 		bind:value={suche}
-		aria-label="Artikel suchen"
+		aria-label={t('produkt.suchen')}
 		disabled={busy}
 	/>
 
 	{#if treffer.length === 0}
-		<p class="empty">Kein Artikel gefunden.</p>
+		<p class="empty">{t('produkt.keinGefunden')}</p>
 	{:else}
 		<ul class="scroll-shadows">
 			{#each treffer as product (product.id)}
@@ -90,18 +90,18 @@
 							<span class="kategorie">{kategorieName(product.categoryId)}</span>
 						{/if}
 						{#if !product.available}
-							<span class="marker out">ausverkauft</span>
+							<span class="marker out">{t('produkt.ausverkauft')}</span>
 						{:else if isLowStock(product)}
-							<span class="marker low">nur noch {product.stock}×</span>
+							<span class="marker low">{t('produkt.nurNoch', { anzahl: product.stock ?? 0 })}</span>
 						{/if}
-						<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
+						<span class="price">{betrag(product.price)}</span>
 					</button>
 				</li>
 			{/each}
 		</ul>
 	{/if}
 
-	<button class="close" onclick={onClose} disabled={busy}>Abbrechen</button>
+	<button class="close" onclick={onClose} disabled={busy}>{t('allgemein.abbrechen')}</button>
 </section>
 
 <style>

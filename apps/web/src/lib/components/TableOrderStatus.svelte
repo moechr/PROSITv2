@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { betrag, t, uhrzeit } from '$lib/i18n/index.svelte';
+	import type { TextSchluessel } from '$lib/i18n/de';
 	import ServerLineEditor from '$lib/components/ServerLineEditor.svelte';
 	import Spinner from '$lib/components/Spinner.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
@@ -32,7 +34,7 @@
 		onEdit,
 		showFilter = true,
 		showTable = false,
-		emptyMessage = 'Für diesen Tisch ist noch nichts bestellt.',
+		emptyMessage,
 		mayChangePrice = false
 	}: {
 		orders: ServerOrder[];
@@ -72,14 +74,11 @@
 
 	/** Ohne Sekunden — die Zeitleiste ist jetzt immer sichtbar und soll auf einen Blick lesbar bleiben, nicht wie eine Log-Zeile aussehen. */
 	function formatTimeShort(ts: number) {
-		return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+		return uhrzeit(ts);
 	}
 
 	function orderTime(order: ServerOrder) {
-		return new Date(order.createdAt).toLocaleTimeString('de-DE', {
-			hour: '2-digit',
-			minute: '2-digit'
-		});
+		return uhrzeit(order.createdAt);
 	}
 
 	let filter = $state<'alle' | 'meine'>('alle');
@@ -354,7 +353,7 @@
 			refundPrompt = line;
 			return;
 		}
-		if (!confirm(`${line.qty}× "${line.name}" wirklich stornieren?`)) return;
+		if (!confirm(t('tischstatus.wirklichStornieren', { anzahl: line.qty, name: line.name }))) return;
 		pending.run(line.lineId, () => onCancel(line.lineId));
 	}
 
@@ -394,7 +393,7 @@
 		// im System (kein "serviert"-Schritt) — "noch änderbar"/"nur stornierbar"
 		// wäre für eine bereits fertige Position irreführend.
 		if (line.status === 'fertig' || line.status === 'serviert' || line.status === 'storniert') return null;
-		if (!isBeforeRelease(line, now)) return 'schon an der Station · nur stornierbar';
+		if (!isBeforeRelease(line, now)) return t('tischstatus.nurStornierbar');
 		const left = secondsLeftToEdit(line);
 		// Die Aussage bleibt vorne stehen, die Frist kommt dahinter: "noch
 		// änderbar" ist das, was man wissen will, die Sekunden sind die
@@ -403,7 +402,7 @@
 		//
 		// Ohne die Zahl war es eine Aussage ohne Frist -- man erfuhr erst am
 		// fehlgeschlagenen Versuch, dass sie abgelaufen war.
-		return left > 0 ? `noch änderbar · ${left} s` : 'noch änderbar';
+		return left > 0 ? t('tischstatus.nochAenderbarSekunden', { sekunden: left }) : t('tischstatus.nochAenderbar');
 	}
 
 	// Bearbeiten-Sheet: über alle (nicht nur gefilterte) Bestellungen suchen,
@@ -417,18 +416,18 @@
 	// vereinheitlicht statt nur für die Gruppe nachgerüstet, siehe
 	// groupOrderedAt oben). Die übrigen Schritte bleiben hier, nur für die
 	// (aufgeklappte) Einzelposition sichtbar.
-	const timelineSteps: { key: keyof ServerLine; label: string }[] = [
-		{ key: 'startedAt', label: 'gestartet' },
-		{ key: 'finishedAt', label: 'fertig' },
-		{ key: 'servedAt', label: 'serviert' },
-		{ key: 'cancelledAt', label: 'storniert' }
+	const timelineSteps: { key: keyof ServerLine; label: TextSchluessel }[] = [
+		{ key: 'startedAt', label: 'tischstatus.gestartet' },
+		{ key: 'finishedAt', label: 'tischstatus.fertig' },
+		{ key: 'servedAt', label: 'status.serviert' },
+		{ key: 'cancelledAt', label: 'status.storniert' }
 	];
 </script>
 
 {#if showFilter}
 	<div class="filter-switch">
-		<button class:active={filter === 'alle'} onclick={() => (filter = 'alle')}>Alle</button>
-		<button class:active={filter === 'meine'} onclick={() => (filter = 'meine')}>Nur meine</button>
+		<button class:active={filter === 'alle'} onclick={() => (filter = 'alle')}>{t('tischstatus.alle')}</button>
+		<button class:active={filter === 'meine'} onclick={() => (filter = 'meine')}>{t('tischstatus.nurMeine')}</button>
 	</div>
 {/if}
 
@@ -449,7 +448,7 @@
 				<circle cx="12" cy="12" r="3" />
 			{/if}
 		</svg>
-		{hideFinished ? 'Fertige ausgeblendet' : 'Fertige eingeblendet'}
+		{hideFinished ? t('tischstatus.fertigeAusgeblendet') : t('tischstatus.fertigeEingeblendet')}
 	</button>
 	<!-- Analog zu "Fertige ausgeblendet" (hands-on entschieden, 2026-08-17,
 	     anstelle des vorherigen "Zuletzt bezahlt"-Banners): beide Filter
@@ -464,32 +463,32 @@
 				<circle cx="12" cy="12" r="3" />
 			{/if}
 		</svg>
-		{hidePaid ? 'Bezahlte ausgeblendet' : 'Bezahlte eingeblendet'}
+		{hidePaid ? t('tischstatus.bezahlteAusgeblendet') : t('tischstatus.bezahlteEingeblendet')}
 	</button>
 </div>
 
 {#if filteredOrders.length === 0}
 	<p class="empty">
 		{#if orders.length === 0}
-			{emptyMessage}
+			{emptyMessage ?? t('tischstatus.nichtsBestellt')}
 			{#if connectionUnstable}
 				<br /><span class="stale-hint">
-					Verbindung gerade instabil — dieser leere Stand ist evtl. nicht aktuell.
+					{t('tischstatus.verbindungInstabil')}
 				</span>
 			{/if}
 		{:else if visibleOrders.length === 0}
-			Keine eigenen Bestellungen an diesem Tisch.
+			{t('tischstatus.keineEigenen')}
 		{:else if hideFinished && hidePaid}
 			<!-- "und" ist jetzt korrekt (siehe matchesFilters oben, 2026-08-18 auf
 			     UND-Semantik umgestellt): eine Position verschwindet nur noch,
 			     wenn BEIDE Filter gleichzeitig zutreffen -- ist hier nichts mehr
 			     zu sehen, war jede verbliebene Position also sowohl fertig als
 			     auch bezahlt. -->
-			Alles hier ist schon fertig und bezahlt.
+			{t('tischstatus.allesFertigBezahlt')}
 		{:else if hidePaid}
-			Alles hier ist schon bezahlt.
+			{t('tischstatus.allesBezahlt')}
 		{:else}
-			Alles hier ist schon fertig.
+			{t('tischstatus.allesFertig')}
 		{/if}
 	</p>
 {:else}
@@ -536,8 +535,8 @@
 								class:is-slow={pending.isSlow(line.lineId)}
 								onclick={() => confirmCancel(line)}
 								disabled={pending.has(line.lineId)}
-								aria-label="stornieren"
-								title={pending.isSlow(line.lineId) ? 'Wird gesendet – dauert länger als gewöhnlich' : 'stornieren'}
+								aria-label={t('tischstatus.stornieren')}
+								title={pending.isSlow(line.lineId) ? t('tischstatus.langsam') : t('tischstatus.stornieren')}
 							>
 								{#if pending.has(line.lineId)}
 									<Spinner size={13} />
@@ -562,8 +561,8 @@
 					     verschwindet -- ein einmaliger Hinweis im Dialog wäre nach
 					     dem Wegtippen vergessen. -->
 					{#if line.status === 'storniert' && bezahlterBetrag(line) > 0}
-						<span class="refund" title="Bereits bezahlt und storniert -- Betrag zurückgeben">
-							↩ {bezahlterBetrag(line).toFixed(2)}&nbsp;€ zurück
+						<span class="refund" title={t('tischstatus.rueckgabeTitel')}>
+							{t('tischstatus.zurueck', { betrag: betrag(bezahlterBetrag(line)) })}
 						</span>
 					{:else if line.status !== 'storniert' && (line.paidQty ?? 0) > 0}
 						<!--
@@ -573,11 +572,11 @@
 							"ganz" von "teilweise" -- bei einer Sofortabrechnung mit mehreren
 							Einheiten ist "2 von 4 bezahlt" eine andere Aussage als "bezahlt".
 						-->
-						<span class="paid" title="{bezahlterBetrag(line).toFixed(2)} € bereits bezahlt">
+						<span class="paid" title={t('tischstatus.bereitsBezahltTitel', { betrag: betrag(bezahlterBetrag(line)) })}>
 							{#if (line.paidQty ?? 0) >= line.qty}
-								✓ bezahlt
+								{t('tischstatus.bezahlt')}
 							{:else}
-								✓ {line.paidQty}/{line.qty} bezahlt
+								{t('tischstatus.teilBezahlt', { bezahlt: line.paidQty ?? 0, anzahl: line.qty })}
 							{/if}
 						</span>
 					{/if}
@@ -587,20 +586,20 @@
 			     bei der Gruppen-Kopfzeile unten (groupOrderedAt), damit beide
 			     Fälle optisch gleich aussehen. -->
 			<div class="line-meta-row">
-				<span class="line-id" title="Kennung dieser Position">#{shortLineId(line.lineId)}</span>
+				<span class="line-id" title={t('tischstatus.kennung')}>#{shortLineId(line.lineId)}</span>
 				{#if line.components && line.components.length > 0}
 					<span class="zutaten">{formatComponents(line.components)}</span>
 				{/if}
 				{#if line.note}
 					<span class="note">{line.note}</span>
 				{/if}
-				<span class="ordered-at">· bestellt {formatTimeShort(line.orderedAt)}</span>
+				<span class="ordered-at">{t('tischstatus.bestellt', { zeit: formatTimeShort(line.orderedAt) })}</span>
 			</div>
 			<span class="timeline">
 				{#each timelineSteps as step (step.key)}
 					{@const ts = line[step.key]}
 					{#if typeof ts === 'number'}
-						<span class="timeline-step">{step.label} {formatTimeShort(ts)}</span>
+						<span class="timeline-step">{t(step.label)} {formatTimeShort(ts)}</span>
 					{/if}
 				{/each}
 			</span>
@@ -618,7 +617,7 @@
 					Wann storniert wurde, steht ohnehin in der Zeitleiste darüber.
 				-->
 				{#if line.status !== 'storniert'}
-					· wartet {formatWaitTime(waitMinutes(line, now))}
+					{t('tischstatus.wartet', { dauer: formatWaitTime(waitMinutes(line, now)) })}
 					{#if estimatedPrepText(line)}
 						· {estimatedPrepText(line)}
 					{/if}
@@ -648,7 +647,7 @@
 							<path d="M12 20h9" />
 							<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
 						</svg>
-						bearbeiten
+						{t('tischstatus.bearbeiten')}
 					</button>
 				</div>
 			{/if}
@@ -693,8 +692,8 @@
 										class:is-slow={pending.isSlow(soloLine.lineId)}
 										onclick={() => confirmCancel(soloLine)}
 										disabled={pending.has(soloLine.lineId)}
-										aria-label="stornieren"
-										title={pending.isSlow(soloLine.lineId) ? 'Wird gesendet – dauert länger als gewöhnlich' : 'stornieren'}
+										aria-label={t('tischstatus.stornieren')}
+										title={pending.isSlow(soloLine.lineId) ? t('tischstatus.langsam') : t('tischstatus.stornieren')}
 									>
 										{#if pending.has(soloLine.lineId)}
 											<Spinner size={13} />
@@ -713,8 +712,8 @@
 								<button
 									class="storno-icon-btn"
 									onclick={() => (cancelGroup = { name: solo.lines[0].name, lines: stornierbare(solo.lines) })}
-									aria-label="stornieren"
-									title="stornieren"
+									aria-label={t('tischstatus.stornieren')}
+									title={t('tischstatus.stornieren')}
 								>
 									<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 										<path d="M3 6h18" />
@@ -772,19 +771,19 @@
 									{/if}
 								</span>
 								<span class="line-meta-row">
-									<span class="line-ids" title="Kennungen dieser Positionen">
+									<span class="line-ids" title={t('tischstatus.kennungen')}>
 										{#each group.lines as l (l.lineId)}<span class="line-id">#{shortLineId(l.lineId)}</span>{/each}
 									</span>
 									{#if first.note}
 										<span class="note">{first.note}</span>
 									{/if}
-									<span class="ordered-at">· bestellt {formatTimeShort(groupOrderedAt(group))}</span>
+									<span class="ordered-at">{t('tischstatus.bestellt', { zeit: formatTimeShort(groupOrderedAt(group)) })}</span>
 								</span>
 								<span class="meta">
 									{catalog.stationLabel(first.stationId)}
 									<!-- Wie bei der Einzelzeile: keine Wartezeit für Storniertes. -->
 									{#if first.status !== 'storniert'}
-										· wartet {formatWaitTime(groupWaitMinutes(group))}
+										{t('tischstatus.wartet', { dauer: formatWaitTime(groupWaitMinutes(group)) })}
 										{#if estimatedPrepText(first)}
 											· {estimatedPrepText(first)}
 										{/if}
@@ -796,7 +795,9 @@
 									<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class:open={expanded}>
 										<path d="m6 9 6 6 6-6" />
 									</svg>
-									{group.lines.length} Positionen {expanded ? 'verbergen' : 'anzeigen'}
+									{expanded
+										? t('tischstatus.positionenVerbergen', { anzahl: group.lines.length })
+										: t('tischstatus.positionenAnzeigen', { anzahl: group.lines.length })}
 								</button>
 								<!-- `hoisted`: Stornieren steckt dann schon oben in der
 								     Kopfzeile (order-head, s. o.), hier nicht wiederholt. -->
@@ -805,7 +806,7 @@
 										class="storno-btn"
 										onclick={() => (cancelGroup = { name: first.name, lines: stornierbare(group.lines) })}
 									>
-										stornieren
+										{t('tischstatus.stornieren')}
 									</button>
 								{/if}
 							</div>
@@ -853,19 +854,18 @@
 	{@const prompt = refundPrompt}
 	<div class="refund-backdrop" use:scrollLock onclick={() => (refundPrompt = null)} role="presentation"></div>
 	<div class="refund-popup" role="alertdialog" aria-modal="true" aria-labelledby="refund-prompt-text">
-		<p id="refund-prompt-text">{prompt.qty}× "{prompt.name}" wirklich stornieren?</p>
+		<p id="refund-prompt-text">{t('tischstatus.wirklichStornieren', { anzahl: prompt.qty, name: prompt.name })}</p>
 		<p class="refund-amount">
-			Bereits bezahlt: {bezahlterBetrag(prompt).toFixed(2)}&nbsp;€ — dieser Betrag muss dem Gast
-			zurückgegeben werden.
+			{t('tischstatus.bereitsBezahltRueckgabe', { betrag: betrag(bezahlterBetrag(prompt)) })}
 		</p>
 		<div class="refund-popup-actions">
 			<button class="refund-given" onclick={() => stornoMitRueckgabeEntscheidung(prompt, true)}>
-				Storno, Betrag zurückgegeben
+				{t('tischstatus.stornoZurueckgegeben')}
 			</button>
 			<button class="refund-open" onclick={() => stornoMitRueckgabeEntscheidung(prompt, false)}>
-				Storno, Betrag noch nicht zurückgegeben
+				{t('tischstatus.stornoNichtZurueckgegeben')}
 			</button>
-			<button class="refund-cancel" onclick={() => (refundPrompt = null)}>Abbrechen</button>
+			<button class="refund-cancel" onclick={() => (refundPrompt = null)}>{t('allgemein.abbrechen')}</button>
 		</div>
 	</div>
 {/if}

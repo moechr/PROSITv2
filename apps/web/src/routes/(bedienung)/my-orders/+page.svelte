@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { betrag, t } from '$lib/i18n/index.svelte';
+	import type { TextSchluessel } from '$lib/i18n/de';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
@@ -28,16 +30,18 @@
 	// wechsel überstehende Sicht ist der Server-Verlauf unten.
 	let needsAction = $derived(sorted.filter((o) => o.state !== 'bestaetigt'));
 
-	const stateLabel: Record<OutboxState, string> = {
-		entwurf: 'Entwurf',
-		wartend: 'wird gesendet',
-		uebertragen: 'wird gesendet',
-		bestaetigt: 'bestätigt',
-		abgelehnt: 'teils ausverkauft',
-		fehlgeschlagen: 'fehlgeschlagen',
+	// Schlüssel statt fertiger Texte -- übersetzt wird erst beim Anzeigen,
+	// damit ein Sprachwechsel auch hier sofort greift.
+	const stateLabel: Record<OutboxState, TextSchluessel> = {
+		entwurf: 'versand.entwurf',
+		wartend: 'versand.wirdGesendet',
+		uebertragen: 'versand.wirdGesendet',
+		bestaetigt: 'versand.bestaetigt',
+		abgelehnt: 'versand.teilsAusverkauft',
+		fehlgeschlagen: 'versand.fehlgeschlagen',
 		// Anmeldung abgelaufen -- kein Fehler der Bestellung, sondern eine
 		// Aufforderung. Deshalb "wartet auf Anmeldung" statt "fehlgeschlagen".
-		auth_erforderlich: 'wartet auf Anmeldung'
+		auth_erforderlich: 'versand.wartetAufAnmeldung'
 	};
 
 	const stateVariant: Record<OutboxState, 'ok' | 'warn' | 'crit'> = {
@@ -112,7 +116,7 @@
 			await cancelLine(lineId);
 			await waiterHistory.reload();
 		} catch (err) {
-			waiterHistory.error = friendlyError(err, 'Stornieren fehlgeschlagen');
+			waiterHistory.error = friendlyError(err, t('tisch.stornierenFehler'));
 		}
 	}
 
@@ -121,7 +125,7 @@
 			await editLine(lineId, edit);
 			await waiterHistory.reload();
 		} catch (err) {
-			waiterHistory.error = friendlyError(err, 'Bearbeiten fehlgeschlagen');
+			waiterHistory.error = friendlyError(err, t('tisch.bearbeitenFehler'));
 		}
 	}
 
@@ -137,8 +141,8 @@
 	function confirmDismiss(order: (typeof needsAction)[number]) {
 		const frage =
 			order.state === 'fehlgeschlagen'
-				? `Diese vom Server abgelehnte Bestellung wirklich verwerfen? (${order.lastError ?? 'unbekannter Fehler'})`
-				: 'Diese noch nicht gesendete Bestellung wirklich verwerfen?';
+				? t('meine.verwerfenAbgelehnt', { fehler: order.lastError ?? t('allgemein.unbekannterFehler') })
+				: t('meine.verwerfenUngesendet');
 		if (confirm(frage)) outbox.dismiss(order.id);
 	}
 
@@ -177,8 +181,8 @@
 		}
 		ersatzFehler =
 			ergebnis.grund === 'ausverkauft'
-				? `${ergebnis.produktName} ist ebenfalls ausverkauft — bitte etwas anderes wählen.`
-				: friendlyError(ergebnis.fehler, 'Ersatz konnte nicht gebucht werden');
+				? t('tisch.ebenfallsAusverkauft', { name: ergebnis.produktName })
+				: friendlyError(ergebnis.fehler, t('ausverkauft.ersatzFehler'));
 	}
 
 	/**
@@ -259,14 +263,14 @@
 			history.flatMap((o) => o.lines).find((l) => l.lineId === lineId)?.paidAmount ?? 0;
 		const frage =
 			bezahlt > 0
-				? `„${name}" wirklich stornieren?\n\nBereits bezahlt: ${bezahlt.toFixed(2)} €.\nDieser Betrag muss dem Gast zurückgegeben werden.`
-				: `„${name}" wirklich stornieren?`;
+				? t('meine.stornierenFrageBezahlt', { name, betrag: betrag(bezahlt) })
+				: t('meine.stornierenFrage', { name });
 		if (!confirm(frage)) return;
 		try {
 			await cancelLine(lineId);
 			await waiterHistory.reload();
 		} catch (err) {
-			ersatzFehler = friendlyError(err, 'Stornieren fehlgeschlagen');
+			ersatzFehler = friendlyError(err, t('tisch.stornierenFehler'));
 		}
 	}
 </script>
@@ -288,12 +292,12 @@
 	     klar ist") -- sonst klingt es nach einem tischübergreifenden
 	     Überblick über ALLE Bestellungen, dabei zeigt diese Seite nur die
 	     eigene Schicht. -->
-	<h1>Meine Bestellungen</h1>
+	<h1>{t('tische.meineBestellungen')}</h1>
 	<!-- Zurück zur Tischliste (hands-on gewünscht 2026-09-02: das Bottom-Nav
 	     -- bisher der einzige Weg von hier zurück -- fiel komplett weg, siehe
 	     (bedienung)/+layout.svelte). Gleiches SVG/Muster wie der
 	     Zurück-Knopf in tables/[id]/+page.svelte. -->
-	<button class="back" onclick={() => goto('/tables')} aria-label="Zurück zu den Tischen">
+	<button class="back" onclick={() => goto('/tables')} aria-label={t('tisch.zurueckZuTischen')}>
 		<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			<path d="M15 5 8 12l7 7" />
 		</svg>
@@ -312,13 +316,13 @@
 		{#if needsAction.length > 0}
 			<li>
 				<span class="badge">{needsAction.length}</span>
-				<span>{needsAction.length === 1 ? 'Bestellung' : 'Bestellungen'} unterwegs oder braucht eine Entscheidung</span>
+				<span>{t('meine.unterwegs', { anzahl: needsAction.length })}</span>
 			</li>
 		{/if}
 		{#if unbezahltCount > 0}
 			<li>
 				<span class="icon icon-crit">€</span>
-				<span>{unbezahltCount} unbezahlte Position{unbezahltCount === 1 ? '' : 'en'} trotz Sofortabrechnung</span>
+				<span>{t('warnung.unbezahlt', { anzahl: unbezahltCount })}</span>
 			</li>
 		{/if}
 		{#if rueckerstattungCount > 0}
@@ -333,7 +337,7 @@
 						<path d="M3 9h12a5 5 0 0 1 0 10h-4" />
 					</svg>
 				</span>
-				<span>{rueckerstattungCount} offene Rückerstattung{rueckerstattungCount === 1 ? '' : 'en'} — bereits bezahlt, aber storniert, siehe unten</span>
+				<span>{t('meine.rueckerstattung', { anzahl: rueckerstattungCount })}</span>
 			</li>
 		{/if}
 		{#if inArbeitCount > 0}
@@ -344,7 +348,7 @@
 						<path d="M12 7v5l3.5 3.5" />
 					</svg>
 				</span>
-				<span>{inArbeitCount} Position{inArbeitCount === 1 ? '' : 'en'} noch in Zubereitung</span>
+				<span>{t('warnung.inZubereitung', { anzahl: inArbeitCount })}</span>
 			</li>
 		{/if}
 	</ul>
@@ -356,15 +360,15 @@
      2026-08-13). Abgehakt wird gerätelokal, siehe refundAck.ts. -->
 {#if offeneRueckgaben.length > 0}
 	<section class="refunds" role="alert">
-		<h2>Rückerstattung offen — {rueckgabeSumme.toFixed(2)} €</h2>
-		<p class="refund-hint">Diese Positionen wurden storniert, waren aber schon bezahlt.</p>
+		<h2>{t('meine.rueckerstattungOffen', { betrag: betrag(rueckgabeSumme) })}</h2>
+		<p class="refund-hint">{t('meine.rueckerstattungHinweis')}</p>
 		<ul>
 			{#each offeneRueckgaben as { line, tableLabel } (line.lineId)}
 				<li>
 					<span class="refund-line">{tableLabel} · {line.qty}× {line.name}</span>
-					<span class="refund-amount">{(line.paidAmount ?? 0).toFixed(2)} €</span>
+					<span class="refund-amount">{betrag(line.paidAmount ?? 0)}</span>
 					<button onclick={() => waiterHistory.markiereRueckerstattungErledigt(line.lineId)}>
-						zurückgegeben
+						{t('meine.zurueckgegeben')}
 					</button>
 				</li>
 			{/each}
@@ -379,14 +383,14 @@
      `searchParams.get('pay')`), kein neuer Mechanismus. -->
 {#if tischeMitOffenemBetrag.length > 0}
 	<section class="offene-tische">
-		<h2>Noch offen — direkt abrechnen</h2>
+		<h2>{t('meine.nochOffen')}</h2>
 		<ul>
 			{#each tischeMitOffenemBetrag as tisch (tisch.tableId)}
 				<li>
 					<a class="tisch-abrechnen" href="/tables/{tisch.tableId}?pay=1">
 						<span class="tisch-name">{tisch.tableLabel}</span>
-						<span class="tisch-betrag">{tisch.betrag.toFixed(2)} €</span>
-						<span class="tisch-cta">Abrechnen</span>
+						<span class="tisch-betrag">{betrag(tisch.betrag)}</span>
+						<span class="tisch-cta">{t('meine.abrechnen')}</span>
 					</a>
 				</li>
 			{/each}
@@ -396,11 +400,10 @@
 
 {#if needsAction.length === 0}
 	{#if connectionStatus.online}
-		<p class="empty ok">✓ Alles gesendet — keine offenen Bestellungen.</p>
+		<p class="empty ok">{t('meine.allesGesendet')}</p>
 	{:else}
 		<p class="empty offline">
-			Keine bekannten offenen Bestellungen — aber die Verbindung ist gerade unterbrochen, das ist
-			also nicht sicher aktuell.
+			{t('meine.offlineUnsicher')}
 		</p>
 	{/if}
 {:else}
@@ -410,7 +413,7 @@
 				<div class="row-main">
 					<span class="table-label">{order.tableLabel}</span>
 					<span class="wait">~{waitSeconds(order)}s</span>
-					<StatusChip variant={stateVariant[order.state]} label={stateLabel[order.state]} />
+					<StatusChip variant={stateVariant[order.state]} label={t(stateLabel[order.state])} />
 				</div>
 
 				{#if order.state === 'abgelehnt'}
@@ -420,9 +423,7 @@
 					     Positionen derselben Bestellung lassen sich einzeln stornieren,
 					     falls der Gast ohne das Ausverkaufte auch den Rest nicht will. -->
 					<p class="rework" role="alert">
-						⚠ Diese Bestellung muss überarbeitet werden — {order.lines.filter((l) => l.result === 'ausverkauft').length}
-						{order.lines.filter((l) => l.result === 'ausverkauft').length === 1 ? 'Position ist' : 'Positionen sind'}
-						ausverkauft. Der Gast wartet auf eine Entscheidung.
+						{t('meine.ueberarbeiten', { anzahl: order.lines.filter((l) => l.result === 'ausverkauft').length })}
 					</p>
 					<div class="lines">
 						{#each order.lines as line (line.lineId)}
@@ -434,25 +435,25 @@
 								{#if line.result === 'ausverkauft'}
 									<span class="line-actions">
 										<button class="ersatz" onclick={() => ((ersatzFuer = { orderId: order.id, line }), (ersatzFehler = null))}>
-											Ersatz wählen
+											{t('ausverkauft.ersatzWaehlen')}
 										</button>
 										<button
 											class="ack"
 											onclick={() => outbox.dismissLine(order.id, line.lineId)}
-											title="Ohne Ersatz erledigen -- der Gast bekommt diese Position nicht"
+											title={t('meine.ohneErsatzTitel')}
 										>
-											ersatzlos
+											{t('meine.ersatzlos')}
 										</button>
 									</span>
 								{:else}
 									<span class="line-actions">
 										{#if ersatzGebucht && ersatzGebucht.lineId === line.lineId}
-											<span class="ok-marker">Ersatz: {ersatzGebucht.name}</span>
+											<span class="ok-marker">{t('meine.ersatzGebucht', { name: ersatzGebucht.name })}</span>
 										{:else}
-											<span class="ok-marker">gebucht</span>
+											<span class="ok-marker">{t('meine.gebucht')}</span>
 										{/if}
 										<button class="storno-line" onclick={() => storniereGebuchteZeile(line.lineId, line.name)}>
-											stornieren
+											{t('tischstatus.stornieren')}
 										</button>
 									</span>
 								{/if}
@@ -469,7 +470,7 @@
 					     die Wahl zwischen erneut versuchen (falls die Ursache inzwischen
 					     behoben ist) und verwerfen. -->
 					<p class="rework" role="alert">
-						⚠ Vom Server abgelehnt: {order.lastError ?? 'unbekannter Fehler'}
+						{t('meine.abgelehnt', { fehler: order.lastError ?? t('allgemein.unbekannterFehler') })}
 					</p>
 					<div class="lines">
 						{#each order.lines as line (line.lineId)}
@@ -480,8 +481,8 @@
 						{/each}
 					</div>
 					<div class="retry-actions">
-						<button class="ersatz" onclick={() => outbox.retryFailed(order.id)}>Erneut versuchen</button>
-						<button class="discard" onclick={() => confirmDismiss(order)}>Verwerfen</button>
+						<button class="ersatz" onclick={() => outbox.retryFailed(order.id)}>{t('allgemein.erneutVersuchen')}</button>
+						<button class="discard" onclick={() => confirmDismiss(order)}>{t('tisch.verwerfen')}</button>
 					</div>
 				{:else}
 					<div class="lines">
@@ -492,7 +493,7 @@
 							</span>
 						{/each}
 					</div>
-					<button class="cancel" onclick={() => confirmDismiss(order)}>Stornieren</button>
+					<button class="cancel" onclick={() => confirmDismiss(order)}>{t('meine.stornieren')}</button>
 				{/if}
 			</div>
 		{/each}
@@ -510,10 +511,10 @@
 
 <section class="history">
 	<div class="history-head-row">
-		<h2 class="history-head">Verlauf</h2>
+		<h2 class="history-head">{t('meine.verlauf')}</h2>
 		{#if historyTables.length > 0}
 			<select class="table-filter" bind:value={tableFilter}>
-				<option value="alle">Alle Tische</option>
+				<option value="alle">{t('meine.alleTische')}</option>
 				{#each historyTables as [id, label] (id)}
 					<option value={id}>{label}</option>
 				{/each}
@@ -529,7 +530,7 @@
 		onEdit={editOrderLine}
 		showFilter={false}
 		showTable={tableFilter === 'alle'}
-		emptyMessage="Noch keine Bestellungen in dieser Schicht."
+		emptyMessage={t('meine.nochKeine')}
 		mayChangePrice={catalog.eventSettings.priceOverrideEnabled}
 	/>
 </section>

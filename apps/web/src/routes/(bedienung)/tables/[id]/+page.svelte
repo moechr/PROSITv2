@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { betrag, t } from '$lib/i18n/index.svelte';
+	import type { TextSchluessel } from '$lib/i18n/de';
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
 	import { browser } from '$app/environment';
@@ -162,7 +164,7 @@
 			await cancelLine(lineId);
 			await reloadStatus();
 		} catch (err) {
-			statusError = friendlyError(err, 'Stornieren fehlgeschlagen');
+			statusError = friendlyError(err, t('tisch.stornierenFehler'));
 		}
 	}
 
@@ -171,7 +173,7 @@
 			await editLine(lineId, edit);
 			await reloadStatus();
 		} catch (err) {
-			statusError = friendlyError(err, 'Bearbeiten fehlgeschlagen');
+			statusError = friendlyError(err, t('tisch.bearbeitenFehler'));
 		}
 	}
 
@@ -227,12 +229,10 @@
 	);
 	let warnText = $derived(
 		[
-			waitingCount > 0 ? `${waitingCount} noch nicht beim Server angekommen oder braucht eine Entscheidung` : null,
-			unbezahltCount > 0 ? `${unbezahltCount} unbezahlte Position${unbezahltCount === 1 ? '' : 'en'} trotz Sofortabrechnung` : null,
-			rueckerstattungCount > 0
-				? `${rueckerstattungCount} offene Rückerstattung${rueckerstattungCount === 1 ? '' : 'en'}`
-				: null,
-			inArbeitCount > 0 ? `${inArbeitCount} Position${inArbeitCount === 1 ? '' : 'en'} noch in Zubereitung` : null
+			waitingCount > 0 ? t('warnung.nichtAngekommen', { anzahl: waitingCount }) : null,
+			unbezahltCount > 0 ? t('warnung.unbezahlt', { anzahl: unbezahltCount }) : null,
+			rueckerstattungCount > 0 ? t('warnung.rueckerstattung', { anzahl: rueckerstattungCount }) : null,
+			inArbeitCount > 0 ? t('warnung.inZubereitung', { anzahl: inArbeitCount }) : null
 		]
 			.filter(Boolean)
 			.join(' · ')
@@ -475,20 +475,22 @@
 		}
 		ersatzHinweis =
 			ergebnis.grund === 'ausverkauft'
-				? `${ergebnis.produktName} ist ebenfalls ausverkauft — bitte etwas anderes wählen.`
-				: friendlyError(ergebnis.fehler, 'Ersatz konnte nicht gebucht werden');
+				? t('tisch.ebenfallsAusverkauft', { name: ergebnis.produktName })
+				: friendlyError(ergebnis.fehler, t('ausverkauft.ersatzFehler'));
 	}
 
-	const stateLabel: Record<OutboxState, string> = {
-		entwurf: 'Entwurf',
-		wartend: 'wird gesendet',
-		uebertragen: 'wird gesendet',
-		bestaetigt: 'bestätigt',
-		abgelehnt: 'gerade ausverkauft',
-		fehlgeschlagen: 'fehlgeschlagen',
+	// Schlüssel statt fertiger Texte -- übersetzt wird erst beim Anzeigen,
+	// damit ein Sprachwechsel auch hier sofort greift.
+	const stateLabel: Record<OutboxState, TextSchluessel> = {
+		entwurf: 'versand.entwurf',
+		wartend: 'versand.wirdGesendet',
+		uebertragen: 'versand.wirdGesendet',
+		bestaetigt: 'versand.bestaetigt',
+		abgelehnt: 'versand.abgelehnt',
+		fehlgeschlagen: 'versand.fehlgeschlagen',
 		// Anmeldung abgelaufen -- kein Fehler der Bestellung, sondern eine
 		// Aufforderung. Deshalb "wartet auf Anmeldung" statt "fehlgeschlagen".
-		auth_erforderlich: 'wartet auf Anmeldung'
+		auth_erforderlich: 'versand.wartetAufAnmeldung'
 	};
 
 	const stateVariant: Record<OutboxState, 'ok' | 'warn' | 'crit'> = {
@@ -503,7 +505,7 @@
 </script>
 
 {#if !table}
-	<p class="missing">Tisch nicht gefunden. <a href="/tables">Zurück zu den Tischen</a></p>
+	<p class="missing">{t('tisch.nichtGefunden')} <a href="/tables">{t('tisch.zurueckZuTischen')}</a></p>
 {:else}
 	<!-- Sticky: Kopf (wer/wo) bleibt beim Scrollen durch Bestellungen/Gerichte
 	     stehen (hands-on gewünscht, 2026-08-19). Die "Gerade abgeschickt"-Zeile
@@ -541,7 +543,7 @@
 		     Google empfohlenen Mindestgröße), dafür kleinere, aber dicker
 		     gezeichnete Icons (stroke-width 2.5 statt 2) statt schwach
 		     wirkender kleiner Symbole. -->
-		<button class="back" onclick={() => goto('/tables')} aria-label="Zurück zu den Tischen">
+		<button class="back" onclick={() => goto('/tables')} aria-label={t('tisch.zurueckZuTischen')}>
 			<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<path d="M15 5 8 12l7 7" />
 			</svg>
@@ -559,7 +561,7 @@
 			class:active={statusExpanded}
 			onclick={() => (statusExpanded = !statusExpanded)}
 			aria-expanded={statusExpanded}
-			aria-label={statusExpanded ? 'Status schließen' : 'Status öffnen'}
+			aria-label={statusExpanded ? t('tisch.statusSchliessen') : t('tisch.statusOeffnen')}
 		>
 			{#if statusExpanded}
 				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -613,14 +615,14 @@
 			<button
 				class="icon-toggle quick-pay"
 				onclick={() => (paymentOpen = true)}
-				aria-label="Bezahlen ({openTotal.toFixed(2)} €)"
-				title="Noch offen: {openTotal.toFixed(2)} €"
+				aria-label={t('tisch.bezahlenBetrag', { betrag: betrag(openTotal) })}
+				title={t('tische.nochOffen', { betrag: betrag(openTotal) })}
 			>
 				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
 					<path d="M6 2h12v18l-2.5-1.5L13 20l-2-1.5L9 20l-2.5-1.5L6 20V2Z" />
 					<path d="M9 7h6M9 10.5h6M9 14h4" />
 				</svg>
-				<span class="badge">{openTotal.toFixed(2)}&nbsp;€</span>
+				<span class="badge">{betrag(openTotal)}</span>
 			</button>
 		{/if}
 		<!-- Kompakter Umschalter statt der vorherigen eigenen Zeile (hands-on
@@ -636,7 +638,7 @@
 			class:active={produktModus === 'suche'}
 			onclick={() => produktModusSetzen(produktModus === 'suche' ? 'kacheln' : 'suche')}
 			aria-pressed={produktModus === 'suche'}
-			aria-label={produktModus === 'suche' ? 'Kategorie-Kacheln anzeigen' : 'Buchstaben-Suche anzeigen'}
+			aria-label={produktModus === 'suche' ? t('tisch.kachelnAnzeigen') : t('tisch.sucheAnzeigen')}
 		>
 			<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<circle cx="11" cy="11" r="7" />
@@ -656,7 +658,7 @@
 			onclick={() => (cartOpen = !cartOpen)}
 			onanimationend={() => (cartPulse = false)}
 			aria-expanded={cartOpen}
-			aria-label={cartOpen ? 'Warenkorb schließen' : 'Warenkorb'}
+			aria-label={cartOpen ? t('tisch.warenkorbSchliessen') : t('tisch.warenkorb')}
 		>
 			{#if cartOpen}
 				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -695,7 +697,7 @@
 		     Zeichen gekürzt, ausdrücklich mit der Begründung "wie viel, steht
 		     im Tisch selbst" -- also genau hier. -->
 		{#if openTotal > 0}
-			<span class="open-total">{openTotal.toFixed(2)}&nbsp;€ offen</span>
+			<span class="open-total">{t('tisch.offen', { betrag: betrag(openTotal) })}</span>
 		{/if}
 	</h1>
 
@@ -727,17 +729,17 @@
 	     wartet noch oder braucht eine Entscheidung (ausverkauft). -->
 	{#if tableOrders.length > 0}
 		<section class="orders">
-			<h2>Gerade abgeschickt</h2>
+			<h2>{t('tisch.geradeAbgeschickt')}</h2>
 			{#each tableOrders as order (order.id)}
 				<div class="order">
 					<div class="order-head">
-						<StatusChip variant={stateVariant[order.state]} label={stateLabel[order.state]} />
+						<StatusChip variant={stateVariant[order.state]} label={t(stateLabel[order.state])} />
 						{#if order.state === 'abgelehnt'}
-							<button class="dismiss" onclick={() => outbox.dismiss(order.id)}>Entfernen</button>
+							<button class="dismiss" onclick={() => outbox.dismiss(order.id)}>{t('allgemein.entfernen')}</button>
 						{:else if order.state === 'fehlgeschlagen'}
 							<span class="sold-out-actions">
-								<button class="ersatz-inline" onclick={() => outbox.retryFailed(order.id)}>Erneut versuchen</button>
-								<button class="dismiss" onclick={() => outbox.dismiss(order.id)}>Verwerfen</button>
+								<button class="ersatz-inline" onclick={() => outbox.retryFailed(order.id)}>{t('allgemein.erneutVersuchen')}</button>
+								<button class="dismiss" onclick={() => outbox.dismiss(order.id)}>{t('tisch.verwerfen')}</button>
 							</span>
 						{/if}
 					</div>
@@ -754,13 +756,13 @@
 							</span>
 							{#if line.result === 'ausverkauft'}
 								<span class="sold-out-actions">
-									<StatusChip variant="crit" label="ausverkauft" />
+									<StatusChip variant="crit" label={t('produkt.ausverkauft')} />
 									<button
 										class="ersatz-inline"
 										disabled={ersatzBusy}
 										onclick={() => ((ersatzFuer = { orderId: order.id, line }), (ersatzHinweis = null))}
 									>
-										Ersatz wählen
+										{t('ausverkauft.ersatzWaehlen')}
 									</button>
 								</span>
 							{/if}
@@ -797,7 +799,7 @@
 			     Rückgaben-Liste über die ganze Schicht bleiben in
 			     `/my-orders`. Vorgefiltert auf diesen Tisch übergeben, statt
 			     dort erneut auszuwählen. -->
-			<a class="alle-bestellungen" href="/my-orders?tisch={table.id}">Alle Bestellungen ansehen →</a>
+			<a class="alle-bestellungen" href="/my-orders?tisch={table.id}">{t('tisch.alleBestellungen')}</a>
 		</section>
 	{:else}
 		<div
@@ -837,18 +839,18 @@
 						class="product-row"
 						disabled={!product.available}
 						aria-label={!product.available
-							? `${product.name} Aus`
+							? `${product.name} ${t('produkt.aus')}`
 							: isLowStock(product)
-								? `${product.name} nur noch ${product.stock}×`
+								? `${product.name} ${t('produkt.nurNoch', { anzahl: product.stock ?? 0 })}`
 								: product.name}
 						onclick={() => addToCart(product)}
 					>
 						<span class="product-main">
 							<span class="title">{product.name}</span>
 							{#if !product.available}
-								<span class="subtitle">Aus</span>
+								<span class="subtitle">{t('produkt.aus')}</span>
 							{:else if isLowStock(product)}
-								<span class="subtitle low-stock">nur noch {product.stock}×</span>
+								<span class="subtitle low-stock">{t('produkt.nurNoch', { anzahl: product.stock ?? 0 })}</span>
 							{/if}
 							<!-- Optional, Default aus (hands-on vorgemerkt, 2026-08-16: "die
 							     geschätzten wartezeiten optional direkt an den artikel mit
@@ -863,7 +865,7 @@
 						{#if inCartQty > 0}
 							<span class="qty-badge">{inCartQty}</span>
 						{/if}
-						<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
+						<span class="price">{betrag(product.price)}</span>
 					</button>
 				{/each}
 			{/if}
@@ -917,9 +919,9 @@
 		     Warenkorb zuerst auf. -->
 		<div class="cart-backdrop" use:scrollLock onclick={() => (cartOpen = false)} role="presentation"></div>
 		<div class="cart-drawer scroll-shadows">
-			<h2>Warenkorb</h2>
+			<h2>{t('tisch.warenkorb')}</h2>
 			{#if cart.length === 0}
-				<p class="empty">Noch nichts ausgewählt.</p>
+				<p class="empty">{t('tisch.nichtsAusgewaehlt')}</p>
 			{:else}
 				{#each sortedCart as line (line.lineId)}
 					<div class="cart-line">
@@ -934,7 +936,7 @@
 							     stehen, auch wenn der Name darunter zweizeilig wird. -->
 							<span class="title-row">
 								<span class="line-title">{line.qty}× {line.name}</span>
-								<span class="price">{lineTotal(line).toFixed(2)}&nbsp;€</span>
+								<span class="price">{betrag(lineTotal(line))}</span>
 							</span>
 						{#if line.components && line.components.length > 0}
 							<!-- Ohne die Zutaten sind zwei verschieden gemischte Cocktails
@@ -949,8 +951,7 @@
 							{/if}
 							{#if line.priceOverride != null}
 								<span class="note">
-									Preis geändert: {line.priceOverride.toFixed(2)}&nbsp;€ statt
-									{line.basePrice.toFixed(2)}&nbsp;€
+									{t('tisch.preisGeaendert', { neu: betrag(line.priceOverride), alt: betrag(line.basePrice) })}
 								</span>
 							{/if}
 						</div>
@@ -962,7 +963,7 @@
 							<button
 								class="edit"
 								onclick={() => (editingLineId = line.lineId)}
-								aria-label="{line.name} bearbeiten"
+								aria-label={t('tisch.zeileBearbeiten', { name: line.name })}
 							>
 								<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 									<path d="M12 20h9" />
@@ -972,7 +973,7 @@
 							<button
 								class="remove"
 								onclick={() => (cart = removeLine(cart, line.lineId))}
-								aria-label="{line.name} entfernen"
+								aria-label={t('tisch.zeileEntfernen', { name: line.name })}
 							>
 								<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 									<path d="M4 7h16" />
@@ -985,14 +986,14 @@
 					</div>
 				{/each}
 				<div class="cart-total">
-					<span>Gesamt</span>
-					<span>{cartTotal.toFixed(2)}&nbsp;€</span>
+					<span>{t('tisch.gesamt')}</span>
+					<span>{betrag(cartTotal)}</span>
 				</div>
 			{/if}
 			<!-- `sending` sperrt den Knopf schon während des Absendens, nicht erst
 			     wenn der Warenkorb leer ist -- siehe Kommentar bei `sending`. -->
 			<Button disabled={cart.length === 0 || sending} onclick={sendOrder}>
-				{sending ? 'Wird gesendet …' : 'Bestellung senden'}
+				{sending ? t('tisch.wirdGesendet') : t('tisch.bestellungSenden')}
 			</Button>
 		</div>
 	{/if}

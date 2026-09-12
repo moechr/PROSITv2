@@ -133,3 +133,15 @@ export function betrag(euro: number, sprache: Sprache = i18n.sprache): string {
 	// umbrechen (bisher stand dafür an vielen Stellen &nbsp; im Markup).
 	return `${euro.toFixed(2)} €`;
 }
+
+/**
+ * Ein Betrag rund ums Bargeld-Eintippen (Erhalten, Zu zahlen, Rückgeld). Auf
+ * Deutsch dort seit jeher mit Komma ("4,00 €") -- so, wie man den Betrag
+ * ausspricht und in den Ziffernblock tippt. Auf Englisch wie `betrag()`.
+ * Nimmt auch den schon formatierten Text ("4.00") aus dem Ziffernblock.
+ */
+export function eingabeBetrag(euro: number | string, sprache: Sprache = i18n.sprache): string {
+	const text = typeof euro === 'number' ? euro.toFixed(2) : euro;
+	if (sprache === 'en') return text.startsWith('-') ? `-€${text.slice(1)}` : `€${text}`;
+	return `${text.replace('.', ',')} €`;
+}

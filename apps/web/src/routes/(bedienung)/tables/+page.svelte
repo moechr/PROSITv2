@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { betrag, t } from '$lib/i18n/index.svelte';
 	import { goto } from '$app/navigation';
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
@@ -124,7 +125,7 @@
 			quickJumpError = '';
 			goto(`/tables/${match.id}`);
 		} else {
-			quickJumpError = `Tisch ${number} nicht gefunden`;
+			quickJumpError = t('tische.nichtGefunden', { nummer: number });
 		}
 	}
 </script>
@@ -154,7 +155,7 @@
 		     topbar rein um platz zu sparen") -- der frühere Nachrichten-Knopf
 		     entfällt, "Nachrichten" steht im selben Menü dahinter. -->
 		<AppMenuButton />
-		<h1>Tische</h1>
+		<h1>{t('tische.titel')}</h1>
 		<!-- Ersetzt den früheren "Bestellungen"-Knopf im Bottom-Nav (das komplett
 		     wegfiel, hands-on gewünscht 2026-09-02: "wäre es denkbar,
 		     bestellungen mit dem status button zu kombinieren?") -- von der
@@ -172,14 +173,14 @@
 		     unten die Marker -- immer alle, nur die Farbe zeigt den Zustand
 		     (siehe `euroMarkerSichtbar` im Script). Reihenfolge fest:
 		     Senden, €, Rückerstattung, Zubereitung. -->
-		<button class="bestellungen-btn" onclick={() => goto('/my-orders')} aria-label="Meine Bestellungen">
+		<button class="bestellungen-btn" onclick={() => goto('/my-orders')} aria-label={t('tische.meineBestellungen')}>
 			<span class="zeile-titel">
 				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<rect x="5" y="4" width="14" height="17" rx="2" />
 					<path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1Z" />
 					<path d="M9 12l2 2 4-4" />
 				</svg>
-				<span>Meine Bestellungen</span>
+				<span>{t('tische.meineBestellungen')}</span>
 			</span>
 			<span class="status-icons">
 				<!-- Früher nur eine nackte Zahl (erschien ja nur, wenn etwas
@@ -192,8 +193,8 @@
 					class="icon"
 					class:icon-warn={waitingCount > 0}
 					title={waitingCount > 0
-						? `${waitingCount} noch nicht beim Server angekommen oder braucht eine Entscheidung`
-						: 'Alles beim Server angekommen'}
+						? t('warnung.nichtAngekommen', { anzahl: waitingCount })
+						: t('warnung.allesAngekommen')}
 				>
 					<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<path d="M12 19V5" />
@@ -206,16 +207,16 @@
 						class="icon"
 						class:icon-crit={unbezahltCount > 0}
 						title={unbezahltCount > 0
-							? `${unbezahltCount} unbezahlte Position${unbezahltCount === 1 ? '' : 'en'} trotz Sofortabrechnung`
-							: 'Alles bezahlt'}
+							? t('warnung.unbezahlt', { anzahl: unbezahltCount })
+							: t('warnung.allesBezahlt')}
 					>€</span>
 				{/if}
 				<span
 					class="icon"
 					class:icon-crit={rueckerstattungCount > 0}
 					title={rueckerstattungCount > 0
-						? `${rueckerstattungCount} offene Rückerstattung${rueckerstattungCount === 1 ? '' : 'en'} -- bereits bezahlt, aber storniert`
-						: 'Keine offene Rückerstattung'}
+						? t('warnung.rueckerstattungLang', { anzahl: rueckerstattungCount })
+						: t('warnung.keineRueckerstattung')}
 				>
 					<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<path d="M9 15 3 9l6-6" />
@@ -226,8 +227,8 @@
 					class="icon"
 					class:icon-info={inArbeitCount > 0}
 					title={inArbeitCount > 0
-						? `${inArbeitCount} Position${inArbeitCount === 1 ? '' : 'en'} noch in Zubereitung`
-						: 'Nichts mehr in Zubereitung'}
+						? t('warnung.inZubereitung', { anzahl: inArbeitCount })
+						: t('warnung.nichtsInZubereitung')}
 				>
 					<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<circle cx="12" cy="12" r="9" />
@@ -254,7 +255,7 @@
 	     dass es EIN Zustand mit zwei Ausprägungen ist, nicht zwei
 	     unabhängige Knöpfe. `role="tablist"`/`role="tab"` und die Klicks
 	     bleiben unverändert, nur das `<span>` für das Kissen ist neu. -->
-	<div class="modus" role="tablist" aria-label="Art der Tischauswahl">
+	<div class="modus" role="tablist" aria-label={t('tische.auswahlArt')}>
 		<span class="modus-kissen" class:rechts={quickJumpOpen} aria-hidden="true"></span>
 		<button
 			role="tab"
@@ -265,7 +266,7 @@
 				quickJumpOpen = false;
 			}}
 		>
-			Tischliste
+			{t('tische.liste')}
 		</button>
 		<button
 			role="tab"
@@ -276,7 +277,7 @@
 				quickJumpOpen = true;
 			}}
 		>
-			# Zahlenfeld
+			{t('tische.zahlenfeld')}
 		</button>
 	</div>
 
@@ -288,7 +289,7 @@
 <div class="scroll-region scroll-shadows">
 {#if quickJumpOpen}
 	<div class="quick-jump">
-		<NumericKeypad label="Tischnummer" maxLength={3} onConfirm={jumpToTable} />
+		<NumericKeypad label={t('tische.tischnummer')} maxLength={3} onConfirm={jumpToTable} />
 		{#if quickJumpError}
 			<p class="error">{quickJumpError}</p>
 		{/if}
@@ -305,9 +306,9 @@
 		     tischen"). Ein Ladezustand ohne Ende sagt nicht, was los ist, und
 		     bietet nichts an. Die App versucht es im Hintergrund weiter; der
 		     Knopf ist für den Fall, dass jemand nicht warten will. -->
-		<p class="empty">Der Sitzplan konnte nicht geladen werden — {catalog.error}</p>
+		<p class="empty">{t('tische.sitzplanFehler', { fehler: catalog.error })}</p>
 		<div class="ausweg">
-			<button onclick={() => catalog.retryNow()}>Erneut versuchen</button>
+			<button onclick={() => catalog.retryNow()}>{t('allgemein.erneutVersuchen')}</button>
 		</div>
 	{:else if !catalog.loaded}
 		<!-- `inset`: `.list` hat selbst kein seitliches Padding, jede Zeile
@@ -337,8 +338,8 @@
 				class="table-row"
 				aria-label={[
 					table.displayName,
-					activeCount > 0 ? `${activeCount} in Arbeit` : null,
-					openTotal > 0 ? 'Betrag offen' : null
+					activeCount > 0 ? t('tische.inArbeit', { anzahl: activeCount }) : null,
+					openTotal > 0 ? t('tische.betragOffen') : null
 				]
 					.filter(Boolean)
 					.join(', ')}
@@ -346,7 +347,7 @@
 			>
 				<span class="label">{table.displayName}</span>
 				<span class="in-arbeit" class:invisible={activeCount === 0}>
-					{activeCount} in Arbeit
+					{t('tische.inArbeit', { anzahl: activeCount })}
 				</span>
 				<!-- Nur ein Zeichen statt des Betrags (am Handy gewünscht,
 				     2026-08-13): der ausgeschriebene Betrag brauchte so viel Breite,
@@ -357,8 +358,8 @@
 				<span
 					class="open-mark"
 					class:invisible={openTotal <= 0}
-					title="Noch offen: {openTotal.toFixed(2)} €"
-					aria-label={openTotal > 0 ? `Noch offen: ${openTotal.toFixed(2)} €` : undefined}
+					title={t('tische.nochOffen', { betrag: betrag(openTotal) })}
+					aria-label={openTotal > 0 ? t('tische.nochOffen', { betrag: betrag(openTotal) }) : undefined}
 				>€</span>
 			</button>
 		{/each}

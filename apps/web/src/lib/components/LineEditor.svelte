@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { betrag, t } from '$lib/i18n/index.svelte';
 	import type { CartLine } from '$lib/cart';
 	import { noteMemory } from '$lib/noteMemory.svelte';
 	import { scrollLock } from '$lib/scrollLock';
@@ -82,7 +83,7 @@
 	function apply() {
 		const parsed = parsePriceOverride();
 		if (parsed === 'error') {
-			priceError = 'Ungültiger Preis';
+			priceError = t('allgemein.ungueltigerPreis');
 			return;
 		}
 		priceError = '';
@@ -102,13 +103,13 @@
 	<div class="header">
 		<h2>{line.name}</h2>
 		<button class="close" onclick={onClose}>
-			<span aria-hidden="true">&times;</span> Abbrechen
+			<span aria-hidden="true">&times;</span> {t('allgemein.abbrechen')}
 		</button>
 	</div>
 	<p class="unit-price">
-		{effectiveUnitPrice.toFixed(2)}&nbsp;€ / Stück
+		{t('position.proStueck', { preis: betrag(effectiveUnitPrice) })}
 		{#if line.priceOverride != null || priceText.trim() !== ''}
-			<span class="original">statt {line.basePrice.toFixed(2)}&nbsp;€</span>
+			<span class="original">{t('position.statt', { preis: betrag(line.basePrice) })}</span>
 		{/if}
 	</p>
 
@@ -124,16 +125,16 @@
 	     Stepper nur noch, ersetzt ihn nicht mehr -- weitere Änderungen der
 	     Gesamtmenge (auch mehrfaches +/-) bleiben jederzeit möglich. -->
 	<div class="stepper">
-		<button class="step" onclick={() => step(-1)} disabled={qty === 0} aria-label="Weniger">
+		<button class="step" onclick={() => step(-1)} disabled={qty === 0} aria-label={t('position.weniger')}>
 			&minus;
 		</button>
 		<span class="value">{qty}</span>
-		<button class="step" onclick={() => step(1)} aria-label="Mehr">+</button>
+		<button class="step" onclick={() => step(1)} aria-label={t('position.mehr')}>+</button>
 	</div>
 
 	{#if showSplitUi}
 		<p class="split-hint">
-			1 Einheit wird mit diesen Angaben abgespalten, {qty - 1} behalten die bisherigen Angaben.
+			{t('position.abspaltenHinweis', { rest: qty - 1 })}
 		</p>
 	{/if}
 
@@ -152,20 +153,20 @@
 				<input type="checkbox" bind:checked={splitOne} />
 				<span class="track"><span class="thumb"></span></span>
 			</span>
-			<span>Nur eine Einheit mit diesen Angaben abspalten (Rest bleibt unverändert)</span>
+			<span>{t('position.abspaltenSchalter')}</span>
 		</label>
 		{#if !splitOne}
 			<!-- Ohne Haken UND mehr als 1 Einheit: die folgenden Angaben wirken
 			     auf die ganze Zeile, nicht nur auf die eine, die man vielleicht im
 			     Kopf hat (hands-on gemeldet, 2026-08-17: "soll der bedienung auch
 			     mitgeteilt werden, dass dies dann alle artikel ändert"). -->
-			<p class="all-hint">Ändert alle {qty} Einheiten dieser Position.</p>
+			<p class="all-hint">{t('position.aendertAlle', { anzahl: qty })}</p>
 		{/if}
 	{/if}
 
 	<label class="field">
-		<span>Sonderwunsch</span>
-		<input type="text" bind:value={note} placeholder="Sonderwunsch eintippen" />
+		<span>{t('position.sonderwunsch')}</span>
+		<input type="text" bind:value={note} placeholder={t('position.sonderwunschPlatzhalter')} />
 	</label>
 
 	{#if noteMemory.recentFor(line.productId).length > 0}
@@ -178,7 +179,7 @@
 
 	{#if mayChangePrice}
 		<label class="field">
-			<span>Preis pro Stück abweichend</span>
+			<span>{t('position.preisAbweichend')}</span>
 			<input
 				type="text"
 				inputmode="decimal"
@@ -193,15 +194,15 @@
 
 	<p class="line-total">
 		{#if showSplitUi}
-			Preis für diese 1 Einheit: {effectiveUnitPrice.toFixed(2)}&nbsp;€
+			{t('position.preisEineEinheit', { preis: betrag(effectiveUnitPrice) })}
 		{:else}
-			{(qty * effectiveUnitPrice).toFixed(2)}&nbsp;€
+			{betrag(qty * effectiveUnitPrice)}
 		{/if}
 	</p>
 
 	<div class="actions">
-		<button class="remove" onclick={onRemove}>Entfernen</button>
-		<button class="apply" onclick={apply}>{showSplitUi ? 'Für 1 übernehmen' : 'Übernehmen'}</button>
+		<button class="remove" onclick={onRemove}>{t('allgemein.entfernen')}</button>
+		<button class="apply" onclick={apply}>{showSplitUi ? t('position.fuerEinenUebernehmen') : t('allgemein.uebernehmen')}</button>
 	</div>
 </div>
 

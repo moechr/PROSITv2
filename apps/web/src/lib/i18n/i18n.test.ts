@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { session } from '../session.svelte';
 import { de } from './de';
 import { en } from './en';
-import { betrag, browserSprache, gebietsschema, i18n, t, uhrzeit, wirksameSprache } from './index.svelte';
+import { betrag, browserSprache, eingabeBetrag, gebietsschema, i18n, t, uhrzeit, wirksameSprache } from './index.svelte';
 
 afterEach(() => {
 	session.language = null;
@@ -75,6 +75,9 @@ describe('Formate', () => {
 		expect(betrag(4, 'de')).toBe('4.00\u00a0€');
 		expect(betrag(4, 'en')).toBe('€4.00');
 		expect(betrag(-1.5, 'en')).toBe('-€1.50');
+		expect(eingabeBetrag(12.5, 'de')).toBe('12,50 €');
+		expect(eingabeBetrag('3.00', 'de')).toBe('3,00 €');
+		expect(eingabeBetrag(12.5, 'en')).toBe('€12.50');
 	});
 
 	it('benutzt auf Englisch die 24-Stunden-Uhr', () => {
