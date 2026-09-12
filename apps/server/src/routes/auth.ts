@@ -47,9 +47,10 @@ export function registerAuthRoutes(app: FastifyInstance) {
 				table_entry_mode: 'liste' | 'nummer' | null;
 				product_picker_mode: 'kacheln' | 'suche' | null;
 				keyboard_layout: 'alphabet' | 'qwertz';
+				language: 'de' | 'en' | null;
 			}>(
 				`select id, name, role, allowed_views, pin_hash, token_version,
-				        font_scale, confirm_before_payment, table_entry_mode, product_picker_mode, keyboard_layout
+				        font_scale, confirm_before_payment, table_entry_mode, product_picker_mode, keyboard_layout, language
 				   from staff where id = $1`,
 				[body.data.staffId]
 			);
@@ -88,7 +89,9 @@ export function registerAuthRoutes(app: FastifyInstance) {
 					confirmBeforePayment: staff.confirm_before_payment,
 					tableEntryMode: staff.table_entry_mode,
 					productPickerMode: staff.product_picker_mode,
-					keyboardLayout: staff.keyboard_layout
+					keyboardLayout: staff.keyboard_layout,
+					// NULL = nicht gewählt, es gilt die Sprache des Geräts (Migration 0049).
+					language: staff.language
 				}
 			});
 		}
@@ -111,7 +114,13 @@ export function registerAuthRoutes(app: FastifyInstance) {
 				confirmBeforePayment: z.boolean().nullable(),
 				tableEntryMode: z.enum(['liste', 'nummer']).nullable(),
 				productPickerMode: z.enum(['kacheln', 'suche']).nullable(),
-				keyboardLayout: z.enum(['alphabet', 'qwertz'])
+				keyboardLayout: z.enum(['alphabet', 'qwertz']),
+				// OPTIONAL, anders als die übrigen Felder: Ein Gerät, das noch die
+				// App-Fassung von vor der Zweisprachigkeit im Zwischenspeicher hat,
+				// kennt dieses Feld nicht. Wäre es Pflicht, scheiterte dort jedes
+				// Speichern -- auch das der Schriftgröße --, bis sich das Gerät
+				// aktualisiert. Fehlt es, bleibt die gespeicherte Sprache, wie sie ist.
+				language: z.enum(['de', 'en']).nullable().optional()
 			})
 			.safeParse(request.body);
 		if (!body.success) return reply.code(400).send({ error: 'invalid_request', details: body.error.flatten() });
@@ -122,15 +131,17 @@ export function registerAuthRoutes(app: FastifyInstance) {
 		const staffId = request.staffAuth?.staffId;
 		if (!staffId) return reply.code(401).send({ error: 'auth_required' });
 
+		const mitSprache = body.data.language !== undefined;
 		await getPool().query(
-			'update staff set font_scale = $2, confirm_before_payment = $3, table_entry_mode = $4, product_picker_mode = $5, keyboard_layout = $6 where id = $1',
+			`update staff set font_scale = $2, confirm_before_payment = $3, table_entry_mode = $4, product_picker_mode = $5, keyboard_layout = $6${mitSprache ? ', language = $7' : ''} where id = $1`,
 			[
 				staffId,
 				body.data.fontScale,
 				body.data.confirmBeforePayment,
 				body.data.tableEntryMode,
 				body.data.productPickerMode,
-				body.data.keyboardLayout
+				body.data.keyboardLayout,
+				...(mitSprache ? [body.data.language] : [])
 			]
 		);
 		return reply.send({ ok: true });

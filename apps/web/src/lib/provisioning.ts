@@ -30,6 +30,8 @@ export interface ProvisionAutoLogin {
 	tableEntryMode: 'liste' | 'nummer' | null;
 	productPickerMode: 'kacheln' | 'suche' | null;
 	keyboardLayout: 'alphabet' | 'qwertz';
+	// Optional: Ein Server von vor Migration 0049 schickt das Feld nicht.
+	language?: 'de' | 'en' | null;
 }
 
 export interface ProvisionProfile {

@@ -4,6 +4,7 @@
 	import { catalog } from '$lib/catalog.svelte';
 	import { persistStaffPreferences } from '$lib/auth';
 	import { scrollLock } from '$lib/scrollLock';
+	import { SPRACHEN, SPRACHNAMEN, i18n, t, type Sprache } from '$lib/i18n/index.svelte';
 	import {
 		session,
 		type FontScale,
@@ -122,11 +123,38 @@
 		session.keyboardLayout = wert;
 		speichern();
 	}
+
+	/**
+	 * Sprache der Oberfläche (Migration 0049) -- persönlich, also am Konto
+	 * gespeichert und auf jedem Gerät wieder da, auf dem sich die Person
+	 * anmeldet. Die Schaltfläche zeigt die GERADE gültige Sprache als aktiv,
+	 * auch wenn sie nur von Gerät oder Browser kommt: So sieht jemand, was
+	 * gilt, und ein Tipp darauf macht es zur eigenen Wahl.
+	 */
+	function spracheWaehlen(wert: Sprache) {
+		session.language = wert;
+		speichern();
+	}
 </script>
 
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet scroll-shadows">
 	<h2>Einstellungen</h2>
+
+	<!-- Ganz oben: Wer kein Deutsch liest, muss seine Sprache finden, ohne
+	     den Rest dieses Blatts verstehen zu müssen. Die Sprachnamen stehen
+	     deshalb in ihrer eigenen Schreibweise ("English", nicht "Englisch"). -->
+	<div class="field">
+		<span>{t('allgemein.sprache')}</span>
+		<div class="switch">
+			{#each SPRACHEN as sprache (sprache)}
+				<button class:active={i18n.sprache === sprache} lang={sprache} onclick={() => spracheWaehlen(sprache)}>
+					{SPRACHNAMEN[sprache]}
+				</button>
+			{/each}
+		</div>
+		<p class="hint">{t('einstellungen.sprache.hinweis')}</p>
+	</div>
 
 	<div class="field">
 		<span>Schriftgröße</span>

@@ -8,6 +8,8 @@
  * übernimmt, wenn ein `input`-Ereignis kommt.
  */
 
+import type { Sprache } from './i18n/sprache';
+
 export type Textfeld = HTMLInputElement | HTMLTextAreaElement;
 export type Anordnung = 'buchstaben' | 'ziffern';
 
@@ -54,6 +56,21 @@ export const BUCHSTABEN_REIHEN: string[][] = [
 	['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'ö', 'ä'],
 	['y', 'x', 'c', 'v', 'b', 'n', 'm', 'ß']
 ];
+
+/**
+ * Englisch: QWERTY, ohne Umlaute. Wer die Oberfläche auf Englisch benutzt,
+ * kennt diese Anordnung -- auf einer deutschen Tastatur sucht er Y und Z an
+ * der falschen Stelle.
+ */
+export const BUCHSTABEN_REIHEN_EN: string[][] = [
+	['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+	['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+	['z', 'x', 'c', 'v', 'b', 'n', 'm']
+];
+
+export function buchstabenReihen(sprache: Sprache): string[][] {
+	return sprache === 'en' ? BUCHSTABEN_REIHEN_EN : BUCHSTABEN_REIHEN;
+}
 
 export const ZIFFERN_REIHEN: string[][] = [
 	['1', '2', '3'],

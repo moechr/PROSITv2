@@ -88,7 +88,9 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 			productPickerMode: null,
 			// Standard seit Migration 0047 (hands-on gewünscht, 2026-09-03:
 			// "Quertz soll default sein"), nicht mehr 'alphabet'.
-			keyboardLayout: 'qwertz'
+			keyboardLayout: 'qwertz',
+			// Migration 0049: nicht gewählt -- es gilt die Sprache des Geräts.
+			language: null
 		});
 	});
 
@@ -428,6 +430,80 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 				product_picker_mode: string | null;
 			}>('select confirm_before_payment, table_entry_mode, product_picker_mode from staff where id = $1', [staffOhnePin]);
 			expect(rows[0]).toEqual({ confirm_before_payment: null, table_entry_mode: null, product_picker_mode: null });
+		});
+
+		describe('Sprache (Migration 0049)', () => {
+			const grund = {
+				fontScale: 'normal',
+				confirmBeforePayment: null,
+				tableEntryMode: null,
+				productPickerMode: null,
+				keyboardLayout: 'qwertz'
+			};
+			async function sprache(): Promise<string | null> {
+				const { rows } = await pool.query<{ language: string | null }>('select language from staff where id = $1', [
+					staffOhnePin
+				]);
+				return rows[0].language;
+			}
+
+			it('speichert die Sprache und liefert sie bei der nächsten Anmeldung mit', async () => {
+				const res = await app.inject({
+					method: 'PATCH',
+					url: '/staff/me/preferences',
+					headers: { authorization: `Bearer ${await tokenFuer(staffOhnePin)}` },
+					payload: { ...grund, language: 'en' }
+				});
+				expect(res.statusCode).toBe(200);
+				expect(await sprache()).toBe('en');
+
+				// Genau dafür steht sie am Konto und nicht nur im Gerät: Sie gilt
+				// auf jedem Gerät, auf dem sich die Person anmeldet.
+				const login = await app.inject({ method: 'POST', url: '/login', payload: { staffId: staffOhnePin } });
+				expect(login.json().staff.language).toBe('en');
+			});
+
+			it('lässt die Sprache stehen, wenn ein älteres Gerät das Feld nicht mitschickt', async () => {
+				// Ein Gerät mit der App-Fassung von vor der Zweisprachigkeit im
+				// Zwischenspeicher kennt das Feld nicht. Wäre es Pflicht, scheiterte
+				// dort jedes Speichern -- auch das der Schriftgröße.
+				const token = await tokenFuer(staffOhnePin);
+				await app.inject({
+					method: 'PATCH',
+					url: '/staff/me/preferences',
+					headers: { authorization: `Bearer ${token}` },
+					payload: { ...grund, language: 'en' }
+				});
+				const altesGeraet = await app.inject({
+					method: 'PATCH',
+					url: '/staff/me/preferences',
+					headers: { authorization: `Bearer ${token}` },
+					payload: { ...grund, fontScale: 'gross' }
+				});
+				expect(altesGeraet.statusCode).toBe(200);
+				expect(await sprache()).toBe('en');
+			});
+
+			it('setzt die Sprache auf "nicht gewählt" zurück', async () => {
+				const res = await app.inject({
+					method: 'PATCH',
+					url: '/staff/me/preferences',
+					headers: { authorization: `Bearer ${await tokenFuer(staffOhnePin)}` },
+					payload: { ...grund, language: null }
+				});
+				expect(res.statusCode).toBe(200);
+				expect(await sprache()).toBeNull();
+			});
+
+			it('lehnt eine Sprache ab, die es nicht gibt', async () => {
+				const res = await app.inject({
+					method: 'PATCH',
+					url: '/staff/me/preferences',
+					headers: { authorization: `Bearer ${await tokenFuer(staffOhnePin)}` },
+					payload: { ...grund, language: 'fr' }
+				});
+				expect(res.statusCode).toBe(400);
+			});
 		});
 
 		it('lehnt eine unbekannte Schriftgröße ab', async () => {

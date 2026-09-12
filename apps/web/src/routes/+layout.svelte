@@ -12,6 +12,7 @@
 	import { connectionStatus } from '$lib/connectionStatus.svelte';
 	import { haStatus } from '$lib/haStatus.svelte';
 	import { kiosk } from '$lib/kiosk.svelte';
+	import { i18n } from '$lib/i18n/index.svelte';
 	import { session } from '$lib/session.svelte';
 	import { theme } from '$lib/theme.svelte';
 	import { festgefahrenesUpdateHeilen, starteUpdateWache, updateVersuchMerken } from '$lib/appUpdate';
@@ -29,6 +30,13 @@
 	// localStorage geladen (wie `session.token`/`allowedViews`), hier wird er
 	// nur noch aufs DOM angewendet.
 	session.wendeFontScaleAn();
+
+	// Das `lang`-Attribut folgt der gültigen Sprache (fest stand hier "de"):
+	// Screenreader lesen danach vor, und der Browser trennt Wörter danach --
+	// ein englischer Text mit deutscher Aussprache wäre unverständlich.
+	$effect(() => {
+		document.documentElement.lang = i18n.sprache;
+	});
 
 	// Pinch-to-Zoom zusätzlich zur viewport-meta (app.html) unterdrücken --
 	// die meta-Einstellung allein wird v. a. von iOS Safari nur

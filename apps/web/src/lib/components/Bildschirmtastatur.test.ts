@@ -5,6 +5,7 @@ import { tick } from 'svelte';
 vi.mock('$app/navigation', () => ({ afterNavigate: () => {} }));
 
 import { kiosk } from '../kiosk.svelte';
+import { session } from '../session.svelte';
 import Bildschirmtastatur from './Bildschirmtastatur.svelte';
 
 /**
@@ -32,6 +33,7 @@ const tastatur = () => screen.queryByRole('group', { name: 'Bildschirmtastatur' 
 
 afterEach(() => {
 	kiosk.aktiv = false;
+	session.language = null;
 	document.body.innerHTML = '';
 });
 
@@ -101,5 +103,22 @@ describe('Bildschirmtastatur', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Fertig' }));
 		expect(enter).toHaveBeenCalledOnce();
 		expect(tastatur()).toBeNull();
+	});
+
+	it('zeigt auf Englisch QWERTY und englische Beschriftungen', async () => {
+		// Wer die Oberfläche auf Englisch benutzt, sucht Y und Z sonst an der
+		// falschen Stelle -- und Umlaute braucht er nicht.
+		session.language = 'en';
+		kiosk.aktiv = true;
+		render(Bildschirmtastatur);
+		const el = feld();
+		await fokussieren(el);
+
+		expect(screen.getByRole('group', { name: 'On-screen keyboard' })).not.toBeNull();
+		expect(screen.queryByRole('button', { name: 'ü' })).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'y' }));
+		expect(el.value).toBe('y');
+		expect(screen.getByRole('button', { name: 'Done' })).not.toBeNull();
+		expect(screen.getByRole('button', { name: 'Space' })).not.toBeNull();
 	});
 });

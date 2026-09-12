@@ -1,5 +1,6 @@
 import { browser } from '$app/environment';
 import type { Ansicht } from './admin/api';
+import { istSprache, type Sprache } from './i18n/sprache';
 
 const STORAGE_KEY = 'prosit-session-user';
 const ID_KEY = 'prosit-session-staff-id';
@@ -11,6 +12,7 @@ const CONFIRM_BEFORE_PAYMENT_KEY = 'prosit-session-confirm-before-payment';
 const TABLE_ENTRY_MODE_KEY = 'prosit-session-table-entry-mode';
 const PRODUCT_PICKER_MODE_KEY = 'prosit-session-product-picker-mode';
 const KEYBOARD_LAYOUT_KEY = 'prosit-session-keyboard-layout';
+const LANGUAGE_KEY = 'prosit-session-language';
 
 export type FontScale = 'klein' | 'normal' | 'gross' | 'sehr-gross';
 export type TableEntryMode = 'liste' | 'nummer';
@@ -48,6 +50,15 @@ function ladeProductPickerMode(): ProductPickerMode | null {
  * -- "alphabet" ist die abweichende Wahl und wird deshalb hier wie unten
  * (speichere) explizit gespeichert, nicht der Standard.
  */
+/**
+ * Persönliche Sprache (Migration 0049). `null` heißt "nicht gewählt" -- dann
+ * gilt die Wahl des Geräts bzw. dessen Browsersprache (siehe lib/i18n).
+ */
+function ladeLanguage(): Sprache | null {
+	const wert = lade(LANGUAGE_KEY);
+	return istSprache(wert) ? wert : null;
+}
+
 function ladeKeyboardLayout(): KeyboardLayout {
 	const wert = lade(KEYBOARD_LAYOUT_KEY);
 	return wert === 'alphabet' ? wert : 'qwertz';
@@ -132,6 +143,7 @@ class Session {
 	private _tableEntryMode = $state<TableEntryMode | null>(ladeTableEntryMode());
 	private _productPickerMode = $state<ProductPickerMode | null>(ladeProductPickerMode());
 	private _keyboardLayout = $state<KeyboardLayout>(ladeKeyboardLayout());
+	private _language = $state<Sprache | null>(ladeLanguage());
 
 	get currentUser() {
 		return this._currentUser;
@@ -234,6 +246,15 @@ class Session {
 		speichere(KEYBOARD_LAYOUT_KEY, wert === 'qwertz' ? null : wert);
 	}
 
+	get language() {
+		return this._language;
+	}
+
+	set language(wert: Sprache | null) {
+		this._language = wert;
+		speichere(LANGUAGE_KEY, wert);
+	}
+
 	/**
 	 * Darf diese Person die Ansicht öffnen?
 	 *
@@ -259,6 +280,9 @@ class Session {
 		this.tableEntryMode = null;
 		this.productPickerMode = null;
 		this.keyboardLayout = 'qwertz';
+		// Zurück auf die Sprache des Geräts: Die englische Oberfläche der
+		// vorigen Person soll nicht an der nächsten hängen bleiben.
+		this.language = null;
 	}
 }
 

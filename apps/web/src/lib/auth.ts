@@ -1,5 +1,6 @@
 import { apiBase } from './api';
 import { session } from './session.svelte';
+import type { Sprache } from './i18n/sprache';
 
 /**
  * Client-Seite der echten Anmeldung (Trial-Branch "experiment/token-auth",
@@ -41,6 +42,8 @@ export interface LoginResult {
 		tableEntryMode: 'liste' | 'nummer' | null;
 		productPickerMode: 'kacheln' | 'suche' | null;
 		keyboardLayout: 'alphabet' | 'qwertz';
+		// Optional: Ein Server von vor Migration 0049 schickt das Feld nicht.
+		language?: Sprache | null;
 	};
 }
 
@@ -78,6 +81,7 @@ export interface StaffPreferences {
 	tableEntryMode: 'liste' | 'nummer' | null;
 	productPickerMode: 'kacheln' | 'suche' | null;
 	keyboardLayout: 'alphabet' | 'qwertz';
+	language: Sprache | null;
 }
 
 /**
@@ -115,7 +119,8 @@ export function persistStaffPreferences(): void {
 		confirmBeforePayment: session.confirmBeforePayment,
 		tableEntryMode: session.tableEntryMode,
 		productPickerMode: session.productPickerMode,
-		keyboardLayout: session.keyboardLayout
+		keyboardLayout: session.keyboardLayout,
+		language: session.language
 	}).catch(() => {
 		// Offline -- die lokale Wahl gilt trotzdem sofort, siehe Kommentar oben bei saveStaffPreferences().
 	});

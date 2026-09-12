@@ -25,6 +25,11 @@ export default defineConfig({
 	reporter: 'list',
 	use: {
 		baseURL: 'http://localhost:5183',
-		trace: 'retain-on-failure'
+		trace: 'retain-on-failure',
+		// Ein deutsches Gerät, ausdrücklich: Seit der Zweisprachigkeit richtet
+		// sich die Oberfläche vor der Anmeldung nach der Browsersprache
+		// (lib/i18n), und Playwrights Chromium meldet sich sonst als en-US --
+		// dann suchten die Tests deutsche Texte in einer englischen Oberfläche.
+		locale: 'de-DE'
 	}
 });

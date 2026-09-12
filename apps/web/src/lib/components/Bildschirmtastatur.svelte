@@ -2,9 +2,10 @@
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { kiosk } from '$lib/kiosk.svelte';
+	import { i18n, t } from '$lib/i18n/index.svelte';
 	import {
-		BUCHSTABEN_REIHEN,
 		ZIFFERN_REIHEN,
+		buchstabenReihen,
 		anordnungFuer,
 		einfuegen,
 		istEchterTastendruck,
@@ -41,6 +42,7 @@
 	let flaeche = $state<HTMLElement | null>(null);
 
 	let sichtbar = $derived(kiosk.aktiv && ziel !== null);
+	let reihen = $derived(buchstabenReihen(i18n.sprache));
 
 	function oeffnen(el: Textfeld) {
 		ziel = el;
@@ -166,11 +168,11 @@
 	<div
 		class="bildschirmtastatur"
 		role="group"
-		aria-label="Bildschirmtastatur"
+		aria-label={t('tastatur.bezeichnung')}
 		bind:this={flaeche}
 	>
 		{#if anordnung === 'buchstaben'}
-			{#each BUCHSTABEN_REIHEN as reihe, i (i)}
+			{#each reihen as reihe, i (i)}
 				<div class="reihe">
 					{#if i === 2}
 						<button
@@ -179,7 +181,7 @@
 							class="taste funktion"
 							class:an={umschalt}
 							aria-pressed={umschalt}
-							aria-label="Großbuchstabe"
+							aria-label={t('tastatur.grossbuchstabe')}
 							onclick={() => (umschalt = !umschalt)}>⇧</button
 						>
 					{/if}
@@ -189,7 +191,7 @@
 						>
 					{/each}
 					{#if i === 2}
-						<button type="button" tabindex="-1" class="taste funktion" aria-label="Zeichen löschen" onclick={zuruecktaste}
+						<button type="button" tabindex="-1" class="taste funktion" aria-label={t('tastatur.loeschen')} onclick={zuruecktaste}
 							>⌫</button
 						>
 					{/if}
@@ -198,11 +200,11 @@
 			<div class="reihe">
 				<button type="button" tabindex="-1" class="taste funktion" onclick={() => (anordnung = 'ziffern')}>123</button>
 				<button type="button" tabindex="-1" class="taste" onclick={() => zeichen(',')}>,</button>
-				<button type="button" tabindex="-1" class="taste leertaste" onclick={() => zeichen(' ')}>Leerzeichen</button>
+				<button type="button" tabindex="-1" class="taste leertaste" onclick={() => zeichen(' ')}>{t('tastatur.leerzeichen')}</button>
 				<button type="button" tabindex="-1" class="taste" onclick={() => zeichen('.')}>.</button>
 				<button type="button" tabindex="-1" class="taste" onclick={() => zeichen('-')}>-</button>
-				<button type="button" tabindex="-1" class="taste fertig" onclick={fertig}>Fertig</button>
-				<button type="button" tabindex="-1" class="taste funktion" aria-label="Tastatur ausblenden" onclick={ausblenden}
+				<button type="button" tabindex="-1" class="taste fertig" onclick={fertig}>{t('tastatur.fertig')}</button>
+				<button type="button" tabindex="-1" class="taste funktion" aria-label={t('tastatur.ausblenden')} onclick={ausblenden}
 					>⌄</button
 				>
 			</div>
@@ -224,13 +226,13 @@
 						type="button"
 						tabindex="-1"
 						class="taste ziffer funktion"
-						aria-label="Zeichen löschen"
+						aria-label={t('tastatur.loeschen')}
 						onclick={zuruecktaste}>⌫</button
 					>
 				</div>
 				<div class="reihe">
-					<button type="button" tabindex="-1" class="taste fertig" onclick={fertig}>Fertig</button>
-					<button type="button" tabindex="-1" class="taste funktion" aria-label="Tastatur ausblenden" onclick={ausblenden}
+					<button type="button" tabindex="-1" class="taste fertig" onclick={fertig}>{t('tastatur.fertig')}</button>
+					<button type="button" tabindex="-1" class="taste funktion" aria-label={t('tastatur.ausblenden')} onclick={ausblenden}
 						>⌄</button
 					>
 				</div>

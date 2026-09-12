@@ -18,7 +18,7 @@ describe('saveStaffPreferences', () => {
 		session.token = null;
 	});
 
-	it('schickt alle fünf Felder per PATCH an /staff/me/preferences, mit Token', async () => {
+	it('schickt alle Felder per PATCH an /staff/me/preferences, mit Token', async () => {
 		const fetchMock = vi.fn().mockResolvedValue({ ok: true });
 		vi.stubGlobal('fetch', fetchMock);
 
@@ -27,7 +27,8 @@ describe('saveStaffPreferences', () => {
 			confirmBeforePayment: true,
 			tableEntryMode: 'nummer',
 			productPickerMode: 'suche',
-			keyboardLayout: 'qwertz'
+			keyboardLayout: 'qwertz',
+			language: 'en'
 		});
 
 		expect(fetchMock).toHaveBeenCalledOnce();
@@ -40,7 +41,8 @@ describe('saveStaffPreferences', () => {
 			confirmBeforePayment: true,
 			tableEntryMode: 'nummer',
 			productPickerMode: 'suche',
-			keyboardLayout: 'qwertz'
+			keyboardLayout: 'qwertz',
+			language: 'en'
 		});
 	});
 
@@ -56,7 +58,8 @@ describe('saveStaffPreferences', () => {
 				confirmBeforePayment: null,
 				tableEntryMode: null,
 				productPickerMode: null,
-				keyboardLayout: 'alphabet'
+				keyboardLayout: 'alphabet',
+				language: null
 			})
 		).rejects.toThrow();
 	});

@@ -18,6 +18,7 @@
 	import { deviceId, seedDeviceId } from '$lib/deviceId';
 	import { fetchDeviceRole, type DeviceRole } from '$lib/deviceRole';
 	import { fetchProvisionProfile } from '$lib/provisioning';
+	import { SPRACHEN, SPRACHNAMEN, i18n, t, type Sprache } from '$lib/i18n/index.svelte';
 	import { session } from '$lib/session.svelte';
 	import { zugriff } from '$lib/zugriff.svelte';
 	import { cacheStaff, loadCachedStaff } from '$lib/staffCache';
@@ -164,6 +165,7 @@
 		session.tableEntryMode = profil.autoLogin.tableEntryMode;
 		session.productPickerMode = profil.autoLogin.productPickerMode;
 		session.keyboardLayout = profil.autoLogin.keyboardLayout;
+		session.language = profil.autoLogin.language ?? null;
 		outbox.retryAuthRequired();
 	}
 
@@ -250,6 +252,7 @@
 				session.tableEntryMode = result.staff.tableEntryMode;
 				session.productPickerMode = result.staff.productPickerMode;
 				session.keyboardLayout = result.staff.keyboardLayout;
+				session.language = result.staff.language ?? null;
 			} catch (err) {
 				if (err instanceof PinRequiredError || err instanceof InvalidPinError) {
 					loginError = err.message;
@@ -304,6 +307,23 @@
 	// Ohne erlaubte Ansicht gibt es nichts zu betreten -- dann bleibt der Knopf
 	// aus, statt in eine leere Anmeldung zu laufen.
 	let canLogin = $derived(staff.length > 0 ? userId !== '' && views.length > 0 : manualName.trim() !== '');
+	/**
+	 * Sprache wählen, bevor sich jemand anmeldet (hands-on gewünscht,
+	 * 2026-09-12). Vor der Anmeldung gibt es noch keine Person, deren Wahl
+	 * gelten könnte -- die Wahl gilt deshalb für DIESES Gerät. Nach der
+	 * Anmeldung übernimmt die persönliche Einstellung der Person, falls sie
+	 * eine hat.
+	 *
+	 * Ist gerade noch jemand angemeldet (die Seite dient auch zum
+	 * Personenwechsel), folgt dessen Anzeige der Wahl ebenfalls sofort --
+	 * sonst tippte man hier und nichts passierte, weil die persönliche Wahl
+	 * Vorrang hat. Gespeichert am Konto wird das hier nicht; dafür sind die
+	 * persönlichen Einstellungen da.
+	 */
+	function geraetespracheWaehlen(wert: Sprache) {
+		i18n.setzeGeraetWahl(wert);
+		if (session.language !== null) session.language = wert;
+	}
 </script>
 
 <div class="page">
@@ -317,6 +337,21 @@
 		<h1>PROSIT</h1>
 	</div>
 	<p class="subtitle">Bestellsystem für Vereinsfeste</p>
+
+	<!-- Ganz oben und in der jeweils eigenen Schreibweise ("English"): Wer
+	     kein Deutsch liest, muss den Umschalter finden, ohne irgendetwas auf
+	     dieser Seite verstehen zu müssen. -->
+	<div class="sprachwahl" role="group" aria-label={t('allgemein.sprache')}>
+		{#each SPRACHEN as sprache (sprache)}
+			<button
+				type="button"
+				lang={sprache}
+				class:aktiv={i18n.sprache === sprache}
+				aria-pressed={i18n.sprache === sprache}
+				onclick={() => geraetespracheWaehlen(sprache)}>{SPRACHNAMEN[sprache]}</button
+			>
+		{/each}
+	</div>
 
 	<!-- Verbindungsstatus schon HIER, vor der Anmeldung (hands-on gewünscht,
 	     2026-08-27: "beim login screen auch den online/offline status
@@ -459,6 +494,30 @@
 
 	/* Gleiche Optik wie "Stand dieser App" in PreferencesSheet.svelte -- klein
 	   und dezent, aber lesbar/kopierbar (Fehlersuche am Gerät). */
+	.sprachwahl {
+		display: flex;
+		justify-content: center;
+		gap: var(--space-2);
+	}
+
+	.sprachwahl button {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-4);
+		border-radius: 999px;
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+		font-size: 0.9rem;
+		font-weight: 600;
+	}
+
+	.sprachwahl button.aktiv {
+		border-color: var(--color-accent);
+		background: var(--color-accent-soft);
+		color: var(--color-accent);
+	}
+
 	.build {
 		margin: 0;
 		text-align: center;
