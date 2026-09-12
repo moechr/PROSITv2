@@ -655,6 +655,11 @@ Hier steht, **ob die Drucker leben**. Je Drucker:
 Mit **Testdruck** schickst du einen Beispielbon — der schnellste Weg zu prüfen, ob Papier, Kabel und
 Einstellung stimmen. **Warteschlange anzeigen** zeigt, was ansteht.
 
+Der Testbon trägt ganz oben einen schwarzen Balken **TESTDRUCK** und unten noch einmal den Hinweis,
+dazu den Namen und die Adresse des Druckers, von dem er kommt. Dazwischen steht ein Beispielbon im
+echten Layout („Currywurst mit Pommes, Tisch 7") — der ist **kein Auftrag** und wird nicht zubereitet
+oder ausgegeben. Stehen mehrere Drucker nebeneinander, siehst du am Namen sofort, welcher gedruckt hat.
+
 Ein Drucker kann von **mehreren Ausgabestellen gemeinsam** genutzt werden.
 
 Bleibt ein Auftrag hängen, ist die Reihenfolge fast immer dieselbe: Drucker an? Papier drin? Netz da?

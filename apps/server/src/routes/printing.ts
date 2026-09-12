@@ -4,6 +4,7 @@ import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
 import { buildEscPosBytes, zeichenProZeile } from '../printing/escpos.js';
 import { renderPreviewLines, renderPreviewText } from '../printing/escposPreview.js';
+import { alsTestdruck } from '../printing/testdruck.js';
 import { createPairingCode, identifyAgent, PairingError, redeemPairingCode } from '../printing/agents.js';
 import { PRINT_JOB_COLUMNS, renderJob, type PrintJobRow } from '../printing/renderJob.js';
 import { waitForJobSignal } from '../printing/jobSignal.js';
@@ -604,10 +605,13 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
 
 		const pool = getPool();
-		const { rows } = await pool.query<{ event_id: string; transport: string; host: string | null; port: number | null }>(
-			'select event_id, transport, host, port from print_instances where id = $1',
-			[params.data.id]
-		);
+		const { rows } = await pool.query<{
+			event_id: string;
+			name: string;
+			transport: string;
+			host: string | null;
+			port: number | null;
+		}>('select event_id, name, transport, host, port from print_instances where id = $1', [params.data.id]);
 		const instance = rows[0];
 		if (!instance) return reply.code(404).send({ error: 'not_found' });
 		if (instance.transport !== 'network' || !instance.host || !instance.port) {
@@ -617,7 +621,15 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		}
 
 		const settings = await loadBonSettings(pool, instance.event_id);
-		const ops = renderTicket(sampleTicket(), settings);
+		// Das echte Layout mit Beispieldaten -- aber unübersehbar als Testdruck
+		// gekennzeichnet (siehe printing/testdruck.ts): Ohne das war der Zettel
+		// ein ganz normaler Laufzettel "Currywurst mit Pommes, Tisch 7".
+		const ops = alsTestdruck(renderTicket(sampleTicket(), settings), {
+			druckerName: instance.name,
+			adresse: `${instance.host}:${instance.port}`,
+			zeitpunkt: new Date(),
+			breite: zeichenProZeile(settings.paperWidthMm, settings.font)
+		});
 
 		try {
 			await sendToNetworkPrinter(instance.host, instance.port, buildEscPosBytes(ops, settings.asciiOnly));
