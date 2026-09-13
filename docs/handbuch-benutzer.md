@@ -89,6 +89,10 @@ Verbindung — danach nicht mehr: Dasselbe Gerät meldet dieselbe Person auch oh
 Bestellen funktioniert offline weiter wie gewohnt. Melde die Geräte deshalb **beim Aufbau** einmal
 an, solange das Netz sicher steht, nicht erst wenn die Tore offen sind.
 
+Darunter lässt sich die **Sprache** umstellen: *Deutsch* oder *English*. Vor dem Anmelden folgt
+PROSIT der Sprache des Geräts; die Wahl hier gilt für dieses Gerät, bis sich jemand mit einer eigenen
+Spracheinstellung anmeldet (siehe Einstellungen).
+
 Unter dem Titel steht ein **Verbindungspunkt** (grün/orange/rot, siehe Abschnitt 2). Steht er auf
 **Offline**, ist die Personalliste womöglich veraltet oder leer — dann liegt es am Netz, nicht an
 der App.
@@ -120,6 +124,10 @@ Im Menü findest du:
 
 Unter **Einstellungen** findest du:
 
+- **Sprache** — Deutsch oder English, **für dich persönlich**: Sie wandert mit deiner Anmeldung auf
+  jedes Gerät. So kann eine englischsprachige Aushilfe auf Englisch bedienen, während die Küche
+  daneben Deutsch sieht. Produktnamen bleiben, wie sie in der Speisekarte stehen; übersetzt wird die
+  Oberfläche. Was auf die Bons gedruckt wird, regelt die [Bon-Sprache](#bon-layout).
 - **Schriftgröße** — Klein, Normal, Groß, Sehr groß. Gilt für die ganze App, nicht nur einzelne Texte.
 - **Darstellung** — Hell, Dunkel oder wie das Gerät.
 - **Bestätigung vor dem Kassieren** / **Tischauswahl öffnet mit** — hier stellst du **für dich
@@ -606,6 +614,11 @@ verschlüsselt. Der Strichcode kann nur Ziffern, Großbuchstaben und `-.$/+%`.
 
 **Papierbreite** (58 oder 80 mm) und **Schriftart des Geräts** stehen getrennt darunter — sie
 beschreiben den Drucker, nicht das Layout, und gelten für alle drei Zettel.
+
+Die **Bon-Sprache** (Deutsch oder English) gilt ebenfalls für alle drei Zettel und fürs ganze Event —
+unabhängig davon, in welcher Sprache jemand die App bedient, denn den Bon liest die Küche. Übersetzt
+werden die festen Teile: Tisch, Anmerkung, Summe, Abholung, STORNO, Datum und der Testdruck.
+Produktnamen und Texte, die du selbst in einen Baustein geschrieben hast, bleiben, wie sie sind.
 
 Die **Zutaten eines zusammenstellbaren Produkts** erscheinen automatisch unter dem Artikelnamen — sie hängen am
 Baustein *Artikel* und brauchen keinen eigenen Baustein. Bestehende Layouts zeigen sie damit ohne
