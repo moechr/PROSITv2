@@ -1196,5 +1196,9 @@ export const en: Texte = {
 	'admin.bonSpeichern': 'Could not save the ticket settings',
 	'admin.vorschauLaden': 'Could not load the preview',
 	'admin.zuordnungLoesen': 'Could not remove the assignment',
-	'admin.sicherungsStatus': 'Could not load the backup status'
+	'admin.sicherungsStatus': 'Could not load the backup status',
+
+	// ------------------------------------------------- Bon-Sprache
+	'bon.sprache': 'Ticket language',
+	'bon.spracheHinweis': 'Applies to the fixed texts on all three slips: table, note, total, pickup, VOID, date. Product names and texts you entered yourself stay as entered -- regardless of the language someone uses the app in.'
 };

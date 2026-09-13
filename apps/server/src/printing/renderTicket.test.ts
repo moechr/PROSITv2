@@ -140,3 +140,30 @@ describe('renderTicket', () => {
 		});
 	});
 });
+
+describe('Bon-Sprache (Migration 0050)', () => {
+	const englisch = { ...DEFAULT_BON_SETTINGS, language: 'en' as const };
+
+	it('bleibt ohne Einstellung beim bisherigen deutschen Zettel', () => {
+		const preview = renderPreviewText(renderTicket({ ...baseData, note: 'ohne Zwiebeln' }, DEFAULT_BON_SETTINGS));
+		expect(preview).toContain('TISCH 4');
+		expect(preview).toContain('Anmerkung: ohne Zwiebeln');
+		expect(preview).toContain('bestellt 05.08., 20:02');
+	});
+
+	it('übersetzt auf Englisch nur die festen Teile -- Produkt und Anmerkung bleiben, wie eingetippt', () => {
+		const preview = renderPreviewText(renderTicket({ ...baseData, note: 'ohne Zwiebeln' }, englisch));
+		expect(preview).toContain('TABLE 4');
+		expect(preview).toContain('Note: ohne Zwiebeln');
+		expect(preview).toContain('Currywurst mit Pommes');
+		expect(preview).toContain('ordered 05/08, 20:02');
+		expect(preview).not.toMatch(/Tisch|Anmerkung|bestellt/i);
+	});
+
+	it('kennzeichnet einen Storno in der Bon-Sprache', () => {
+		const preview = renderPreviewText(renderTicket(baseData, englisch, true));
+		expect(preview).toContain('*** VOID ***');
+		expect(preview).toContain('Do NOT prepare this item');
+		expect(preview).toContain('*** VOIDED ***');
+	});
+});

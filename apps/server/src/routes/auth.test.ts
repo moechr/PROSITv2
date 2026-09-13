@@ -119,6 +119,19 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 		const res = await app.inject({ method: 'POST', url: '/orders', payload: orderPayload() });
 		expect(res.statusCode).toBe(401);
 		expect(res.json().error).toBe('auth_required');
+		expect(res.json().message).toBe('Anmeldung erforderlich.');
+	});
+
+	it('antwortet in der Sprache, die die App mitschickt', async () => {
+		const res = await app.inject({
+			method: 'POST',
+			url: '/orders',
+			payload: orderPayload(),
+			headers: { 'accept-language': 'en' }
+		});
+		expect(res.statusCode).toBe(401);
+		expect(res.json().error).toBe('auth_required');
+		expect(res.json().message).toBe('Login required.');
 	});
 
 	it('lehnt POST /orders mit kaputtem Token ab', async () => {

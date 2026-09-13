@@ -629,7 +629,8 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 			druckerName: instance.name,
 			adresse: `${instance.host}:${instance.port}`,
 			zeitpunkt: new Date(),
-			breite: zeichenProZeile(settings.paperWidthMm, settings.font)
+			breite: zeichenProZeile(settings.paperWidthMm, settings.font),
+			sprache: settings.language
 		});
 
 		try {
@@ -757,7 +758,9 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		 */
 		dvBlocks: z.array(bonBlockSchema).optional(),
 		receiptBlocks: z.array(bonBlockSchema).optional(),
-		dvTicketMode: z.enum(['je_position', 'sammel']).optional()
+		dvTicketMode: z.enum(['je_position', 'sammel']).optional(),
+		/** Bon-Sprache (Migration 0050) -- ebenfalls: fehlt sie, bleibt der gespeicherte Wert. */
+		language: z.enum(['de', 'en']).optional()
 	});
 
 	app.patch('/bon-settings', async (request, reply) => {
@@ -772,9 +775,9 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 			`insert into bon_settings (
 				event_id, header_text, footer_text, show_prices, show_waiter, ascii_only,
 				paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, blocks,
-				dv_blocks, receipt_blocks, dv_ticket_mode, updated_at)
+				dv_blocks, receipt_blocks, dv_ticket_mode, language, updated_at)
 			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb,
-				$14::jsonb, $15::jsonb, coalesce($16, 'je_position'), now())
+				$14::jsonb, $15::jsonb, coalesce($16, 'je_position'), coalesce($17, 'de'), now())
 			on conflict (event_id) do update set
 				header_text = excluded.header_text,
 				footer_text = excluded.footer_text,
@@ -792,6 +795,7 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 				dv_blocks = coalesce($14::jsonb, bon_settings.dv_blocks),
 				receipt_blocks = coalesce($15::jsonb, bon_settings.receipt_blocks),
 				dv_ticket_mode = coalesce($16, bon_settings.dv_ticket_mode),
+				language = coalesce($17, bon_settings.language),
 				updated_at = now()`,
 			[
 				eventId,
@@ -809,7 +813,8 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 				JSON.stringify(body.data.blocks),
 				body.data.dvBlocks ? JSON.stringify(body.data.dvBlocks) : null,
 				body.data.receiptBlocks ? JSON.stringify(body.data.receiptBlocks) : null,
-				body.data.dvTicketMode ?? null
+				body.data.dvTicketMode ?? null,
+				body.data.language ?? null
 			]
 		);
 		return reply.send(body.data);

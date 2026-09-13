@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from '$lib/i18n/index.svelte';
+	import { SPRACHEN, SPRACHNAMEN, t } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import BonBlockEditor from '$lib/components/BonBlockEditor.svelte';
 	import Loading from '$lib/components/Loading.svelte';
@@ -47,7 +47,8 @@
 		blocks: [],
 		dvBlocks: [],
 		receiptBlocks: [],
-		dvTicketMode: 'je_position'
+		dvTicketMode: 'je_position',
+		language: 'de'
 	});
 
 	/**
@@ -291,6 +292,21 @@
 				</div>
 				<p class="hint">
 					{t('bon.schmalHinweis')}
+				</p>
+			</div>
+
+			<div class="field">
+				<span>{t('bon.sprache')}</span>
+				<div class="radio-row">
+					{#each SPRACHEN as sprache (sprache)}
+						<label
+							><input type="radio" value={sprache} bind:group={settings.language} onchange={onFieldChange} />
+							{SPRACHNAMEN[sprache]}</label
+						>
+					{/each}
+				</div>
+				<p class="hint">
+					{t('bon.spracheHinweis')}
 				</p>
 			</div>
 

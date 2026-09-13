@@ -293,6 +293,8 @@ export interface BonSettings {
 	receiptBlocks: BonBlock[];
 	/** Arbeitsbon eines Direktverkaufs je Teil wie bei Tischen, oder ein Sammelzettel je Bestellung und Station. */
 	dvTicketMode: 'je_position' | 'sammel';
+	/** Sprache der festen Bon-Texte (Migration 0050) -- ein Wert fürs ganze Event, unabhängig von der Sprache der App. */
+	language: 'de' | 'en';
 }
 
 /** Welches der drei Layouts im Editor gerade bearbeitet wird. */

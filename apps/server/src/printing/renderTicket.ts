@@ -10,6 +10,8 @@ import {
 	type BonBlock,
 	type BonPosten
 } from './bonBlocks.js';
+import type { Sprache } from '../i18n/meldungen.js';
+import { bonDatum, bonText, bonTisch } from './bonTexte.js';
 
 /**
  * Reine Lesezugriffe hier brauchen keine Transaktion -- `Pool` selbst (jede
@@ -78,6 +80,8 @@ export interface BonSettings {
 	/** Layout des Abholscheins für den Gast (Migration 0048). Leer = Standard aus den alten Kopf/Fuß/Preis-Feldern. */
 	receiptBlocks: BonBlock[];
 	dvTicketMode: DvTicketMode;
+	/** Sprache der festen Bon-Texte (Migration 0050) -- unabhängig von der Sprache der App. */
+	language: Sprache;
 }
 
 export const DEFAULT_BON_SETTINGS: BonSettings = {
@@ -99,7 +103,8 @@ export const DEFAULT_BON_SETTINGS: BonSettings = {
 	blocks: [],
 	dvBlocks: [],
 	receiptBlocks: [],
-	dvTicketMode: 'je_position'
+	dvTicketMode: 'je_position',
+	language: 'de'
 };
 
 /**
@@ -129,7 +134,7 @@ export function bonBloecke(settings: BonSettings): BonBlock[] {
 
 /** Wirksame Bausteinliste des DV-Arbeitsbons -- die bearbeitete oder der Standard. */
 export function dvBonBloecke(settings: BonSettings): BonBlock[] {
-	return settings.dvBlocks.length > 0 ? settings.dvBlocks : standardDvBloecke();
+	return settings.dvBlocks.length > 0 ? settings.dvBlocks : standardDvBloecke(settings.language);
 }
 
 /**
@@ -144,7 +149,8 @@ export function abholscheinBloecke(settings: BonSettings): BonBlock[] {
 		kopfText: settings.headerText,
 		fussText: settings.footerText,
 		preise: settings.showPrices,
-		bedienung: settings.showWaiter
+		bedienung: settings.showWaiter,
+		sprache: settings.language
 	});
 }
 
@@ -242,10 +248,11 @@ export async function loadBonSettings(client: Queryable, eventId: string): Promi
 		dv_blocks: unknown;
 		receipt_blocks: unknown;
 		dv_ticket_mode: string;
+		language: string;
 	}>(
 		`select header_text, footer_text, show_prices, show_waiter, ascii_only,
 		        paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, blocks,
-		        dv_blocks, receipt_blocks, dv_ticket_mode
+		        dv_blocks, receipt_blocks, dv_ticket_mode, language
 		 from bon_settings where event_id = $1`,
 		[eventId]
 	);
@@ -269,7 +276,8 @@ export async function loadBonSettings(client: Queryable, eventId: string): Promi
 		blocks: bloeckeLesen(row.blocks),
 		dvBlocks: bloeckeLesen(row.dv_blocks),
 		receiptBlocks: bloeckeLesen(row.receipt_blocks),
-		dvTicketMode: row.dv_ticket_mode === 'sammel' ? 'sammel' : 'je_position'
+		dvTicketMode: row.dv_ticket_mode === 'sammel' ? 'sammel' : 'je_position',
+		language: row.language === 'en' ? 'en' : 'de'
 	};
 }
 
@@ -279,9 +287,8 @@ export async function loadBonSettings(client: Queryable, eventId: string): Promi
  * ein Vereinsfest kann sich über mehrere Tage erstrecken, eine reine Uhrzeit
  * wäre dann mehrdeutig.
  */
-export function formatDateTime(ts: Date | null): string {
-	if (!ts) return '';
-	return ts.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+export function formatDateTime(ts: Date | null, sprache: Sprache = 'de'): string {
+	return bonDatum(sprache, ts);
 }
 
 /**
@@ -317,9 +324,13 @@ export interface BonInhalt {
 }
 
 /** "2x Bratwurst", darunter Zutaten und Anmerkung eingerückt -- der Inhalt von "Artikel" auf einem Zettel mit mehreren Teilen. */
-export function postenListe(posten: BonPosten[]): string {
+export function postenListe(posten: BonPosten[], sprache: Sprache = 'de'): string {
 	return posten
-		.flatMap((p) => [`${p.menge}x ${p.name}`, ...p.zutaten, ...(p.anmerkung ? [`  Anmerkung: ${p.anmerkung}`] : [])])
+		.flatMap((p) => [
+			`${p.menge}x ${p.name}`,
+			...p.zutaten,
+			...(p.anmerkung ? [`  ${bonText(sprache, 'anmerkung', { text: p.anmerkung })}`] : [])
+		])
 		.join('\n');
 }
 
@@ -327,10 +338,11 @@ function blockDaten(inhalt: BonInhalt, settings: BonSettings): BlockDaten {
 	const teile = inhalt.posten.reduce((n, p) => n + p.menge, 0);
 	const summe = inhalt.posten.reduce((s, p) => s + p.betrag, 0);
 	const einzel = inhalt.einzel;
+	const sprache = settings.language;
 	return {
-		tisch: inhalt.tischLabel,
-		artikel: einzel ? einzel.artikel : postenListe(inhalt.posten),
-		anmerkung: einzel?.anmerkung ? `Anmerkung: ${einzel.anmerkung}` : null,
+		tisch: bonTisch(sprache, inhalt.tischLabel),
+		artikel: einzel ? einzel.artikel : postenListe(inhalt.posten, sprache),
+		anmerkung: einzel?.anmerkung ? bonText(sprache, 'anmerkung', { text: einzel.anmerkung }) : null,
 		preis: einzel ? `${einzel.preis.toFixed(2)} EUR` : null,
 		// Kennung und Bedienung stehen zusammen auf einer Zeile -- so sah der
 		// Bon vor dem Baukasten aus, und die Vorgabeliste soll ihn exakt
@@ -341,13 +353,13 @@ function blockDaten(inhalt: BonInhalt, settings: BonSettings): BlockDaten {
 			.filter(Boolean)
 			.join(' · '),
 		bedienung: inhalt.waiterName,
-		bestellzeit: `bestellt ${formatDateTime(inhalt.orderedAt)}`,
-		druckzeit: `gedruckt ${formatDateTime(inhalt.printedAt)}`,
+		bestellzeit: bonText(sprache, 'bestellt', { zeit: bonDatum(sprache, inhalt.orderedAt) }),
+		druckzeit: bonText(sprache, 'gedruckt', { zeit: bonDatum(sprache, inhalt.printedAt) }),
 		code: inhalt.kennungId,
-		station: inhalt.stationName ? `Abholung: ${inhalt.stationName}` : (inhalt.ohneStation ?? null),
-		summe: `Summe: ${summe.toFixed(2)} EUR`,
+		station: inhalt.stationName ? bonText(sprache, 'abholung', { station: inhalt.stationName }) : (inhalt.ohneStation ?? null),
+		summe: bonText(sprache, 'summe', { betrag: summe.toFixed(2) }),
 		// Erst ab zwei Teilen: "1 Teil" auf einem Einzelzettel ist nur Papier.
-		anzahl: teile > 1 ? `${teile} Teile` : null,
+		anzahl: teile > 1 ? bonText(sprache, 'teile', { anzahl: teile }) : null,
 		posten: inhalt.posten
 	};
 }
@@ -567,10 +579,10 @@ export function renderBon(inhalt: BonInhalt, bloecke: BonBlock[], settings: BonS
 			{ type: 'align', value: 'center' },
 			{ type: 'doubleSize', on: true },
 			{ type: 'bold', on: true },
-			{ type: 'text', value: '*** STORNO ***' },
+			{ type: 'text', value: bonText(settings.language, 'storno') },
 			{ type: 'bold', on: false },
 			{ type: 'doubleSize', on: false },
-			{ type: 'text', value: 'Diese Position NICHT zubereiten' },
+			{ type: 'text', value: bonText(settings.language, 'nichtZubereiten') },
 			{ type: 'align', value: 'left' },
 			linie
 		);
@@ -581,7 +593,12 @@ export function renderBon(inhalt: BonInhalt, bloecke: BonBlock[], settings: BonS
 	if (storno) {
 		// Noch einmal am Ende: wer den Zettel von unten aus dem Drucker zieht,
 		// sieht zuerst diese Zeile.
-		ops.push(linie, { type: 'bold', on: true }, { type: 'text', value: '*** STORNIERT ***' }, { type: 'bold', on: false });
+		ops.push(
+			linie,
+			{ type: 'bold', on: true },
+			{ type: 'text', value: bonText(settings.language, 'storniert') },
+			{ type: 'bold', on: false }
+		);
 	}
 
 	ops.push({ type: 'feed', lines: 3 }, { type: 'cut' });

@@ -143,7 +143,9 @@ export const importEventConfigSchema = z.object({
 		 */
 		dvBlocks: z.array(bonBlockImport).default([]),
 		receiptBlocks: z.array(bonBlockImport).default([]),
-		dvTicketMode: z.enum(['je_position', 'sammel']).default('je_position')
+		dvTicketMode: z.enum(['je_position', 'sammel']).default('je_position'),
+		/** Bon-Sprache (Migration 0050) -- ein älteres Profil kennt sie nicht und bleibt Deutsch. */
+		language: z.enum(['de', 'en']).default('de')
 	}),
 
 	/**
@@ -359,8 +361,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 		`insert into bon_settings (
 			event_id, header_text, footer_text, show_prices, show_waiter, ascii_only,
 			paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, blocks,
-			dv_blocks, receipt_blocks, dv_ticket_mode, updated_at)
-		 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15::jsonb, $16, now())
+			dv_blocks, receipt_blocks, dv_ticket_mode, language, updated_at)
+		 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15::jsonb, $16, $17, now())
 		 on conflict (event_id) do update set
 			header_text = excluded.header_text,
 			footer_text = excluded.footer_text,
@@ -377,6 +379,7 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 			dv_blocks = excluded.dv_blocks,
 			receipt_blocks = excluded.receipt_blocks,
 			dv_ticket_mode = excluded.dv_ticket_mode,
+			language = excluded.language,
 			updated_at = now()`,
 		[
 			eventId,
@@ -395,7 +398,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 			// Leer = Standard (NULL), genau wie bei einem nie bearbeiteten Fest.
 			data.bonSettings.dvBlocks.length ? JSON.stringify(data.bonSettings.dvBlocks) : null,
 			data.bonSettings.receiptBlocks.length ? JSON.stringify(data.bonSettings.receiptBlocks) : null,
-			data.bonSettings.dvTicketMode
+			data.bonSettings.dvTicketMode,
+			data.bonSettings.language
 		]
 	);
 

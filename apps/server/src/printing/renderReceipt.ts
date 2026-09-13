@@ -8,6 +8,7 @@ import {
 	type BonSettings,
 	type Queryable
 } from './renderTicket.js';
+import { bonText } from './bonTexte.js';
 
 /**
  * Abholschein bei Zahlung an der POS-Kasse (Ebene 11, hands-on gemeldet,
@@ -118,7 +119,7 @@ export function renderReceipt(data: ReceiptData, settings: BonSettings): EscPosO
 		{
 			tischLabel: data.ticketLabel,
 			stationName: data.stationName,
-			ohneStation: 'Abholschein -- alle Positionen',
+			ohneStation: bonText(settings.language, 'alleAbholschein'),
 			posten,
 			// Auch ein Abholschein über genau ein Teil bleibt eine Liste mit
 			// Menge: für den Gast ist "1x Bratwurst" ein Beleg, ein nackter

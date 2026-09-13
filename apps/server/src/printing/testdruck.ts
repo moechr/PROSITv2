@@ -1,5 +1,6 @@
 import type { EscPosOp } from './escpos.js';
-import { formatDateTime } from './renderTicket.js';
+import type { Sprache } from '../i18n/meldungen.js';
+import { bonDatum, bonText } from './bonTexte.js';
 
 /**
  * Kennzeichnet einen Testdruck als solchen (hands-on gefordert, 2026-09-12:
@@ -31,6 +32,8 @@ export interface TestdruckAngaben {
 	zeitpunkt: Date;
 	/** Zeichen je Zeile -- dieselbe Breite wie die Trennlinien des Bons. */
 	breite: number;
+	/** Bon-Sprache (Migration 0050) -- die Kennzeichnung spricht dieselbe Sprache wie der Bon darunter. */
+	sprache?: Sprache;
 }
 
 /**
@@ -54,22 +57,23 @@ export function alsTestdruck(ops: EscPosOp[], angaben: TestdruckAngaben): EscPos
 	if (ende > anfang && ops[ende - 1].type === 'feed') ende--;
 
 	const linie: EscPosOp = { type: 'rule', breite: angaben.breite };
+	const sprache = angaben.sprache ?? 'de';
 
 	const kopf: EscPosOp[] = [
 		{ type: 'align', value: 'center' },
 		{ type: 'invert', on: true },
 		{ type: 'doubleSize', on: true },
 		{ type: 'bold', on: true },
-		{ type: 'text', value: ' TESTDRUCK ' },
+		{ type: 'text', value: bonText(sprache, 'testdruck') },
 		{ type: 'bold', on: false },
 		{ type: 'doubleSize', on: false },
 		{ type: 'invert', on: false },
 		{ type: 'bold', on: true },
-		{ type: 'text', value: 'Kein Auftrag - NICHT zubereiten,' },
-		{ type: 'text', value: 'NICHT ausgeben.' },
+		{ type: 'text', value: bonText(sprache, 'testdruckKeinAuftrag') },
+		{ type: 'text', value: bonText(sprache, 'testdruckNichtAusgeben') },
 		{ type: 'bold', on: false },
-		{ type: 'text', value: `Drucker: ${angaben.druckerName}` },
-		{ type: 'text', value: `${angaben.adresse}  ${formatDateTime(angaben.zeitpunkt)}` },
+		{ type: 'text', value: bonText(sprache, 'testdruckDrucker', { name: angaben.druckerName }) },
+		{ type: 'text', value: `${angaben.adresse}  ${bonDatum(sprache, angaben.zeitpunkt)}` },
 		{ type: 'align', value: 'left' },
 		linie
 	];
@@ -79,7 +83,7 @@ export function alsTestdruck(ops: EscPosOp[], angaben: TestdruckAngaben): EscPos
 		{ type: 'align', value: 'center' },
 		{ type: 'doubleSize', on: true },
 		{ type: 'bold', on: true },
-		{ type: 'text', value: '** TESTDRUCK **' },
+		{ type: 'text', value: bonText(sprache, 'testdruckFuss') },
 		{ type: 'bold', on: false },
 		{ type: 'doubleSize', on: false },
 		{ type: 'align', value: 'left' }

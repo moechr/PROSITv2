@@ -1188,7 +1188,11 @@ export const de = {
 	'admin.bonSpeichern': 'Bon-Einstellungen konnten nicht gespeichert werden',
 	'admin.vorschauLaden': 'Vorschau konnte nicht geladen werden',
 	'admin.zuordnungLoesen': 'Zuordnung konnte nicht gelöst werden',
-	'admin.sicherungsStatus': 'Sicherungs-Status konnte nicht geladen werden'
+	'admin.sicherungsStatus': 'Sicherungs-Status konnte nicht geladen werden',
+
+	// ------------------------------------------------- Bon-Sprache
+	'bon.sprache': 'Bon-Sprache',
+	'bon.spracheHinweis': 'Gilt für die festen Texte auf allen drei Zetteln: Tisch, Anmerkung, Summe, Abholung, STORNO, Datum. Produktnamen und selbst eingetragene Texte bleiben, wie sie eingetragen sind -- unabhängig davon, in welcher Sprache jemand die App bedient.'
 };
 
 /**

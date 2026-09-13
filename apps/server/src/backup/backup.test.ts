@@ -134,7 +134,8 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			// = Standard, und die Aufteilung gehört zum eingerichteten Fest.
 			dvBlocks: [],
 			receiptBlocks: [],
-			dvTicketMode: 'je_position'
+			dvTicketMode: 'je_position',
+			language: 'de'
 		});
 
 		const dish = p.products.find((x) => x.name === 'Currywurst mit Pommes');

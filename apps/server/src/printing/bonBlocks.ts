@@ -1,4 +1,6 @@
 import type { Align, EscPosOp, Groesse, Schriftart, Unterstrichen } from './escpos.js';
+import type { Sprache } from '../i18n/meldungen.js';
+import { bonText } from './bonTexte.js';
 
 /**
  * Der Bon als **Bausteinliste** statt als feste Reihenfolge mit Schaltern
@@ -147,10 +149,10 @@ export function standardBloecke(kopfText: string, fussText: string): BonBlock[] 
  * "Danke für den Besuch" -- der Zettel ist für die Küche, bezahlt ist ein
  * Direktverkauf ohnehin immer.
  */
-export function standardDvBloecke(): BonBlock[] {
+export function standardDvBloecke(sprache: Sprache = 'de'): BonBlock[] {
 	return [
-		{ typ: 'text', text: 'DIREKTVERKAUF', groesse: 1, fett: true, ausrichtung: 'center', invers: true },
-		{ typ: 'text', text: 'Gast wartet vor Ort', groesse: 1, fett: false, ausrichtung: 'center' },
+		{ typ: 'text', text: bonText(sprache, 'direktverkauf'), groesse: 1, fett: true, ausrichtung: 'center', invers: true },
+		{ typ: 'text', text: bonText(sprache, 'gastWartet'), groesse: 1, fett: false, ausrichtung: 'center' },
 		{ typ: 'tisch', groesse: 3, fett: true, ausrichtung: 'center' },
 		{ typ: 'station', groesse: 1, fett: true, ausrichtung: 'center' },
 		{ typ: 'linie', groesse: 1, fett: false, ausrichtung: 'left' },
@@ -175,11 +177,13 @@ export function standardAbholscheinBloecke(alt: {
 	fussText: string;
 	preise: boolean;
 	bedienung: boolean;
+	sprache?: Sprache;
 }): BonBlock[] {
+	const sprache = alt.sprache ?? 'de';
 	const bloecke: BonBlock[] = [];
 	if (alt.kopfText) bloecke.push({ typ: 'text', text: alt.kopfText, groesse: 1, fett: true, ausrichtung: 'center' });
 	bloecke.push(
-		{ typ: 'text', text: 'Abholnummer', groesse: 1, fett: false, ausrichtung: 'center' },
+		{ typ: 'text', text: bonText(sprache, 'abholnummer'), groesse: 1, fett: false, ausrichtung: 'center' },
 		{ typ: 'tisch', groesse: 3, fett: true, ausrichtung: 'center' },
 		{ typ: 'station', groesse: 1, fett: true, ausrichtung: 'center' },
 		{ typ: 'linie', groesse: 1, fett: false, ausrichtung: 'left' },
@@ -189,7 +193,7 @@ export function standardAbholscheinBloecke(alt: {
 		{ typ: 'linie', groesse: 1, fett: false, ausrichtung: 'left' }
 	);
 	if (alt.preise) bloecke.push({ typ: 'summe', groesse: 1, fett: true, ausrichtung: 'left' });
-	bloecke.push({ typ: 'text', text: 'bezahlt', groesse: 1, fett: false, ausrichtung: 'left' });
+	bloecke.push({ typ: 'text', text: bonText(sprache, 'bezahlt'), groesse: 1, fett: false, ausrichtung: 'left' });
 	if (alt.bedienung) bloecke.push({ typ: 'bedienung', groesse: 1, fett: false, ausrichtung: 'left' });
 	bloecke.push({ typ: 'bestellzeit', groesse: 1, fett: false, ausrichtung: 'left' });
 	if (alt.fussText) {
