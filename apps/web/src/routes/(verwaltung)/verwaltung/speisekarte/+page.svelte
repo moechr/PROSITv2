@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { betrag, t } from '$lib/i18n/index.svelte';
 	import Loading from '$lib/components/Loading.svelte';
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
 	import ProductEditor from '$lib/components/admin/ProductEditor.svelte';
@@ -40,7 +41,7 @@
 			products = await fetchProductsAdmin();
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Speisekarte konnte nicht geladen werden');
+			error = friendlyError(err, t('speisekarte.ladenFehler'));
 		} finally {
 			loading = false;
 		}
@@ -115,7 +116,7 @@
 			await load();
 			await catalog.refreshCatalog();
 		} catch (err) {
-			error = friendlyError(err, 'Zuordnung konnte nicht gespeichert werden');
+			error = friendlyError(err, t('drucker.zuordnungFehler'));
 		} finally {
 			const cleared = new Set(assignBusy);
 			cleared.delete(product.id);
@@ -143,12 +144,12 @@
 	}
 
 	async function remove(product: AdminProduct) {
-		if (!confirm(`"${product.name}" wirklich löschen?`)) return;
+		if (!confirm(t('speisekarte.wirklichLoeschen', { name: product.name }))) return;
 		try {
 			await deleteProduct(product.id);
 			await load();
 		} catch (err) {
-			error = friendlyError(err, 'Produkt konnte nicht gelöscht werden');
+			error = friendlyError(err, t('speisekarte.produktLoeschenFehler'));
 		}
 	}
 
@@ -171,7 +172,7 @@
 			await moveProduct(id, direction);
 			await load();
 		} catch (err) {
-			error = friendlyError(err, 'Produkt konnte nicht verschoben werden');
+			error = friendlyError(err, t('speisekarte.produktVerschiebenFehler'));
 		} finally {
 			const cleared = new Set(productBusy);
 			cleared.delete(id);
@@ -188,7 +189,7 @@
 			await sortProductsAlphabetically(categoryId);
 			await load();
 		} catch (err) {
-			error = friendlyError(err, 'Kategorie konnte nicht sortiert werden');
+			error = friendlyError(err, t('speisekarte.sortierenFehler'));
 		} finally {
 			const cleared = new Set(sortBusy);
 			cleared.delete(key);
@@ -215,7 +216,7 @@
 			stockEditTarget = null;
 			await load();
 		} catch (err) {
-			stockError = friendlyError(err, 'Bestand konnte nicht gespeichert werden');
+			stockError = friendlyError(err, t('speisekarte.bestandFehler'));
 		} finally {
 			stockSaving = false;
 		}
@@ -239,7 +240,7 @@
 			categoryError = '';
 			await catalog.refreshCatalog();
 		} catch (err) {
-			categoryError = friendlyError(err, 'Kategorie konnte nicht angelegt werden');
+			categoryError = friendlyError(err, t('speisekarte.kategorieAnlegenFehler'));
 		}
 	}
 
@@ -257,7 +258,7 @@
 			categoryError = '';
 			await catalog.refreshCatalog();
 		} catch (err) {
-			categoryError = friendlyError(err, 'Kategorie konnte nicht umbenannt werden');
+			categoryError = friendlyError(err, t('speisekarte.kategorieUmbenennenFehler'));
 		}
 	}
 
@@ -269,7 +270,7 @@
 			await moveCategory(id, direction);
 			await catalog.refreshCatalog();
 		} catch (err) {
-			categoryError = friendlyError(err, 'Kategorie konnte nicht verschoben werden');
+			categoryError = friendlyError(err, t('speisekarte.kategorieVerschiebenFehler'));
 		} finally {
 			const cleared = new Set(categoryBusy);
 			cleared.delete(id);
@@ -281,8 +282,8 @@
 		const affected = products.filter((p) => p.categoryId === cat.id).length;
 		const warning =
 			affected > 0
-				? `"${cat.name}" löschen? ${affected} Produkt(e) landen dadurch bei "Ohne Kategorie".`
-				: `"${cat.name}" wirklich löschen?`;
+				? t('speisekarte.kategorieLoeschenFrage', { name: cat.name, anzahl: affected })
+				: t('speisekarte.wirklichLoeschen', { name: cat.name });
 		if (!confirm(warning)) return;
 		try {
 			await deleteCategory(cat.id);
@@ -290,22 +291,22 @@
 			await catalog.refreshCatalog();
 			await load();
 		} catch (err) {
-			categoryError = friendlyError(err, 'Kategorie konnte nicht gelöscht werden');
+			categoryError = friendlyError(err, t('speisekarte.kategorieLoeschenFehler'));
 		}
 	}
 </script>
 
 <svelte:head>
-	<title>Verwaltung · Speisekarte</title>
+	<title>{t('speisekarte.seitentitel')}</title>
 </svelte:head>
 
 <section class="categories-section">
-	<h2>Kategorien</h2>
+	<h2>{t('speisekarte.kategorien')}</h2>
 	{#if categoryError}
 		<p class="error">{categoryError}</p>
 	{/if}
 	{#if catalog.categories.length === 0}
-		<p class="muted">Noch keine Kategorien angelegt.</p>
+		<p class="muted">{t('speisekarte.keineKategorien')}</p>
 	{:else}
 		<ul class="category-list">
 			{#each catalog.categories as cat, i (cat.id)}
@@ -317,8 +318,8 @@
 							bind:value={renameText}
 							onkeydown={(e) => e.key === 'Enter' && confirmRename(cat.id)}
 						/>
-						<button class="icon-btn" onclick={() => confirmRename(cat.id)} aria-label="Übernehmen">✓</button>
-						<button class="icon-btn" onclick={() => (renamingId = null)} aria-label="Abbrechen">✕</button>
+						<button class="icon-btn" onclick={() => confirmRename(cat.id)} aria-label={t('allgemein.uebernehmen')}>✓</button>
+						<button class="icon-btn" onclick={() => (renamingId = null)} aria-label={t('allgemein.abbrechen')}>✕</button>
 					{:else}
 						<span class="cat-name">{cat.name}</span>
 						<div class="cat-actions">
@@ -326,7 +327,7 @@
 								class="icon-btn"
 								disabled={i === 0 || categoryBusy.has(cat.id)}
 								onclick={() => move(cat.id, 'up')}
-								aria-label="{cat.name} nach oben"
+								aria-label={t('speisekarte.nachOben', { name: cat.name })}
 							>
 								↑
 							</button>
@@ -334,12 +335,12 @@
 								class="icon-btn"
 								disabled={i === catalog.categories.length - 1 || categoryBusy.has(cat.id)}
 								onclick={() => move(cat.id, 'down')}
-								aria-label="{cat.name} nach unten"
+								aria-label={t('speisekarte.nachUnten', { name: cat.name })}
 							>
 								↓
 							</button>
-							<button class="icon-btn" onclick={() => startRename(cat)} aria-label="{cat.name} umbenennen">✎</button>
-							<button class="icon-btn remove" onclick={() => removeCategory(cat)} aria-label="{cat.name} löschen">✕</button>
+							<button class="icon-btn" onclick={() => startRename(cat)} aria-label={t('speisekarte.umbenennen', { name: cat.name })}>✎</button>
+							<button class="icon-btn remove" onclick={() => removeCategory(cat)} aria-label={t('speisekarte.loeschen', { name: cat.name })}>✕</button>
 						</div>
 					{/if}
 				</li>
@@ -347,31 +348,31 @@
 		</ul>
 	{/if}
 	<form class="add-category" onsubmit={(e) => (e.preventDefault(), addCategory())}>
-		<input type="text" placeholder="Neue Kategorie" bind:value={newCategoryName} />
-		<button type="submit">Hinzufügen</button>
+		<input type="text" placeholder={t('speisekarte.neueKategorie')} bind:value={newCategoryName} />
+		<button type="submit">{t('verwaltung.hinzufuegen')}</button>
 	</form>
 </section>
 
 {#if needsAssignment.length > 0}
 	<section class="assign-section">
 		<div class="head-row">
-			<h2>Zuordnung offen</h2>
-			<span class="hint">{needsAssignment.length} Produkt(e) ohne Kategorie und/oder Ausgabestelle</span>
+			<h2>{t('speisekarte.zuordnungOffen')}</h2>
+			<span class="hint">{t('speisekarte.ohneZuordnung', { anzahl: needsAssignment.length })}</span>
 		</div>
 		<ul class="product-list">
 			{#each needsAssignment as product (product.id)}
 				<li class="assign-row">
 					<span class="name">{product.name}</span>
-					<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
+					<span class="price">{betrag(product.price)}</span>
 					{#if product.categoryId === null}
 						<label class="assign-field">
-							<span>Kategorie</span>
+							<span>{t('speisekarte.kategorie')}</span>
 							<select
 								value=""
 								disabled={assignBusy.has(product.id)}
 								onchange={(e) => quickAssign(product, { categoryId: e.currentTarget.value || null })}
 							>
-								<option value="" disabled>wählen…</option>
+								<option value="" disabled>{t('speisekarte.waehlen')}</option>
 								{#each catalog.categories as c (c.id)}
 									<option value={c.id}>{c.name}</option>
 								{/each}
@@ -380,13 +381,13 @@
 					{/if}
 					{#if product.stationId === null}
 						<label class="assign-field">
-							<span>Ausgabestelle</span>
+							<span>{t('ansicht.station')}</span>
 							<select
 								value=""
 								disabled={assignBusy.has(product.id)}
 								onchange={(e) => quickAssign(product, { stationId: e.currentTarget.value || null })}
 							>
-								<option value="" disabled>wählen…</option>
+								<option value="" disabled>{t('speisekarte.waehlen')}</option>
 								{#each catalog.stations as s (s.id)}
 									<option value={s.id}>{s.name}</option>
 								{/each}
@@ -406,11 +407,11 @@
      Kategorien gruppierten Speisekarte weiter unten auf. -->
 <section class="components-section">
 	<div class="head-row">
-		<h2>Komponenten</h2>
-		<span class="hint">Bausteine für Kombigerichte, selbst nicht bestellbar</span>
+		<h2>{t('speisekarte.komponenten')}</h2>
+		<span class="hint">{t('speisekarte.komponentenHinweis')}</span>
 	</div>
 	{#if components.length === 0}
-		<p class="muted">Noch keine Komponenten angelegt.</p>
+		<p class="muted">{t('speisekarte.keineKomponenten')}</p>
 	{:else}
 		<ul class="product-list">
 			{#each components as product (product.id)}
@@ -422,8 +423,8 @@
 
 <section>
 	<div class="head-row">
-		<h2>Speisekarte</h2>
-		<button class="add" onclick={() => (editing = 'new')}>+ Neues Produkt</button>
+		<h2>{t('verwaltung.reiter.speisekarte')}</h2>
+		<button class="add" onclick={() => (editing = 'new')}>{t('speisekarte.neuesProdukt')}</button>
 	</div>
 
 	{#if error}
@@ -433,7 +434,7 @@
 	{#if loading}
 		<Loading />
 	{:else if orderableProducts.length === 0}
-		<p class="muted">Noch keine Produkte angelegt.</p>
+		<p class="muted">{t('speisekarte.keineProdukte')}</p>
 	{:else}
 		{#each groups as group (group.categoryId ?? 'none')}
 			<div class="category-card">
@@ -444,7 +445,7 @@
 						disabled={sortBusy.has(group.categoryId ?? 'none') || group.items.length < 2}
 						onclick={() => sortAlphabetical(group.categoryId)}
 					>
-						A→Z sortieren
+						{t('speisekarte.azSortieren')}
 					</button>
 				</div>
 				<ul class="product-list">
@@ -469,17 +470,17 @@
 	<li class="product-row">
 		<span class="name">{product.name}</span>
 		{#if !product.isPseudo && product.stationId === null}
-			<span class="no-station-badge" title="Keine Ausgabestelle zugeordnet -- siehe &quot;Zuordnung offen&quot; oben">
-				keine Station
+			<span class="no-station-badge" title={t('speisekarte.keineStationTitel')}>
+				{t('speisekarte.keineStation')}
 			</span>
 		{/if}
-		<span class="price">{product.price.toFixed(2)}&nbsp;€</span>
+		<span class="price">{betrag(product.price)}</span>
 		{#if stockUnused}
 			<span
 				class="stock-badge variant-derived"
-				title="Bestand kommt aus den Zutaten ({product.ingredientIds.length}) -- ein eigener Wert an diesem Gericht wirkt nicht."
+				title={t('speisekarte.ausZutatenTitel', { anzahl: product.ingredientIds.length })}
 			>
-				aus Zutaten
+				{t('speisekarte.ausZutaten')}
 			</span>
 		{:else}
 			<button
@@ -488,7 +489,7 @@
 					stockEditTarget = product;
 					stockError = '';
 				}}
-				aria-label="Bestand ändern"
+				aria-label={t('speisekarte.bestandAendern')}
 			>
 				{variant === 'unlimited' ? '∞' : product.stock}
 			</button>
@@ -498,7 +499,7 @@
 				class="icon-btn"
 				disabled={moveInfo.index === 0 || productBusy.has(product.id)}
 				onclick={() => moveProductAction(product.id, 'up')}
-				aria-label="{product.name} nach oben"
+				aria-label={t('speisekarte.nachOben', { name: product.name })}
 			>
 				↑
 			</button>
@@ -506,18 +507,18 @@
 				class="icon-btn"
 				disabled={moveInfo.index === moveInfo.total - 1 || productBusy.has(product.id)}
 				onclick={() => moveProductAction(product.id, 'down')}
-				aria-label="{product.name} nach unten"
+				aria-label={t('speisekarte.nachUnten', { name: product.name })}
 			>
 				↓
 			</button>
 		{/if}
-		<button class="icon-btn" onclick={() => (editing = product)} aria-label="{product.name} bearbeiten">
+		<button class="icon-btn" onclick={() => (editing = product)} aria-label={t('tisch.zeileBearbeiten', { name: product.name })}>
 			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<path d="M12 20h9" />
 				<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
 			</svg>
 		</button>
-		<button class="icon-btn remove" onclick={() => remove(product)} aria-label="{product.name} löschen">✕</button>
+		<button class="icon-btn remove" onclick={() => remove(product)} aria-label={t('speisekarte.loeschen', { name: product.name })}>✕</button>
 	</li>
 {/snippet}
 
@@ -535,12 +536,12 @@
 {#if stockEditTarget}
 	<div class="backdrop" use:scrollLock onclick={() => (stockEditTarget = null)} role="presentation"></div>
 	<div class="keypad-sheet">
-		<p class="keypad-title">Bestand · {stockEditTarget.name}</p>
+		<p class="keypad-title">{t('speisekarte.bestandVon', { name: stockEditTarget.name })}</p>
 		{#if stockError}
 			<p class="error">{stockError}</p>
 		{/if}
-		<NumericKeypad label="Bestand" maxLength={4} onConfirm={confirmStock} />
-		<button class="keypad-close" disabled={stockSaving} onclick={() => (stockEditTarget = null)}>Schließen</button>
+		<NumericKeypad label={t('speisekarte.bestand')} maxLength={4} onConfirm={confirmStock} />
+		<button class="keypad-close" disabled={stockSaving} onclick={() => (stockEditTarget = null)}>{t('allgemein.schliessen')}</button>
 	</div>
 {/if}
 

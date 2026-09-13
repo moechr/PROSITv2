@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import Loading from '$lib/components/Loading.svelte';
 	import SpeicherLeiste from '$lib/components/SpeicherLeiste.svelte';
@@ -88,7 +89,7 @@
 			gespeicherterStand = aktuellerStand;
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Event konnte nicht geladen werden');
+			error = friendlyError(err, t('event.ladenFehler'));
 		} finally {
 			loading = false;
 		}
@@ -133,7 +134,7 @@
 			savedNotice = true;
 			setTimeout(() => (savedNotice = false), 2500);
 		} catch (err) {
-			error = friendlyError(err, 'Event konnte nicht gespeichert werden');
+			error = friendlyError(err, t('event.speichernFehler'));
 		} finally {
 			saving = false;
 		}
@@ -141,12 +142,12 @@
 </script>
 
 <svelte:head>
-	<title>Verwaltung · Event</title>
+	<title>{t('event.seitentitel')}</title>
 </svelte:head>
 
 <section>
-	<h2>Event</h2>
-	<p class="hint">Name des Fests und Event-weite Einstellungen für alle Geräte/Tische gleichzeitig.</p>
+	<h2>{t('verwaltung.reiter.event')}</h2>
+	<p class="hint">{t('event.hinweis')}</p>
 
 	{#if error}
 		<p class="error">{error}</p>
@@ -157,7 +158,7 @@
 	{:else}
 		<form class="event-form" onsubmit={(e) => (e.preventDefault(), save())}>
 			<label class="field">
-				Name
+				{t('event.name')}
 				<input type="text" bind:value={name} required />
 			</label>
 
@@ -172,79 +173,72 @@
 				<div class="toggle">
 					<label class="checkbox-field">
 						<input type="checkbox" bind:checked={sofortabrechnungEnabled} />
-						Sofortabrechnung
+						{t('event.sofortabrechnung')}
 					</label>
 					<p class="field-hint">
-						Gilt für alle Tische: Zahldialog poppt nach jeder gesendeten Bestellung automatisch auf, statt nur manuell aus dem
-						Tisch-Status heraus.
+						{t('event.sofortabrechnungHinweis')}
 					</p>
 				</div>
 
 				<div class="toggle">
 					<label class="checkbox-field">
 						<input type="checkbox" bind:checked={tipAsChangeEnabled} />
-						Rückgeld darf als Trinkgeld verbucht werden
+						{t('event.trinkgeld')}
 					</label>
-					<p class="field-hint">Blendet im Zahldialog die Option "Gast lässt das Rückgeld als Trinkgeld da" ein.</p>
+					<p class="field-hint">{t('event.trinkgeldHinweis')}</p>
 				</div>
 
 				<div class="toggle">
 					<label class="checkbox-field">
 						<input type="checkbox" bind:checked={confirmBeforePayment} />
-						Bestätigung vor dem Kassieren
+						{t('event.bestaetigung')}
 					</label>
 					<p class="field-hint">
-						Zeigt vor "Als bezahlt markieren" eine kurze Rückfrage mit dem Betrag -- gegen Fehltipps beim schnellen Kassieren.
+						{t('event.bestaetigungHinweis')}
 					</p>
 				</div>
 
 				<div class="toggle">
 					<label class="checkbox-field">
 						<input type="checkbox" bind:checked={graceHoldEnabled} />
-						Kurze Halte-Pause vor dem Nachrücken
+						{t('event.haltePause')}
 					</label>
 					<p class="field-hint">
-						Testweise -- verzögert, dass eine abgeschlossene Position in "Offene Bestellungen" sofort verschwindet, gegen
-						Fehltipps beim schnellen Abarbeiten.
+						{t('event.haltePauseHinweis')}
 					</p>
 				</div>
 
 				<div class="toggle">
 					<label class="checkbox-field">
 						<input type="checkbox" bind:checked={keepUnprintedVisible} />
-						Unbedruckte Positionen bleiben sichtbar
+						{t('event.unbedruckt')}
 					</label>
 					<p class="field-hint">
-						Eine abgeschlossene Position bleibt in „Offene Bestellungen" stehen, bis ihr Bon <strong>bestätigt gedruckt</strong>
-						ist. Kommt keiner — Drucker aus, keiner zugeordnet, Auftrag zu alt —, steht sie weiterhin da, mit dem Grund und
-						einem Knopf zum Nachdrucken. Ohne diese Einstellung verschwindet sie sofort, und niemand merkt es, wenn kein Papier
-						kam.
+						{t('event.unbedrucktHinweisA')} <strong>{t('event.unbedrucktHinweisB')}</strong>
+						{t('event.unbedrucktHinweisC')}
 					</p>
 					<p class="field-hint">
-						Voraussetzung ist, dass wirklich gedruckt wird: ohne angeschlossenen Drucker wird die Liste nie leer.
+						{t('event.unbedrucktVoraussetzung')}
 					</p>
 				</div>
 
 				<div class="toggle">
 					<label class="checkbox-field">
 						<input type="checkbox" bind:checked={direktverkaufEnabled} />
-						Direktverkauf (Bon-Verkauf)
+						{t('event.direktverkauf')}
 					</label>
 					<p class="field-hint">
-						Blendet in der Bedienung eine eigene Kasse ein: Artikel wählen, sofort kassieren, Bon mit Nummer drucken -- der
-						Gast holt sich die Ware damit an der zuständigen Ausgabestelle ab, ohne dass dort Geld fließt.
+						{t('event.direktverkaufHinweis')}
 					</p>
 				</div>
 
 				<div class="toggle">
 					<label class="checkbox-field">
 						<input type="checkbox" bind:checked={prioritizeDirektverkauf} />
-						Direktverkäufe zuerst abarbeiten
+						{t('event.direktZuerst')}
 					</label>
 					<p class="field-hint">
-						Beim Direktverkauf steht der Gast vor der Ausgabe und wartet, während eine Tischbestellung erst noch ausgetragen
-						wird. Mit dieser Einstellung nimmt „1×" in „Insgesamt herzustellen" innerhalb einer Position zuerst die
-						Direktverkäufe, danach wie gewohnt nach Eingang. Aus bedeutet: streng nach Eingang, egal woher.
+						{t('event.direktZuerstHinweis')}
 					</p>
 				</div>
 
@@ -253,21 +247,19 @@
 					     gewünscht, 2026-08-13): beide sind gleichwertig, welcher der
 					     schnellere ist, hängt am Aufbau. Ein Haken "Zahlenfeld an"
 					     würde einen davon zur Ausnahme erklären. -->
-					<span class="checkbox-field">Tischauswahl öffnet mit</span>
+					<span class="checkbox-field">{t('event.tischauswahl')}</span>
 					<div class="radio-row">
 						<label class="radio-field">
 							<input type="radio" value="liste" bind:group={tableEntryMode} />
-							Tischliste
+							{t('tische.liste')}
 						</label>
 						<label class="radio-field">
 							<input type="radio" value="nummer" bind:group={tableEntryMode} />
-							Zahlenfeld
+							{t('event.zahlenfeld')}
 						</label>
 					</div>
 					<p class="field-hint">
-						In einem Zelt mit vielen durchnummerierten Tischen ist die Nummer schneller getippt als in einer Liste gesucht;
-						bei wenigen, benannten Tischen ist die Liste schneller und verzeihender. Der jeweils andere Weg bleibt immer
-						erreichbar -- die Einstellung entscheidet nur, was beim Öffnen schon offen ist.
+						{t('event.tischauswahlHinweis')}
 					</p>
 				</div>
 
@@ -280,65 +272,57 @@
 					     Bestellansicht/Kasse, siehe PreferencesSheet.svelte) -- diese
 					     Einstellung ist nur der Standard für alle, die keine eigene
 					     Wahl getroffen haben. -->
-					<span class="checkbox-field">Produktauswahl öffnet mit</span>
+					<span class="checkbox-field">{t('event.produktauswahl')}</span>
 					<div class="radio-row">
 						<label class="radio-field">
 							<input type="radio" value="kacheln" bind:group={productPickerMode} />
-							Kategorie-Kacheln
+							{t('event.kacheln')}
 						</label>
 						<label class="radio-field">
 							<input type="radio" value="suche" bind:group={productPickerMode} />
-							Buchstaben-Suche
+							{t('event.buchstabensuche')}
 						</label>
 					</div>
 					<p class="field-hint">
-						Die Buchstaben-Suche zeigt beim Tippen nur noch Buchstaben an, die zu einem Artikel führen können -- gedacht für
-						lange Speisekarten, bei denen die Kategorie-Kacheln viel Wischen brauchen. Der jeweils andere Weg bleibt über den
-						Umschalter im Kopf jederzeit erreichbar.
+						{t('event.produktauswahlHinweis')}
 					</p>
 				</div>
 
 				<div class="toggle">
 					<label class="checkbox-field">
 						<input type="checkbox" bind:checked={showPrepTimeOnMenu} />
-						Geschätzte Zubereitungsdauer an der Artikel-Kachel zeigen
+						{t('event.zubereitungsdauer')}
 					</label>
 					<p class="field-hint">
-						Nur bei Artikeln, für die sich schon ein Mittelwert gebildet hat ("dauert normalerweise ~X Min"). Wer danach
-						gefragt wird, wird es beim Bestellen gefragt, nicht erst hinterher -- die Statusansicht zeigt die Schätzung
-						weiterhin unabhängig von dieser Einstellung.
+						{t('event.zubereitungsdauerHinweis')}
 					</p>
 				</div>
 
 				<div class="toggle">
 					<label class="checkbox-field">
 						<input type="checkbox" bind:checked={priceOverrideEnabled} />
-						Preis pro Position darf angepasst werden
+						{t('event.preisAnpassen')}
 					</label>
 					<p class="field-hint">
-						Erlaubt der Bedienung/Kasse, den Preis einer einzelnen Position abweichend vom Listenpreis einzutragen (z. B.
-						Kulanz, Sonderpreis). Bei aus wird das Preisfeld beim Bearbeiten gar nicht erst angezeigt, nicht nur gesperrt.
+						{t('event.preisAnpassenHinweis')}
 					</p>
 				</div>
 
 				<div class="toggle">
 					<label class="checkbox-field">
 						<input type="checkbox" bind:checked={allowOversell} />
-						Ausverkauftes trotzdem bestellbar
+						{t('event.ueberverkauf')}
 					</label>
 					<p class="field-hint">
-						Der gezählte Bestand stimmt selten genau: jemand holt eine Kiste, ohne sie zu buchen, oder der Anfangsbestand war
-						geschätzt. Mit dieser Einstellung wird trotzdem gebucht, statt die Position als ausverkauft abzulehnen. Der
-						Bestand läuft dabei ins Minus -- „−3“ heißt dann „drei mehr verkauft als gezählt“ und ist genau der Hinweis, den
-						die Nachzählung braucht.
+						{t('event.ueberverkaufHinweis')}
 					</p>
 				</div>
 			</div>
 
 			<!-- Bleibt an der gewohnten Stelle (und für Enter im Formular); der
 			     mitlaufende Knopf steckt in der Leiste unten. -->
-			<button type="submit" disabled={saving}>Speichern</button>
-			{#if savedNotice}<span class="saved">Gespeichert.</span>{/if}
+			<button type="submit" disabled={saving}>{t('speichern.speichern')}</button>
+			{#if savedNotice}<span class="saved">{t('event.gespeichert')}</span>{/if}
 		</form>
 
 		<SpeicherLeiste {dirty} {saving} gespeichert={savedNotice} onSave={save} />
@@ -346,15 +330,14 @@
 </section>
 
 <section>
-	<h2>Zugriff</h2>
+	<h2>{t('event.zugriff')}</h2>
 	<!-- Der frühere globale Verwaltungs-PIN ist entfallen (Migration 0031,
 	     hands-on entschieden 2026-08-16): Wer welche Ansicht öffnen darf und
 	     ob dabei ein PIN abgefragt wird, steht jetzt je Person unter Personal.
 	     Zwei nebeneinanderliegende Sperren mit unterschiedlicher Logik hätten
 	     sich gegenseitig erklären müssen. -->
 	<p class="hint">
-		Zugriffsrechte und PINs stehen je Person unter <a href="/verwaltung/personal">Personal</a>. Ist dort kein
-		PIN hinterlegt, wird auch keiner abgefragt.
+		{t('event.zugriffHinweisA')} <a href="/verwaltung/personal">{t('verwaltung.reiter.personal')}</a>{t('event.zugriffHinweisB')}
 	</p>
 </section>
 

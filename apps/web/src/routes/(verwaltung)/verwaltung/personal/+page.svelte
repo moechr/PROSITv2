@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
+	import type { TextSchluessel } from '$lib/i18n/de';
 	import { catalog } from '$lib/catalog.svelte';
 	import Loading from '$lib/components/Loading.svelte';
 	import { friendlyError } from '$lib/friendlyError';
@@ -34,10 +36,10 @@
 	 * eigentliche Quelle für die Personalauswahl beim Einloggen, nicht nur
 	 * Stammdatenpflege nebenbei.
 	 */
-	const roleLabels: Record<AdminStaff['role'], string> = {
-		kellner: 'Bedienung',
-		station: 'Ausgabestelle',
-		admin: 'Verwaltung'
+	const roleLabels: Record<AdminStaff['role'], TextSchluessel> = {
+		kellner: 'ansicht.bedienung',
+		station: 'ansicht.station',
+		admin: 'ansicht.verwaltung'
 	};
 
 	let staff = $state<AdminStaff[]>([]);
@@ -45,11 +47,11 @@
 	let error = $state<string | null>(null);
 
 	/** Reihenfolge wie im Anmeldebildschirm; die kritischen sind markiert. */
-	const ansichten: { id: Ansicht; label: string; kritisch?: boolean }[] = [
-		{ id: 'bedienung', label: 'Bedienung' },
-		{ id: 'kasse', label: 'POS-Kasse', kritisch: true },
-		{ id: 'station', label: 'Ausgabestelle' },
-		{ id: 'verwaltung', label: 'Verwaltung', kritisch: true }
+	const ansichten: { id: Ansicht; label: TextSchluessel; kritisch?: boolean }[] = [
+		{ id: 'bedienung', label: 'ansicht.bedienung' },
+		{ id: 'kasse', label: 'ansicht.kasse', kritisch: true },
+		{ id: 'station', label: 'ansicht.station' },
+		{ id: 'verwaltung', label: 'ansicht.verwaltung', kritisch: true }
 	];
 
 	let newName = $state('');
@@ -78,7 +80,7 @@
 			staff = await fetchStaff();
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Personal konnte nicht geladen werden');
+			error = friendlyError(err, t('personal.ladenFehler'));
 		} finally {
 			loading = false;
 		}
@@ -100,7 +102,7 @@
 			newRole = 'kellner';
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Person konnte nicht angelegt werden');
+			error = friendlyError(err, t('personal.anlegenFehler'));
 		} finally {
 			creating = false;
 		}
@@ -124,7 +126,7 @@
 			staff = staff.map((p) => (p.id === editing!.id ? { ...p, ...input } : p)).sort((a, b) => a.name.localeCompare(b.name, 'de'));
 			editing = null;
 		} catch (err) {
-			error = friendlyError(err, 'Person konnte nicht gespeichert werden');
+			error = friendlyError(err, t('personal.speichernFehler'));
 		} finally {
 			savingEdit = false;
 		}
@@ -140,7 +142,7 @@
 			pinWert = '';
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'PIN konnte nicht gespeichert werden');
+			error = friendlyError(err, t('personal.pinFehler'));
 		} finally {
 			pinBusy = false;
 		}
@@ -155,9 +157,7 @@
 	async function abmelden(person: AdminStaff) {
 		if (
 			!confirm(
-				`Alle Anmeldungen von "${person.name}" beenden?
-
-Diese Person muss sich danach auf JEDEM Gerät neu anmelden. Ein Gerät, das gerade offline ist, arbeitet bis zur nächsten Verbindung weiter.`
+				t('personal.abmeldenFrage', { name: person.name })
 			)
 		) {
 			return;
@@ -167,20 +167,20 @@ Diese Person muss sich danach auf JEDEM Gerät neu anmelden. Ein Gerät, das ger
 			await revokeSessions(person.id);
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Anmeldungen konnten nicht beendet werden');
+			error = friendlyError(err, t('personal.abmeldenFehler'));
 		} finally {
 			abmeldenBusy = null;
 		}
 	}
 
 	async function removeStaff(person: AdminStaff) {
-		if (!confirm(`${person.name} wirklich entfernen?`)) return;
+		if (!confirm(t('personal.entfernenFrage', { name: person.name }))) return;
 		try {
 			await deleteStaff(person.id);
 			staff = staff.filter((p) => p.id !== person.id);
 			if (editing?.id === person.id) editing = null;
 		} catch (err) {
-			error = friendlyError(err, 'Person konnte nicht gelöscht werden');
+			error = friendlyError(err, t('personal.loeschenFehler'));
 		}
 	}
 	import OeffentlicheDemoGesperrt from '$lib/components/OeffentlicheDemoGesperrt.svelte';
@@ -189,7 +189,7 @@ Diese Person muss sich danach auf JEDEM Gerät neu anmelden. Ein Gerät, das ger
 </script>
 
 <svelte:head>
-	<title>Verwaltung · Personal</title>
+	<title>{t('personal.seitentitel')}</title>
 </svelte:head>
 
 {#if gesperrt}
@@ -197,15 +197,14 @@ Diese Person muss sich danach auf JEDEM Gerät neu anmelden. Ein Gerät, das ger
 {:else}
 
 <section>
-	<h2>Personal</h2>
+	<h2>{t('verwaltung.reiter.personal')}</h2>
 	<p class="hint">
-		Wer was sehen darf — und optional ein PIN davor. Die <strong>Rolle</strong> wählt nur die Startansicht beim
-		Anmelden vor; was jemand darf, steht in den Häkchen. Ohne PIN wird nichts abgefragt; abgefragt wird er vor
-		<strong>POS-Kasse</strong> und <strong>Verwaltung</strong>.
+		{t('personal.hinweisA')} <strong>{t('personal.rolle')}</strong>
+		{t('personal.hinweisB')}
+		<strong>{t('ansicht.kasse')}</strong> {t('personal.und')} <strong>{t('ansicht.verwaltung')}</strong>.
 	</p>
 	<p class="hint">
-		Das schützt gegen ein liegen gelassenes Gerät und gegen Neugier — nicht gegen jemanden, der die Schnittstelle
-		gezielt anspricht.
+		{t('personal.schutzHinweis')}
 	</p>
 
 	{#if error}
@@ -220,14 +219,14 @@ Diese Person muss sich danach auf JEDEM Gerät neu anmelden. Ein Gerät, das ger
 				<li class="staff-item">
 					{#if editing?.id === person.id}
 						<form class="edit-form" onsubmit={(e) => (e.preventDefault(), saveEdit())}>
-							<input type="text" bind:value={editName} aria-label="Name" />
-							<select bind:value={editRole} aria-label="Rolle">
+							<input type="text" bind:value={editName} aria-label={t('event.name')} />
+							<select bind:value={editRole} aria-label={t('personal.rolleAria')}>
 								{#each Object.entries(roleLabels) as [value, label] (value)}
-									<option {value}>{label}</option>
+									<option {value}>{t(label)}</option>
 								{/each}
 							</select>
 							<fieldset class="views">
-								<legend>Darf öffnen</legend>
+								<legend>{t('personal.darfOeffnen')}</legend>
 								{#each ansichten as a (a.id)}
 									<label>
 										<input
@@ -235,16 +234,16 @@ Diese Person muss sich danach auf JEDEM Gerät neu anmelden. Ein Gerät, das ger
 											checked={editViews.includes(a.id)}
 											onchange={() => (editViews = umschalten(editViews, a.id))}
 										/>
-										{a.label}{#if a.kritisch}<span class="kritisch" title="PIN wird abgefragt, falls gesetzt">*</span>{/if}
+										{t(a.label)}{#if a.kritisch}<span class="kritisch" title={t('personal.pinAbgefragt')}>*</span>{/if}
 									</label>
 								{/each}
 							</fieldset>
 							{#if editViews.length === 0}
-								<p class="warnung">Keine Ansicht freigegeben — diese Person kann sich nicht mehr anmelden.</p>
+								<p class="warnung">{t('personal.keineAnsicht')}</p>
 							{/if}
 							<div class="edit-actions">
-								<button type="submit" disabled={savingEdit}>Speichern</button>
-								<button type="button" class="cancel" onclick={() => (editing = null)}>Abbrechen</button>
+								<button type="submit" disabled={savingEdit}>{t('speichern.speichern')}</button>
+								<button type="button" class="cancel" onclick={() => (editing = null)}>{t('allgemein.abbrechen')}</button>
 							</div>
 						</form>
 					{:else}
@@ -252,11 +251,11 @@ Diese Person muss sich danach auf JEDEM Gerät neu anmelden. Ein Gerät, das ger
 							<div class="staff-head">
 								<span class="name">{person.name}</span>
 								<div class="row-actions">
-									<button class="icon-btn" onclick={() => startEdit(person)} aria-label="{person.name} bearbeiten">✎</button>
+									<button class="icon-btn" onclick={() => startEdit(person)} aria-label={t('tisch.zeileBearbeiten', { name: person.name })}>✎</button>
 									<button
 										class="icon-btn"
 										onclick={() => ((pinFuer = person.id), (pinWert = ''))}
-										aria-label="PIN für {person.name} setzen">PIN</button
+										aria-label={t('personal.pinSetzenFuer', { name: person.name })}>PIN</button
 									>
 									<!-- Nur sinnvoll, wenn diese Person überhaupt angemeldet sein
 									     kann -- ohne Freigaben gibt es nichts zu beenden. -->
@@ -265,25 +264,25 @@ Diese Person muss sich danach auf JEDEM Gerät neu anmelden. Ein Gerät, das ger
 											class="icon-btn"
 											onclick={() => abmelden(person)}
 											disabled={abmeldenBusy === person.id}
-											aria-label="Alle Anmeldungen von {person.name} beenden"
-											title="Alle Anmeldungen dieser Person beenden -- z. B. wenn ein Gerät weg ist">⎋</button
+											aria-label={t('personal.abmeldenAria', { name: person.name })}
+											title={t('personal.abmeldenTitel')}>⎋</button
 										>
 									{/if}
-									<button class="icon-btn remove" onclick={() => removeStaff(person)} aria-label="{person.name} löschen">✕</button>
+									<button class="icon-btn remove" onclick={() => removeStaff(person)} aria-label={t('speisekarte.loeschen', { name: person.name })}>✕</button>
 								</div>
 							</div>
 							<div class="staff-meta">
 								{#if person.allowedViews.length === 0}
-									<span class="gesperrt">gesperrt</span>
+									<span class="gesperrt">{t('personal.gesperrt')}</span>
 								{:else}
 									<span class="views-tags">
 										{#each ansichten.filter((a) => person.allowedViews.includes(a.id)) as a (a.id)}
-											<span class="role-tag">{a.label}</span>
+											<span class="role-tag">{t(a.label)}</span>
 										{/each}
 									</span>
 								{/if}
 								<span class="pin-status" class:gesetzt={person.pinSet}>
-									{person.pinSet ? 'PIN gesetzt' : 'kein PIN'}
+									{person.pinSet ? t('personal.pinGesetzt') : t('personal.keinPin')}
 								</span>
 							</div>
 						</div>
@@ -297,35 +296,35 @@ Diese Person muss sich danach auf JEDEM Gerät neu anmelden. Ein Gerät, das ger
 									inputmode="numeric"
 									autocomplete="off"
 									bind:value={pinWert}
-									placeholder={person.pinSet ? 'Neuer PIN' : 'PIN festlegen'}
-									aria-label="PIN für {person.name}"
+									placeholder={person.pinSet ? t('personal.neuerPin') : t('personal.pinFestlegen')}
+									aria-label={t('personal.pinFuer', { name: person.name })}
 								/>
-								<button type="submit" disabled={pinBusy || !pinWert.trim()}>Setzen</button>
+								<button type="submit" disabled={pinBusy || !pinWert.trim()}>{t('personal.setzen')}</button>
 								{#if person.pinSet}
 									<button type="button" class="cancel" disabled={pinBusy} onclick={() => pinSpeichern(person, null)}>
-										PIN entfernen
+										{t('personal.pinEntfernen')}
 									</button>
 								{/if}
-								<button type="button" class="cancel" onclick={() => (pinFuer = null)}>Abbrechen</button>
+								<button type="button" class="cancel" onclick={() => (pinFuer = null)}>{t('allgemein.abbrechen')}</button>
 							</form>
 						{/if}
 					{/if}
 				</li>
 			{/each}
 			{#if staff.length === 0}
-				<li class="muted">Noch niemand angelegt.</li>
+				<li class="muted">{t('personal.niemand')}</li>
 			{/if}
 		</ul>
 
 		<form class="add-form" onsubmit={(e) => (e.preventDefault(), addStaff())}>
-			<input type="text" placeholder="Name" bind:value={newName} aria-label="Name" />
-			<select bind:value={newRole} aria-label="Rolle">
+			<input type="text" placeholder={t('event.name')} bind:value={newName} aria-label={t('event.name')} />
+			<select bind:value={newRole} aria-label={t('personal.rolleAria')}>
 				{#each Object.entries(roleLabels) as [value, label] (value)}
-					<option {value}>{label}</option>
+					<option {value}>{t(label)}</option>
 				{/each}
 			</select>
 			<fieldset class="views">
-				<legend>Darf öffnen</legend>
+				<legend>{t('personal.darfOeffnen')}</legend>
 				{#each ansichten as a (a.id)}
 					<label>
 						<input
@@ -333,11 +332,11 @@ Diese Person muss sich danach auf JEDEM Gerät neu anmelden. Ein Gerät, das ger
 							checked={newViews.includes(a.id)}
 							onchange={() => (newViews = umschalten(newViews, a.id))}
 						/>
-						{a.label}{#if a.kritisch}<span class="kritisch" title="PIN wird abgefragt, falls gesetzt">*</span>{/if}
+						{t(a.label)}{#if a.kritisch}<span class="kritisch" title={t('personal.pinAbgefragt')}>*</span>{/if}
 					</label>
 				{/each}
 			</fieldset>
-			<button type="submit" disabled={creating}>Hinzufügen</button>
+			<button type="submit" disabled={creating}>{t('verwaltung.hinzufuegen')}</button>
 		</form>
 	{/if}
 </section>

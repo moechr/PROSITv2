@@ -1,3 +1,4 @@
+import { t } from '$lib/i18n/index.svelte';
 import { apiBase } from '../api';
 import { clockSync } from '../clockSync.svelte';
 import { fetchWithTimeout } from '../fetchWithTimeout';
@@ -63,7 +64,7 @@ export interface PrintAgent {
 }
 
 export async function fetchPrintAgents(): Promise<PrintAgent[]> {
-	const res = await ok(await authFetch(`${apiBase}/print-agents`), 'Druck-Agenten konnten nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/print-agents`), t('drucker.agentenLadenFehler'));
 	const data = (await res.json()) as { agents: PrintAgent[] };
 	return data.agents;
 }
@@ -72,13 +73,13 @@ export async function fetchPrintAgents(): Promise<PrintAgent[]> {
 export async function createPairingCode(): Promise<{ code: string; expiresAt: number }> {
 	const res = await ok(
 		await authFetch(`${apiBase}/print-agents/pairing-code`, { method: 'POST' }),
-		'Kopplungscode konnte nicht erzeugt werden'
+		t('drucker.kopplungscodeFehler')
 	);
 	return res.json();
 }
 
 export async function deletePrintAgent(id: string): Promise<void> {
-	await ok(await authFetch(`${apiBase}/print-agents/${id}`, { method: 'DELETE' }), 'Agent konnte nicht entfernt werden');
+	await ok(await authFetch(`${apiBase}/print-agents/${id}`, { method: 'DELETE' }), t('drucker.agentEntfernenFehler'));
 }
 
 export interface PrintInstanceConfig {
@@ -95,7 +96,7 @@ export async function savePrintInstanceConfig(id: string, config: PrintInstanceC
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(config)
 		}),
-		'Drucker-Einstellungen konnten nicht gespeichert werden'
+		t('drucker.einstellungenFehler')
 	);
 }
 
@@ -115,7 +116,7 @@ export async function testPrint(id: string): Promise<void> {
 		.json()
 		.then((body: { message?: string }) => body.message)
 		.catch(() => undefined);
-	throw new Error(message ? `Testdruck fehlgeschlagen: ${message}` : `Testdruck fehlgeschlagen (${res.status})`);
+	throw new Error(message ? t('admin.testdruckMitGrund', { grund: message }) : `${t('drucker.testdruckFehler')} (${res.status})`);
 }
 
 /**
@@ -145,7 +146,7 @@ export interface AdminProduct {
 export type ProductInput = Omit<AdminProduct, 'id'>;
 
 export async function fetchProductsAdmin(): Promise<AdminProduct[]> {
-	const res = await ok(await authFetch(`${apiBase}/products`), 'Speisekarte konnte nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/products`), t('speisekarte.ladenFehler'));
 	const data = (await res.json()) as { products: AdminProduct[] };
 	return data.products;
 }
@@ -157,7 +158,7 @@ export async function createProduct(input: ProductInput): Promise<{ id: string }
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
 		}),
-		'Produkt konnte nicht angelegt werden'
+		t('admin.produktAnlegen')
 	);
 	return res.json();
 }
@@ -169,7 +170,7 @@ export async function updateProduct(id: string, input: ProductInput): Promise<vo
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
 		}),
-		'Produkt konnte nicht gespeichert werden'
+		t('admin.produktSpeichern')
 	);
 }
 
@@ -179,9 +180,9 @@ export async function deleteProduct(id: string): Promise<void> {
 	if (res.ok) return;
 	if (res.status === 409) {
 		const body = (await res.json().catch(() => null)) as { message?: string } | null;
-		throw new Error(body?.message ?? 'Produkt kann nicht gelöscht werden.');
+		throw new Error(body?.message ?? t('admin.produktNichtLoeschbar'));
 	}
-	throw new Error(`Produkt konnte nicht gelöscht werden (${res.status})`);
+	throw new Error(`${t('speisekarte.produktLoeschenFehler')} (${res.status})`);
 }
 
 /** Verschiebt ein Produkt einen Platz nach oben/unten innerhalb seiner eigenen Kategorie (Ebene 11, hands-on gemeldet, 2026-08-08). */
@@ -192,7 +193,7 @@ export async function moveProduct(id: string, direction: 'up' | 'down'): Promise
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ direction })
 		}),
-		'Produkt konnte nicht verschoben werden'
+		t('speisekarte.produktVerschiebenFehler')
 	);
 }
 
@@ -204,7 +205,7 @@ export async function sortProductsAlphabetically(categoryId: string | null): Pro
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ categoryId })
 		}),
-		'Kategorie konnte nicht sortiert werden'
+		t('speisekarte.sortierenFehler')
 	);
 }
 
@@ -221,7 +222,7 @@ export async function createCategory(name: string): Promise<{ id: string }> {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ name })
 		}),
-		'Kategorie konnte nicht angelegt werden'
+		t('speisekarte.kategorieAnlegenFehler')
 	);
 	return res.json();
 }
@@ -233,7 +234,7 @@ export async function renameCategory(id: string, name: string): Promise<void> {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ name })
 		}),
-		'Kategorie konnte nicht umbenannt werden'
+		t('speisekarte.kategorieUmbenennenFehler')
 	);
 }
 
@@ -244,12 +245,12 @@ export async function moveCategory(id: string, direction: 'up' | 'down'): Promis
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ direction })
 		}),
-		'Kategorie konnte nicht verschoben werden'
+		t('speisekarte.kategorieVerschiebenFehler')
 	);
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-	await ok(await authFetch(`${apiBase}/categories/${id}`, { method: 'DELETE' }), 'Kategorie konnte nicht gelöscht werden');
+	await ok(await authFetch(`${apiBase}/categories/${id}`, { method: 'DELETE' }), t('speisekarte.kategorieLoeschenFehler'));
 }
 
 export interface BonSettings {
@@ -347,7 +348,7 @@ async function ok(res: Response, fallback: string): Promise<Response> {
 }
 
 export async function fetchPrintInstances(): Promise<PrintInstance[]> {
-	const res = await ok(await authFetch(`${apiBase}/print-instances`), 'Drucker konnten nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/print-instances`), t('drucker.ladenFehler'));
 	const data = (await res.json()) as { printInstances: PrintInstance[] };
 	return data.printInstances;
 }
@@ -359,13 +360,13 @@ export async function createPrintInstance(name: string): Promise<PrintInstance> 
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ name })
 		}),
-		'Drucker konnte nicht angelegt werden'
+		t('drucker.anlegenFehler')
 	);
 	return res.json();
 }
 
 export async function deletePrintInstance(id: string): Promise<void> {
-	await ok(await authFetch(`${apiBase}/print-instances/${id}`, { method: 'DELETE' }), 'Drucker konnte nicht gelöscht werden');
+	await ok(await authFetch(`${apiBase}/print-instances/${id}`, { method: 'DELETE' }), t('drucker.loeschenFehler'));
 }
 
 export async function assignStationPrinter(stationId: string, printInstanceId: string | null): Promise<void> {
@@ -375,12 +376,12 @@ export async function assignStationPrinter(stationId: string, printInstanceId: s
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ printInstanceId })
 		}),
-		'Zuordnung konnte nicht gespeichert werden'
+		t('drucker.zuordnungFehler')
 	);
 }
 
 export async function fetchBonSettings(): Promise<BonSettings> {
-	const res = await ok(await authFetch(`${apiBase}/bon-settings`), 'Bon-Einstellungen konnten nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/bon-settings`), t('admin.bonLaden'));
 	return res.json();
 }
 
@@ -391,7 +392,7 @@ export async function saveBonSettings(settings: BonSettings): Promise<void> {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(settings)
 		}),
-		'Bon-Einstellungen konnten nicht gespeichert werden'
+		t('admin.bonSpeichern')
 	);
 }
 
@@ -432,7 +433,7 @@ export async function previewBonSettings(
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ ...settings, profil })
 		}),
-		'Vorschau konnte nicht geladen werden'
+		t('admin.vorschauLaden')
 	);
 	const data = (await res.json()) as BonVorschau;
 	return { zeilen: data.zeilen ?? [], zeilenbreite: data.zeilenbreite ?? 32 };
@@ -454,7 +455,7 @@ export async function createRoom(label: string): Promise<{ id: string }> {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ label })
 		}),
-		'Raum konnte nicht angelegt werden'
+		t('raeume.raumAnlegenFehler')
 	);
 	return res.json();
 }
@@ -466,7 +467,7 @@ export async function renameRoom(id: string, label: string): Promise<void> {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ label })
 		}),
-		'Raum konnte nicht umbenannt werden'
+		t('raeume.raumUmbenennenFehler')
 	);
 }
 
@@ -475,7 +476,7 @@ export async function deleteRoom(id: string): Promise<{ removedTables: string[] 
 	const res = await authFetch(`${apiBase}/rooms/${id}`, { method: 'DELETE' });
 	if (res.ok) return res.json();
 	const body = (await res.json().catch(() => null)) as { message?: string } | null;
-	throw new Error(body?.message ?? `Raum konnte nicht gelöscht werden (${res.status})`);
+	throw new Error(body?.message ?? `${t('raeume.raumLoeschenFehler')} (${res.status})`);
 }
 
 export interface TableInput {
@@ -495,7 +496,7 @@ export async function createTable(input: TableInput): Promise<{ id: string }> {
 	});
 	if (res.ok) return res.json();
 	const body = (await res.json().catch(() => null)) as { message?: string } | null;
-	throw new Error(body?.message ?? `Tisch konnte nicht angelegt werden (${res.status})`);
+	throw new Error(body?.message ?? `${t('raeume.tischAnlegenFehler')} (${res.status})`);
 }
 
 export async function updateTable(id: string, input: TableInput): Promise<void> {
@@ -506,7 +507,7 @@ export async function updateTable(id: string, input: TableInput): Promise<void> 
 	});
 	if (res.ok) return;
 	const body = (await res.json().catch(() => null)) as { message?: string } | null;
-	throw new Error(body?.message ?? `Tisch konnte nicht gespeichert werden (${res.status})`);
+	throw new Error(body?.message ?? `${t('raeume.tischSpeichernFehler')} (${res.status})`);
 }
 
 /** Wirft bei 409 (Tisch hat schon Bestellhistorie) den vom Server mitgelieferten verständlichen Text. */
@@ -514,7 +515,7 @@ export async function deleteTable(id: string): Promise<void> {
 	const res = await authFetch(`${apiBase}/tables/${id}`, { method: 'DELETE' });
 	if (res.ok) return;
 	const body = (await res.json().catch(() => null)) as { message?: string } | null;
-	throw new Error(body?.message ?? `Tisch konnte nicht gelöscht werden (${res.status})`);
+	throw new Error(body?.message ?? `${t('raeume.tischLoeschenFehler')} (${res.status})`);
 }
 
 /**
@@ -536,7 +537,7 @@ export async function bulkCreateTables(
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ roomId, tableNumbers })
 		}),
-		'Tische konnten nicht angelegt werden'
+		t('raeume.tischeAnlegenFehler')
 	);
 	return res.json();
 }
@@ -577,7 +578,7 @@ export type StaffInput = Omit<AdminStaff, 'id' | 'pinSet'>;
  * Flugmodus).
  */
 export async function fetchStaff(): Promise<AdminStaff[]> {
-	const res = await ok(await fetchWithTimeout(`${apiBase}/staff`), 'Personal konnte nicht geladen werden');
+	const res = await ok(await fetchWithTimeout(`${apiBase}/staff`), t('personal.ladenFehler'));
 	const data = (await res.json()) as { staff: AdminStaff[] };
 	return data.staff;
 }
@@ -589,7 +590,7 @@ export async function createStaff(input: StaffInput): Promise<{ id: string }> {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
 		}),
-		'Person konnte nicht angelegt werden'
+		t('personal.anlegenFehler')
 	);
 	return res.json();
 }
@@ -616,12 +617,12 @@ export async function updateStaff(id: string, input: StaffInput): Promise<void> 
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
 		}),
-		'Person konnte nicht gespeichert werden'
+		t('personal.speichernFehler')
 	);
 }
 
 export async function deleteStaff(id: string): Promise<void> {
-	await okMitGrund(await authFetch(`${apiBase}/staff/${id}`, { method: 'DELETE' }), 'Person konnte nicht gelöscht werden');
+	await okMitGrund(await authFetch(`${apiBase}/staff/${id}`, { method: 'DELETE' }), t('personal.loeschenFehler'));
 }
 
 /**
@@ -642,7 +643,7 @@ export interface AdminStation {
 export type StationInput = Omit<AdminStation, 'id' | 'printInstanceId'>;
 
 export async function fetchStationsAdmin(): Promise<AdminStation[]> {
-	const res = await ok(await authFetch(`${apiBase}/stations`), 'Stationen konnten nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/stations`), t('stationen.ladenFehler'));
 	const data = (await res.json()) as { stations: AdminStation[] };
 	return data.stations;
 }
@@ -654,7 +655,7 @@ export async function createStation(input: StationInput): Promise<{ id: string }
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
 		}),
-		'Station konnte nicht angelegt werden'
+		t('stationen.anlegenFehler')
 	);
 	return res.json();
 }
@@ -666,13 +667,13 @@ export async function updateStation(id: string, input: StationInput): Promise<vo
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
 		}),
-		'Station konnte nicht gespeichert werden'
+		t('stationen.speichernFehler')
 	);
 }
 
 /** Löscht auch bei bestehenden Produktzuordnungen (`product_stations` CASCADE) -- `unroutedProducts` zeigt der UI, welche Produkte danach ohne Station dastehen. */
 export async function deleteStation(id: string): Promise<{ unroutedProducts: string[] }> {
-	const res = await ok(await authFetch(`${apiBase}/stations/${id}`, { method: 'DELETE' }), 'Station konnte nicht gelöscht werden');
+	const res = await ok(await authFetch(`${apiBase}/stations/${id}`, { method: 'DELETE' }), t('stationen.loeschenFehler'));
 	return res.json();
 }
 
@@ -734,7 +735,7 @@ export interface AdminEvent {
  * zu kommen").
  */
 export async function fetchEvent(): Promise<AdminEvent> {
-	const res = await ok(await fetchWithTimeout(`${apiBase}/event`), 'Event konnte nicht geladen werden');
+	const res = await ok(await fetchWithTimeout(`${apiBase}/event`), t('event.ladenFehler'));
 	return res.json();
 }
 
@@ -745,7 +746,7 @@ export async function saveEvent(input: Omit<AdminEvent, 'id'>): Promise<void> {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(input)
 		}),
-		'Event konnte nicht gespeichert werden'
+		t('event.speichernFehler')
 	);
 }
 
@@ -756,7 +757,7 @@ export async function saveEvent(input: Omit<AdminEvent, 'id'>): Promise<void> {
  * mit demselben deutlichen Bestätigungsdialog wie der DB-Restore.
  */
 export async function resetDemoData(): Promise<{ summary: string }> {
-	const res = await ok(await authFetch(`${apiBase}/demo/reset`, { method: 'POST' }), 'Demodaten konnten nicht zurückgesetzt werden');
+	const res = await ok(await authFetch(`${apiBase}/demo/reset`, { method: 'POST' }), t('sicherung.demoFehler'));
 	return res.json();
 }
 
@@ -775,7 +776,7 @@ export async function verifyStaffPin(staffId: string, pin: string): Promise<bool
 		body: JSON.stringify({ pin })
 	});
 	if (res.status === 403) return false;
-	if (!res.ok) throw new Error(`PIN konnte nicht geprüft werden (${res.status})`);
+	if (!res.ok) throw new Error(`${t('admin.pinPruefen')} (${res.status})`);
 	return true;
 }
 
@@ -787,7 +788,7 @@ export async function setStaffPin(staffId: string, pin: string | null): Promise<
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ pin })
 		}),
-		'PIN konnte nicht gespeichert werden'
+		t('personal.pinFehler')
 	);
 }
 
@@ -808,7 +809,7 @@ export interface QueuedPrintJob {
 export async function fetchNextPrintJobs(printInstanceId: string): Promise<QueuedPrintJob[]> {
 	const res = await ok(
 		await authFetch(`${apiBase}/print-instances/${printInstanceId}/next-jobs`),
-		'Warteschlange konnte nicht geladen werden'
+		t('drucker.warteschlangeFehler')
 	);
 	const data = (await res.json()) as { jobs: (QueuedPrintJob & { escposBase64: string })[] };
 	return data.jobs.map(({ id, createdAt, preview }) => ({ id, createdAt, preview }));
@@ -820,7 +821,7 @@ export async function fetchNextPrintJobs(printInstanceId: string): Promise<Queue
  * hier der einzige Weg, die Warteschlange abzuarbeiten/zu leeren.
  */
 export async function ackPrintJob(jobId: string): Promise<void> {
-	await ok(await authFetch(`${apiBase}/print-jobs/${jobId}`, { method: 'DELETE' }), 'Druck-Job konnte nicht bestätigt werden');
+	await ok(await authFetch(`${apiBase}/print-jobs/${jobId}`, { method: 'DELETE' }), t('drucker.jobBestaetigenFehler'));
 }
 
 /**
@@ -868,7 +869,7 @@ export interface EventConfigExport {
 }
 
 export async function fetchEventConfigExport(): Promise<EventConfigExport> {
-	const res = await ok(await authFetch(`${apiBase}/export`), 'Export konnte nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/export`), t('sicherung.exportFehler'));
 	return res.json();
 }
 
@@ -893,7 +894,7 @@ export async function importEventConfig(data: EventConfigExport): Promise<Import
 		return body.summary;
 	}
 	const body = (await res.json().catch(() => null)) as { message?: string } | null;
-	throw new Error(body?.message ?? `Import fehlgeschlagen (${res.status})`);
+	throw new Error(body?.message ?? `${t('admin.importFehlgeschlagen')} (${res.status})`);
 }
 
 /**
@@ -963,13 +964,13 @@ export interface ReportSummary {
 }
 
 export async function fetchReportSummary(): Promise<ReportSummary> {
-	const res = await ok(await authFetch(`${apiBase}/reports/summary`), 'Auswertung konnte nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/reports/summary`), t('auswertung.ladenFehler'));
 	return res.json();
 }
 
 /** Löst den Browser-Download direkt aus (Blob aus der Antwort) -- gleiches Muster wie die Sicherung-Seite (fetchEventConfigExport/downloadDatabaseBackup). */
 export async function downloadOrdersCsv(): Promise<void> {
-	const res = await ok(await authFetch(`${apiBase}/reports/orders.csv`), 'Rohdaten konnten nicht geladen werden');
+	const res = await ok(await authFetch(`${apiBase}/reports/orders.csv`), t('auswertung.rohdatenFehler'));
 	const blob = await res.blob();
 	const disposition = res.headers.get('Content-Disposition') ?? '';
 	const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-bestellungen-${new Date().toISOString().slice(0, 10)}.csv`;
@@ -1011,7 +1012,7 @@ export interface AdminDeviceZuordnung {
  * die übrigen Aufrufe, an denen eine ganze Ansicht hängt.
  */
 export async function fetchDevices(): Promise<{ devices: AdminDevice[]; zugeordnetOffline: AdminDeviceZuordnung[] }> {
-	const res = await ok(await fetchWithTimeout(`${apiBase}/devices`), 'Geräte konnten nicht geladen werden');
+	const res = await ok(await fetchWithTimeout(`${apiBase}/devices`), t('geraete.ladenFehler'));
 	return (await res.json()) as { devices: AdminDevice[]; zugeordnetOffline: AdminDeviceZuordnung[] };
 }
 
@@ -1033,14 +1034,14 @@ export async function setDeviceRole(
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(zuweisung)
 		}),
-		'Zuordnung konnte nicht gespeichert werden'
+		t('drucker.zuordnungFehler')
 	);
 }
 
 export async function clearDeviceRole(deviceId: string): Promise<void> {
 	await ok(
 		await authFetch(`${apiBase}/devices/${encodeURIComponent(deviceId)}/role`, { method: 'DELETE' }),
-		'Zuordnung konnte nicht gelöst werden'
+		t('admin.zuordnungLoesen')
 	);
 }
 
@@ -1087,7 +1088,7 @@ export interface AdminDeviceProfile {
 export async function fetchDeviceProfiles(): Promise<{ profiles: AdminDeviceProfile[]; provisioningUntil: number | null }> {
 	const res = await ok(
 		await authFetch(`${apiBase}/device-profiles`),
-		'Geräteprofile konnten nicht geladen werden'
+		t('geraete.profileLadenFehler')
 	);
 	return (await res.json()) as { profiles: AdminDeviceProfile[]; provisioningUntil: number | null };
 }
@@ -1114,14 +1115,14 @@ export async function saveDeviceProfile(input: DeviceProfileInput): Promise<void
 				}))
 			})
 		}),
-		'Geräteprofil konnte nicht gespeichert werden'
+		t('geraete.profilSpeichernFehler')
 	);
 }
 
 export async function deleteDeviceProfile(hostname: string): Promise<void> {
 	await ok(
 		await authFetch(`${apiBase}/device-profiles/${encodeURIComponent(hostname)}`, { method: 'DELETE' }),
-		'Geräteprofil konnte nicht gelöscht werden'
+		t('geraete.profilLoeschenFehler')
 	);
 }
 
@@ -1136,7 +1137,7 @@ export async function setProvisioningWindow(minutes: number): Promise<{ provisio
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ minutes })
 		}),
-		'Aufbaufenster konnte nicht geändert werden'
+		t('geraete.fensterFehler')
 	);
 	return (await res.json()) as { provisioningUntil: number | null };
 }
@@ -1162,7 +1163,7 @@ export interface BackupStatus {
 }
 
 export async function fetchBackupStatus(): Promise<BackupStatus> {
-	const res = await ok(await fetchWithTimeout(`${apiBase}/backup-status`), 'Sicherungs-Status konnte nicht geladen werden');
+	const res = await ok(await fetchWithTimeout(`${apiBase}/backup-status`), t('admin.sicherungsStatus'));
 	return (await res.json()) as BackupStatus;
 }
 
@@ -1170,7 +1171,7 @@ export async function fetchBackupStatus(): Promise<BackupStatus> {
 export async function triggerBackupNow(): Promise<BackupStatus> {
 	const res = await ok(
 		await fetchWithTimeout(`${apiBase}/backup-now`, { method: 'POST' }, 30000),
-		'Sicherung konnte nicht ausgelöst werden'
+		t('sicherung.jetztFehler')
 	);
 	return (await res.json()) as BackupStatus;
 }
@@ -1190,7 +1191,7 @@ export async function triggerBackupNow(): Promise<BackupStatus> {
 export async function revokeSessions(staffId: string): Promise<void> {
 	await ok(
 		await authFetch(`${apiBase}/staff/${staffId}/revoke-sessions`, { method: 'POST' }),
-		'Anmeldungen konnten nicht beendet werden'
+		t('personal.abmeldenFehler')
 	);
 }
 
@@ -1218,7 +1219,7 @@ export async function naechstesFestVorbereiten(): Promise<NaechstesFestErgebnis>
 		// Sicherung eingerichtet", "Sicherung fehlgeschlagen") -- ein
 		// generisches "fehlgeschlagen (409)" würde den Grund verschlucken.
 		const body = (await res.json().catch(() => null)) as { message?: string } | null;
-		throw new Error(body?.message ?? `Vorbereiten fehlgeschlagen (${res.status})`);
+		throw new Error(body?.message ?? `${t('sicherung.festFehler')} (${res.status})`);
 	}
 	return (await res.json()) as NaechstesFestErgebnis;
 }

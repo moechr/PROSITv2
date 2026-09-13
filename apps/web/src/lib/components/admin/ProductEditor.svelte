@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { scrollLock } from '$lib/scrollLock';
 	import type { AdminProduct, ProductInput } from '$lib/admin/api';
 	import type { Category, Station } from '$lib/catalog.svelte';
@@ -129,17 +130,17 @@
 
 	async function save() {
 		if (!name.trim()) {
-			error = 'Name darf nicht leer sein.';
+			error = t('produktEditor.nameLeer');
 			return;
 		}
 		const price = parsePrice();
 		if (price === null) {
-			error = 'Ungültiger Preis.';
+			error = t('produktEditor.preisUngueltig');
 			return;
 		}
 		const stock = parseStock();
 		if (stock === 'error') {
-			error = 'Ungültiger Bestand.';
+			error = t('produktEditor.bestandUngueltig');
 			return;
 		}
 		error = '';
@@ -157,7 +158,7 @@
 			});
 			onClose();
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Speichern fehlgeschlagen.';
+			error = err instanceof Error ? err.message : t('produktEditor.speichernFehler');
 		} finally {
 			saving = false;
 		}
@@ -167,48 +168,47 @@
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet scroll-shadows">
 	{#if showTypeStep}
-		<h2>Neues Produkt</h2>
-		<p class="type-hint">Was möchtest du anlegen?</p>
+		<h2>{t('produktEditor.neuesProdukt')}</h2>
+		<p class="type-hint">{t('produktEditor.wasAnlegen')}</p>
 		<div class="type-choice">
 			<button class="type-option" onclick={() => chooseType('produkt')}>
-				<strong>Produkt</strong>
-				<span>Normal bestellbar, z. B. ein Getränk</span>
+				<strong>{t('produktEditor.produkt')}</strong>
+				<span>{t('produktEditor.produktHinweis')}</span>
 			</button>
 			<button class="type-option" onclick={() => chooseType('kombigericht')}>
-				<strong>Kombigericht</strong>
-				<span>Bestellbar, setzt sich aus mehreren Zutaten zusammen</span>
+				<strong>{t('produktEditor.kombigericht')}</strong>
+				<span>{t('produktEditor.kombigerichtHinweis')}</span>
 			</button>
 			<button class="type-option" onclick={() => chooseType('zusammenstellbar')}>
-				<strong>Zusammenstellbares Produkt</strong>
+				<strong>{t('produktEditor.zusammenstellbar')}</strong>
 				<span>
-					Bestellbar zum festen Preis; die Bedienung stellt die Zutaten beim Bestellen selbst
-					zusammen -- z. B. Cocktail, gemischter Schnaps, Baukasten-Snack
+					{t('produktEditor.zusammenstellbarHinweis')}
 				</span>
 			</button>
 			<button class="type-option" onclick={() => chooseType('komponente')}>
-				<strong>Komponente</strong>
-				<span>Nur Baustein für Kombigerichte, selbst nicht bestellbar, keine eigene Kategorie/Ausgabestelle</span>
+				<strong>{t('produktEditor.komponente')}</strong>
+				<span>{t('produktEditor.komponenteHinweis')}</span>
 			</button>
 		</div>
 		<div class="actions">
-			<button class="cancel" onclick={onClose}>Abbrechen</button>
+			<button class="cancel" onclick={onClose}>{t('allgemein.abbrechen')}</button>
 		</div>
 	{:else}
-		<h2>{product ? 'Produkt bearbeiten' : 'Neues Produkt'}</h2>
+		<h2>{product ? t('produktEditor.bearbeiten') : t('produktEditor.neuesProdukt')}</h2>
 		{#if !product}
-			<button class="back-link" onclick={() => (creationType = null)}>← Anderer Typ</button>
+			<button class="back-link" onclick={() => (creationType = null)}>{t('produktEditor.andererTyp')}</button>
 		{/if}
 
 		<label class="field">
-			<span>Name</span>
-			<input type="text" bind:value={name} placeholder="z. B. Bier 0,5l" />
+			<span>{t('event.name')}</span>
+			<input type="text" bind:value={name} placeholder={t('produktEditor.nameBeispiel')} />
 		</label>
 
 		{#if showCategoryAndStation}
 			<label class="field">
-				<span>Kategorie</span>
+				<span>{t('speisekarte.kategorie')}</span>
 				<select bind:value={categoryId}>
-					<option value="">Ohne Kategorie</option>
+					<option value="">{t('produkt.ohneKategorie')}</option>
 					{#each categories as c (c.id)}
 						<option value={c.id}>{c.name}</option>
 					{/each}
@@ -217,12 +217,12 @@
 		{/if}
 
 		<label class="field">
-			<span>Preis</span>
+			<span>{t('bon.baustein.preis')}</span>
 			<input type="text" inputmode="decimal" bind:value={priceText} placeholder="0.00" />
 		</label>
 
 		<div class="field">
-			<span>Bestand</span>
+			<span>{t('speisekarte.bestandText')}</span>
 			{#if hasIngredients}
 				<!-- Ein Gericht mit Zutaten hat keinen eigenen Bestand: gebucht und
 				     zurückgebucht wird über die Zutaten (bookOrder.ts,
@@ -232,25 +232,24 @@
 				     es nicht gibt (real vorgefunden 2026-08-12: "Schnitzel mit
 				     Pommes" stand auf 12, ohne dass der Wert je geprüft wurde). -->
 				<p class="derived-hint">
-					Wird aus den Zutaten unten berechnet. Ein eigener Bestand an diesem Gericht hätte keine Wirkung — ausverkauft ist
-					es, sobald eine seiner Zutaten ausverkauft ist.
+					{t('produktEditor.ausZutaten')}
 				</p>
 			{:else}
 				<label class="toggle-row">
 					<input type="checkbox" bind:checked={unlimitedStock} />
-					<span>Unbegrenzt (z. B. Fassbier)</span>
+					<span>{t('produktEditor.unbegrenzt')}</span>
 				</label>
 				{#if !unlimitedStock}
-					<input type="text" inputmode="numeric" bind:value={stockText} placeholder="Anzahl" class="stock-input" />
+					<input type="text" inputmode="numeric" bind:value={stockText} placeholder={t('produktEditor.anzahl')} class="stock-input" />
 				{/if}
 			{/if}
 		</div>
 
 		{#if showCategoryAndStation}
 			<label class="field">
-				<span>Ausgabestelle</span>
+				<span>{t('ansicht.station')}</span>
 				<select bind:value={stationId}>
-					<option value="">Keine</option>
+					<option value="">{t('produktEditor.keine')}</option>
 					{#each stations as s (s.id)}
 						<option value={s.id}>{s.name}</option>
 					{/each}
@@ -261,7 +260,7 @@
 		{#if product}
 			<label class="toggle-row standalone">
 				<input type="checkbox" bind:checked={isPseudo} />
-				<span>Komponente -- nur Baustein für Kombigerichte, selbst nicht bestellbar, keine eigene Kategorie/Ausgabestelle</span>
+				<span>{t('produktEditor.komponenteSchalter')}</span>
 			</label>
 		{/if}
 
@@ -273,7 +272,7 @@
 				     Die Beschriftung muss das sagen, sonst hakt jemand hier
 				     Zutaten an und wundert sich, dass sie beim Bestellen
 				     abgefragt werden (oder eben nicht). -->
-				<span>{isMixable ? 'Auswahlliste (Bedienung wählt beim Bestellen)' : 'Zutaten (für Kombigerichte)'}</span>
+				<span>{isMixable ? t('produktEditor.auswahlliste') : t('produktEditor.zutaten')}</span>
 				<div class="ingredient-list">
 					{#each otherProducts as p (p.id)}
 						<label class="toggle-row compact">
@@ -290,8 +289,8 @@
 		{/if}
 
 		<div class="actions">
-			<button class="cancel" onclick={onClose} disabled={saving}>Abbrechen</button>
-			<button class="apply" onclick={save} disabled={saving}>{saving ? 'Speichert …' : 'Speichern'}</button>
+			<button class="cancel" onclick={onClose} disabled={saving}>{t('allgemein.abbrechen')}</button>
+			<button class="apply" onclick={save} disabled={saving}>{saving ? t('produktEditor.speichert') : t('speichern.speichern')}</button>
 		</div>
 	{/if}
 </div>

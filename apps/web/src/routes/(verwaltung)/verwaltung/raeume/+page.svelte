@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { catalog, type Table } from '$lib/catalog.svelte';
 	import Loading from '$lib/components/Loading.svelte';
 	import { friendlyError } from '$lib/friendlyError';
@@ -58,7 +59,7 @@
 			newRoomLabel = '';
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Raum konnte nicht angelegt werden');
+			error = friendlyError(err, t('raeume.raumAnlegenFehler'));
 		} finally {
 			addingRoom = false;
 		}
@@ -77,18 +78,18 @@
 			await catalog.refreshCatalog();
 			editingRoom = null;
 		} catch (err) {
-			error = friendlyError(err, 'Raum konnte nicht umbenannt werden');
+			error = friendlyError(err, t('raeume.raumUmbenennenFehler'));
 		}
 	}
 
 	async function removeRoom(roomId: string, label: string) {
-		if (!confirm(`Raum "${label}" wirklich entfernen? Enthaltene Tische ohne Bestellhistorie werden mitgelöscht.`)) return;
+		if (!confirm(t('raeume.raumEntfernenFrage', { name: label }))) return;
 		try {
 			await deleteRoom(roomId);
 			await catalog.refreshCatalog();
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Raum konnte nicht gelöscht werden');
+			error = friendlyError(err, t('raeume.raumLoeschenFehler'));
 		}
 	}
 
@@ -108,7 +109,7 @@
 			newTableAlias = '';
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Tisch konnte nicht angelegt werden');
+			error = friendlyError(err, t('raeume.tischAnlegenFehler'));
 		} finally {
 			addingTable = false;
 		}
@@ -190,7 +191,7 @@
 			bulkResult = result;
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Tische konnten nicht angelegt werden');
+			error = friendlyError(err, t('raeume.tischeAnlegenFehler'));
 		} finally {
 			bulkGenerating = false;
 		}
@@ -218,34 +219,33 @@
 			editingTable = null;
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Tisch konnte nicht gespeichert werden');
+			error = friendlyError(err, t('raeume.tischSpeichernFehler'));
 		} finally {
 			savingTable = false;
 		}
 	}
 
 	async function removeTable(table: Table) {
-		if (!confirm(`"${table.displayName}" wirklich entfernen?`)) return;
+		if (!confirm(t('raeume.tischEntfernenFrage', { name: table.displayName }))) return;
 		try {
 			await deleteTable(table.id);
 			await catalog.refreshCatalog();
 			if (editingTable?.id === table.id) editingTable = null;
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Tisch konnte nicht gelöscht werden');
+			error = friendlyError(err, t('raeume.tischLoeschenFehler'));
 		}
 	}
 </script>
 
 <svelte:head>
-	<title>Verwaltung · Räume &amp; Tische</title>
+	<title>{t('raeume.seitentitel')}</title>
 </svelte:head>
 
 <section>
-	<h2>Räume &amp; Tische</h2>
+	<h2>{t('verwaltung.reiter.raeume')}</h2>
 	<p class="hint">
-		Räume gruppieren Tische (z. B. Festzelt/Biergarten). Der Abrechnungsmodus je Tisch bleibt in der Tischansicht der
-		Bedienung einstellbar.
+		{t('raeume.hinweis')}
 	</p>
 
 	{#if error}
@@ -257,90 +257,88 @@
 	{:else}
 		<div class="create-forms">
 			<form class="create-form" onsubmit={(e) => (e.preventDefault(), addRoom())}>
-				<span class="create-label">Raum anlegen</span>
+				<span class="create-label">{t('raeume.raumAnlegen')}</span>
 				<div class="create-fields">
-					<input type="text" placeholder="Name, z. B. „Terrasse“" bind:value={newRoomLabel} aria-label="Raumname" />
-					<button type="submit" disabled={addingRoom}>+ Raum</button>
+					<input type="text" placeholder={t('raeume.raumBeispiel')} bind:value={newRoomLabel} aria-label={t('raeume.raumname')} />
+					<button type="submit" disabled={addingRoom}>{t('raeume.plusRaum')}</button>
 				</div>
 			</form>
 
 			<form class="create-form" onsubmit={(e) => (e.preventDefault(), addTable())}>
-				<span class="create-label">Tisch anlegen</span>
+				<span class="create-label">{t('raeume.tischAnlegen')}</span>
 				{#if catalog.rooms.length === 0}
-					<p class="muted">Erst einen Raum anlegen.</p>
+					<p class="muted">{t('raeume.erstRaum')}</p>
 				{:else}
 					<div class="create-fields">
-						<select bind:value={newTableRoomId} aria-label="Raum">
+						<select bind:value={newTableRoomId} aria-label={t('raeume.raum')}>
 							{#each catalog.rooms as r (r.id)}
 								<option value={r.id}>{r.label}</option>
 							{/each}
 						</select>
-						<input type="number" min="1" placeholder="Tischnummer" bind:value={newTableNumber} aria-label="Tischnummer" />
-						<input type="text" placeholder="Alias (optional), z. B. „Stammtisch“" bind:value={newTableAlias} aria-label="Alias" />
-						<button type="submit" disabled={addingTable}>+ Tisch</button>
+						<input type="number" min="1" placeholder={t('tische.tischnummer')} bind:value={newTableNumber} aria-label={t('tische.tischnummer')} />
+						<input type="text" placeholder={t('raeume.aliasBeispiel')} bind:value={newTableAlias} aria-label={t('raeume.alias')} />
+						<button type="submit" disabled={addingTable}>{t('raeume.plusTisch')}</button>
 					</div>
 				{/if}
 			</form>
 
 			<div class="create-form">
-				<span class="create-label">Tische nach Reihen-Schema</span>
+				<span class="create-label">{t('raeume.schema')}</span>
 				{#if catalog.rooms.length === 0}
-					<p class="muted">Erst einen Raum anlegen.</p>
+					<p class="muted">{t('raeume.erstRaum')}</p>
 				{:else if !bulkOpen}
-					<button type="button" class="add-table-toggle" onclick={toggleBulk}>+ Tische nach Reihen-Schema</button>
+					<button type="button" class="add-table-toggle" onclick={toggleBulk}>{t('raeume.plusSchema')}</button>
 				{:else}
 					<div class="bulk-form">
 						<label class="bulk-field">
-							Raum
-							<select bind:value={bulkRoomId} aria-label="Raum für Reihen-Schema">
+							{t('raeume.raumText')}
+							<select bind:value={bulkRoomId} aria-label={t('raeume.raumFuerSchema')}>
 								{#each catalog.rooms as r (r.id)}
 									<option value={r.id}>{r.label}</option>
 								{/each}
 							</select>
 						</label>
 						<p class="bulk-hint">
-							Tischnummer = Reihe×{bulkMultiplier} + Tisch (z. B. Reihe 3, Tisch 4 → Tisch {3 * bulkMultiplier + 4}).
-							Beliebig viele Tische pro Reihe -- die Formel verbreitert sich bei Bedarf automatisch, damit sich
-							Reihen nie überschneiden.
+							{t('raeume.schemaHinweis', { faktor: bulkMultiplier, beispiel: 3 * bulkMultiplier + 4 })}
 						</p>
 						<div class="bulk-fields">
 							<label class="bulk-field">
-								Reihe von
-								<input type="number" min="1" bind:value={bulkRowFrom} aria-label="Reihe von" />
+								{t('raeume.reiheVon')}
+								<input type="number" min="1" bind:value={bulkRowFrom} aria-label={t('raeume.reiheVon')} />
 							</label>
 							<label class="bulk-field">
-								bis
-								<input type="number" min="1" bind:value={bulkRowTo} aria-label="Reihe bis" />
+								{t('raeume.bis')}
+								<input type="number" min="1" bind:value={bulkRowTo} aria-label={t('raeume.reiheBis')} />
 							</label>
 							<label class="bulk-field">
-								Tisch von
-								<input type="number" min="1" bind:value={bulkSeatsFrom} aria-label="Tisch von" />
+								{t('raeume.tischVon')}
+								<input type="number" min="1" bind:value={bulkSeatsFrom} aria-label={t('raeume.tischVon')} />
 							</label>
 							<label class="bulk-field">
-								bis
-								<input type="number" min="1" bind:value={bulkSeatsTo} aria-label="Tisch bis" />
+								{t('raeume.bis')}
+								<input type="number" min="1" bind:value={bulkSeatsTo} aria-label={t('raeume.tischBis')} />
 							</label>
 						</div>
 						{#if bulkPreview.length > 0}
 							<p class="bulk-preview">
-								{bulkPreview.length} Tische: {bulkPreview[0]}–{bulkPreview[bulkPreview.length - 1]}
+								{t('raeume.vorschau', { anzahl: bulkPreview.length, von: bulkPreview[0], bis: bulkPreview[bulkPreview.length - 1] })}
 							</p>
 						{:else}
-							<p class="bulk-preview error">Ungültiger Bereich ("bis" muss ≥ "von" sein).</p>
+							<p class="bulk-preview error">{t('raeume.ungueltig')}</p>
 						{/if}
 						{#if bulkResult}
 							<p class="bulk-result">
-								{bulkResult.created} Tisch{bulkResult.created === 1 ? '' : 'e'} angelegt.
+								{t('raeume.angelegt', { anzahl: bulkResult.created })}
 								{#if bulkResult.skipped.length > 0}
-									{bulkResult.skipped.length} schon vorhanden ({bulkResult.skipped.join(', ')}).
+									{t('raeume.schonVorhanden', { anzahl: bulkResult.skipped.length, liste: bulkResult.skipped.join(', ') })}
 								{/if}
 							</p>
 						{/if}
 						<div class="bulk-actions">
 							<button type="button" disabled={bulkGenerating || bulkPreview.length === 0} onclick={generateBulk}>
-								Erzeugen
+								{t('raeume.erzeugen')}
 							</button>
-							<button type="button" class="cancel" onclick={toggleBulk}>Schließen</button>
+							<button type="button" class="cancel" onclick={toggleBulk}>{t('allgemein.schliessen')}</button>
 						</div>
 					</div>
 				{/if}
@@ -352,15 +350,15 @@
 				<div class="room-head">
 					{#if editingRoom === room.id}
 						<form class="inline-form" onsubmit={(e) => (e.preventDefault(), saveRoom(room.id))}>
-							<input type="text" bind:value={editRoomLabel} aria-label="Raumname" />
-							<button type="submit">Speichern</button>
-							<button type="button" class="cancel" onclick={() => (editingRoom = null)}>Abbrechen</button>
+							<input type="text" bind:value={editRoomLabel} aria-label={t('raeume.raumname')} />
+							<button type="submit">{t('speichern.speichern')}</button>
+							<button type="button" class="cancel" onclick={() => (editingRoom = null)}>{t('allgemein.abbrechen')}</button>
 						</form>
 					{:else}
 						<h3>{room.label}</h3>
 						<div class="room-actions">
-							<button class="icon-btn" onclick={() => startEditRoom(room.id, room.label)} aria-label="{room.label} umbenennen">✎</button>
-							<button class="icon-btn remove" onclick={() => removeRoom(room.id, room.label)} aria-label="{room.label} löschen">✕</button>
+							<button class="icon-btn" onclick={() => startEditRoom(room.id, room.label)} aria-label={t('speisekarte.umbenennen', { name: room.label })}>✎</button>
+							<button class="icon-btn remove" onclick={() => removeRoom(room.id, room.label)} aria-label={t('speisekarte.loeschen', { name: room.label })}>✕</button>
 						</div>
 					{/if}
 				</div>
@@ -370,37 +368,37 @@
 						<li class="table-item">
 							{#if editingTable?.id === table.id}
 								<form class="edit-table-form" onsubmit={(e) => (e.preventDefault(), saveTable())}>
-									<input type="number" min="1" bind:value={editTableNumber} aria-label="Tischnummer" placeholder="Tischnummer" />
-									<input type="text" bind:value={editTableAlias} aria-label="Alias" placeholder="Alias (optional)" />
-									<select bind:value={editTableRoomId} aria-label="Raum">
+									<input type="number" min="1" bind:value={editTableNumber} aria-label={t('tische.tischnummer')} placeholder={t('tische.tischnummer')} />
+									<input type="text" bind:value={editTableAlias} aria-label={t('raeume.alias')} placeholder={t('raeume.aliasOptional')} />
+									<select bind:value={editTableRoomId} aria-label={t('raeume.raum')}>
 										{#each catalog.rooms as r (r.id)}
 											<option value={r.id}>{r.label}</option>
 										{/each}
 									</select>
 									<div class="edit-actions">
-										<button type="submit" disabled={savingTable}>Speichern</button>
-										<button type="button" class="cancel" onclick={() => (editingTable = null)}>Abbrechen</button>
+										<button type="submit" disabled={savingTable}>{t('speichern.speichern')}</button>
+										<button type="button" class="cancel" onclick={() => (editingTable = null)}>{t('allgemein.abbrechen')}</button>
 									</div>
 								</form>
 							{:else}
 								<div class="table-row">
 									<span class="name">{table.displayName}</span>
 									<div class="row-actions">
-										<button class="icon-btn" onclick={() => startEditTable(table, room.id)} aria-label="{table.displayName} bearbeiten">✎</button>
-										<button class="icon-btn remove" onclick={() => removeTable(table)} aria-label="{table.displayName} löschen">✕</button>
+										<button class="icon-btn" onclick={() => startEditTable(table, room.id)} aria-label={t('tisch.zeileBearbeiten', { name: table.displayName })}>✎</button>
+										<button class="icon-btn remove" onclick={() => removeTable(table)} aria-label={t('speisekarte.loeschen', { name: table.displayName })}>✕</button>
 									</div>
 								</div>
 							{/if}
 						</li>
 					{/each}
 					{#if room.tables.length === 0}
-						<li class="muted">Noch kein Tisch in diesem Raum.</li>
+						<li class="muted">{t('raeume.keinTisch')}</li>
 					{/if}
 				</ul>
 			</div>
 		{/each}
 		{#if catalog.rooms.length === 0}
-			<p class="muted">Noch kein Raum angelegt.</p>
+			<p class="muted">{t('raeume.keinRaum')}</p>
 		{/if}
 	{/if}
 </section>

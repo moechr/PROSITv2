@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
+	import type { TextSchluessel } from '$lib/i18n/de';
 	import Loading from '$lib/components/Loading.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import {
@@ -24,10 +26,10 @@
 	 * Ende" beschrieben war. Einen Tag später korrigiert: der Arbeitsbon wird
 	 * doch gebraucht, pro Station wählbar -- und diesmal wirkt er auch.
 	 */
-	const bonModeLabels: Record<AdminStation['bonMode'], string> = {
-		kein: 'Kein Bon (rein digital)',
-		fertigstellung: 'Bon beim Abschließen (Laufzettel)',
-		eingang: 'Arbeitsbon beim Eintreffen'
+	const bonModeLabels: Record<AdminStation['bonMode'], TextSchluessel> = {
+		kein: 'stationen.modus.kein',
+		fertigstellung: 'stationen.modus.fertigstellung',
+		eingang: 'stationen.modus.eingang'
 	};
 
 	let stations = $state<AdminStation[]>([]);
@@ -51,7 +53,7 @@
 			stations = await fetchStationsAdmin();
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Stationen konnten nicht geladen werden');
+			error = friendlyError(err, t('stationen.ladenFehler'));
 		} finally {
 			loading = false;
 		}
@@ -74,7 +76,7 @@
 			newReleaseDelay = 0;
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Station konnte nicht angelegt werden');
+			error = friendlyError(err, t('stationen.anlegenFehler'));
 		} finally {
 			creating = false;
 		}
@@ -118,18 +120,15 @@
 		} catch {
 			offene = null; // Nicht prüfbar -- im Zweifel warnen, nicht stillschweigend durchlassen.
 		}
-		const grund =
-			'Der Modus wirkt nur auf neu eintreffende/gerade abgeschlossene Positionen, nicht rückwirkend -- ' +
-			'für schon laufende Positionen kann dadurch ein Bon ausbleiben, der erwartet wird, oder ein Storno-Bon ' +
-			'fehlt für einen Zettel, der schon gedruckt wurde. Am sichersten ist der Wechsel, wenn diese Ausgabestelle gerade leer ist.';
+		const grund = t('stationen.grund');
 		const bestand =
 			offene === null
-				? 'Konnte nicht geprüft werden, ob gerade offene Positionen anstehen.'
+				? t('stationen.nichtPruefbar')
 				: offene > 0
-					? `"${station.name}" hat gerade ${offene} offene Position${offene === 1 ? '' : 'en'}.`
-					: `"${station.name}" hat gerade keine offenen Positionen -- ein Wechsel jetzt ist unbedenklich.`;
+					? t('stationen.offene', { name: station.name, anzahl: offene })
+					: t('stationen.keineOffenen', { name: station.name });
 		if (offene === 0) return true; // Nachweislich nichts, das brechen könnte -- keine Rückfrage nötig.
-		return confirm(`${bestand}\n\n${grund}\n\nTrotzdem jetzt wechseln?`);
+		return confirm(t('stationen.trotzdemWechseln', { bestand, grund }));
 	}
 
 	async function saveEdit() {
@@ -146,50 +145,46 @@
 				.sort((a, b) => a.name.localeCompare(b.name, 'de'));
 			editing = null;
 		} catch (err) {
-			error = friendlyError(err, 'Station konnte nicht gespeichert werden');
+			error = friendlyError(err, t('stationen.speichernFehler'));
 		} finally {
 			savingEdit = false;
 		}
 	}
 
 	async function removeStation(station: AdminStation) {
-		if (!confirm(`Station "${station.name}" wirklich entfernen?`)) return;
+		if (!confirm(t('stationen.entfernenFrage', { name: station.name }))) return;
 		try {
 			const result = await deleteStation(station.id);
 			stations = stations.filter((s) => s.id !== station.id);
 			if (editing?.id === station.id) editing = null;
 			if (result.unroutedProducts.length > 0) {
-				error = `Achtung: ${result.unroutedProducts.join(', ')} ${
-					result.unroutedProducts.length === 1 ? 'hat' : 'haben'
-				} jetzt keine Ausgabestelle mehr -- in der Zuordnung neu zuweisen.`;
+				error = t('stationen.ohneStation', { liste: result.unroutedProducts.join(', '), anzahl: result.unroutedProducts.length });
 			}
 		} catch (err) {
-			error = friendlyError(err, 'Station konnte nicht gelöscht werden');
+			error = friendlyError(err, t('stationen.loeschenFehler'));
 		}
 	}
 </script>
 
 <svelte:head>
-	<title>Verwaltung · Stationen</title>
+	<title>{t('stationen.seitentitel')}</title>
 </svelte:head>
 
 <section>
-	<h2>Stationen</h2>
+	<h2>{t('verwaltung.reiter.stationen')}</h2>
 	<p class="hint">
-		Name, Bon-Druck und Änderungsfenster je Ausgabestelle. Die Drucker-Zuordnung selbst passiert weiterhin auf der
-		Drucker-Seite.
+		{t('stationen.hinweis')}
 	</p>
 	<dl class="modes">
-		<dt>Kein Bon</dt>
-		<dd>Rein digital. Es entsteht nie ein Druckauftrag, die Ausgabestelle braucht auch keinen Drucker.</dd>
-		<dt>Bon beim Abschließen</dt>
-		<dd>Laufzettel: der Zettel kommt heraus, wenn die Position fertig markiert wird, und der Helfer trägt sie damit an den richtigen Tisch.</dd>
-		<dt>Arbeitsbon beim Eintreffen</dt>
+		<dt>{t('stationen.keinBon')}</dt>
+		<dd>{t('stationen.keinBonErklaerung')}</dd>
+		<dt>{t('stationen.bonAbschluss')}</dt>
+		<dd>{t('stationen.bonAbschlussErklaerung')}</dd>
+		<dt>{t('stationen.modus.eingang')}</dt>
 		<dd>
-			Arbeitsauftrag: der Zettel kommt heraus, sobald die Bestellung hier sichtbar wird, und jemand fängt an. Weil dieser
-			Zettel dann schon hängt, druckt eine <strong>Stornierung</strong> automatisch einen <strong>Storno-Bon</strong> hinterher —
-			anders bekommt man einen gedruckten Bon nicht mehr aus dem Ablauf. Innerhalb des Änderungsfensters unten passiert das
-			nicht: dort wurde noch gar nichts gedruckt, der Auftrag wird einfach zurückgezogen.
+			{t('stationen.eingangA')} <strong>{t('stationen.eingangStornierung')}</strong> {t('stationen.eingangB')}
+			<strong>{t('stationen.eingangStornoBon')}</strong>
+			{t('stationen.eingangC')}
 		</dd>
 	</dl>
 
@@ -205,51 +200,51 @@
 				<li class="station-item">
 					{#if editing?.id === station.id}
 						<form class="edit-form" onsubmit={(e) => (e.preventDefault(), saveEdit())}>
-							<input type="text" bind:value={editName} aria-label="Name" />
-							<select bind:value={editBonMode} aria-label="Bon-Druck">
+							<input type="text" bind:value={editName} aria-label={t('event.name')} />
+							<select bind:value={editBonMode} aria-label={t('stationen.bonDruck')}>
 								{#each Object.entries(bonModeLabels) as [value, label] (value)}
-									<option {value}>{label}</option>
+									<option {value}>{t(label)}</option>
 								{/each}
 							</select>
 							<label class="delay-field">
-								Änderungsfenster (s)
-								<input type="number" min="0" step="5" bind:value={editReleaseDelay} aria-label="Änderungsfenster in Sekunden" />
+								{t('stationen.aenderungsfenster')}
+								<input type="number" min="0" step="5" bind:value={editReleaseDelay} aria-label={t('stationen.aenderungsfensterSek')} />
 							</label>
 							<div class="edit-actions">
-								<button type="submit" disabled={savingEdit}>Speichern</button>
-								<button type="button" class="cancel" onclick={() => (editing = null)}>Abbrechen</button>
+								<button type="submit" disabled={savingEdit}>{t('speichern.speichern')}</button>
+								<button type="button" class="cancel" onclick={() => (editing = null)}>{t('allgemein.abbrechen')}</button>
 							</div>
 						</form>
 					{:else}
 						<div class="station-row">
 							<span class="name">{station.name}</span>
-							<span class="detail muted">{bonModeLabels[station.bonMode]}</span>
-							<span class="detail muted">{station.releaseDelaySeconds}s Fenster</span>
+							<span class="detail muted">{t(bonModeLabels[station.bonMode])}</span>
+							<span class="detail muted">{t('stationen.fenster', { sekunden: station.releaseDelaySeconds })}</span>
 							<div class="row-actions">
-								<button class="icon-btn" onclick={() => startEdit(station)} aria-label="{station.name} bearbeiten">✎</button>
-								<button class="icon-btn remove" onclick={() => removeStation(station)} aria-label="{station.name} löschen">✕</button>
+								<button class="icon-btn" onclick={() => startEdit(station)} aria-label={t('tisch.zeileBearbeiten', { name: station.name })}>✎</button>
+								<button class="icon-btn remove" onclick={() => removeStation(station)} aria-label={t('speisekarte.loeschen', { name: station.name })}>✕</button>
 							</div>
 						</div>
 					{/if}
 				</li>
 			{/each}
 			{#if stations.length === 0}
-				<li class="muted">Noch keine Station angelegt.</li>
+				<li class="muted">{t('stationen.keine')}</li>
 			{/if}
 		</ul>
 
 		<form class="add-form" onsubmit={(e) => (e.preventDefault(), addStation())}>
-			<input type="text" placeholder="Name, z. B. „Küche“" bind:value={newName} aria-label="Name" />
-			<select bind:value={newBonMode} aria-label="Bon-Druck">
+			<input type="text" placeholder={t('stationen.nameBeispiel')} bind:value={newName} aria-label={t('event.name')} />
+			<select bind:value={newBonMode} aria-label={t('stationen.bonDruck')}>
 				{#each Object.entries(bonModeLabels) as [value, label] (value)}
-					<option {value}>{label}</option>
+					<option {value}>{t(label)}</option>
 				{/each}
 			</select>
 			<label class="delay-field">
-				Änderungsfenster (s)
-				<input type="number" min="0" step="5" bind:value={newReleaseDelay} aria-label="Änderungsfenster in Sekunden" />
+				{t('stationen.aenderungsfenster')}
+				<input type="number" min="0" step="5" bind:value={newReleaseDelay} aria-label={t('stationen.aenderungsfensterSek')} />
 			</label>
-			<button type="submit" disabled={creating}>Hinzufügen</button>
+			<button type="submit" disabled={creating}>{t('verwaltung.hinzufuegen')}</button>
 		</form>
 	{/if}
 </section>

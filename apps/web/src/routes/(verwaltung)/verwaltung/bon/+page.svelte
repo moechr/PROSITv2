@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
+	import type { TextSchluessel } from '$lib/i18n/de';
 	import BonBlockEditor from '$lib/components/BonBlockEditor.svelte';
 	import Loading from '$lib/components/Loading.svelte';
 	import SpeicherLeiste from '$lib/components/SpeicherLeiste.svelte';
@@ -56,22 +58,10 @@
 	 * Umlaute gelten für alle drei -- sie beschreiben den Drucker, nicht den
 	 * Zettel -- und gehören deshalb auf eine gemeinsame Seite.
 	 */
-	const PROFILE: { id: BonProfil; label: string; erklaerung: string }[] = [
-		{
-			id: 'tisch',
-			label: 'Tischbon',
-			erklaerung: 'Arbeitsbon bzw. Laufzettel der Station für jede Position einer Tischbestellung.'
-		},
-		{
-			id: 'dv',
-			label: 'DV-Arbeitsbon',
-			erklaerung: 'Was Küche oder Theke für einen Verkauf an der Kasse bekommt — der Gast wartet dort vor Ort.'
-		},
-		{
-			id: 'abholschein',
-			label: 'DV-Abholschein',
-			erklaerung: 'Was der Gast beim Bezahlen an der Kasse bekommt und an der Ausgabe abgibt.'
-		}
+	const PROFILE: { id: BonProfil; label: TextSchluessel; erklaerung: TextSchluessel }[] = [
+		{ id: 'tisch', label: 'bon.zettel.tisch', erklaerung: 'bon.zettel.tischErklaerung' },
+		{ id: 'dv', label: 'bon.zettel.dv', erklaerung: 'bon.zettel.dvErklaerung' },
+		{ id: 'abholschein', label: 'bon.zettel.abholschein', erklaerung: 'bon.zettel.abholscheinErklaerung' }
 	];
 	let profil = $state<BonProfil>('tisch');
 	let profilInfo = $derived(PROFILE.find((p) => p.id === profil)!);
@@ -131,10 +121,10 @@
 	 * Einstellung, mit der man sich den Bon unbrauchbar macht, gehört nicht ins
 	 * Menü.
 	 */
-	const groessen: { wert: 1 | 2 | 3; label: string }[] = [
-		{ wert: 1, label: 'Normal' },
-		{ wert: 2, label: 'Groß' },
-		{ wert: 3, label: 'Sehr groß' }
+	const groessen: { wert: 1 | 2 | 3; label: TextSchluessel }[] = [
+		{ wert: 1, label: 'bon.normal' },
+		{ wert: 2, label: 'bon.gross' },
+		{ wert: 3, label: 'bon.sehrGross' }
 	];
 	let preview = $state<BonVorschau>({ zeilen: [], zeilenbreite: 32 });
 
@@ -161,7 +151,7 @@
 			error = null;
 			await refreshPreview();
 		} catch (err) {
-			error = friendlyError(err, 'Einstellungen konnten nicht geladen werden');
+			error = friendlyError(err, t('bon.ladenFehler'));
 		} finally {
 			loading = false;
 		}
@@ -199,14 +189,14 @@
 				if (saveState === 'saved') saveState = 'idle';
 			}, 2000);
 		} catch (err) {
-			error = friendlyError(err, 'Einstellungen konnten nicht gespeichert werden');
+			error = friendlyError(err, t('bon.speichernFehler'));
 			saveState = 'error';
 		}
 	}
 </script>
 
 <svelte:head>
-	<title>Verwaltung · Bon-Layout</title>
+	<title>{t('bon.seitentitel')}</title>
 </svelte:head>
 
 {#if error}
@@ -219,7 +209,7 @@
 	<div class="layout">
 		<form class="fields" onsubmit={(e) => (e.preventDefault(), save())}>
 			<div class="field">
-				<span id="zettel-label">Zettel</span>
+				<span id="zettel-label">{t('bon.zettelWahl')}</span>
 				<div class="profile" role="radiogroup" aria-labelledby="zettel-label">
 					{#each PROFILE as p (p.id)}
 						<button
@@ -227,53 +217,48 @@
 							role="radio"
 							aria-checked={profil === p.id}
 							class:aktiv={profil === p.id}
-							onclick={() => profilWaehlen(p.id)}>{p.label}</button
+							onclick={() => profilWaehlen(p.id)}>{t(p.label)}</button
 						>
 					{/each}
 				</div>
-				<p class="hint">{profilInfo.erklaerung}</p>
+				<p class="hint">{t(profilInfo.erklaerung)}</p>
 				<!-- Ehrlich sagen, wenn ein Layout gerade gar nicht greift -- sonst
 				     richtet jemand liebevoll einen Zettel ein, der nie gedruckt wird,
 				     und sucht den Fehler dann am Drucker. -->
 				{#if profil !== 'tisch' && !catalog.eventSettings.direktverkaufEnabled}
 					<p class="hinweis">
-						Direktverkauf ist in diesem Event ausgeschaltet (Verwaltung → Event). Das Layout greift, sobald er
-						eingeschaltet ist.
+						{t('bon.dvAus')}
 					</p>
 				{:else if profil === 'abholschein' && catalog.eventSettings.posKasseReceiptMode === 'aus'}
 					<p class="hinweis">
-						Abholscheine sind ausgeschaltet (Verwaltung → Event, POS-Kasse). Das Layout greift, sobald dort „pro
-						Ausgabestelle“ oder „Einzelbon“ gewählt ist.
+						{t('bon.abholscheineAus')}
 					</p>
 				{/if}
 			</div>
 
 			{#if profil === 'dv'}
 				<div class="field">
-					<span>Aufteilung</span>
+					<span>{t('bon.aufteilung')}</span>
 					<div class="radio-row radio-spalte">
 						<label>
 							<input type="radio" value="je_position" bind:group={settings.dvTicketMode} onchange={refreshPreview} />
-							Ein Zettel je Teil — wie beim Tischbon
+							{t('bon.jeTeil')}
 						</label>
 						<label>
 							<input type="radio" value="sammel" bind:group={settings.dvTicketMode} onchange={refreshPreview} />
-							Ein Sammelzettel je Bestellung und Station
+							{t('bon.sammelzettel')}
 						</label>
 					</div>
 					<p class="hint">
-						Der Sammelzettel listet alles, was eine Station für diesen Verkauf macht. Bei Arbeitsbon „beim Eingang“ kommt
-						er nach dem Änderungsfenster, bei „bei Fertigstellung“ erst, wenn an der Station alles fertig ist. Ein Storno
-						druckt weiterhin einen Storno-Zettel für das einzelne Teil.
+						{t('bon.sammelHinweis')}
 					</p>
 				</div>
 			{/if}
 
 			<div class="field">
-				<span>Bausteine</span>
+				<span>{t('bon.bausteine')}</span>
 				<p class="hint">
-					Reihenfolge von oben nach unten — genau so kommt der Bon aus dem Drucker. Jeder Baustein trägt seine eigene
-					Größe, Ausrichtung und Auszeichnung: fett, unterstrichen, invers, Doppeldruck, Schriftart.
+					{t('bon.bausteineHinweis')}
 				</p>
 				<!-- Neu aufgebaut je Zettel: sonst bliebe die Auswahl im
 				     Hinzufügen-Menü vom vorigen Zettel stehen, auch wenn es den
@@ -288,36 +273,33 @@
 			</div>
 
 			<div class="field">
-				<span>Papierbreite</span>
+				<span>{t('bon.papierbreite')}</span>
 				<div class="radio-row">
 					<label><input type="radio" value={58} bind:group={settings.paperWidthMm} onchange={onFieldChange} /> 58 mm</label>
 					<label><input type="radio" value={80} bind:group={settings.paperWidthMm} onchange={onFieldChange} /> 80 mm</label>
 				</div>
 				<p class="hint">
-					Gerät, nicht Layout: bestimmt, wie viele Zeichen in eine Zeile passen und wie lang die Trennlinien werden.
-					Gilt für alle drei Zettel.
+					{t('bon.papierHinweis')}
 				</p>
 			</div>
 
 			<div class="field">
-				<span>Grundschrift</span>
+				<span>{t('bon.grundschrift')}</span>
 				<div class="radio-row">
-					<label><input type="radio" value="a" bind:group={settings.font} onchange={onFieldChange} /> Standard</label>
-					<label><input type="radio" value="b" bind:group={settings.font} onchange={onFieldChange} /> Schmal</label>
+					<label><input type="radio" value="a" bind:group={settings.font} onchange={onFieldChange} /> {t('bon.standard')}</label>
+					<label><input type="radio" value="b" bind:group={settings.font} onchange={onFieldChange} /> {t('bon.schmal')}</label>
 				</div>
 				<p class="hint">
-					Schmal ist die zweite Schrift des Druckers: rund ein Drittel mehr Zeichen je Zeile, dafür kleiner.
+					{t('bon.schmalHinweis')}
 				</p>
 			</div>
 
 			<label class="checkbox">
 				<input type="checkbox" bind:checked={settings.asciiOnly} onchange={onFieldChange} />
-				Umlaute umschreiben (ae/oe/ue/ss)
+				{t('bon.umlaute')}
 			</label>
 			<p class="hint ascii-hint">
-				Sicher auf jedem Drucker, weil dann nur einfache Zeichen gesendet werden. Ausschalten, wenn das Gerät Umlaute
-				korrekt darstellt — dann steht „Grüße“ statt „Gruesse“ auf dem Bon. Emoji und typografische Zeichen werden in
-				beiden Fällen ersetzt, die kann kein Bondrucker.
+				{t('bon.umlauteHinweis')}
 			</p>
 
 			<!-- Der eigentliche Speichern-Knopf steckt in der Leiste unten: Sie
@@ -326,20 +308,19 @@
 			     alle, die ihn an der gewohnten Stelle suchen. -->
 			<button type="submit" disabled={saveState === 'saving'}>
 				{#if saveState === 'saving'}
-					Speichert…
+					{t('speichern.speichert')}
 				{:else if saveState === 'saved'}
-					Gespeichert ✓
+					{t('speichern.gespeichert')}
 				{:else}
-					Speichern
+					{t('speichern.speichern')}
 				{/if}
 			</button>
 		</form>
 
 		<div class="preview-panel">
-			<h2>Vorschau · {profilInfo.label}</h2>
+			<h2>{t('bon.vorschau', { zettel: t(profilInfo.label) })}</h2>
 			<p class="hint">
-				Mit Beispieldaten, exakt derselbe Renderer wie beim echten Druck — Größen, Fettschrift und Ausrichtung so, wie
-				der Drucker sie setzt. Die Breite entspricht dem eingestellten Papier.
+				{t('bon.vorschauHinweis')}
 			</p>
 			<div class="preview" style="--zeichen: {preview.zeilenbreite}">
 				{#each preview.zeilen as zeile, i (i)}
@@ -358,7 +339,7 @@
 								class:strich={zeile.art === 'barcode'}
 								style="--kante: {zeile.groesse}"
 							>
-								<span class="code-art">{zeile.art === 'qr' ? 'QR-Code' : 'Strichcode'}</span>
+								<span class="code-art">{zeile.art === 'qr' ? t('bon.baustein.qr') : t('bon.baustein.barcode')}</span>
 								<span class="code-inhalt">{zeile.text}</span>
 							</span>
 						</div>

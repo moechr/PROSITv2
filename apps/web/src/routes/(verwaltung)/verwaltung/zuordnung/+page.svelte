@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
 	import { fetchProductsAdmin, updateProduct, type AdminProduct } from '$lib/admin/api';
 	import Loading from '$lib/components/Loading.svelte';
 	import { catalog } from '$lib/catalog.svelte';
@@ -23,7 +24,7 @@
 			products = (await fetchProductsAdmin()).filter((p) => !p.isPseudo);
 			error = null;
 		} catch (err) {
-			error = friendlyError(err, 'Speisekarte konnte nicht geladen werden');
+			error = friendlyError(err, t('speisekarte.ladenFehler'));
 		} finally {
 			loading = false;
 		}
@@ -92,7 +93,7 @@
 			selected = new Set();
 			await load();
 		} catch (err) {
-			error = friendlyError(err, 'Zuordnung konnte nicht gespeichert werden');
+			error = friendlyError(err, t('drucker.zuordnungFehler'));
 		} finally {
 			assigning = false;
 		}
@@ -100,34 +101,34 @@
 </script>
 
 <svelte:head>
-	<title>Verwaltung · Zuordnung</title>
+	<title>{t('zuordnung.seitentitel')}</title>
 </svelte:head>
 
 <section>
-	<h2>Produkt-Zuordnung</h2>
-	<p class="hint">Positionen auswählen, Ziel-Station wählen, zuweisen -- geht auch tischübergreifend über mehrere Gruppen hinweg.</p>
+	<h2>{t('zuordnung.titel')}</h2>
+	<p class="hint">{t('zuordnung.hinweis')}</p>
 
 	{#if error}
 		<p class="error">{error}</p>
 	{/if}
 
 	<div class="toolbar">
-		<span class="count">{selected.size} ausgewählt</span>
+		<span class="count">{t('zuordnung.ausgewaehlt', { anzahl: selected.size })}</span>
 		<select bind:value={targetStation}>
-			<option value="">Keine Station</option>
+			<option value="">{t('zuordnung.keineStation')}</option>
 			{#each catalog.stations as s (s.id)}
 				<option value={s.id}>{s.name}</option>
 			{/each}
 		</select>
 		<button disabled={selected.size === 0 || assigning} onclick={assignSelected}>
-			{assigning ? 'Weist zu …' : 'Zuweisen'}
+			{assigning ? t('zuordnung.weistZu') : t('zuordnung.zuweisen')}
 		</button>
 	</div>
 
 	{#if loading}
 		<Loading />
 	{:else if products.length === 0}
-		<p class="muted">Keine bestellbaren Produkte vorhanden.</p>
+		<p class="muted">{t('zuordnung.keineProdukte')}</p>
 	{:else}
 		{#each groups as group (group.stationId ?? 'none')}
 			<div class="station-card">

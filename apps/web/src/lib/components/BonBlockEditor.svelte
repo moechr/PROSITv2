@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.svelte';
+	import type { TextSchluessel } from '$lib/i18n/de';
 	import type { BonBlock, BonBlockTyp } from '$lib/admin/api';
 
 	/**
@@ -49,24 +51,24 @@
 		angebot?: BonBlockTyp[];
 	} = $props();
 
-	const labels: Record<BonBlockTyp, string> = {
-		text: 'Freier Text',
-		tisch: 'Tisch / Bon-Nummer',
-		artikel: 'Artikel',
-		anmerkung: 'Anmerkung',
-		preis: 'Preis',
-		kennung: 'Kennung (#A3F2 · Bedienung)',
-		bedienung: 'Bedienung allein',
-		bestellzeit: 'Bestellzeit',
-		druckzeit: 'Druckzeit',
-		linie: 'Trennlinie',
-		leerzeile: 'Leerzeile',
-		qr: 'QR-Code',
-		barcode: 'Strichcode',
-		station: 'Abholstelle (Abholung: Küche)',
-		positionen_preis: 'Positionen mit Preis',
-		summe: 'Summe',
-		anzahl: 'Anzahl Teile'
+	const labels: Record<BonBlockTyp, TextSchluessel> = {
+		text: 'bon.baustein.text',
+		tisch: 'bon.baustein.tisch',
+		artikel: 'bon.baustein.artikel',
+		anmerkung: 'bon.baustein.anmerkung',
+		preis: 'bon.baustein.preis',
+		kennung: 'bon.baustein.kennung',
+		bedienung: 'bon.baustein.bedienung',
+		bestellzeit: 'bon.baustein.bestellzeit',
+		druckzeit: 'bon.baustein.druckzeit',
+		linie: 'bon.baustein.linie',
+		leerzeile: 'bon.baustein.leerzeile',
+		qr: 'bon.baustein.qr',
+		barcode: 'bon.baustein.barcode',
+		station: 'bon.baustein.station',
+		positionen_preis: 'bon.baustein.positionen_preis',
+		summe: 'bon.baustein.summe',
+		anzahl: 'bon.baustein.anzahl'
 	};
 
 	/** Bausteine ohne eigenen Text -- für sie sind Größe/Fett/Ausrichtung ohne Wirkung. */
@@ -117,21 +119,21 @@
 		{#each blocks as block, index (index)}
 			<li class="block">
 				<div class="kopf">
-					<span class="typ">{labels[block.typ]}</span>
+					<span class="typ">{t(labels[block.typ])}</span>
 					<span class="werkzeuge">
 						<button
 							type="button"
-							aria-label="Nach oben"
+							aria-label={t('bon.nachOben')}
 							disabled={index === 0}
 							onclick={() => verschieben(index, -1)}>↑</button
 						>
 						<button
 							type="button"
-							aria-label="Nach unten"
+							aria-label={t('bon.nachUnten')}
 							disabled={index === blocks.length - 1}
 							onclick={() => verschieben(index, 1)}>↓</button
 						>
-						<button type="button" class="weg" aria-label="Entfernen" onclick={() => entfernen(index)}>✕</button>
+						<button type="button" class="weg" aria-label={t('allgemein.entfernen')} onclick={() => entfernen(index)}>✕</button>
 					</span>
 				</div>
 
@@ -139,8 +141,8 @@
 					<input
 						type="text"
 						class="text-feld"
-						placeholder="Text, z. B. Vereinsname"
-						aria-label="Text des Bausteins"
+						placeholder={t('bon.textBeispiel')}
+						aria-label={t('bon.textDesBausteins')}
 						value={block.text ?? ''}
 						oninput={(e) => aendern(index, { text: e.currentTarget.value })}
 					/>
@@ -148,70 +150,70 @@
 					<input
 						type="text"
 						class="text-feld"
-						placeholder="Leer = Bon-Kennung (z. B. A3F2)"
-						aria-label="Inhalt des Codes"
+						placeholder={t('bon.codeLeer')}
+						aria-label={t('bon.codeInhalt')}
 						value={block.text ?? ''}
 						oninput={(e) => aendern(index, { text: e.currentTarget.value })}
 					/>
 					{#if block.typ === 'barcode'}
-						<p class="hinweis">Strichcode CODE39: nur Ziffern, Großbuchstaben und <code>-.$/+%</code>. Alles andere wird weggelassen.</p>
+						<p class="hinweis">{t('bon.barcodeHinweisA')} <code>-.$/+%</code>{t('bon.barcodeHinweisB')}</p>
 					{/if}
 				{/if}
 
 				{#if !ohneDarstellung.has(block.typ)}
 					<div class="darstellung">
 						<label>
-							<span class="sr-only">Größe</span>
+							<span class="sr-only">{t('bon.groesse')}</span>
 							<select
-								aria-label="Größe"
+								aria-label={t('bon.groesse')}
 								value={block.groesse}
 								onchange={(e) => aendern(index, { groesse: Number(e.currentTarget.value) as 1 | 2 | 3 })}
 							>
-								<option value={1}>Normal</option>
-								<option value={2}>Groß</option>
-								<option value={3}>Sehr groß</option>
+								<option value={1}>{t('bon.normal')}</option>
+								<option value={2}>{t('bon.gross')}</option>
+								<option value={3}>{t('bon.sehrGross')}</option>
 							</select>
 						</label>
 						<label>
-							<span class="sr-only">Ausrichtung</span>
+							<span class="sr-only">{t('bon.ausrichtung')}</span>
 							<select
-								aria-label="Ausrichtung"
+								aria-label={t('bon.ausrichtung')}
 								value={block.ausrichtung}
 								onchange={(e) =>
 									aendern(index, { ausrichtung: e.currentTarget.value as BonBlock['ausrichtung'] })}
 							>
-								<option value="left">Links</option>
-								<option value="center">Mittig</option>
-								<option value="right">Rechts</option>
+								<option value="left">{t('bon.links')}</option>
+								<option value="center">{t('bon.mittig')}</option>
+								<option value="right">{t('bon.rechts')}</option>
 							</select>
 						</label>
 						{#if !codes.has(block.typ)}
 							<label>
-								<span class="sr-only">Unterstrichen</span>
+								<span class="sr-only">{t('bon.unterstrichen')}</span>
 								<select
-									aria-label="Unterstrichen"
+									aria-label={t('bon.unterstrichen')}
 									value={block.unterstrichen ?? 0}
 									onchange={(e) =>
 										aendern(index, { unterstrichen: Number(e.currentTarget.value) as 0 | 1 | 2 })}
 								>
-									<option value={0}>Nicht unterstrichen</option>
-									<option value={1}>Unterstrichen</option>
-									<option value={2}>Dick unterstrichen</option>
+									<option value={0}>{t('bon.nichtUnterstrichen')}</option>
+									<option value={1}>{t('bon.unterstrichen')}</option>
+									<option value={2}>{t('bon.dickUnterstrichen')}</option>
 								</select>
 							</label>
 							<label>
-								<span class="sr-only">Schriftart</span>
+								<span class="sr-only">{t('bon.schriftart')}</span>
 								<select
-									aria-label="Schriftart"
+									aria-label={t('bon.schriftart')}
 									value={block.schrift ?? ''}
 									onchange={(e) =>
 										aendern(index, {
 											schrift: (e.currentTarget.value || undefined) as 'a' | 'b' | undefined
 										})}
 								>
-									<option value="">Schrift wie Bon</option>
-									<option value="a">Schrift A (breit)</option>
-									<option value="b">Schrift B (schmal)</option>
+									<option value="">{t('bon.schriftWieBon')}</option>
+									<option value="a">{t('bon.schriftA')}</option>
+									<option value="b">{t('bon.schriftB')}</option>
 								</select>
 							</label>
 							<label class="fett">
@@ -220,7 +222,7 @@
 									checked={block.fett}
 									onchange={(e) => aendern(index, { fett: e.currentTarget.checked })}
 								/>
-								Fett
+								{t('bon.fett')}
 							</label>
 							<label class="fett">
 								<input
@@ -228,7 +230,7 @@
 									checked={block.invers ?? false}
 									onchange={(e) => aendern(index, { invers: e.currentTarget.checked })}
 								/>
-								Invers
+								{t('bon.invers')}
 							</label>
 							<label class="fett">
 								<input
@@ -236,7 +238,7 @@
 									checked={block.doppelt ?? false}
 									onchange={(e) => aendern(index, { doppelt: e.currentTarget.checked })}
 								/>
-								Doppeldruck
+								{t('bon.doppeldruck')}
 							</label>
 						{/if}
 					</div>
@@ -246,17 +248,17 @@
 	</ol>
 
 	{#if blocks.length === 0}
-		<p class="leer">Kein Baustein — der Bon wäre leer. Unten einen hinzufügen.</p>
+		<p class="leer">{t('bon.keinBaustein')}</p>
 	{/if}
 
 	<div class="hinzufuegen">
-		<label class="sr-only" for="neuer-baustein">Baustein</label>
+		<label class="sr-only" for="neuer-baustein">{t('bon.baustein')}</label>
 		<select id="neuer-baustein" bind:value={neuerTyp}>
 			{#each angebot as typ (typ)}
-				<option value={typ}>{labels[typ]}</option>
+				<option value={typ}>{t(labels[typ])}</option>
 			{/each}
 		</select>
-		<button type="button" onclick={hinzufuegen}>Baustein hinzufügen</button>
+		<button type="button" onclick={hinzufuegen}>{t('bon.bausteinHinzufuegen')}</button>
 	</div>
 </div>
 
