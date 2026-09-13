@@ -1,7 +1,7 @@
 import { apiBase } from './api';
 import { session } from './session.svelte';
 import type { Sprache } from './i18n/sprache';
-import { t } from './i18n/index.svelte';
+import { i18n, t } from './i18n/index.svelte';
 
 /**
  * Client-Seite der echten Anmeldung (Trial-Branch "experiment/token-auth",
@@ -53,7 +53,7 @@ export async function login(staffId: string, pin?: string): Promise<LoginResult>
 	try {
 		res = await fetch(`${apiBase}/login`, {
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
+			headers: { 'Content-Type': 'application/json', 'Accept-Language': i18n.sprache },
 			body: JSON.stringify({ staffId, pin })
 		});
 	} catch {
@@ -71,9 +71,18 @@ export async function login(staffId: string, pin?: string): Promise<LoginResult>
 	return res.json();
 }
 
-/** `Authorization`-Header für einen manuellen `fetch()`-Aufruf -- leeres Objekt ohne Token, damit ein Spread (`{...authHeaders()}`) immer sicher ist. */
+/**
+ * Kopfzeilen für einen manuellen `fetch()`-Aufruf: `Authorization` (nur mit
+ * Token, damit ein Spread `{...authHeaders()}` immer sicher ist) und die
+ * Sprache der App. Die Sprache ausdrücklich statt der des Browsers: Wer auf
+ * einem englischen Gerät die App auf Deutsch stellt, soll auch die
+ * Fehlermeldungen des Servers auf Deutsch lesen (server: i18n/meldungen.ts).
+ */
 export function authHeaders(): Record<string, string> {
-	return session.token ? { Authorization: `Bearer ${session.token}` } : {};
+	return {
+		'Accept-Language': i18n.sprache,
+		...(session.token ? { Authorization: `Bearer ${session.token}` } : {})
+	};
 }
 
 export interface StaffPreferences {

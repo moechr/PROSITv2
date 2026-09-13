@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
 import { hashPin, verifyPin } from '../auth/pin.js';
+import { meldung } from '../i18n/meldungen.js';
 
 /** Dieselbe "das aktuelle Event"-Konvention wie in menu.ts/orderStatus.ts/printing.ts -- siehe dortige Begründung. */
 async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string | null> {
@@ -125,7 +126,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 		if (eventId && (await letzterVerwalter(pool, eventId, params.data.id, body.data.allowedViews.includes('verwaltung')))) {
 			return reply.code(409).send({
 				error: 'last_admin',
-				message: 'Das ist die letzte Person mit Zugang zur Verwaltung. Erst jemand anderem Verwaltung geben.'
+				message: meldung(request, 'personal.letzterAdmin')
 			});
 		}
 		const { rowCount } = await pool.query('update staff set name = $2, role = $3, allowed_views = $4 where id = $1', [
@@ -180,7 +181,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 		if (eventId && (await letzterVerwalter(pool, eventId, params.data.id, false))) {
 			return reply.code(409).send({
 				error: 'last_admin',
-				message: 'Das ist die letzte Person mit Zugang zur Verwaltung. Erst jemand anderem Verwaltung geben.'
+				message: meldung(request, 'personal.letzterAdmin')
 			});
 		}
 		const { rowCount } = await pool.query('delete from staff where id = $1', [params.data.id]);

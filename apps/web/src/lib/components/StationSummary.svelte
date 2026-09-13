@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t, uhrzeit } from '$lib/i18n/index.svelte';
+	import { t, tischName, uhrzeit } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import { untrack } from 'svelte';
 	import { fade, slide } from 'svelte/transition';
@@ -1001,7 +1001,7 @@
 								{#if next.line.isDirektverkauf}
 									<span class="next-direkt" title={t('uebersicht.direktTitel')}>{t('uebersicht.direkt')}</span>
 								{/if}
-								<span class="next-table">{next.order.tableLabel}</span>
+								<span class="next-table">{tischName(next.order.tableLabel)}</span>
 								<span class="next-id">#{shortLineId(next.line.lineId)}</span>
 								{#if next.order.waiterName}<span class="next-waiter">· {next.order.waiterName}</span>{/if}
 								<span class="next-wait">· {t('uebersicht.seit', { dauer: formatWaitTime(minutesSince(next.line.orderedAt)) })}</span>
@@ -1057,7 +1057,7 @@
 								{#each group.lines as { line, order } (line.lineId)}
 									{@const lineWait = minutesSince(line.orderedAt)}
 									<div class="breakdown-row">
-										<span class="breakdown-table">{order.tableLabel}</span>
+										<span class="breakdown-table">{tischName(order.tableLabel)}</span>
 										<span>
 											{line.qty}×
 											<span class="line-id" title={t('tischstatus.kennung')}>#{shortLineId(line.lineId)}</span>
@@ -1132,7 +1132,7 @@
 												</svg>
 											</span>
 										{/if}
-										<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
+										<span class="muted">· {tischName(order.tableLabel)}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
 									</span>
 								</div>
 							{/each}
@@ -1194,7 +1194,7 @@
 										</svg>
 									</span>
 								{/if}
-								<span class="muted">· {order.tableLabel}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
+								<span class="muted">· {tischName(order.tableLabel)}{order.waiterName ? ` · ${order.waiterName}` : ''}</span>
 							</span>
 							{#if line.status === 'storniert'}
 								<span class="storno-marker">{t('status.storniert')}</span>
@@ -1261,7 +1261,7 @@
 				<div class="kiosk-finished-strip">
 					{#each finished.slice(0, KIOSK_FINISHED_COUNT) as { order, line } (line.lineId)}
 						<span class="kiosk-finished-chip" class:cancelled={line.status === 'storniert'}>
-							{line.qty}× {line.name} <span class="muted">· {order.tableLabel}</span>
+							{line.qty}× {line.name} <span class="muted">· {tischName(order.tableLabel)}</span>
 							{#if line.printStatus}
 								<span
 									class="print-status {line.printStatus}"

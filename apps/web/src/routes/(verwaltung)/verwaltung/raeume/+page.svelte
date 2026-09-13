@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from '$lib/i18n/index.svelte';
+	import { t, tischName } from '$lib/i18n/index.svelte';
 	import { catalog, type Table } from '$lib/catalog.svelte';
 	import Loading from '$lib/components/Loading.svelte';
 	import { friendlyError } from '$lib/friendlyError';
@@ -382,7 +382,7 @@
 								</form>
 							{:else}
 								<div class="table-row">
-									<span class="name">{table.displayName}</span>
+									<span class="name">{tischName(table.displayName)}</span>
 									<div class="row-actions">
 										<button class="icon-btn" onclick={() => startEditTable(table, room.id)} aria-label={t('tisch.zeileBearbeiten', { name: table.displayName })}>✎</button>
 										<button class="icon-btn remove" onclick={() => removeTable(table)} aria-label={t('speisekarte.loeschen', { name: table.displayName })}>✕</button>

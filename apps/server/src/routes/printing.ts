@@ -23,6 +23,7 @@ import {
 	type BonSettings,
 	type TicketData
 } from '../printing/renderTicket.js';
+import { fehlertext, meldung } from '../i18n/meldungen.js';
 
 /**
  * Beispielbon ohne echte Position -- geteilt von der Layout-Vorschau in der
@@ -232,7 +233,7 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 			const paired = await redeemPairingCode(pool, body.data.code, body.data.name);
 			return reply.code(201).send({ agentId: paired.agentId, token: paired.token });
 		} catch (err) {
-			if (err instanceof PairingError) return reply.code(400).send({ error: 'pairing_failed', message: err.message });
+			if (err instanceof PairingError) return reply.code(400).send({ error: 'pairing_failed', message: fehlertext(request, err) });
 			throw err;
 		}
 	});
@@ -617,7 +618,7 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		if (instance.transport !== 'network' || !instance.host || !instance.port) {
 			// Bei 'manual'/'agent' gibt es serverseitig niemanden anzusprechen --
 			// dort ist die Warteschlangen-Vorschau der richtige Weg.
-			return reply.code(409).send({ error: 'not_network', message: 'Testdruck gibt es nur für Netzwerkdrucker.' });
+			return reply.code(409).send({ error: 'not_network', message: meldung(request, 'druck.testNurNetzwerk') });
 		}
 
 		const settings = await loadBonSettings(pool, instance.event_id);

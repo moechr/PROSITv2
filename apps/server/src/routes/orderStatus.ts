@@ -9,6 +9,7 @@ import { logAction } from '../logging/actionLog.js';
 import { computeStationWaitData } from '../menu/waitEstimate.js';
 import { NotPrintableError, printLine, printLines } from '../orders/printLine.js';
 import { enqueueReprint } from '../printing/enqueuePrintJob.js';
+import { fehlertext, meldung } from '../i18n/meldungen.js';
 
 /**
  * Response-Form bewusst deckungsgleich mit apps/web's ServerOrder/ServerLine
@@ -647,7 +648,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			if (ergebnis.zustaendig === 0) {
 				return reply.code(409).send({
 					error: 'no_printer',
-					message: 'Für diese Ausgabestelle ist kein Drucker zuständig — in der Verwaltung zuordnen.'
+					message: meldung(request, 'druck.keinDrucker')
 				});
 			}
 			if (ergebnis.eingereiht === 0) {
@@ -658,7 +659,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 					lineId: params.data.lineId,
 					enqueued: 0,
 					schonInWarteschlange: ergebnis.schonInWarteschlange,
-					message: 'Der Bon steht schon in der Warteschlange — er kommt, sobald der Drucker wieder da ist.'
+					message: meldung(request, 'druck.schonInWarteschlange')
 				});
 			}
 			const enqueued = ergebnis.eingereiht;
@@ -707,8 +708,8 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		} catch (err) {
 			await client.query('rollback');
 			discardPendingEvents(client);
-			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message, lineId: err.lineId });
-			if (err instanceof NotPrintableError) return reply.code(409).send({ error: 'not_printable', message: err.message, lineId: err.lineId });
+			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: fehlertext(request, err), lineId: err.lineId });
+			if (err instanceof NotPrintableError) return reply.code(409).send({ error: 'not_printable', message: fehlertext(request, err), lineId: err.lineId });
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
 		} finally {
@@ -743,8 +744,8 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		} catch (err) {
 			await client.query('rollback');
 			discardPendingEvents(client);
-			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message, lineId: err.lineId });
-			if (err instanceof NotPrintableError) return reply.code(409).send({ error: 'not_printable', message: err.message, lineId: err.lineId });
+			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: fehlertext(request, err), lineId: err.lineId });
+			if (err instanceof NotPrintableError) return reply.code(409).send({ error: 'not_printable', message: fehlertext(request, err), lineId: err.lineId });
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
 		} finally {
@@ -771,8 +772,8 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		} catch (err) {
 			await client.query('rollback');
 			discardPendingEvents(client);
-			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message, lineId: err.lineId });
-			if (err instanceof AlreadyServedError) return reply.code(409).send({ error: 'already_served', message: err.message });
+			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: fehlertext(request, err), lineId: err.lineId });
+			if (err instanceof AlreadyServedError) return reply.code(409).send({ error: 'already_served', message: fehlertext(request, err) });
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
 		} finally {
@@ -822,8 +823,8 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		} catch (err) {
 			await client.query('rollback');
 			discardPendingEvents(client);
-			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message, lineId: err.lineId });
-			if (err instanceof NotEditableError) return reply.code(409).send({ error: 'not_editable', message: err.message });
+			if (err instanceof LineNotFoundError) return reply.code(404).send({ error: 'not_found', message: fehlertext(request, err), lineId: err.lineId });
+			if (err instanceof NotEditableError) return reply.code(409).send({ error: 'not_editable', message: fehlertext(request, err) });
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
 		} finally {
@@ -842,7 +843,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 			const bill = await getTableBill(client, params.data.tableId);
 			return reply.send(bill);
 		} catch (err) {
-			if (err instanceof TableNotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message });
+			if (err instanceof TableNotFoundError) return reply.code(404).send({ error: 'not_found', message: fehlertext(request, err) });
 			throw err;
 		} finally {
 			client.release();
@@ -894,7 +895,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		} catch (err) {
 			await client.query('rollback');
 			discardPendingEvents(client);
-			if (err instanceof InvalidSelectionError) return reply.code(409).send({ error: 'invalid_selection', message: err.message });
+			if (err instanceof InvalidSelectionError) return reply.code(409).send({ error: 'invalid_selection', message: fehlertext(request, err) });
 			throw err;
 		} finally {
 			client.release();

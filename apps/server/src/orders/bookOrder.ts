@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import { publishAfterCommit } from '../events/bus.js';
 import { computeStationWaitData, estimateProductWaitSeconds, type StationWaitData } from '../menu/waitEstimate.js';
 import { enqueueEntryTickets } from '../printing/enqueuePrintJob.js';
+import { m, UebersetzbarerFehler } from '../i18n/meldungen.js';
 
 /** Eine vom Bediener gewählte Zutat eines zusammengestellten Getränks (Migration 0037). */
 export interface IncomingLineComponent {
@@ -41,9 +42,9 @@ export interface BookedLineResult {
 	result: 'gebucht' | 'ausverkauft';
 }
 
-export class UnknownTableError extends Error {
+export class UnknownTableError extends UebersetzbarerFehler {
 	constructor(tableId: string) {
-		super(`Tisch ${tableId} existiert nicht.`);
+		super(m('tisch.unbekannt', { tisch: tableId }));
 	}
 }
 
@@ -229,9 +230,9 @@ async function bookLine(
 	return result;
 }
 
-export class UnknownOrderError extends Error {
+export class UnknownOrderError extends UebersetzbarerFehler {
 	constructor(orderId: string) {
-		super(`Bestellung ${orderId} existiert nicht.`);
+		super(m('bestellung.unbekannt', { bestellung: orderId }));
 	}
 }
 

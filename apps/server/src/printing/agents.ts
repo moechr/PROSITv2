@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import type pg from 'pg';
+import { m, UebersetzbarerFehler } from '../i18n/meldungen.js';
 
 /**
  * Kopplung lokaler Druck-Agenten (Ebene 8, Stufe 2). Der Agent bekommt seine
@@ -58,7 +59,7 @@ export async function createPairingCode(pool: pg.Pool, eventId: string): Promise
 	return { code, expiresAt: rows[0].expires_at };
 }
 
-export class PairingError extends Error {}
+export class PairingError extends UebersetzbarerFehler {}
 
 export interface PairedAgent {
 	agentId: string;
@@ -84,7 +85,7 @@ export async function redeemPairingCode(pool: pg.Pool, code: string, agentName: 
 			for update`,
 			[code.trim().toUpperCase()]
 		);
-		if (!rows[0]) throw new PairingError('Code ist unbekannt, abgelaufen oder schon benutzt.');
+		if (!rows[0]) throw new PairingError(m('agent.kopplungUngueltig'));
 
 		const token = generateToken();
 		const { rows: agentRows } = await client.query<{ id: string }>(

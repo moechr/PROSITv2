@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from '$lib/i18n/index.svelte';
+	import { t, tischName } from '$lib/i18n/index.svelte';
 	import { fade, slide } from 'svelte/transition';
 	import type { PrintScope, StationLine } from '$lib/orderstate/api';
 	import { formatWaitTime, shortLineId, waitMinutes, waitVariant, type ServerLine } from '$lib/orderstate/orderStatus';
@@ -491,7 +491,7 @@
 					<div class="table-side">
 						<!-- Kein eigenes ⚡ mehr neben dem Tischnamen: der Streifen oben
 						     sagt dasselbe deutlicher, zweimal wäre nur Rauschen. -->
-						<span class="table-name">{group.tableLabel}</span>
+						<span class="table-name">{tischName(group.tableLabel)}</span>
 						<!--
 							Beschriftung "alle" wie in der gruppierten Liste (hands-on
 							gewünscht, 2026-08-15). Der Bezug steckt in der Zeile, nicht im
@@ -506,7 +506,7 @@
 						-->
 						<button
 							class="print-all"
-							aria-label={t('ausgabe.alleBonsTisch', { tisch: group.tableLabel })}
+							aria-label={t('ausgabe.alleBonsTisch', { tisch: tischName(group.tableLabel) })}
 							class:is-pending={pending.has(`table:${group.tableId}`)}
 							class:is-slow={pending.isSlow(`table:${group.tableId}`)}
 							disabled={!hasPrintable || pending.has(`table:${group.tableId}`)}

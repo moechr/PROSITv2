@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { session } from '../session.svelte';
 import { de } from './de';
 import { en } from './en';
-import { betrag, browserSprache, eingabeBetrag, gebietsschema, i18n, t, uhrzeit, wirksameSprache } from './index.svelte';
+import { betrag, browserSprache, eingabeBetrag, gebietsschema, i18n, t, tischName, uhrzeit, wirksameSprache } from './index.svelte';
 import { formatWaitTime, statusLabel } from '../orderstate/orderStatus';
 
 afterEach(() => {
@@ -96,5 +96,15 @@ describe('Texte aus Modulkonstanten', () => {
 		i18n.geraetWahl = 'en';
 		expect(statusLabel.offen).toBe('waiting to be prepared');
 		expect(formatWaitTime(42)).toBe('42 min');
+	});
+});
+
+describe('tischName', () => {
+	it('übersetzt nur den festen Teil, der Alias bleibt, wie er eingetragen wurde', () => {
+		expect(tischName('Tisch 5', 'de')).toBe('Tisch 5');
+		expect(tischName('Tisch 5', 'en')).toBe('Table 5');
+		expect(tischName('Tisch 12 · Stammtisch', 'en')).toBe('Table 12 · Stammtisch');
+		expect(tischName('Festzelt - Tisch 3', 'en')).toBe('Festzelt - Table 3');
+		expect(tischName('DV-9001', 'en')).toBe('DV-9001');
 	});
 });

@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { getPool } from '../db.js';
 import { verifyToken } from './token.js';
+import { meldung } from '../i18n/meldungen.js';
 
 /**
  * Echte Anmeldung, **standardmäßig gesperrt** (Ebene 11, hands-on gewünscht
@@ -295,7 +296,7 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply):
 	const header = request.headers.authorization;
 	const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : null;
 	if (!token) {
-		reply.code(401).send({ error: 'auth_required', message: 'Anmeldung erforderlich.' });
+		reply.code(401).send({ error: 'auth_required', message: meldung(request, 'auth.erforderlich') });
 		return;
 	}
 
@@ -303,7 +304,7 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply):
 	if (!payload) {
 		reply
 			.code(401)
-			.send({ error: 'auth_invalid', message: 'Anmeldung abgelaufen oder ungültig -- bitte erneut anmelden.' });
+			.send({ error: 'auth_invalid', message: meldung(request, 'auth.ungueltig') });
 		return;
 	}
 
@@ -316,7 +317,7 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply):
 	if (!staff || staff.token_version !== payload.tokenVersion) {
 		reply
 			.code(401)
-			.send({ error: 'auth_revoked', message: 'Anmeldung wurde zurückgezogen -- bitte erneut anmelden.' });
+			.send({ error: 'auth_revoked', message: meldung(request, 'auth.zurueckgezogen') });
 		return;
 	}
 
@@ -399,7 +400,7 @@ export function registerAuthHook(app: FastifyInstance, options: { publicDemo: bo
 		if (publicDemo && istGesperrtImOeffentlichenDemo(request.method, pfad)) {
 			reply.code(403).send({
 				error: 'not_available_in_public_demo',
-				message: 'Diese Funktion ist in der öffentlichen Vorführung nicht verfügbar.'
+				message: meldung(request, 'auth.oeffentlicheDemo')
 			});
 			return;
 		}
@@ -427,7 +428,7 @@ export function registerAuthHook(app: FastifyInstance, options: { publicDemo: bo
 		if (auth && auth.allowedViews.length > 0 && brauchtVerwaltung(pfad) && !auth.allowedViews.includes('verwaltung')) {
 			reply.code(403).send({
 				error: 'forbidden',
-				message: 'Dafür fehlt dir die Freigabe für die Verwaltung.'
+				message: meldung(request, 'auth.keineVerwaltung')
 			});
 		}
 	});

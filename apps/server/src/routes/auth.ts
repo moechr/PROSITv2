@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { verifyPin } from '../auth/pin.js';
 import { issueToken } from '../auth/token.js';
 import { getPool } from '../db.js';
+import { meldung } from '../i18n/meldungen.js';
 
 /**
  * Echte Anmeldung (Ebene 11, hands-on gewünscht 2026-08-27 -- Herleitung
@@ -55,12 +56,12 @@ export function registerAuthRoutes(app: FastifyInstance) {
 				[body.data.staffId]
 			);
 			const staff = rows[0];
-			if (!staff) return reply.code(404).send({ error: 'not_found', message: 'Diese Person ist nicht (mehr) angelegt.' });
+			if (!staff) return reply.code(404).send({ error: 'not_found', message: meldung(request, 'auth.personUnbekannt') });
 
 			if (staff.pin_hash) {
-				if (!body.data.pin) return reply.code(401).send({ error: 'pin_required', message: 'Für diese Person ist ein PIN hinterlegt.' });
+				if (!body.data.pin) return reply.code(401).send({ error: 'pin_required', message: meldung(request, 'auth.pinNoetig') });
 				const ok = await verifyPin(body.data.pin, staff.pin_hash);
-				if (!ok) return reply.code(403).send({ error: 'invalid_pin', message: 'PIN stimmt nicht.' });
+				if (!ok) return reply.code(403).send({ error: 'invalid_pin', message: meldung(request, 'auth.pinFalsch') });
 			}
 
 			const token = issueToken({

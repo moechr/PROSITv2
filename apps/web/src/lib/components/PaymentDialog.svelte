@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { betrag, eingabeBetrag, t, uhrzeit } from '$lib/i18n/index.svelte';
+	import { betrag, eingabeBetrag, t, tischName, uhrzeit } from '$lib/i18n/index.svelte';
 	import BanknoteSuggestions from '$lib/components/BanknoteSuggestions.svelte';
 	import ConnectionNotch from '$lib/components/ConnectionNotch.svelte';
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
@@ -417,7 +417,7 @@
 		<div class="header-title">
 			<h2>{t('bezahlen.titel')}</h2>
 			{#if tableInfo}
-				<p class="table-label">{tableInfo.roomLabel} · {tableInfo.table.displayName}</p>
+				<p class="table-label">{tableInfo.roomLabel} · {tischName(tableInfo.table.displayName)}</p>
 			{/if}
 		</div>
 		<div class="header-actions">

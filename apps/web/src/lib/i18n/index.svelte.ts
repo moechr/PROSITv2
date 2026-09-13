@@ -145,3 +145,14 @@ export function eingabeBetrag(euro: number | string, sprache: Sprache = i18n.spr
 	if (sprache === 'en') return text.startsWith('-') ? `-€${text.slice(1)}` : `€${text}`;
 	return `${text.replace('.', ',')} €`;
 }
+
+/**
+ * Tischnamen kommen fertig aus der Datenbank ("Tisch 5", "Tisch 5 · Stammtisch",
+ * erzeugte Spalte `tables.display_name`) und stecken auch in gespeicherten
+ * Bestellungen ("Festzelt - Tisch 5"). Übersetzt wird deshalb erst beim
+ * Anzeigen, und nur der feste Teil: ein selbst vergebener Alias bleibt, wie
+ * er eingetragen wurde -- genau wie Produkt- und Raumnamen.
+ */
+export function tischName(text: string, sprache: Sprache = i18n.sprache): string {
+	return sprache === 'en' ? text.replace(/\bTisch (\d+)/g, 'Table $1') : text;
+}

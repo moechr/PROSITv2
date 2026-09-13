@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { betrag, t } from '$lib/i18n/index.svelte';
+	import { betrag, t, tischName } from '$lib/i18n/index.svelte';
 	import { goto } from '$app/navigation';
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
@@ -337,7 +337,7 @@
 			<button
 				class="table-row"
 				aria-label={[
-					table.displayName,
+					tischName(table.displayName),
 					activeCount > 0 ? t('tische.inArbeit', { anzahl: activeCount }) : null,
 					openTotal > 0 ? t('tische.betragOffen') : null
 				]
@@ -345,7 +345,7 @@
 					.join(', ')}
 				onclick={() => goto(`/tables/${table.id}`)}
 			>
-				<span class="label">{table.displayName}</span>
+				<span class="label">{tischName(table.displayName)}</span>
 				<span class="in-arbeit" class:invisible={activeCount === 0}>
 					{t('tische.inArbeit', { anzahl: activeCount })}
 				</span>

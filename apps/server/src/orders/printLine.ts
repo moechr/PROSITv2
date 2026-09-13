@@ -3,13 +3,14 @@ import { publishAfterCommit } from '../events/bus.js';
 import { updateAvgPrepTime } from '../menu/avgPrepTime.js';
 import { enqueuePrintJob } from '../printing/enqueuePrintJob.js';
 import { LineNotFoundError } from './cancelLine.js';
+import { m, UebersetzbarerFehler } from '../i18n/meldungen.js';
 
-export class NotPrintableError extends Error {
+export class NotPrintableError extends UebersetzbarerFehler {
 	/** Welche Zeile das Problem hat -- v. a. für printLines() (Batch) wichtig: nur so lässt sich die eine Position, die den ganzen Batch scheitern lässt, in der UI konkret benennen statt nur "irgendwas ging schief". */
 	readonly lineId: string;
 
 	constructor(lineId: string) {
-		super('Position ist bereits abgeschlossen oder storniert.');
+		super(m('position.schonAbgeschlossen'));
 		this.lineId = lineId;
 	}
 }

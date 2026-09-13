@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { betrag, t } from '$lib/i18n/index.svelte';
+	import { betrag, t, tischName } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
@@ -686,7 +686,7 @@
 	     reicht für beides. -->
 	<h1 class="table-line">
 		<span class="room">{table.roomLabel}</span>
-		<span class="table-name">{table.displayName}</span>
+		<span class="table-name">{tischName(table.displayName)}</span>
 		<!-- Offener Betrag, seit 2026-09-07 hier statt als Blase am Bezahlen-
 		     Knopf (siehe dessen Kommentar oben). Diese Zeile war rechts zu gut
 		     der Hälfte leer, während oben die Blasen kollidierten -- hands-on

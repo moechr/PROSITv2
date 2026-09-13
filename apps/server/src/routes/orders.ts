@@ -4,6 +4,7 @@ import { getPool } from '../db.js';
 import { commitAndPublish, discardPendingEvents } from '../events/bus.js';
 import { logAction } from '../logging/actionLog.js';
 import { appendOrderLines, bookOrder, UnknownOrderError, UnknownTableError } from '../orders/bookOrder.js';
+import { fehlertext } from '../i18n/meldungen.js';
 
 const orderLineSchema = z.object({
 	id: z.string().uuid(),
@@ -88,7 +89,7 @@ export function registerOrderRoutes(app: FastifyInstance) {
 			await client.query('rollback');
 			discardPendingEvents(client);
 			if (err instanceof UnknownTableError) {
-				return reply.code(404).send({ error: 'unknown_table', message: err.message });
+				return reply.code(404).send({ error: 'unknown_table', message: fehlertext(request, err) });
 			}
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
@@ -129,7 +130,7 @@ export function registerOrderRoutes(app: FastifyInstance) {
 			await client.query('rollback');
 			discardPendingEvents(client);
 			if (err instanceof UnknownOrderError) {
-				return reply.code(404).send({ error: 'unknown_order', message: err.message });
+				return reply.code(404).send({ error: 'unknown_order', message: fehlertext(request, err) });
 			}
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });

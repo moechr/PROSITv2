@@ -2,19 +2,20 @@ import type { PoolClient } from 'pg';
 import { publishAfterCommit } from '../events/bus.js';
 import { resolveLeafIngredientIds } from './bookOrder.js';
 import { enqueueStornoTickets } from '../printing/enqueuePrintJob.js';
+import { m, UebersetzbarerFehler } from '../i18n/meldungen.js';
 
-export class LineNotFoundError extends Error {
+export class LineNotFoundError extends UebersetzbarerFehler {
 	readonly lineId: string;
 
 	constructor(lineId: string) {
-		super(`Position ${lineId} existiert nicht.`);
+		super(m('position.unbekannt', { position: lineId }));
 		this.lineId = lineId;
 	}
 }
 
-export class AlreadyServedError extends Error {
+export class AlreadyServedError extends UebersetzbarerFehler {
 	constructor() {
-		super('Bereits servierte Positionen können nicht mehr storniert werden.');
+		super(m('position.schonServiert'));
 	}
 }
 

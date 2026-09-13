@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from '$lib/i18n/index.svelte';
+	import { t, tischName } from '$lib/i18n/index.svelte';
 	import ErsatzSheet from './ErsatzSheet.svelte';
 	import type { Product } from '$lib/catalog.svelte';
 	import { bucheErsatz } from '$lib/ersatz';
@@ -75,7 +75,7 @@
 	<div class="backdrop" use:scrollLock onclick={acknowledge} role="presentation"></div>
 	<div class="alert" role="alertdialog" aria-labelledby="sold-out-title">
 		<h2 id="sold-out-title">{t('ausverkauft.titel')}</h2>
-		<p class="table">{current.tableLabel}</p>
+		<p class="table">{tischName(current.tableLabel)}</p>
 		<ul class="lines">
 			{#each soldOutLines as line (line.lineId)}
 				<li>

@@ -39,10 +39,10 @@ export async function fetchWithTimeout(url: string, init: RequestInit = {}, time
 		// Ein eigener Authorization-Header gewinnt trotzdem -- der Print-Agent
 		// schickt seinen eigenen Token-Typ.
 		const headers = new Headers(init.headers);
-		if (!headers.has('Authorization')) {
-			const auth = authHeaders().Authorization;
-			if (auth) headers.set('Authorization', auth);
-		}
+		const eigene = authHeaders();
+		if (!headers.has('Authorization') && eigene.Authorization) headers.set('Authorization', eigene.Authorization);
+		// Sprache der App, damit Fehlermeldungen des Servers passend kommen.
+		if (!headers.has('Accept-Language')) headers.set('Accept-Language', eigene['Accept-Language']);
 		const res = await fetch(url, { ...init, headers, signal: controller.signal });
 		// Uhrabgleich hier zentral, nicht an einzelnen Aufrufen: jede Antwort
 		// trägt den `Date`-Header, und JEDE Ansicht, die Serverzeitstempel mit

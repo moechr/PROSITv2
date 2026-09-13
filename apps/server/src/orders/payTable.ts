@@ -1,14 +1,15 @@
 import type { PoolClient } from 'pg';
 import { publishAfterCommit } from '../events/bus.js';
 import { enqueueReceiptJobs, type PosKasseReceiptMode } from '../printing/enqueuePrintJob.js';
+import { m, UebersetzbarerFehler } from '../i18n/meldungen.js';
 
-export class TableNotFoundError extends Error {
+export class TableNotFoundError extends UebersetzbarerFehler {
 	constructor(tableId: string) {
-		super(`Tisch ${tableId} existiert nicht.`);
+		super(m('tisch.unbekannt', { tisch: tableId }));
 	}
 }
 
-export class InvalidSelectionError extends Error {}
+export class InvalidSelectionError extends UebersetzbarerFehler {}
 
 export interface BillLine {
 	lineId: string;
@@ -100,7 +101,7 @@ export async function payTableLines(
 	tipAmount: number,
 	waiterName: string | null
 ): Promise<PaymentResult> {
-	if (selections.length === 0) throw new InvalidSelectionError('Keine Positionen ausgewählt.');
+	if (selections.length === 0) throw new InvalidSelectionError(m('auswahl.leer'));
 
 	let amount = 0;
 	const paidLines: { lineId: string; qty: number }[] = [];
@@ -116,11 +117,11 @@ export async function payTableLines(
 		);
 		const line = rows[0];
 		if (!line || line.table_id !== tableId) {
-			throw new InvalidSelectionError(`Position ${selection.lineId} gehört nicht zu diesem Tisch.`);
+			throw new InvalidSelectionError(m('auswahl.fremdePosition', { position: selection.lineId }));
 		}
 		const openQty = line.qty - line.paid_qty;
 		if (selection.qty <= 0 || selection.qty > openQty) {
-			throw new InvalidSelectionError(`Ungültige Menge für Position ${selection.lineId} (noch offen: ${openQty}).`);
+			throw new InvalidSelectionError(m('auswahl.ungueltigeMenge', { position: selection.lineId, offen: openQty }));
 		}
 
 		const newPaidQty = line.paid_qty + selection.qty;

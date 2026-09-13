@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { BACKUP_FORMAT, BACKUP_VERSION } from './exportEventConfig.js';
+import { m, UebersetzbarerFehler } from '../i18n/meldungen.js';
 
 /**
  * Ein Baustein aus einer Profildatei. Locker getypt (Zahl/Text statt der
@@ -196,7 +197,7 @@ export interface ImportSummary {
 }
 
 /** Für unbekannte Namensreferenzen (z. B. Produkt zeigt auf eine Kategorie, die im Import nicht existiert) -- kein Systemfehler, eine Datenfrage, deshalb eigene Klasse statt generischem `Error`. */
-export class UnknownReferenceError extends Error {}
+export class UnknownReferenceError extends UebersetzbarerFehler {}
 
 /**
  * Ersetzt den kompletten aktuellen Stand jeder abgedeckten Domäne für
@@ -312,7 +313,7 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 		let categoryId: string | null = null;
 		if (p.categoryName) {
 			categoryId = categoryIdByName.get(p.categoryName) ?? null;
-			if (!categoryId) throw new UnknownReferenceError(`Unbekannte Kategorie "${p.categoryName}" bei Produkt "${p.name}".`);
+			if (!categoryId) throw new UnknownReferenceError(m('import.unbekannteKategorie', { kategorie: p.categoryName, produkt: p.name }));
 		}
 		const {
 			rows: [row]
@@ -327,12 +328,12 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 		const productId = productIdByName.get(p.name)!;
 		if (p.stationName) {
 			const stationId = stationIdByName.get(p.stationName);
-			if (!stationId) throw new UnknownReferenceError(`Unbekannte Station "${p.stationName}" bei Produkt "${p.name}".`);
+			if (!stationId) throw new UnknownReferenceError(m('import.unbekannteStation', { station: p.stationName, produkt: p.name }));
 			await client.query('insert into product_stations (product_id, station_id) values ($1, $2)', [productId, stationId]);
 		}
 		for (const ingredientName of p.ingredientNames) {
 			const ingredientId = productIdByName.get(ingredientName);
-			if (!ingredientId) throw new UnknownReferenceError(`Unbekannte Zutat "${ingredientName}" bei Produkt "${p.name}".`);
+			if (!ingredientId) throw new UnknownReferenceError(m('import.unbekannteZutat', { zutat: ingredientName, produkt: p.name }));
 			await client.query('insert into product_ingredients (product_id, ingredient_id) values ($1, $2)', [productId, ingredientId]);
 		}
 	}

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { getPool } from '../db.js';
+import { meldung } from '../i18n/meldungen.js';
 
 /** Dieselbe "das aktuelle Event"-Konvention wie in menu.ts/admin.ts/backup.ts -- siehe dortige Begründung. */
 async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string | null> {
@@ -26,7 +27,7 @@ const TICKET_NUMBER_BASE = 9000;
  * einem Tischnamen (siehe orderStatus.ts, `t.display_name`).
  */
 export function registerDirektverkaufRoutes(app: FastifyInstance) {
-	app.post('/direktverkauf/ticket', async (_request, reply) => {
+	app.post('/direktverkauf/ticket', async (request, reply) => {
 		const pool = getPool();
 		const eventId = await currentEventId(pool);
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
@@ -36,7 +37,7 @@ export function registerDirektverkaufRoutes(app: FastifyInstance) {
 			[eventId]
 		);
 		if (!eventRows[0]?.direktverkauf_enabled) {
-			return reply.code(403).send({ error: 'direktverkauf_disabled', message: 'Direktverkauf ist in der Verwaltung nicht eingeschaltet.' });
+			return reply.code(403).send({ error: 'direktverkauf_disabled', message: meldung(request, 'direktverkauf.aus') });
 		}
 
 		const client = await pool.connect();

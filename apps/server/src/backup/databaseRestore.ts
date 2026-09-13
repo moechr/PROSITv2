@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import type { Pool, PoolClient } from 'pg';
+import { m, UebersetzbarerFehler } from '../i18n/meldungen.js';
 
 /**
  * Wiederherstellung der vollständigen Datenbank über die Verwaltung (Ebene
@@ -24,8 +25,8 @@ import type { Pool, PoolClient } from 'pg';
  * `events`-Tabelle selbst). Gedacht für ein frisches/neues System VOR dem
  * Fest, nicht für einen laufenden Betrieb.
  */
-export class OrdersExistError extends Error {}
-export class PsqlNotAvailableError extends Error {}
+export class OrdersExistError extends UebersetzbarerFehler {}
+export class PsqlNotAvailableError extends UebersetzbarerFehler {}
 export class PsqlFailedError extends Error {
 	readonly stderr: string;
 	constructor(message: string, stderr: string) {
@@ -38,9 +39,7 @@ export class PsqlFailedError extends Error {
 export async function assertDatabaseEmpty(pool: Pool | PoolClient): Promise<void> {
 	const { rows } = await pool.query<{ exists: boolean }>('select exists(select 1 from orders) as exists');
 	if (rows[0].exists) {
-		throw new OrdersExistError(
-			'Diese Datenbank enthält bereits Bestellungen -- eine Wiederherstellung würde sie unwiderruflich überschreiben. Nur für ein frisches, leeres System vorgesehen.'
-		);
+		throw new OrdersExistError(m('backup.datenbankNichtLeer'));
 	}
 }
 
@@ -67,9 +66,7 @@ export async function restoreDatabaseDump(databaseUrl: string, sql: string): Pro
 		child.once('error', (err) => {
 			if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
 				reject(
-					new PsqlNotAvailableError(
-						'psql ist auf diesem System nicht installiert bzw. nicht im PATH -- für die Wiederherstellung wird der PostgreSQL-Client (psql) benötigt.'
-					)
+					new PsqlNotAvailableError(m('backup.psqlFehlt'))
 				);
 			} else {
 				reject(new PsqlFailedError(err.message, stderr));

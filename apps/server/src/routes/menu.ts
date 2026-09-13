@@ -4,6 +4,7 @@ import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
 import { computeRemainingStock } from '../menu/availability.js';
 import { computeStationWaitData, estimateProductWaitSeconds } from '../menu/waitEstimate.js';
+import { meldung } from '../i18n/meldungen.js';
 
 /**
  * Ein deployter Server bedient genau ein laufendes Fest (Ebene 11:
@@ -388,7 +389,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		if (withHistory.length > 0) {
 			return reply.code(409).send({
 				error: 'has_history',
-				message: `Dieser Raum hat Tische mit Bestellhistorie (${withHistory.map((r) => r.display_name).join(', ')}) und kann deshalb nicht gelöscht werden.`
+				message: meldung(request, 'raum.hatHistorie', { tische: withHistory.map((r) => r.display_name).join(', ') })
 			});
 		}
 
@@ -434,7 +435,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			return reply.code(201).send({ id: row.id });
 		} catch (err) {
 			if (isUniqueViolation(err)) {
-				return reply.code(409).send({ error: 'table_number_taken', message: 'Diese Tischnummer ist schon vergeben.' });
+				return reply.code(409).send({ error: 'table_number_taken', message: meldung(request, 'tisch.nummerVergeben') });
 			}
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
@@ -457,7 +458,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			return reply.send({ id: params.data.id });
 		} catch (err) {
 			if (isUniqueViolation(err)) {
-				return reply.code(409).send({ error: 'table_number_taken', message: 'Diese Tischnummer ist schon vergeben.' });
+				return reply.code(409).send({ error: 'table_number_taken', message: meldung(request, 'tisch.nummerVergeben') });
 			}
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
@@ -525,7 +526,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		if (history.length > 0) {
 			return reply.code(409).send({
 				error: 'has_history',
-				message: 'Dieser Tisch hat schon Bestellhistorie und kann deshalb nicht gelöscht werden.'
+				message: meldung(request, 'tisch.hatHistorie')
 			});
 		}
 
@@ -916,7 +917,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		if (usedBy.length > 0) {
 			return reply.code(409).send({
 				error: 'ingredient_in_use',
-				message: `Wird noch als Zutat verwendet in: ${usedBy.map((r) => r.name).join(', ')}. Dort zuerst entfernen.`
+				message: meldung(request, 'produkt.alsZutatVerwendet', { produkte: usedBy.map((r) => r.name).join(', ') })
 			});
 		}
 
@@ -934,7 +935,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		if (ordered.length > 0) {
 			return reply.code(409).send({
 				error: 'in_use',
-				message: 'Produkt wurde bereits bestellt und kann deshalb nicht gelöscht werden -- stattdessen Bestand auf 0 setzen.'
+				message: meldung(request, 'produkt.schonBestellt')
 			});
 		}
 
@@ -947,7 +948,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			if (isForeignKeyViolation(err)) {
 				return reply.code(409).send({
 					error: 'in_use',
-					message: 'Produkt wurde bereits bestellt und kann deshalb nicht gelöscht werden -- stattdessen Bestand auf 0 setzen.'
+					message: meldung(request, 'produkt.schonBestellt')
 				});
 			}
 			request.log.error(err);

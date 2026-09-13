@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import type { Readable } from 'node:stream';
+import { m, UebersetzbarerFehler } from '../i18n/meldungen.js';
 
 /**
  * Vollständige, exakte DB-Sicherung per `pg_dump` (Ebene 11, hands-on
@@ -41,7 +42,7 @@ import type { Readable } from 'node:stream';
  * dort für die Sicherheitsabwägung, die das hier ursprünglich verhindert
  * hatte).
  */
-export class PgDumpNotAvailableError extends Error {}
+export class PgDumpNotAvailableError extends UebersetzbarerFehler {}
 export class PgDumpFailedError extends Error {}
 
 export interface DatabaseDump {
@@ -71,9 +72,7 @@ export async function spawnDatabaseDump(databaseUrl: string): Promise<DatabaseDu
 		child.once('error', (err) => {
 			if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
 				reject(
-					new PgDumpNotAvailableError(
-						'pg_dump ist auf diesem System nicht installiert bzw. nicht im PATH -- für die vollständige DB-Sicherung wird der PostgreSQL-Client (pg_dump) benötigt.'
-					)
+					new PgDumpNotAvailableError(m('backup.pgDumpFehlt'))
 				);
 			} else {
 				reject(new PgDumpFailedError(err.message));

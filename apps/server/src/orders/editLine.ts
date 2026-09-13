@@ -1,10 +1,11 @@
 import type { PoolClient } from 'pg';
 import { publishAfterCommit } from '../events/bus.js';
 import { LineNotFoundError } from './cancelLine.js';
+import { m, UebersetzbarerFehler } from '../i18n/meldungen.js';
 
-export class NotEditableError extends Error {
+export class NotEditableError extends UebersetzbarerFehler {
 	constructor() {
-		super('Position ist nicht mehr änderbar — schon an der Station oder abgeschlossen.');
+		super(m('position.nichtAenderbar'));
 	}
 }
 

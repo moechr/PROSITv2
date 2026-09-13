@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { betrag, t, uhrzeit } from '$lib/i18n/index.svelte';
+	import { betrag, t, tischName, uhrzeit } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import ServerLineEditor from '$lib/components/ServerLineEditor.svelte';
 	import Spinner from '$lib/components/Spinner.svelte';
@@ -663,7 +663,7 @@
 					<span class="time">
 						{orderTime(order)}
 						{#if showTable}
-							· {order.tableLabel}
+							· {tischName(order.tableLabel)}
 						{:else if order.waiterName}
 							· {order.waiterName}
 						{/if}

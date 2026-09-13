@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { betrag, t } from '$lib/i18n/index.svelte';
+	import { betrag, t, tischName } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
@@ -365,7 +365,7 @@
 		<ul>
 			{#each offeneRueckgaben as { line, tableLabel } (line.lineId)}
 				<li>
-					<span class="refund-line">{tableLabel} · {line.qty}× {line.name}</span>
+					<span class="refund-line">{tischName(tableLabel)} · {line.qty}× {line.name}</span>
 					<span class="refund-amount">{betrag(line.paidAmount ?? 0)}</span>
 					<button onclick={() => waiterHistory.markiereRueckerstattungErledigt(line.lineId)}>
 						{t('meine.zurueckgegeben')}
@@ -388,7 +388,7 @@
 			{#each tischeMitOffenemBetrag as tisch (tisch.tableId)}
 				<li>
 					<a class="tisch-abrechnen" href="/tables/{tisch.tableId}?pay=1">
-						<span class="tisch-name">{tisch.tableLabel}</span>
+						<span class="tisch-name">{tischName(tisch.tableLabel)}</span>
 						<span class="tisch-betrag">{betrag(tisch.betrag)}</span>
 						<span class="tisch-cta">{t('meine.abrechnen')}</span>
 					</a>
@@ -411,7 +411,7 @@
 		{#each needsAction as order (order.id)}
 			<div class="row">
 				<div class="row-main">
-					<span class="table-label">{order.tableLabel}</span>
+					<span class="table-label">{tischName(order.tableLabel)}</span>
 					<span class="wait">~{waitSeconds(order)}s</span>
 					<StatusChip variant={stateVariant[order.state]} label={t(stateLabel[order.state])} />
 				</div>
@@ -516,7 +516,7 @@
 			<select class="table-filter" bind:value={tableFilter}>
 				<option value="alle">{t('meine.alleTische')}</option>
 				{#each historyTables as [id, label] (id)}
-					<option value={id}>{label}</option>
+					<option value={id}>{tischName(label)}</option>
 				{/each}
 			</select>
 		{/if}

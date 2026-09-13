@@ -14,6 +14,7 @@ import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
 import { readCombinedActionLog } from '../logging/actionLog.js';
 import { readCombinedServerLog } from '../logging/fileLog.js';
+import { fehlertext, meldung } from '../i18n/meldungen.js';
 
 /** Obergrenze für eine hochgeladene Restore-Datei -- ein Fest-Datenbestand als reines SQL ist dafür großzügig bemessen, ohne dem Server unbegrenzten Speicherverbrauch zu erlauben. */
 const DATABASE_RESTORE_BODY_LIMIT = 500 * 1024 * 1024;
@@ -119,8 +120,7 @@ export function registerBackupRoutes(app: FastifyInstance) {
 		if (Number(count) > 0) {
 			return reply.code(409).send({
 				error: 'has_history',
-				message:
-					'Dieses Event hat bereits Bestellungen -- ein Import würde diese unwiderruflich löschen. Import ist nur für ein frisches, leeres Event vorgesehen.'
+				message: meldung(request, 'import.hatBestellungen')
 			});
 		}
 
@@ -134,7 +134,7 @@ export function registerBackupRoutes(app: FastifyInstance) {
 		} catch (err) {
 			await client.query('rollback');
 			if (err instanceof UnknownReferenceError) {
-				return reply.code(400).send({ error: 'invalid_reference', message: err.message });
+				return reply.code(400).send({ error: 'invalid_reference', message: fehlertext(request, err) });
 			}
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
@@ -152,13 +152,13 @@ export function registerBackupRoutes(app: FastifyInstance) {
 	 */
 	app.get('/database-backup', async (request, reply) => {
 		const databaseUrl = process.env.DATABASE_URL;
-		if (!databaseUrl) return reply.code(500).send({ error: 'no_database_url', message: 'DATABASE_URL ist nicht gesetzt.' });
+		if (!databaseUrl) return reply.code(500).send({ error: 'no_database_url', message: meldung(request, 'backup.keineDatenbankUrl') });
 
 		let dump;
 		try {
 			dump = await spawnDatabaseDump(databaseUrl);
 		} catch (err) {
-			const message = err instanceof Error ? err.message : 'pg_dump konnte nicht gestartet werden.';
+			const message = err instanceof Error ? fehlertext(request, err) : meldung(request, 'backup.pgDumpStart');
 			if (!(err instanceof PgDumpNotAvailableError)) request.log.error(err);
 			return reply.code(500).send({ error: 'pg_dump_unavailable', message });
 		}
@@ -189,18 +189,18 @@ export function registerBackupRoutes(app: FastifyInstance) {
 	 */
 	app.post('/database-restore', { bodyLimit: DATABASE_RESTORE_BODY_LIMIT }, async (request, reply) => {
 		const databaseUrl = process.env.DATABASE_URL;
-		if (!databaseUrl) return reply.code(500).send({ error: 'no_database_url', message: 'DATABASE_URL ist nicht gesetzt.' });
+		if (!databaseUrl) return reply.code(500).send({ error: 'no_database_url', message: meldung(request, 'backup.keineDatenbankUrl') });
 
 		const sql = request.body;
 		if (typeof sql !== 'string' || sql.trim().length === 0) {
-			return reply.code(400).send({ error: 'invalid_request', message: 'Keine SQL-Datei erhalten.' });
+			return reply.code(400).send({ error: 'invalid_request', message: meldung(request, 'backup.keineSqlDatei') });
 		}
 
 		const pool = getPool();
 		try {
 			await assertDatabaseEmpty(pool);
 		} catch (err) {
-			if (err instanceof OrdersExistError) return reply.code(409).send({ error: 'has_history', message: err.message });
+			if (err instanceof OrdersExistError) return reply.code(409).send({ error: 'has_history', message: fehlertext(request, err) });
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
 		}
@@ -208,12 +208,12 @@ export function registerBackupRoutes(app: FastifyInstance) {
 		try {
 			await restoreDatabaseDump(databaseUrl, sql);
 		} catch (err) {
-			if (err instanceof PsqlNotAvailableError) return reply.code(500).send({ error: 'psql_unavailable', message: err.message });
+			if (err instanceof PsqlNotAvailableError) return reply.code(500).send({ error: 'psql_unavailable', message: fehlertext(request, err) });
 			if (err instanceof PsqlFailedError) {
 				request.log.error(`psql restore fehlgeschlagen: ${err.stderr}`);
 				return reply
 					.code(500)
-					.send({ error: 'restore_failed', message: `Wiederherstellung fehlgeschlagen: ${err.stderr || err.message}` });
+					.send({ error: 'restore_failed', message: meldung(request, 'backup.wiederherstellungFehlgeschlagen', { grund: err.stderr || err.message }) });
 			}
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
@@ -284,8 +284,7 @@ export function registerBackupRoutes(app: FastifyInstance) {
 		if (!status.enabled) {
 			return reply.code(409).send({
 				error: 'kein_backup',
-				message:
-					'Ohne eingerichtete automatische Sicherung wird das nicht ausgeführt -- die Bestellhistorie des letzten Fests wäre unwiederbringlich weg. Zielverzeichnis setzen (BACKUP_DIR) oder vorher von Hand eine vollständige Datenbank-Sicherung herunterladen.'
+				message: meldung(request, 'backup.ohneSicherung')
 			});
 		}
 
@@ -302,7 +301,7 @@ export function registerBackupRoutes(app: FastifyInstance) {
 			// verantwortbar ist. Schlägt sie fehl, wird nicht gelöscht.
 			return reply.code(500).send({
 				error: 'sicherung_fehlgeschlagen',
-				message: `Die Sicherung vor dem Löschen ist fehlgeschlagen -- es wurde nichts gelöscht. ${nachSicherung.lastError}`
+				message: meldung(request, 'backup.sicherungVorLoeschen', { fehler: nachSicherung.lastError })
 			});
 		}
 
@@ -361,10 +360,10 @@ export function registerBackupRoutes(app: FastifyInstance) {
 		if (!status.enabled) {
 			return reply
 				.code(400)
-				.send({ error: 'backup_disabled', message: 'Automatische Sicherung ist nicht eingeschaltet (BACKUP_DIR fehlt).' });
+				.send({ error: 'backup_disabled', message: meldung(request, 'backup.nichtEingeschaltet') });
 		}
 		const databaseUrl = process.env.DATABASE_URL;
-		if (!databaseUrl) return reply.code(500).send({ error: 'no_database_url', message: 'DATABASE_URL ist nicht gesetzt.' });
+		if (!databaseUrl) return reply.code(500).send({ error: 'no_database_url', message: meldung(request, 'backup.keineDatenbankUrl') });
 
 		await runBackupOnce(databaseUrl, {
 			info: (msg) => request.log.info(msg),
