@@ -595,7 +595,7 @@
 							<input
 								type="text"
 								list="lokale-drucker-liste"
-								placeholder="os:Kueche"
+								placeholder={t('geraete.zielPlatzhalter')}
 								value={zuordnung.target}
 								oninput={(e) => (bearbeitet!.printers[i].target = e.currentTarget.value)}
 							/>

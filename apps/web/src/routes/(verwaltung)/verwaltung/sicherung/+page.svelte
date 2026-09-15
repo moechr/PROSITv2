@@ -584,7 +584,7 @@
 	<details class="restore-hint">
 		<summary>{t('sicherung.kommandozeile')}</summary>
 		<p>{t('sicherung.kommandozeileHinweis')}</p>
-		<pre>psql "$DATABASE_URL" &lt; prosit-db-backup-JJJJ-MM-TT.sql</pre>
+		<pre>psql "$DATABASE_URL" &lt; {t('sicherung.kommandozeileDatei')}</pre>
 		<p class="hint">{t('sicherung.kommandozeileWarnung')}</p>
 	</details>
 </section>

@@ -66,7 +66,7 @@
 		     supervisions ansicht soll auch mit aufgenommen werden") -- alle
 		     Stationen gleichzeitig, handlungsfähig wie eine echte Station,
 		     für Überblick oder kurzfristiges Einspringen. -->
-		<ListRow title="Alle Stationen (Supervision)" onclick={() => goto(`/station/${SUPERVISION_STATION_ID}`)} />
+		<ListRow title={t('station.alleSupervision')} onclick={() => goto(`/station/${SUPERVISION_STATION_ID}`)} />
 	{/if}
 </div>
 
