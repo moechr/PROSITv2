@@ -657,7 +657,31 @@ bestehende Zeilen.
 Der frühere globale **Verwaltungs-PIN** stand ebenfalls hier — mit Migration 0031 durch die
 personenbezogene Zugriffssteuerung ersetzt, siehe Abschnitt 3.
 
-Gerätebezogen (im Browser gespeichert): gewählte Rolle, Gerätename, Anzeigethema.
+Gerätebezogen (im Browser gespeichert): gewählte Rolle, Gerätename, Anzeigethema, die Sprachwahl der
+Anmeldeseite.
+
+### Sprache
+
+Deutsch oder Englisch, **pro Person** statt pro Fest — damit eine englischsprachige Aushilfe Englisch
+sieht, während die Küche daneben bei Deutsch bleibt. Es gilt, in dieser Reihenfolge:
+
+1. die persönliche Wahl (Menü → Einstellungen; `staff.language`, Migration 0049) — am
+   Konto gespeichert, gilt also auf jedem Gerät, auf dem sich die Person anmeldet;
+2. die Wahl an diesem Gerät (Umschalter auf der Anmeldeseite, im Browser gespeichert);
+3. die Browsersprache;
+4. Deutsch.
+
+Ein Wechsel greift sofort, ohne Neuladen. Meldungen des Servers kommen in derselben Sprache: Die App
+schickt sie als `Accept-Language` mit, ohne diesen Header antwortet der Server Deutsch.
+
+Die **Bon-Sprache** ist davon getrennt: ein Wert für das ganze Event unter Verwaltung → Bon-Layout
+(`bon_settings.language`, Migration 0050), Vorgabe Deutsch — den Bon liest die Küche, nicht die
+Aushilfe. Übersetzt werden nur die festen Teile („Tisch", „Summe", „STORNO", Datum …).
+
+Nie übersetzt wird, was jemand selbst eingetragen hat: Produkt-, Raum- und Stationsnamen, Aliase,
+Anmerkungen, Kopf- und Fußtext des Bons. Ebenfalls deutsch bleiben das Einrichtungsskript, der
+Druck-Agent, die Zentrale und rohe Fehlerdetails von Druckern und Sicherung (Begründung:
+`architecture.md`, „Zweisprachigkeit").
 
 ### Was es NICHT gibt: den Hybrid-Modus
 
@@ -981,3 +1005,23 @@ Fünf Fallstricke, die Zeit kosten, wenn man sie nicht kennt:
 
 Der Produktionsbau schreibt nach `build/`, der e2e-Bau nach `build-e2e/` — sonst schießt ein Testlauf
 den laufenden Server ab.
+
+### Neue Texte
+
+Jeder sichtbare Text der App läuft über das Wörterbuch, nie direkt ins Markup:
+
+1. Den deutschen Text in `apps/web/src/lib/i18n/de.ts` eintragen — flacher Schlüssel nach Bereich
+   (`station.…`, `sicherung.…`), ein Text mit Platzhaltern als Funktion.
+2. Denselben Schlüssel in `en.ts`. Fehlt er dort, scheitert `npm run check`. Begriffe nach dem Glossar
+   oben in der Datei.
+3. Im Markup `{t('bereich.name')}` — auch für `title`, `aria-label` und `placeholder`. Beträge über
+   `betrag()`/`eingabeBetrag()`, Uhrzeiten über `uhrzeit()`, Tischnamen aus der Datenbank über
+   `tischName()`.
+
+Meldungen des Servers, die die App anzeigt, gehören nach `apps/server/src/i18n/meldungen.ts` (dasselbe
+Prinzip, `meldung(request, …)` bzw. `UebersetzbarerFehler`), feste Bon-Texte nach
+`apps/server/src/printing/bonTexte.ts`.
+
+Unit- und e2e-Tests laufen als **deutsches Gerät** (`src/test-setup.ts`, `locale` in
+`playwright.config.ts`) und suchen deshalb deutsche Texte — jsdom und Playwright melden sich von Haus
+aus als `en-US`. Englisch prüft `e2e/zweisprachigkeit.spec.ts`.

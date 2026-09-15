@@ -24,6 +24,7 @@
 - [Ausfallszenarien](#ausfallszenarien--testliste)
 - [Tech-Stack](#tech-stack)
 - [Anmeldung](#anmeldung)
+- [Zweisprachigkeit](#zweisprachigkeit)
 - [Bewusst weggelassen](#bewusst-weggelassen)
 
 ---
@@ -778,6 +779,42 @@ Gebaut 2026-08-31 (hands-on: „möchte nun eine demo für die öffentlichkeit d
 **Zweites Deployment-Ziel: eine echte Cloud-VM statt der Synology-NAS.** Hands-on gewünscht 2026-08-31, direkt im Anschluss: „lass uns das nun in die oracle cloud bringen" — `infra/docker-compose.cloud.yml` + `infra/Caddyfile.cloud`, als eigene, für sich lauffähige Dateien nach demselben Muster wie `ha.yml`/`werkbank.yml`/`demo.yml` (dieses Projekt schichtet Deployment-Varianten nicht über Compose-Override-Dateien, jede Zieldatei bleibt die ganze Wahrheit für ihr Ziel). Server/Web/Postgres-Dienste sind praktisch identisch zur NAS-Variante — der einzige echte Unterschied ist TLS: Eine Cloud-VM hat eine echte öffentliche IP und eine echte öffentliche DNS-Auflösung, Caddy holt sich sein Zertifikat deshalb vollautomatisch per Let's-Encrypt-ACME (HTTP-01) statt über eine gemountete Zertifikatsdatei aus DSMs Verwaltung. `PUBLIC_DEMO` steht in dieser Datei standardmäßig auf `true` (nicht leer wie in `docker-compose.demo.yml`) — der ganze Zweck einer Cloud-VM ist die öffentliche Erreichbarkeit, ein vergessener Eintrag in der `.env`-Datei soll die harte Sperre nicht stillschweigend auslassen.
 
 Ampere-A1-Shape empfohlen (Oracle Cloud „Always Free", arm64, bis zu 4 OCPU/24 GB im Gratis-Kontingent) statt der x86-Micro-Shape (nur je 1/8 OCPU/1 GB) — geprüft: Alle drei Basis-Images (`node:20-alpine`, `postgres:17-alpine`, `caddy:2-alpine`) sind offizielle Multi-Arch-Images, arm64 läuft ohne jede Anpassung an den bestehenden Dockerfiles.
+
+## Zweisprachigkeit
+
+Gebaut 2026-09-12/13 (hands-on: „lass uns die anwendung nun zweisprachig machen - auch englisch soll möglich sein"). Vorab abgestimmt: Wahl pro Person, eine eigene Bon-Sprache fürs Fest, Artikelnamen bleiben, wie sie eingegeben wurden.
+
+**Wahl pro Person, nicht pro Fest.** Am selben Fest bedienen vielleicht englischsprachige Aushilfen, während die Küche daneben Deutsch liest — eine Event-Einstellung hätte eine der beiden Gruppen verloren. Welche Sprache gilt, in dieser Reihenfolge (`apps/web/src/lib/i18n/index.svelte.ts`, `wirksameSprache()`):
+
+1. die persönliche Wahl der angemeldeten Person (`staff.language`, Migration 0049) — am Konto gespeichert, gilt also auf jedem Gerät, auf dem sie sich anmeldet;
+2. die Wahl an diesem Gerät (Umschalter auf der Anmeldeseite, `localStorage`) — vor der Anmeldung gibt es noch keine Person;
+3. die Browsersprache;
+4. Deutsch.
+
+`staff.language` ist bewusst nullable statt mit festem Standard wie `keyboard_layout`: Ein Standard nagelte jede Person, die nie gewählt hat, per Datenbank auf eine Sprache fest — auch auf einem Handy, das sie selbst längst auf die andere eingestellt hat.
+
+**Eigenes Wörterbuch statt eines Pakets.** `de.ts` ist die Quelle, `en.ts` ist über den Typ `Texte` daran gebunden: Ein fehlender oder überzähliger Schlüssel bricht den Build, statt am Festtag als deutsche Insel in einer englischen Oberfläche aufzufallen. Texte mit Platzhaltern sind Funktionen, ihre Parameter damit ebenfalls typgeprüft. Mehr leistet ein Paket an der Stelle, auf die es ankommt, auch nicht — und die App braucht offline keine zusätzliche Laufzeit-Abhängigkeit. Ein Glossar oben in `en.ts` hält die Begriffe einheitlich (Bon → *ticket*, Storno → *void*, Ausgabestelle → *station*): Sonst sucht eine Aushilfe den „Ticket"-Knopf, der auf der nächsten Seite „Receipt" heißt.
+
+**Übersetzt wird beim Anzeigen, nicht beim Speichern.** Statusnamen, Versandzustände und Optionslisten tragen Schlüssel, erst das Markup ruft `t()` auf — eine einmal gebaute Liste mit fertigem Text hätte nach einem Sprachwechsel weiter die alte Sprache gezeigt. Dasselbe bei Tischnamen: Sie kommen fertig aus der Datenbank (`tables.display_name`, „Tisch 5 · Stammtisch") und stecken auch in gespeicherten Bestellungen; `tischName()` übersetzt nur den festen Teil, der Alias bleibt, wie er eingetragen wurde — genau wie Produkt- und Raumnamen.
+
+**Formate:** Englisch als `en-GB` — 24-Stunden-Uhr und Tag vor Monat; `en-US` wäre auf einem deutschen Fest eine zusätzliche Fehlerquelle. Beträge auf Deutsch unverändert „4.00 €" (rund ums Bargeld-Eintippen weiter mit Komma), auf Englisch „€4.00". Die Bildschirmtastatur hat auf Englisch QWERTY ohne Umlaute.
+
+**Servermeldungen folgen der App.** Die App schickt ihre Sprache als `Accept-Language` mit (`fetchWithTimeout.ts`), der Server antwortet danach (`apps/server/src/i18n/meldungen.ts`, ebenso typgebunden). Ohne Header bleibt es Deutsch — das Einrichtungsskript und ältere App-Stände im Zwischenspeicher merken nichts. Fehlerklassen der Fachlogik tragen ihre Meldung als Schlüssel (`UebersetzbarerFehler`); ihre `message` bleibt deutsch, für Logs und bestehende Tests.
+
+**Die Bon-Sprache ist eine eigene Einstellung** (`bon_settings.language`, Migration 0050, Verwaltung → Bon-Layout): ein Wert fürs ganze Event, unabhängig von der Sprache der App — die Küche liest den Bon, nicht die Aushilfe, die ihn ausgelöst hat. Übersetzt werden die festen Teile (`printing/bonTexte.ts`: Tisch, Anmerkung, Summe, Abholung, STORNO, Datum, Standardtexte der Direktverkauf-Layouts, Testdruck); Produktnamen und selbst eingetragene Texte bleiben. Deutsch ist Vorgabe und ergibt exakt den bisherigen Zettel. Die Bon-Sprache wandert mit dem Event-Profil; ein älteres Profil ohne das Feld bleibt Deutsch.
+
+**Zwei Fallen, die erst durch die Browsersprache entstanden:**
+
+- **Der Kiosk-Chromium meldete sich als `en-US`**, obwohl beide Festserver auf `de_DE.UTF-8` stehen — der Kiosk-Dienst lief ohne jede Spracheinstellung in seiner Umgebung. Solange die App nur Deutsch konnte, fiel das nicht auf; danach hätte jedes Stationsdisplay die Anmeldung auf Englisch gezeigt. Das Einrichtungsskript liest jetzt `/etc/default/locale` und gibt die Sprache dem Kiosk-Dienst als `LANG` und Chromium als `--lang` mit; `C.UTF-8`, Unbekanntes oder eine fehlende Datei ergeben Deutsch.
+- **Die Testumgebungen melden sich ebenfalls als `en-US`** (jsdom, Playwright). Beide stellen ausdrücklich ein deutsches Gerät dar (`apps/web/src/test-setup.ts`, `playwright.config.ts`) — sonst hätten die bestehenden Tests deutsche Texte in einer englischen Oberfläche gesucht. Englisch prüft eine eigene Spec (`e2e/zweisprachigkeit.spec.ts`).
+
+**Nicht übersetzt, und warum:**
+
+- **Was jemand selbst einträgt:** Produkt-, Raum- und Stationsnamen, Tisch-Aliase, Anmerkungen, Kopf- und Fußtext des Bons.
+- **Das Einrichtungsskript und die Antworten der Provisionierung** (`routes/provisioning.ts`): gelesen im Terminal von der Person, die das Fest aufbaut, ohne App und ohne `Accept-Language`.
+- **Der Druck-Agent und die Zentrale:** eigene Oberflächen am Druckerrechner bzw. auf dem Einrichtungs-Notebook, ohne Anmeldung — es gibt dort keine Person, deren Sprache gelten könnte.
+- **Technische Fehlerdetails, die roh durchgereicht werden:** der letzte Druckerfehler (vom Spooler, vom Agent oder direkt vom Betriebssystem) und der letzte Sicherungsfehler. Der Rahmen („Drucker … meldet ein Problem.", „Letzter Fehler: …") ist übersetzt, das Detail selbst ist Diagnose wie ein Logeintrag — die Meldungen des Betriebssystems ließen sich ohnehin nicht übersetzen.
+- Logs, die Handbücher und die Beschreibung im PWA-Manifest.
 
 ## Ausfallszenarien — Testliste
 

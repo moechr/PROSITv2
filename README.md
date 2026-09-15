@@ -23,6 +23,7 @@ Kein Kassenmodul, keine TSE-Anbindung, kein NFC-Login. Der Fokus liegt ausschlie
 - **Drucken** — Warteschlange in der Datenbank, Server-Spooler für Netzwerkdrucker, Print-Agent für USB, Verfallsgrenze, Nachdruck, Storno-Bon, sichtbarer Druckerzustand.
 - **Bon-Baukasten** — Layout aus Bausteinen mit allen gängigen ESC/POS-Auszeichnungen samt QR- und Strichcode, mit Vorschau aus demselben Renderer wie der echte Druck.
 - **Verwaltung** — Speisekarte, Zuordnung, Räume/Tische, Stationen, Personal, Event-Schalter, PIN, Auswertung, Geräteübersicht, Sicherung.
+- **Zweisprachig** — Deutsch und Englisch, wählbar pro Person; die Sprache der gedruckten Bons gilt fürs ganze Event.
 
 Testabdeckung: 188 Server-Tests, 185 Web-Unit-Tests, 78 e2e gegen den Dev-Stack, 13 e2e gegen den Produktionsbau (PWA/Offline).
 
