@@ -5,6 +5,7 @@
 	import CategoryTabs from '$lib/components/CategoryTabs.svelte';
 	import Loading from '$lib/components/Loading.svelte';
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
+	import RundgangAngebot from '$lib/components/RundgangAngebot.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { fetchTableOverview, POLL_INTERVAL_MS, type TableOverview } from '$lib/orderstate/api';
 	import { outbox } from '$lib/outbox/outbox.svelte';
@@ -287,8 +288,15 @@
 </div>
 
 <div class="scroll-region scroll-shadows">
+<!-- Einmaliges Angebot "Zeig mir, wie eine Bestellung läuft" -- siehe
+     RundgangAngebot.svelte. Im scrollenden Bereich, damit es keinen festen
+     Platz im ohnehin knappen Kopf belegt. -->
+<RundgangAngebot />
 {#if quickJumpOpen}
-	<div class="quick-jump">
+	<!-- `data-rundgang`: Ziel des Rundgang-Schritts "Tisch wählen" (Migration
+	     0051) in dieser Hälfte des Umschalters -- in der anderen trägt es die
+	     erste Tischzeile, siehe unten. -->
+	<div class="quick-jump" data-rundgang="tischliste">
 		<NumericKeypad label={t('tische.tischnummer')} maxLength={3} onConfirm={jumpToTable} />
 		{#if quickJumpError}
 			<p class="error">{quickJumpError}</p>
@@ -316,7 +324,7 @@
 		     Schalter klebte der Ladehinweis als einziges Element am Rand. -->
 		<Loading inset />
 	{:else if activeRoom}
-		{#each activeRoom.tables as table (table.id)}
+		{#each activeRoom.tables as table, i (table.id)}
 			{@const openTotal = overview[table.id]?.openTotal ?? 0}
 			{@const activeCount = overview[table.id]?.activeCount ?? 0}
 			<!-- Die GANZE Zeile ist der Knopf (am Handy gemeldet, 2026-08-13: "die
@@ -334,8 +342,16 @@
 			     nach "Tisch 2" traf damit zwei Zeilen (in der Testsuite prompt
 			     aufgeschlagen, 2026-08-13). Die Kommas trennen die Angaben auch
 			     beim Vorlesen sauber. -->
+			<!-- `data-rundgang` nur an der ERSTEN Zeile (Migration 0051): Der
+			     Rundgang zeigt damit, wie eine Tischzeile aussieht und was
+			     rechts darin steht, statt die ganze Liste auszuleuchten. Ein
+			     Scheinwerfer über den halben Bildschirm erklärt nichts -- und
+			     die Sprechblase läge dann zwangsläufig auf genau den Zeilen,
+			     die anzutippen sie auffordert (beim ersten Durchlauf im
+			     Browser prompt passiert). Angetippt werden darf trotzdem jede. -->
 			<button
 				class="table-row"
+				data-rundgang={i === 0 ? 'tischliste' : undefined}
 				aria-label={[
 					tischName(table.displayName),
 					activeCount > 0 ? t('tische.inArbeit', { anzahl: activeCount }) : null,

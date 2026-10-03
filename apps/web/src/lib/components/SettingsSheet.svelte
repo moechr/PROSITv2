@@ -7,6 +7,8 @@
 	import { scrollLock } from '$lib/scrollLock';
 	import { session } from '$lib/session.svelte';
 	import { broadcast } from '$lib/broadcast.svelte';
+	import { rundgang } from '$lib/rundgang/rundgang.svelte';
+	import { seiteVonPfad } from '$lib/rundgang/schritte';
 	import StockSheet from '$lib/components/StockSheet.svelte';
 	import BroadcastSheet from './BroadcastSheet.svelte';
 	import PreferencesSheet from './PreferencesSheet.svelte';
@@ -85,6 +87,28 @@
 			{ href: '/verwaltung', label: t('ansicht.verwaltung'), ansicht: 'verwaltung' as const }
 		].filter((v) => session.darf(v.ansicht))
 	);
+
+	/**
+	 * Der geführte Rundgang (Migration 0051, hands-on gewünscht 2026-10-02) --
+	 * der dauerhafte Einstieg. Das Angebot über der Tischliste
+	 * (RundgangAngebot.svelte) ist einmalig und danach weg; hier bleibt er
+	 * erreichbar, auch für die dritte Runde am zweiten Festtag.
+	 *
+	 * Nur für Personen mit freigegebener Bedienung-Ansicht: Alle Schritte
+	 * stehen dort, und ein Eintrag, der an einem Ausgabe-Display in eine
+	 * Ansicht führt, die man gar nicht öffnen darf, wäre eine Sackgasse
+	 * (gleiche Überlegung wie beim Ansichts-Umschalter oben).
+	 */
+	let rundgangMoeglich = $derived(catalog.eventSettings.rundgangEnabled && session.darf('bedienung'));
+
+	function rundgangStarten() {
+		rundgang.starten();
+		onClose();
+		// Der erste Schritt steht auf der Tischliste -- wer gerade in der
+		// Verwaltung oder an einer Ausgabestelle steht, wird dorthin gebracht,
+		// statt eine Sprechblase ohne zugehörige Ansicht zu sehen.
+		if (seiteVonPfad($page.url.pathname) !== 'tische') goto('/tables');
+	}
 
 	function isActiveView(href: string) {
 		return $page.url.pathname.startsWith(href);
@@ -236,6 +260,23 @@
 			</span>
 			<span class="menu-row-label">{t('restmengen.titel')}</span>
 		</button>
+
+		{#if rundgangMoeglich}
+			<!-- Geführter Rundgang: eine Zeile wie die anderen, aber bewusst
+			     NICHT in den persönlichen Einstellungen versteckt -- es ist
+			     keine Einstellung, sondern etwas, das man tut. Kompass-Icon:
+			     "hier entlang", nicht "Hilfe" (ein Fragezeichen hätte nach
+			     Nachschlagewerk ausgesehen, nicht nach Mitmachen). -->
+			<button class="menu-row" onclick={rundgangStarten}>
+				<span class="menu-row-icon">
+					<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<circle cx="12" cy="12" r="9" />
+						<path d="m15.5 8.5-2 5-5 2 2-5z" />
+					</svg>
+				</span>
+				<span class="menu-row-label">{t('rundgang.titel')}</span>
+			</button>
+		{/if}
 
 		<!-- Schriftgröße, Darstellung, Bestätigung vor dem Kassieren,
 		     Tischauswahl-Voreinstellung, Stand dieser App -- siehe

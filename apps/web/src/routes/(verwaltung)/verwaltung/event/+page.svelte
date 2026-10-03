@@ -40,6 +40,7 @@
 	let showPrepTimeOnMenu = $state(false);
 	let priceOverrideEnabled = $state(false);
 	let productPickerMode = $state<'kacheln' | 'suche'>('kacheln');
+	let rundgangEnabled = $state(true);
 
 	/**
 	 * Alle Werte des Formulars in einer Zeichenkette -- Vergleichsgrundlage für
@@ -63,7 +64,8 @@
 			tableEntryMode,
 			showPrepTimeOnMenu,
 			priceOverrideEnabled,
-			productPickerMode
+			productPickerMode,
+			rundgangEnabled
 		])
 	);
 	let gespeicherterStand = $state('');
@@ -86,6 +88,7 @@
 			showPrepTimeOnMenu = event.showPrepTimeOnMenu;
 			priceOverrideEnabled = event.priceOverrideEnabled;
 			productPickerMode = event.productPickerMode;
+			rundgangEnabled = event.rundgangEnabled;
 			gespeicherterStand = aktuellerStand;
 			error = null;
 		} catch (err) {
@@ -124,7 +127,8 @@
 			tableEntryMode,
 			showPrepTimeOnMenu,
 			priceOverrideEnabled,
-			productPickerMode
+			productPickerMode,
+			rundgangEnabled
 		};
 		try {
 			await saveEvent(patch);
@@ -305,6 +309,25 @@
 					</label>
 					<p class="field-hint">
 						{t('event.preisAnpassenHinweis')}
+					</p>
+				</div>
+
+				<div class="toggle">
+					<!-- Einziger Schalter hier, der nichts am Betrieb ändert, sondern
+					     am Lernen (Migration 0051, hands-on gewünscht 2026-10-02):
+					     Der Rundgang läuft über die ECHTE Oberfläche und löst ECHTE
+					     Bestellungen aus. Deshalb gehört er abschaltbar hierher und
+					     nicht fest eingebaut -- und deshalb steht im Hinweis, was er
+					     im laufenden Betrieb anrichtet. -->
+					<label class="checkbox-field">
+						<input type="checkbox" bind:checked={rundgangEnabled} />
+						{t('event.rundgang')}
+					</label>
+					<p class="field-hint">
+						{t('event.rundgangHinweis')}
+					</p>
+					<p class="field-hint">
+						{t('event.rundgangEcht')}
 					</p>
 				</div>
 

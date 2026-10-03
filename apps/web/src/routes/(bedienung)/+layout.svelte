@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import RundgangOverlay from '$lib/components/RundgangOverlay.svelte';
 	import SoldOutAlert from '$lib/components/SoldOutAlert.svelte';
 	import { outbox } from '$lib/outbox/outbox.svelte';
+	import { rundgang } from '$lib/rundgang/rundgang.svelte';
 	import { waiterHistory } from '$lib/waiterHistory.svelte';
 	import { initWakeLock } from '$lib/wakeLock';
 
@@ -13,6 +15,10 @@
 	onMount(() => {
 		outbox.init();
 		waiterHistory.init();
+		// Ein laufender Rundgang überlebt das Neuladen der Seite (sessionStorage,
+		// siehe rundgang.svelte.ts) -- hier wird er wieder aufgenommen. Hier und
+		// nicht im Wurzel-Layout: Alle seine Schritte stehen in der Bedienung.
+		rundgang.init();
 
 		/**
 		 * Markiert, dass GERADE die Bedienung offen ist -- nur dann darf das
@@ -43,6 +49,12 @@
 </div>
 
 <SoldOutAlert />
+
+<!-- Der geführte Rundgang (Migration 0051). Liegt über ALLEN drei
+     Bedienungs-Seiten, weil er über sie hinwegführt -- deshalb hier im
+     Layout und nicht in einer der Seiten. Zeigt nichts an, solange keiner
+     läuft. -->
+<RundgangOverlay />
 
 <style>
 	.shell {

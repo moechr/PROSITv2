@@ -185,6 +185,16 @@ export interface EventSettings {
 	 */
 	productPickerMode: 'kacheln' | 'suche';
 	/**
+	 * Geführter Rundgang in der Bedienung (Migration 0051, hands-on gewünscht
+	 * 2026-10-02: "für die bedienungen möchte ich die option einer geführten
+	 * rundtour zeigen, wie eine bestellung abläuft ... ob die rundtour zur
+	 * verfügung stehen soll soll in der konfig eingestellt werden"). Steuert
+	 * BEIDE Einstiege: den Menüeintrag und das einmalige Angebot über der
+	 * Tischliste (siehe lib/rundgang/). Default an -- wer das System noch
+	 * nicht kennt, kann einen Lernweg nicht selbst einschalten.
+	 */
+	rundgangEnabled: boolean;
+	/**
 	 * Reine Server-Umgebungsvariable (`PUBLIC_DEMO`, Ebene 12, öffentliche
 	 * Vorführung, siehe auth/requireAuth.ts), kein DB-Feld. Der eigentliche
 	 * Schutz sitzt serverseitig -- hier nur, damit die Verwaltung die
@@ -209,6 +219,7 @@ const DEFAULT_EVENT_SETTINGS: EventSettings = {
 	showPrepTimeOnMenu: false,
 	priceOverrideEnabled: false,
 	productPickerMode: 'kacheln',
+	rundgangEnabled: true,
 	publicDemoEnabled: false
 };
 
@@ -312,6 +323,7 @@ class Catalog {
 				showPrepTimeOnMenu: event.showPrepTimeOnMenu,
 				priceOverrideEnabled: event.priceOverrideEnabled,
 				productPickerMode: event.productPickerMode,
+				rundgangEnabled: event.rundgangEnabled,
 				publicDemoEnabled: event.publicDemoEnabled
 			};
 			this.error = null;
@@ -373,6 +385,7 @@ class Catalog {
 				showPrepTimeOnMenu: event.showPrepTimeOnMenu,
 				priceOverrideEnabled: event.priceOverrideEnabled,
 				productPickerMode: event.productPickerMode,
+				rundgangEnabled: event.rundgangEnabled,
 				publicDemoEnabled: event.publicDemoEnabled
 			};
 			this.persistCache();

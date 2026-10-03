@@ -305,7 +305,10 @@
 </header>
 </div>
 
-<div class="scroll-region scroll-shadows">
+<!-- `data-rundgang`: Ziel des geführten Rundgangs in den beiden letzten
+     Schritten (Migration 0051) -- hier steht die Übungsbestellung, die er am
+     Ende wieder aufräumen lässt. -->
+<div class="scroll-region scroll-shadows" data-rundgang="meine-liste">
 
 <!-- Legende: dieselben Zeichen wie am Bottom-Nav-Knopf, hier mit Kurztext
      und Anzahl -- siehe Begründung bei `legendeSichtbar` oben. Nur

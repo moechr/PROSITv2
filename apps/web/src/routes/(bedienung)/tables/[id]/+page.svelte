@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { betrag, t, tischName } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import { page } from '$app/stores';
@@ -32,6 +33,7 @@
 	import { friendlyError } from '$lib/friendlyError';
 	import { newId } from '$lib/id';
 	import { outbox } from '$lib/outbox/outbox.svelte';
+	import { rundgang } from '$lib/rundgang/rundgang.svelte';
 	import type { OutboxState } from '$lib/outbox/types';
 	import { cancelLine, editLine, fetchTableOrders, fetchTableOverview, POLL_INTERVAL_MS } from '$lib/orderstate/api';
 	import { startPolling } from '$lib/poll';
@@ -313,6 +315,38 @@
 
 	let cartCount = $derived(countUnits(cart));
 	let cartTotal = $derived(sumCart(cart));
+
+	/**
+	 * Der geführte Rundgang (Migration 0051) erkennt an diesen fünf Angaben,
+	 * dass die Bedienung einen Schritt selbst erledigt hat -- siehe
+	 * lib/rundgang/schritte.ts. Diese Seite MELDET nur; was daraus folgt,
+	 * entscheidet der Rundgang. Vier der fünf sind lokaler Zustand dieser
+	 * Komponente und von außen gar nicht lesbar, deshalb überhaupt dieser Weg.
+	 *
+	 * `rundgangSendungen` zählt, wie oft an DIESEM Tisch abgeschickt wurde.
+	 * Der Blick in die Outbox reicht dafür nicht: eine bestätigte Bestellung
+	 * räumt sich dort nach zwei Sekunden selbst weg -- wer in dem Moment noch
+	 * liest, hätte den Schritt "gesendet" nie erreicht.
+	 */
+	let rundgangSendungen = $state(0);
+	$effect(() => {
+		rundgang.beobachte({
+			warenkorbAnzahl: cartCount,
+			warenkorbOffen: cartOpen,
+			statusOffen: statusExpanded,
+			sendungen: rundgangSendungen,
+			offenerBetrag: openTotal
+		});
+	});
+	$effect(() => {
+		// Beim Tischwechsel wird dieselbe Komponente wiederverwendet (gleiche
+		// Route, anderer Parameter) -- ohne dieses Zurücksetzen zählte eine
+		// Sendung am vorigen Tisch am nächsten weiter.
+		tableId;
+		rundgangSendungen = 0;
+	});
+	// Beim Verlassen der Tischseite gilt nichts davon mehr.
+	onDestroy(() => rundgang.beobachtungEnde());
 	let editingLine = $derived(cart.find((l) => l.lineId === editingLineId));
 
 	// Kurzes, rein visuelles Feedback "das ist im Warenkorb gelandet" — bei
@@ -420,6 +454,8 @@
 			...(l.components ? { components: l.components } : {})
 		}));
 		await outbox.createOrder(table.id, `${table.roomLabel} - ${table.displayName}`, lines, session.currentUser);
+		// Für den geführten Rundgang -- siehe `rundgangSendungen` oben.
+		rundgangSendungen += 1;
 		cart = [];
 		cartOpen = false;
 		// Die "Gerade abgeschickt"-Bestätigung sitzt zwar absichtlich weit oben
@@ -558,6 +594,7 @@
 		     Suche/Warenkorb daneben schon immer taten. -->
 		<button
 			class="icon-toggle status-toggle"
+			data-rundgang="status-knopf"
 			class:active={statusExpanded}
 			onclick={() => (statusExpanded = !statusExpanded)}
 			aria-expanded={statusExpanded}
@@ -614,6 +651,7 @@
 			     direkt am Knopf, der ihn kassiert. -->
 			<button
 				class="icon-toggle quick-pay"
+				data-rundgang="bezahlen-knopf"
 				onclick={() => (paymentOpen = true)}
 				aria-label={t('tisch.bezahlenBetrag', { betrag: betrag(openTotal) })}
 				title={t('tische.nochOffen', { betrag: betrag(openTotal) })}
@@ -653,6 +691,7 @@
 		     Mengen-Erinnerung nicht mehr, der Warenkorb selbst zeigt sie. -->
 		<button
 			class="icon-toggle"
+			data-rundgang="warenkorb-knopf"
 			class:active={cartOpen}
 			class:pulse={cartPulse}
 			onclick={() => (cartOpen = !cartOpen)}
@@ -799,7 +838,7 @@
 			     Rückgaben-Liste über die ganze Schicht bleiben in
 			     `/my-orders`. Vorgefiltert auf diesen Tisch übergeben, statt
 			     dort erneut auszuwählen. -->
-			<a class="alle-bestellungen" href="/my-orders?tisch={table.id}">{t('tisch.alleBestellungen')}</a>
+			<a class="alle-bestellungen" data-rundgang="alle-bestellungen" href="/my-orders?tisch={table.id}">{t('tisch.alleBestellungen')}</a>
 		</section>
 	{:else}
 		<div
@@ -815,9 +854,14 @@
 				<!-- Buchstaben-Schnellsuche statt Kategorie-Kacheln (Migration 0045)
 				     -- ALLE Produkte, nicht nur die der aktiven Kategorie: der ganze
 				     Sinn der Suche ist, die Kategorie-Navigation zu überspringen. -->
-				<ProduktSchnellsuche products={catalog.products} onSelect={addToCart} {cartQuantities} />
+				<!-- `data-rundgang`: Ziel des Rundgang-Schritts "Artikel aufnehmen"
+				     (Migration 0051) in diesem Modus -- im Kachel-Modus trägt es
+				     die erste Kachel, siehe unten. -->
+				<div data-rundgang="produktliste">
+					<ProduktSchnellsuche products={catalog.products} onSelect={addToCart} {cartQuantities} />
+				</div>
 			{:else}
-				{#each visibleProducts as product (product.id)}
+				{#each visibleProducts as product, i (product.id)}
 					{@const inCartQty = cartQuantities.get(product.id) ?? 0}
 					{@const prepText = formatPrepMinutes(preferredWaitSeconds(product.estimatedWaitSeconds, product.avgPrepSeconds))}
 					<!-- Der ganze Zeilenbereich ist jetzt EIN Tap-Ziel (hands-on gemeldet,
@@ -835,8 +879,14 @@
 					     hineinlaufen und exakte Namenssuchen ("Radler 0,5l", exact:
 					     true) in bestehenden e2e-Specs brechen -- derselbe Name wie
 					     vorher rein aus Titel+Untertitel. -->
+					<!-- `data-rundgang` nur an der ERSTEN Kachel (Migration 0051),
+					     gleicher Grund wie bei der Tischzeile: Der Rundgang zeigt
+					     eine Kachel, nicht die halbe Speisekarte -- und seine
+					     Sprechblase liegt dann nicht auf dem, was sie anzutippen
+					     auffordert. -->
 					<button
 						class="product-row"
+						data-rundgang={i === 0 ? 'produktliste' : undefined}
 						disabled={!product.available}
 						aria-label={!product.available
 							? `${product.name} ${t('produkt.aus')}`
@@ -918,7 +968,7 @@
 		     sperrt über seine eigene backdrop-Direktive. Genau deshalb fiel der
 		     Warenkorb zuerst auf. -->
 		<div class="cart-backdrop" use:scrollLock onclick={() => (cartOpen = false)} role="presentation"></div>
-		<div class="cart-drawer scroll-shadows">
+		<div class="cart-drawer scroll-shadows" data-rundgang="warenkorb-liste">
 			<h2>{t('tisch.warenkorb')}</h2>
 			{#if cart.length === 0}
 				<p class="empty">{t('tisch.nichtsAusgewaehlt')}</p>
@@ -992,9 +1042,14 @@
 			{/if}
 			<!-- `sending` sperrt den Knopf schon während des Absendens, nicht erst
 			     wenn der Warenkorb leer ist -- siehe Kommentar bei `sending`. -->
-			<Button disabled={cart.length === 0 || sending} onclick={sendOrder}>
-				{sending ? t('tisch.wirdGesendet') : t('tisch.bestellungSenden')}
-			</Button>
+			<!-- Der Umschlag trägt nur das `data-rundgang` (Button.svelte reicht
+			     keine fremden Attribute durch) -- ohne eigene Gestaltung, der
+			     Knopf darin ist ohnehin voll breit. -->
+			<div data-rundgang="warenkorb-senden">
+				<Button disabled={cart.length === 0 || sending} onclick={sendOrder}>
+					{sending ? t('tisch.wirdGesendet') : t('tisch.bestellungSenden')}
+				</Button>
+			</div>
 		</div>
 	{/if}
 {/if}

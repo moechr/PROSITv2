@@ -285,12 +285,13 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			show_prep_time_on_menu: boolean;
 			price_override_enabled: boolean;
 			product_picker_mode: string;
+			rundgang_enabled: boolean;
 		}>(
 			`select id, name, sofortabrechnung_enabled, tip_as_change_enabled,
 			        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, direktverkauf_enabled,
 			        allow_oversell, prioritize_direktverkauf, table_entry_mode,
 			        pos_kasse_receipt_mode, pos_kasse_print_instance_id, show_prep_time_on_menu,
-			        price_override_enabled, product_picker_mode
+			        price_override_enabled, product_picker_mode, rundgang_enabled
 			 from events order by created_at desc limit 1`
 		);
 		const event = rows[0];
@@ -312,6 +313,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			showPrepTimeOnMenu: event.show_prep_time_on_menu,
 			priceOverrideEnabled: event.price_override_enabled,
 			productPickerMode: event.product_picker_mode,
+			rundgangEnabled: event.rundgang_enabled,
 			// Kein DB-Feld, keine Verwaltungs-Einstellung -- reine Server-Umgebungsvariable
 			// (siehe routes/demo.ts), deshalb hier nur ausgelesen statt in der obigen
 			// Query mitgeführt. Der Client braucht sie nur, um zu wissen, ob der
@@ -359,7 +361,9 @@ export function registerAdminRoutes(app: FastifyInstance) {
 				/** Preis-Override als eigenes Recht (Migration 0043). Default aus -- das Preisfeld wird bei aus gar nicht erst angezeigt. */
 				priceOverrideEnabled: z.boolean(),
 				/** Kategorie-Kacheln oder Buchstaben-Schnellsuche beim Bestellen/Kassieren (Migration 0045). Default 'kacheln' -- bisheriges Verhalten. */
-				productPickerMode: z.enum(['kacheln', 'suche'])
+				productPickerMode: z.enum(['kacheln', 'suche']),
+				/** Geführter Rundgang in der Bedienung (Migration 0051). Default an -- siehe dort. */
+				rundgangEnabled: z.boolean()
 			})
 			.safeParse(request.body);
 		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
@@ -375,7 +379,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			        prioritize_direktverkauf = $10, table_entry_mode = $11,
 			        pos_kasse_receipt_mode = $12, pos_kasse_print_instance_id = $13,
 			        show_prep_time_on_menu = $14, price_override_enabled = $15,
-			        product_picker_mode = $16
+			        product_picker_mode = $16, rundgang_enabled = $17
 			 where id = $1`,
 			[
 				eventId,
@@ -393,7 +397,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 				body.data.posKassePrintInstanceId,
 				body.data.showPrepTimeOnMenu,
 				body.data.priceOverrideEnabled,
-				body.data.productPickerMode
+				body.data.productPickerMode,
+				body.data.rundgangEnabled
 			]
 		);
 		eventBus.publish({ type: 'menu' });

@@ -1,0 +1,16 @@
+-- Geführter Rundgang für die Bedienung (hands-on gewünscht 2026-10-02: "für
+-- die bedienungen möchte ich die option einer geführten rundtour zeigen, wie
+-- eine bestellung abläuft ... ob die rundtour zur verfügung stehen soll soll
+-- in der konfig eingestellt werden").
+--
+-- Der Rundgang läuft über die ECHTE Oberfläche und löst ECHTE Bestellungen
+-- aus (siehe apps/web/src/lib/rundgang/) -- deshalb ein Schalter und keine
+-- fest eingebaute Hilfe: Wer am laufenden Fest keine Übungsbestellungen im
+-- System haben will, schaltet ihn hier aus, und der Einstieg verschwindet
+-- aus Menü und Tischliste.
+--
+-- Default AN, anders als bei den meisten Schaltern hier: Dieser richtet sich
+-- an die Person, die das System noch nicht kennt -- sie kann ihn nicht
+-- einschalten, weil sie nicht weiß, dass es ihn gibt. Eine Aushilfe soll ihn
+-- vorfinden, ohne dass jemand vorher daran gedacht hat.
+alter table events add column rundgang_enabled boolean not null default true;

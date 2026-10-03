@@ -711,6 +711,8 @@ export interface AdminEvent {
 	priceOverrideEnabled: boolean;
 	/** Kategorie-Kacheln oder Buchstaben-Schnellsuche (Migration 0045), siehe catalog.svelte.ts's EventSettings für die volle Begründung. Default 'kacheln'. */
 	productPickerMode: 'kacheln' | 'suche';
+	/** Geführter Rundgang in der Bedienung (Migration 0051), siehe catalog.svelte.ts's EventSettings für die volle Begründung. Default an. */
+	rundgangEnabled: boolean;
 	/**
 	 * Reine Server-Umgebungsvariable (`DEMO_MODE`, siehe routes/demo.ts),
 	 * kein DB-Feld und keine Verwaltungs-Einstellung -- deshalb hier

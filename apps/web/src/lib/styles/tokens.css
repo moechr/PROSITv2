@@ -191,6 +191,21 @@ body {
 	   behavior` wirkt nur auf das Über-den-eigenen-Rand-hinaus-Ziehen, nicht
 	   auf normales Scrollen innerhalb der Grenzen). */
 	overscroll-behavior-x: none;
+	/*
+	 * Platz für die Sprechblase des geführten Rundgangs (Migration 0051,
+	 * gesetzt von RundgangOverlay.svelte, sonst 0). Ohne diese Reserve liegt
+	 * das Ende jeder Liste unter der Blase, und ausgerechnet der Artikel, den
+	 * die Bedienung antippen soll, ist nicht erreichbar -- beim ersten
+	 * Durchlauf im Browser sofort aufgefallen.
+	 *
+	 * Am `body` und nicht an den einzelnen `.scroll-region`-Boxen: Im
+	 * Browser-Tab scrollt das Dokument (dann verlängert die Reserve es),
+	 * vom Startbildschirm aus ist der `body` festgesetzt und die Ansicht
+	 * scrollt in sich (dann verkleinert die Reserve ihn, und die Box endet
+	 * oberhalb der Blase). Eine Angabe, beide Fälle -- genau wie
+	 * --bottom-nav-total-height es für die frühere Bedienleiste tat.
+	 */
+	padding-bottom: var(--rundgang-reserve, 0px);
 }
 
 /*

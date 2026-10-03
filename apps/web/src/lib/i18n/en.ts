@@ -1202,5 +1202,54 @@ export const en: Texte = {
 
 	// ------------------------------------------------- Bon-Sprache
 	'bon.sprache': 'Ticket language',
-	'bon.spracheHinweis': 'Applies to the fixed texts on all three slips: table, note, total, pickup, VOID, date. Product names and texts you entered yourself stay as entered -- regardless of the language someone uses the app in.'
+	'bon.spracheHinweis': 'Applies to the fixed texts on all three slips: table, note, total, pickup, VOID, date. Product names and texts you entered yourself stay as entered -- regardless of the language someone uses the app in.',
+
+	// ------------------------------------------- Geführter Rundgang
+	'rundgang.titel': 'Guided tour',
+	'rundgang.starten': 'Start the tour',
+	'rundgang.beenden': 'End the tour',
+	'rundgang.weiter': 'Next',
+	'rundgang.zurueck': 'Back',
+	'rundgang.fertig': 'Done',
+	'rundgang.ueberspringen': 'Skip',
+	'rundgang.schrittVon': (p: { nummer: number; gesamt: number }) => `Step ${p.nummer} of ${p.gesamt}`,
+	'rundgang.angebot.titel': 'New here?',
+	'rundgang.angebot.text': 'A guided tour shows you how an order works -- and you place it yourself.',
+	'rundgang.angebot.spaeter': 'Later',
+
+	'rundgang.willkommen.titel': 'How an order works',
+	'rundgang.willkommen.text': 'You are about to do it all yourself: pick a table, take the items, send the order, follow its status, take payment. This is not a demo -- what you order is a REAL order and shows up at the serving point. At the end you clean it up again. To stop: top right.',
+	'rundgang.tischwahl.titel': 'The table first',
+	'rundgang.tischwahl.text': 'At the top you switch between table list and number pad -- both get you to the same place. The right of the row tells you what is going on at the table: "3 being prepared" are items ordered but not handed out yet, a € means something is still unpaid. The whole row is the button.',
+	'rundgang.tischwahl.aufgabe': 'Tap a table -- any one.',
+	'rundgang.artikel.titel': 'Taking the items',
+	'rundgang.artikel.text': 'Tapping puts an item in the cart, tapping again raises the quantity. "only 3x left" means it is running low. Some items (cocktail, mixed spirit) are put together first, in a window of their own. The magnifier at the top switches to the letter search.',
+	'rundgang.artikel.aufgabe': 'Tap an item -- a drink works best.',
+	'rundgang.warenkorb.titel': 'The cart',
+	'rundgang.warenkorb.text': 'The number on the cart is how many units are in it. Nothing has been sent yet -- until then you can change everything.',
+	'rundgang.warenkorb.aufgabe': 'Open the cart.',
+	'rundgang.zeile.titel': 'Check and change',
+	'rundgang.zeile.text': 'Every line can be edited (pencil) or removed (bin). The pencil is where the note lives -- "no onions"; ones you use often are offered next time. With three sausages on one line, a note applies to ONE of them to begin with, and the line splits up.',
+	'rundgang.senden.titel': 'Sending',
+	'rundgang.senden.text': 'The most important part: the order is written to the DEVICE first and only then sent to the server. With no network it is still safe -- it goes out as soon as there is a connection again, and you carry on. The button locks itself: a second tap cannot order anything twice.',
+	'rundgang.senden.aufgabe': 'Send the order.',
+	'rundgang.unterwegs.titel': 'On its way',
+	'rundgang.unterwegs.text': '"Just sent" appeared at the top -- it lists what is still waiting for the server; once confirmed it goes away by itself. If an item was sold out, it stays there, and you pick a replacement right where you are, travelling with the same order. The rest carries on -- you never lose the whole order.',
+	'rundgang.status.titel': 'What is the serving point doing?',
+	'rundgang.status.text': 'Behind the clipboard you see what this table has ordered and how far it is: waiting, being prepared, ready. The number on the button is the open items, the coloured dot flags something that needs you. This is also where you cancel or change a single item.',
+	'rundgang.status.aufgabe': 'Open the status.',
+	'rundgang.bezahlen.titel': 'Taking payment',
+	'rundgang.bezahlen.text': 'This button appears as soon as something is unpaid at the table; the bubble on it is the amount. In the payment dialog you settle everything or single items, and the number pad works out the change. With "Settle immediately" it opens by itself after every order. No need to take payment now.',
+	'rundgang.wechsel.titel': 'Your whole shift',
+	'rundgang.wechsel.text': '"My orders" shows all your tables at once: what has not reached the server yet, what is unpaid, what is being prepared, and refunds that still have to reach the guest.',
+	'rundgang.wechsel.aufgabe': 'Tap "See all orders".',
+	'rundgang.aufraeumen.titel': 'Clean up the practice order',
+	'rundgang.aufraeumen.text': 'There it is. Cancel it now: "Cancel" on the item, then confirm -- there is always a safety prompt. The stock is credited back. If it had been paid, the amount shows at the top as an open refund until you have paid it out and ticked it off.',
+	'rundgang.fertig.titel': 'All done',
+	'rundgang.fertig.text': 'All the way through -- from the table to the serving point. Three more things, all in the menu at the top left: messages (how the office reaches you), remaining stock ("how much is left?") and next to it the connection dot -- red means no network, and your orders still go out. You will find the tour in the same menu again.',
+
+	// -------------------------------------- Rundgang in der Verwaltung
+	'event.rundgang': 'Guided tour for waiting staff',
+	'event.rundgangHinweis': 'Shows a tour in the waiter view that walks through an order step by step -- offered once above the table list, and always available from the menu. Meant for helpers holding PROSIT for the first time.',
+	'event.rundgangEcht': 'It runs on the real interface: the practice order is a real order, shows up at the serving point, takes stock down and may print a ticket. The step before last has it cancelled again. If you do not want that during a running event, switch the tour off here.'
 };

@@ -1194,7 +1194,60 @@ export const de = {
 
 	// ------------------------------------------------- Bon-Sprache
 	'bon.sprache': 'Bon-Sprache',
-	'bon.spracheHinweis': 'Gilt für die festen Texte auf allen drei Zetteln: Tisch, Anmerkung, Summe, Abholung, STORNO, Datum. Produktnamen und selbst eingetragene Texte bleiben, wie sie eingetragen sind -- unabhängig davon, in welcher Sprache jemand die App bedient.'
+	'bon.spracheHinweis': 'Gilt für die festen Texte auf allen drei Zetteln: Tisch, Anmerkung, Summe, Abholung, STORNO, Datum. Produktnamen und selbst eingetragene Texte bleiben, wie sie eingetragen sind -- unabhängig davon, in welcher Sprache jemand die App bedient.',
+
+	// ------------------------------------------- Geführter Rundgang
+	// Migration 0051, hands-on gewünscht 2026-10-02. Die Texte sind der
+	// eigentliche Inhalt des Rundgangs -- die Schrittfolge selbst steht in
+	// lib/rundgang/schritte.ts. Bewusst in der Sprache des Zeltes und in der
+	// Du-Form wie das Benutzerhandbuch, nicht in der Sprache der Verwaltung.
+	'rundgang.titel': 'Rundgang',
+	'rundgang.starten': 'Rundgang starten',
+	'rundgang.beenden': 'Rundgang beenden',
+	'rundgang.weiter': 'Weiter',
+	'rundgang.zurueck': 'Zurück',
+	'rundgang.fertig': 'Fertig',
+	'rundgang.ueberspringen': 'Überspringen',
+	'rundgang.schrittVon': (p: { nummer: number; gesamt: number }) => `Schritt ${p.nummer} von ${p.gesamt}`,
+	'rundgang.angebot.titel': 'Neu hier?',
+	'rundgang.angebot.text': 'Ein geführter Rundgang zeigt dir, wie eine Bestellung läuft -- du bestellst dabei selbst.',
+	'rundgang.angebot.spaeter': 'Später',
+
+	'rundgang.willkommen.titel': 'So läuft eine Bestellung',
+	'rundgang.willkommen.text': 'Du machst gleich alles einmal selbst: Tisch wählen, Artikel aufnehmen, absenden, Status verfolgen, kassieren. Das ist keine Vorführung -- was du bestellst, ist eine ECHTE Bestellung und erscheint an der Ausgabestelle. Am Ende räumst du sie wieder auf. Abbrechen: oben rechts.',
+	'rundgang.tischwahl.titel': 'Zuerst der Tisch',
+	'rundgang.tischwahl.text': 'Oben schaltest du zwischen Tischliste und Zahlenfeld um -- beide führen zum selben Ziel. Rechts in der Zeile steht, was am Tisch los ist: "3 in Arbeit" sind bestellte, noch nicht ausgegebene Positionen, ein € heißt "noch etwas offen". Die ganze Zeile ist der Knopf.',
+	'rundgang.tischwahl.aufgabe': 'Tipp einen Tisch an -- irgendeinen.',
+	'rundgang.artikel.titel': 'Artikel aufnehmen',
+	'rundgang.artikel.text': 'Antippen legt in den Warenkorb, nochmal antippen erhöht die Menge. "nur noch 3×" heißt: wird knapp. Manche Artikel (Cocktail, gemischter Schnaps) stellst du vorher in einem eigenen Fenster zusammen. Die Lupe oben schaltet auf die Buchstaben-Suche um.',
+	'rundgang.artikel.aufgabe': 'Tipp einen Artikel an -- am besten ein Getränk.',
+	'rundgang.warenkorb.titel': 'Der Warenkorb',
+	'rundgang.warenkorb.text': 'Die Zahl am Korb sagt, wie viele Einheiten drin sind. Abgeschickt ist noch nichts -- bis dahin kannst du alles ändern.',
+	'rundgang.warenkorb.aufgabe': 'Öffne den Warenkorb.',
+	'rundgang.zeile.titel': 'Prüfen und ändern',
+	'rundgang.zeile.text': 'Jede Zeile lässt sich bearbeiten (Stift) oder entfernen (Mülleimer). Hinter dem Stift steckt die Anmerkung -- "ohne Zwiebeln"; häufig genutzte schlägt das Gerät beim nächsten Mal vor. Bei drei Bratwürsten in einer Zeile gilt sie zunächst nur für EINE, die Zeile teilt sich dann auf.',
+	'rundgang.senden.titel': 'Absenden',
+	'rundgang.senden.text': 'Der wichtigste Punkt: Die Bestellung wird zuerst auf dem GERÄT festgeschrieben, erst danach zum Server geschickt. Ohne Netz ist sie trotzdem sicher -- sie geht raus, sobald wieder Verbindung da ist, und du arbeitest weiter. Der Knopf sperrt sich selbst: Ein zweiter Tipp bestellt nichts doppelt.',
+	'rundgang.senden.aufgabe': 'Schick die Bestellung ab.',
+	'rundgang.unterwegs.titel': 'Unterwegs',
+	'rundgang.unterwegs.text': 'Oben stand kurz "Gerade abgeschickt" -- dort steht, was noch beim Server wartet; bestätigt verschwindet es von selbst. War ein Artikel ausverkauft, bleibt er dort stehen, und du wählst gleich an Ort und Stelle einen Ersatz, der in derselben Bestellung mitläuft. Der Rest läuft normal weiter -- nie ist die ganze Bestellung verloren.',
+	'rundgang.status.titel': 'Was macht die Ausgabe?',
+	'rundgang.status.text': 'Hinter dem Klemmbrett steht, was an diesem Tisch bestellt ist und wie weit es ist: wartet, in Zubereitung, fertig. Die Zahl am Knopf sind die offenen Positionen, der farbige Punkt meldet etwas, das dich braucht. Hier stornierst oder änderst du auch eine einzelne Position.',
+	'rundgang.status.aufgabe': 'Öffne den Status.',
+	'rundgang.bezahlen.titel': 'Kassieren',
+	'rundgang.bezahlen.text': 'Dieser Knopf erscheint, sobald am Tisch etwas offen ist; die Blase daran ist der Betrag. Im Zahldialog rechnest du alles oder einzelne Positionen ab, der Ziffernblock sagt dir das Rückgeld. Mit "Sofortabrechnung" geht er nach jeder Bestellung von selbst auf. Kassieren musst du jetzt nicht.',
+	'rundgang.wechsel.titel': 'Deine ganze Schicht',
+	'rundgang.wechsel.text': '"Meine Bestellungen" zeigt alle deine Tische auf einmal: was noch nicht beim Server ist, was offen ist, was in Zubereitung ist, und Rückerstattungen, die noch beim Gast landen müssen.',
+	'rundgang.wechsel.aufgabe': 'Tipp auf "Alle Bestellungen ansehen".',
+	'rundgang.aufraeumen.titel': 'Übungsbestellung aufräumen',
+	'rundgang.aufraeumen.text': 'Hier steht sie. Storniere sie jetzt: bei der Position auf "Stornieren", dann bestätigen -- eine Sicherheitsabfrage kommt immer. Der Bestand wird gutgeschrieben. War schon bezahlt, steht der Betrag oben als offene Rückerstattung, bis du ihn ausgezahlt und abgehakt hast.',
+	'rundgang.fertig.titel': 'Geschafft',
+	'rundgang.fertig.text': 'Einmal ganz durch -- vom Tisch bis zur Ausgabe. Drei Dinge noch, alle im Menü oben links: Nachrichten (so erreicht dich die Verwaltung), Restmengen ("wie viel ist noch da?") und daneben der Verbindungspunkt -- rot heißt ohne Netz, deine Bestellungen gehen trotzdem raus. Den Rundgang findest du im selben Menü wieder.',
+
+	// -------------------------------------- Rundgang in der Verwaltung
+	'event.rundgang': 'Geführter Rundgang für die Bedienung',
+	'event.rundgangHinweis': 'Blendet in der Bedienung einen Rundgang ein, der Schritt für Schritt durch eine Bestellung führt -- einmal als Angebot über der Tischliste, dauerhaft im Menü. Gedacht für Aushilfen, die PROSIT zum ersten Mal in der Hand haben.',
+	'event.rundgangEcht': 'Er läuft über die echte Oberfläche: Die Übungsbestellung ist eine echte Bestellung, erscheint an der Ausgabestelle, zieht Bestand ab und druckt gegebenenfalls einen Bon. Der vorletzte Schritt lässt sie wieder stornieren. Wer das am laufenden Fest nicht will, schaltet den Rundgang hier aus.'
 };
 
 /**

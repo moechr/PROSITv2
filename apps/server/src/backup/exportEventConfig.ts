@@ -34,6 +34,7 @@ export interface EventConfigPayload {
 		showPrepTimeOnMenu: boolean;
 		priceOverrideEnabled: boolean;
 		productPickerMode: 'kacheln' | 'suche';
+		rundgangEnabled: boolean;
 	};
 	categories: { name: string; sortOrder: number }[];
 	products: {
@@ -141,11 +142,12 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				price_override_enabled: boolean;
 				pos_kasse_print_instance_id: string | null;
 				product_picker_mode: 'kacheln' | 'suche';
+				rundgang_enabled: boolean;
 			}>(
 				`select name, sofortabrechnung_enabled, tip_as_change_enabled,
 				        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, direktverkauf_enabled, allow_oversell, prioritize_direktverkauf,
 				        table_entry_mode, show_prep_time_on_menu, price_override_enabled, pos_kasse_print_instance_id,
-				        product_picker_mode
+				        product_picker_mode, rundgang_enabled
 				 from events where id = $1`,
 				[eventId]
 			),
@@ -270,7 +272,8 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 			tableEntryMode: eventRow.rows[0].table_entry_mode,
 			showPrepTimeOnMenu: eventRow.rows[0].show_prep_time_on_menu,
 			priceOverrideEnabled: eventRow.rows[0].price_override_enabled,
-			productPickerMode: eventRow.rows[0].product_picker_mode
+			productPickerMode: eventRow.rows[0].product_picker_mode,
+			rundgangEnabled: eventRow.rows[0].rundgang_enabled
 		},
 		categories: categories.rows.map((c) => ({ name: c.name, sortOrder: c.sort_order })),
 		products: products.rows.map((p) => ({
