@@ -119,6 +119,8 @@ Im Menü findest du:
 - **Nachrichten** — kurze Mitteilungen an alle Geräte. Ungelesene zeigt ein Punkt am Menü-Icon.
 - **Restmengen** — wie viel von was noch da ist, wenn du kurz nachsehen willst, bevor du einem Gast
   etwas Knappes anbietest.
+- **Rundgang** — die geführte Runde durch eine Bestellung, siehe [Abschnitt 4](#4-der-ablauf-in-kurzform).
+  Steht nur in der Bedienung und nur, wenn die Verwaltung sie eingeschaltet hat.
 - **Einstellungen** — deine persönlichen Vorlieben, siehe unten.
 - **Abmelden**.
 
@@ -193,6 +195,25 @@ allein raus. Du musst nichts erneut eingeben — und solltest es auch nicht.
 
 Unten stehen dauerhaft zwei Knöpfe: **Tische** und **Meine Bestellungen**. Am zweiten zeigen kleine
 Zeichen, ob dort etwas auf dich wartet — siehe [Abschnitt 9](#9-meine-bestellungen).
+
+### Lieber einmal selbst machen: der Rundgang
+
+Wenn du PROSIT zum ersten Mal in der Hand hast, nimm den **Rundgang**. Er steht beim ersten Öffnen
+der Tischliste als Angebot über der Liste („Neu hier?") und danach dauerhaft im **Menü (☰)**.
+
+Er führt dich Schritt für Schritt durch genau den Ablauf, der oben in fünf Zeilen steht: Ein
+Scheinwerfer zeigt auf den nächsten Knopf, ein kurzer Text sagt, was dort passiert, und **du tippst
+selbst**. Weiter geht es, sobald du die Sache gemacht hast — bei einem Erklärschritt mit **Weiter**.
+Abbrechen kannst du jederzeit oben rechts; **Überspringen** gibt es auch, wenn du eine Aufgabe nicht
+selbst machen willst.
+
+> **Das ist echt.** Es gibt keinen Übungsmodus: Was du im Rundgang bestellst, ist eine richtige
+> Bestellung — sie erscheint an der Ausgabestelle, geht vom Bestand ab und wird unter Umständen
+> gedruckt. Deshalb räumt der vorletzte Schritt sie wieder auf und zeigt dir dabei gleich, wie
+> **Stornieren** geht. Sag am besten vorher kurz an der Ausgabe Bescheid.
+
+Ob es den Rundgang gibt, stellt die Verwaltung ein (siehe [Event](#event)) — am laufenden Fest
+schaltet man ihn vielleicht lieber ab.
 
 ## 5. Tisch wählen
 
@@ -643,6 +664,7 @@ Diese Schalter gelten **event-weit**, für alle Tische und Geräte gleichzeitig:
 | Geschätzte Zubereitungsdauer zeigen | Blendet an der Artikel-Kachel eine grobe Wartezeit ein. |
 | Preis pro Position darf angepasst werden | Blendet beim Bearbeiten einer Position ein Preisfeld ein (z. B. für Kulanz/Sonderpreis). Aus: das Feld fehlt komplett, nicht nur gesperrt. |
 | Ausverkauftes trotzdem bestellbar | Bucht trotz zu geringem Bestand — der Bestand läuft ins Negative als Hinweis für die Nachzählung. |
+| Geführter Rundgang für die Bedienung | Blendet die geführte Runde durch eine Bestellung ein (siehe [Abschnitt 4](#4-der-ablauf-in-kurzform)) — einmal als Angebot über der Tischliste, dauerhaft im Menü. **Default an.** Er läuft auf der echten Oberfläche: Die Übungsbestellung ist eine echte Bestellung. Am laufenden Fest ggf. abschalten. |
 
 Ein neu angelegtes Event startet mit Sofortabrechnung, Bestätigung vor dem Kassieren und der
 Halte-Pause **bereits eingeschaltet** — die übrigen bleiben aus, bis du sie bewusst setzt.

@@ -25,6 +25,7 @@
 - [Tech-Stack](#tech-stack)
 - [Anmeldung](#anmeldung)
 - [Zweisprachigkeit](#zweisprachigkeit)
+- [Geführter Rundgang](#geführter-rundgang)
 - [Bewusst weggelassen](#bewusst-weggelassen)
 
 ---
@@ -815,6 +816,25 @@ Gebaut 2026-09-12/13 (hands-on: „lass uns die anwendung nun zweisprachig mache
 - **Der Druck-Agent und die Zentrale:** eigene Oberflächen am Druckerrechner bzw. auf dem Einrichtungs-Notebook, ohne Anmeldung — es gibt dort keine Person, deren Sprache gelten könnte.
 - **Technische Fehlerdetails, die roh durchgereicht werden:** der letzte Druckerfehler (vom Spooler, vom Agent oder direkt vom Betriebssystem) und der letzte Sicherungsfehler. Der Rahmen („Drucker … meldet ein Problem.", „Letzter Fehler: …") ist übersetzt, das Detail selbst ist Diagnose wie ein Logeintrag — die Meldungen des Betriebssystems ließen sich ohnehin nicht übersetzen.
 - Logs, die Handbücher und die Beschreibung im PWA-Manifest.
+
+## Geführter Rundgang
+
+Gebaut 2026-10-02 (hands-on: „für die bedienungen möchte ich die option einer geführten rundtour zeigen, wie eine bestellung abläuft … die bedienung soll dabei selber die bestellungen auslösen können. das darf auch gerne live passieren"). Ziel: Eine Aushilfe soll in wenigen Minuten wissen, was das System kann und wie eine Bestellung läuft — ohne dass jemand danebensteht.
+
+**Er läuft auf der echten Oberfläche, mit echten Bestellungen.** Es gibt keinen Übungsmodus, keine Attrappen-Tische, keine zweite Speisekarte: Ein Scheinwerfer legt sich über die App, die ohnehin da ist, und die Bedienung tippt selbst. Was sie dabei bestellt, erscheint an der Ausgabestelle, zieht Bestand ab und druckt gegebenenfalls einen Bon.
+
+Das ist die eigentliche Entscheidung dahinter. Ein nachgebauter Übungsmodus müsste jede Ansicht ein zweites Mal beschreiben und wäre ab dem ersten Umbau falsch, ohne dass es jemand merkt — genau die Art stiller Veralterung, an der Schulungsmaterial stirbt. Und eine Lernrunde, die durchgelaufen ist, hat nebenbei bewiesen, dass die **Kette** funktioniert (Gerät → Server → Ausgabestelle → Bon), nicht nur die Bildschirmabfolge. Der Preis — eine Übungsbestellung im System — wird an drei Stellen bezahlt: Der erste Schritt sagt klar, dass es echt ist; der vorletzte lässt sie wieder stornieren; und wer das am laufenden Fest gar nicht will, schaltet den Rundgang in der Verwaltung ab (`events.rundgang_enabled`, Migration 0051, **Default an** — wer das System noch nicht kennt, kann einen Lernweg nicht selbst einschalten).
+
+**Er schaltet weiter, weil etwas passiert ist, nicht weil jemand „Weiter" tippt.** Jeder Schritt mit einer Aufgabe hat eine Bedingung, die ihre Erledigung erkennt (`apps/web/src/lib/rundgang/schritte.ts`): Tisch geöffnet, Warenkorb gefüllt, Schublade auf, abgeschickt, Status aufgeklappt, Seitenwechsel. Die Hälfte davon ist lokaler Zustand einer einzelnen Seite und von außen nicht lesbar — die Tischseite **meldet** ihn deshalb (`rundgang.beobachte()`), statt dass der Rundgang in ihr herumgreift. Der Vorteil: Die Schrittfolge bleibt reine Daten und ohne Browser prüfbar (`rundgang.test.ts`), der Scheinwerfer bleibt die einzige Stelle mit DOM.
+
+**Nichts wird abgeblockt.** Schleier und Rahmen sind `pointer-events: none`, nur die Sprechblase nimmt Tipper an. Ein Rundgang, der die App sperrt, könnte jemanden mitten im Betrieb festhalten — und aus dem Üben wieder eine Vorführung machen, bei der nur dort getippt werden darf, wo der Pfeil hinzeigt. Wer woanders hinnavigiert, dem **folgt** der Rundgang (`passenderIndex()` setzt auf den letzten Schritt zurück, der zur aktuellen Seite passt), und jede Aufgabe lässt sich überspringen. Ein Rundgang, der jemanden festhält, weil eine Bedingung nicht erkannt wurde, wäre schlimmer als einer, den man abkürzt.
+
+**Zwei Dinge, die erst der erste Durchlauf im Browser gezeigt hat:**
+
+- **Die Sprechblase lag auf dem Artikel, den sie anzutippen aufforderte.** Eine Liste reicht bis zum unteren Bildschirmrand, ihre Unterkante liegt also immer „tief" — eine Platzierung nach Bildschirmanteil weicht dann nach oben aus und verdeckt dort die Kacheln. Jetzt entscheidet die gemessene Höhe der Blase, ob sie das Ziel überhaupt verdecken **würde**, und der Scheinwerfer zeigt auf die **erste** Zeile bzw. Kachel statt auf die ganze Liste: Das erklärt mehr (so sieht eine Zeile aus, das steht rechts darin) und lässt den Rest frei.
+- **Das Ende jeder Liste lag unter der Blase.** Deshalb reserviert der Rundgang Platz am unteren Rand (`--rundgang-reserve` am `body`, gesetzt vom Overlay). Am `body` und nicht an den einzelnen Scroll-Boxen, weil beide Startarten davon profitieren müssen: Im Browser-Tab scrollt das Dokument (die Reserve verlängert es), vom Startbildschirm ist der `body` festgesetzt und die Ansicht scrollt in sich (die Reserve verkleinert ihn) — dasselbe Muster, das `--bottom-nav-total-height` für die frühere Bedienleiste hatte.
+
+**Zwei Einstiege, einer davon einmalig:** ein Angebot über der Tischliste, das nach dem ersten Wegtippen nicht wiederkommt (pro Gerät, `localStorage`), und dauerhaft der Menüeintrag. Wer PROSIT zum ersten Mal in der Hand hält, sucht nicht im Menü nach einer Einführung — er weiß nicht, dass es eine gibt. Ein laufender Rundgang überlebt ein Neuladen (`sessionStorage`), verlangt danach aber keine Aufgabe erneut: Was vorher erledigt wurde, weiß nach dem Neustart niemand mehr.
 
 ## Ausfallszenarien — Testliste
 
