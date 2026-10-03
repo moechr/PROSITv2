@@ -169,6 +169,49 @@
 
 	let fortschritt = $derived(schritt ? ((rundgang.index + 1) / rundgang.anzahl) * 100 : 0);
 	let letzter = $derived(rundgang.index === rundgang.anzahl - 1);
+
+	/**
+	 * Gibt es gerade etwas zu tippen? Dann pulsiert der Rahmen um das Ziel
+	 * (hands-on gewünscht, 2026-10-03: "gerne auch pulsierend highlighten wo
+	 * die bedienung drücken soll").
+	 *
+	 * Nur bei einer offenen Aufgabe und nicht bei reinen Erklärschritten: Ein
+	 * Dauerpulsieren über den ganzen Rundgang hinweg wäre nach drei Schritten
+	 * nur noch Unruhe -- die Bewegung soll genau das heißen, was sie hier
+	 * heißt: "hier, dieser Knopf".
+	 */
+	let pulsiert = $derived(Boolean(schritt?.aufgabe) && !rundgang.manuell);
+
+	/**
+	 * Rückfrage vor dem Abbrechen (hands-on gewünscht, 2026-10-03: "wenn ich
+	 * die tour schließe soll erst eine abfrage kommen, ob man die wirklich
+	 * schließen will -- mit hinweis wo sie fortgesetzt werden kann").
+	 *
+	 * Das × sitzt direkt neben dem Fortschritt und ist auf einem Telefon
+	 * schnell versehentlich getroffen -- ohne Rückfrage wäre der halbe
+	 * Rundgang weg, und wer ihn nicht selbst gestartet hat, findet den Weg
+	 * zurück nicht von allein. Deshalb steht im selben Atemzug, wo er
+	 * weitergeht.
+	 *
+	 * Als Zustand DIESER Sprechblase, nicht als eigenes Fenster darüber: Die
+	 * Frage gehört zum Rundgang, und ein zweites Overlay über dem Overlay
+	 * wäre eine Ebene mehr, die auf einem schmalen Bildschirm Platz kostet.
+	 *
+	 * Nur beim Abbrechen. Der letzte Schritt endet mit "Fertig" -- wer durch
+	 * ist, wird nicht gefragt, ob er wirklich fertig sein will.
+	 */
+	let frageAbbruch = $state(false);
+	// Ein Schrittwechsel räumt eine offene Frage weg: Sie gehörte zu dem
+	// Schritt, auf dem das × getippt wurde.
+	$effect(() => {
+		rundgang.index;
+		frageAbbruch = false;
+	});
+
+	function abbrechen() {
+		frageAbbruch = false;
+		rundgang.beenden();
+	}
 </script>
 
 {#if schritt}
@@ -177,6 +220,7 @@
 	{#if rahmen}
 		<div
 			class="loch"
+			class:pulsiert
 			style="top: {rahmen.top}px; left: {rahmen.left}px; width: {rahmen.width}px; height: {rahmen.height}px"
 			aria-hidden="true"
 		></div>
@@ -197,7 +241,7 @@
 	>
 		<div class="kopf">
 			<span class="zaehler">{t('rundgang.schrittVon', { nummer: rundgang.index + 1, gesamt: rundgang.anzahl })}</span>
-			<button class="schliessen" onclick={() => rundgang.beenden()} aria-label={t('rundgang.beenden')}>
+			<button class="schliessen" onclick={() => (frageAbbruch = true)} aria-label={t('rundgang.beenden')}>
 				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
 					<path d="M6 6l12 12M18 6L6 18" />
 				</svg>
@@ -205,46 +249,67 @@
 		</div>
 		<div class="balken" aria-hidden="true"><span style="width: {fortschritt}%"></span></div>
 
-		<!-- Nur dieser Teil scrollt, wenn der Text für die Höhengrenze zu lang
-		     ist (langer Schritt, große Schriftgröße, kleines Gerät). Die
-		     Knöpfe darunter stehen fest: Ein Rundgang, dessen "Weiter" man
-		     erst herunterscrollen muss, ist ein Rundgang, in dem man
-		     feststeckt. -->
-		<div class="inhalt">
-			<h2>{t(schritt.titel)}</h2>
-			<p class="text">{t(schritt.text)}</p>
-
-			{#if schritt.aufgabe && !rundgang.manuell}
-				<!-- Die Aufgabe ist der eigentliche Inhalt dieses Schritts, nicht
-				     eine Fußnote darunter: Hier macht die Bedienung selbst weiter,
-				     und erst ihr Tipp in der echten App bringt den Rundgang zum
-				     nächsten Schritt. -->
-				<p class="aufgabe">
+		{#if frageAbbruch}
+			<!-- Dieselbe Sprechblase, anderer Inhalt -- siehe `frageAbbruch`. -->
+			<div class="inhalt">
+				<h2>{t('rundgang.abbruch.titel')}</h2>
+				<p class="text">{t('rundgang.abbruch.text')}</p>
+				<p class="wiederfinden">
 					<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<path d="M5 12h13" />
-						<path d="m12 5 7 7-7 7" />
+						<path d="M4 6h16" />
+						<path d="M4 12h16" />
+						<path d="M4 18h16" />
 					</svg>
-					{t(schritt.aufgabe)}
+					{t('rundgang.abbruch.wiederfinden')}
 				</p>
-			{/if}
-		</div>
+			</div>
 
-		<div class="knoepfe">
-			<button class="zurueck" onclick={() => rundgang.zurueck()} disabled={rundgang.index === 0}>
-				{t('rundgang.zurueck')}
-			</button>
-			{#if rundgang.manuell}
-				<button class="weiter" onclick={weiter}>{letzter ? t('rundgang.fertig') : t('rundgang.weiter')}</button>
-			{:else}
-				<!-- Kein vollwertiger "Weiter"-Knopf neben einer Aufgabe: Sonst
-				     tippt man sich durch den Rundgang, ohne je etwas gemacht zu
-				     haben, und hat am Ende nichts geübt. Übersprungen werden kann
-				     er trotzdem -- ein Rundgang, der jemanden festhält, weil eine
-				     Bedingung nicht erkannt wurde, wäre schlimmer als einer, den
-				     man abkürzt. -->
-				<button class="ueberspringen" onclick={weiter}>{t('rundgang.ueberspringen')}</button>
-			{/if}
-		</div>
+			<div class="knoepfe">
+				<button class="zurueck" onclick={() => (frageAbbruch = false)}>{t('rundgang.abbruch.weiterUeben')}</button>
+				<button class="weiter" onclick={abbrechen}>{t('rundgang.abbruch.beenden')}</button>
+			</div>
+		{:else}
+			<!-- Nur dieser Teil scrollt, wenn der Text für die Höhengrenze zu lang
+			     ist (langer Schritt, große Schriftgröße, kleines Gerät). Die
+			     Knöpfe darunter stehen fest: Ein Rundgang, dessen "Weiter" man
+			     erst herunterscrollen muss, ist ein Rundgang, in dem man
+			     feststeckt. -->
+			<div class="inhalt">
+				<h2>{t(schritt.titel)}</h2>
+				<p class="text">{t(schritt.text)}</p>
+
+				{#if schritt.aufgabe && !rundgang.manuell}
+					<!-- Die Aufgabe ist der eigentliche Inhalt dieses Schritts, nicht
+					     eine Fußnote darunter: Hier macht die Bedienung selbst weiter,
+					     und erst ihr Tipp in der echten App bringt den Rundgang zum
+					     nächsten Schritt. -->
+					<p class="aufgabe">
+						<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M5 12h13" />
+							<path d="m12 5 7 7-7 7" />
+						</svg>
+						{t(schritt.aufgabe)}
+					</p>
+				{/if}
+			</div>
+
+			<div class="knoepfe">
+				<button class="zurueck" onclick={() => rundgang.zurueck()} disabled={rundgang.index === 0}>
+					{t('rundgang.zurueck')}
+				</button>
+				{#if rundgang.manuell}
+					<button class="weiter" onclick={weiter}>{letzter ? t('rundgang.fertig') : t('rundgang.weiter')}</button>
+				{:else}
+					<!-- Kein vollwertiger "Weiter"-Knopf neben einer Aufgabe: Sonst
+					     tippt man sich durch den Rundgang, ohne je etwas gemacht zu
+					     haben, und hat am Ende nichts geübt. Übersprungen werden kann
+					     er trotzdem -- ein Rundgang, der jemanden festhält, weil eine
+					     Bedingung nicht erkannt wurde, wäre schlimmer als einer, den
+					     man abkürzt. -->
+					<button class="ueberspringen" onclick={weiter}>{t('rundgang.ueberspringen')}</button>
+				{/if}
+			</div>
+		{/if}
 	</div>
 {/if}
 
@@ -273,6 +338,42 @@
 			left 0.18s ease,
 			width 0.18s ease,
 			height 0.18s ease;
+	}
+
+	/*
+	 * Pulsierender Ring, solange es etwas zu tippen gibt (hands-on gewünscht,
+	 * 2026-10-03). Ein eigener Ring als `::after` statt einer Animation am
+	 * `outline` des Rahmens selbst: Der trägt den Schleier als riesigen
+	 * Schatten: Animiert man daran, flackert die ganze abgedunkelte Fläche
+	 * mit. Dieser hier wächst nur nach außen und verblasst.
+	 *
+	 * `prefers-reduced-motion` ist app-weit in tokens.css abgedeckt
+	 * (`animation: none !important`). Dann bleibt der Ring in seinem
+	 * Ausgangszustand stehen -- also als zweiter, ruhiger Rahmen um das Ziel.
+	 * Genau das soll er aussagen, nur eben ohne Bewegung.
+	 */
+	.loch.pulsiert::after {
+		content: '';
+		position: absolute;
+		inset: -3px;
+		border-radius: inherit;
+		border: 3px solid var(--color-accent);
+		animation: rundgang-puls 1.6s ease-out infinite;
+	}
+
+	@keyframes rundgang-puls {
+		0% {
+			transform: scale(1);
+			opacity: 0.85;
+		}
+		70% {
+			transform: scale(1.04);
+			opacity: 0;
+		}
+		100% {
+			transform: scale(1.04);
+			opacity: 0;
+		}
 	}
 
 	.schleier {
@@ -395,6 +496,25 @@
 	.aufgabe svg {
 		flex-shrink: 0;
 		margin-top: 0.15em;
+	}
+
+	/* "Wo finde ich ihn wieder" in der Abbruch-Frage -- dieselbe Form wie die
+	   Aufgabe, aber ruhiger eingefärbt: Es ist ein Hinweis, keine Handlung. */
+	.wiederfinden {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-2);
+		margin: var(--space-3) 0 0;
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		font-size: 0.9rem;
+	}
+
+	.wiederfinden svg {
+		flex-shrink: 0;
+		margin-top: 0.15em;
+		color: var(--color-text-muted);
 	}
 
 	.knoepfe {

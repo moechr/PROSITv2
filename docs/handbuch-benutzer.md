@@ -204,7 +204,8 @@ der Tischliste als Angebot über der Liste („Neu hier?") und danach dauerhaft 
 Er führt dich Schritt für Schritt durch genau den Ablauf, der oben in fünf Zeilen steht: Ein
 Scheinwerfer zeigt auf den nächsten Knopf, ein kurzer Text sagt, was dort passiert, und **du tippst
 selbst**. Weiter geht es, sobald du die Sache gemacht hast — bei einem Erklärschritt mit **Weiter**.
-Abbrechen kannst du jederzeit oben rechts; **Überspringen** gibt es auch, wenn du eine Aufgabe nicht
+Abbrechen kannst du jederzeit oben rechts — es kommt noch eine kurze Rückfrage, in der auch steht,
+wo du den Rundgang wiederfindest. **Überspringen** gibt es ebenfalls, wenn du eine Aufgabe nicht
 selbst machen willst.
 
 > **Das ist echt.** Es gibt keinen Übungsmodus: Was du im Rundgang bestellst, ist eine richtige

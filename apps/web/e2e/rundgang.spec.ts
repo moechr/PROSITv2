@@ -132,6 +132,31 @@ test('Rundgang: die Bedienung bestellt sich selbst durch -- echt, bis in "Meine 
 	await expect(page.getByRole('button', { name: 'Rundgang', exact: true })).toBeVisible();
 });
 
+test('Rundgang: das × fragt nach und sagt, wo es weitergeht', async ({ page }) => {
+	// Das × sitzt neben dem Fortschritt und ist auf einem Telefon schnell
+	// versehentlich getroffen (hands-on gewünscht, 2026-10-03). Ohne Rückfrage
+	// wäre der halbe Rundgang weg -- und wer ihn nicht selbst gestartet hat,
+	// findet den Weg zurück nicht von allein.
+	await anmelden(page);
+	await page.getByRole('button', { name: 'Rundgang starten' }).click();
+
+	const blase = page.getByRole('dialog', { name: 'Rundgang' });
+	await blase.getByRole('button', { name: 'Weiter' }).click();
+	await expect(blase.getByRole('heading', { name: 'Zuerst der Tisch' })).toBeVisible();
+
+	await blase.getByRole('button', { name: 'Rundgang beenden' }).click();
+	await expect(blase.getByRole('heading', { name: 'Rundgang wirklich beenden?' })).toBeVisible();
+	await expect(blase.getByText('Menü oben links')).toBeVisible();
+
+	// Nein: derselbe Schritt steht wieder da, nicht etwa der erste.
+	await blase.getByRole('button', { name: 'Weiter üben' }).click();
+	await expect(blase.getByRole('heading', { name: 'Zuerst der Tisch' })).toBeVisible();
+
+	await blase.getByRole('button', { name: 'Rundgang beenden' }).click();
+	await blase.getByRole('button', { name: 'Beenden', exact: true }).click();
+	await expect(blase).toHaveCount(0);
+});
+
 test('Rundgang: ausgeschaltet in der Verwaltung heißt weg -- Angebot wie Menüeintrag', async ({ page, request }) => {
 	const event = await request.get(`${API_BASE}/event`).then((r) => r.json());
 	await request.patch(`${API_BASE}/event`, { data: { ...event, rundgangEnabled: false } });
