@@ -1212,6 +1212,8 @@ export const en: Texte = {
 	'rundgang.zurueck': 'Back',
 	'rundgang.fertig': 'Done',
 	'rundgang.ueberspringen': 'Skip',
+	'rundgang.erklaerungZeigen': 'Show the explanation',
+	'rundgang.erklaerungAusblenden': 'Hide the explanation',
 	'rundgang.schrittVon': (p: { nummer: number; gesamt: number }) => `Step ${p.nummer} of ${p.gesamt}`,
 	'rundgang.angebot.titel': 'New here?',
 	'rundgang.angebot.text': 'A guided tour shows you how an order works -- and you place it yourself.',

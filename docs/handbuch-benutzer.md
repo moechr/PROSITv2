@@ -202,8 +202,18 @@ Wenn du PROSIT zum ersten Mal in der Hand hast, nimm den **Rundgang**. Er steht 
 der Tischliste als Angebot über der Liste („Neu hier?") und danach dauerhaft im **Menü (☰)**.
 
 Er führt dich Schritt für Schritt durch genau den Ablauf, der oben in fünf Zeilen steht: Ein
-Scheinwerfer zeigt auf den nächsten Knopf, ein kurzer Text sagt, was dort passiert, und **du tippst
-selbst**. Weiter geht es, sobald du die Sache gemacht hast — bei einem Erklärschritt mit **Weiter**.
+Scheinwerfer zeigt auf den nächsten Knopf — er **pulsiert**, wenn du dort tippen sollst —, ein kurzer
+Text sagt, was dort passiert, und **du tippst selbst**. Weiter geht es, sobald du die Sache gemacht
+hast; bei einem reinen Erklärschritt mit **Weiter**.
+
+Zwei Dinge musst du dabei nicht beachten:
+
+- **Der Erklärtext steht dir nicht im Weg.** Sobald du irgendwo in der App tippst, klappt er von
+  allein auf eine Zeile zusammen, in der nur noch steht, was zu tun ist. Mit dem **Pfeil** holst du
+  ihn wieder hervor.
+- **Verdrücken kannst du dich nicht.** Der Rundgang richtet sich danach, was wirklich auf dem
+  Bildschirm ist: Machst du den Warenkorb wieder zu oder gehst zurück zur Tischliste, geht er
+  einfach mit. Du musst nichts „richtig" treffen, damit es weitergeht.
 Abbrechen kannst du jederzeit oben rechts — es kommt noch eine kurze Rückfrage, in der auch steht,
 wo du den Rundgang wiederfindest. **Überspringen** gibt es ebenfalls, wenn du eine Aufgabe nicht
 selbst machen willst.

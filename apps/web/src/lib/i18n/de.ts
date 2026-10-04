@@ -1208,6 +1208,8 @@ export const de = {
 	'rundgang.zurueck': 'Zurück',
 	'rundgang.fertig': 'Fertig',
 	'rundgang.ueberspringen': 'Überspringen',
+	'rundgang.erklaerungZeigen': 'Erklärung zeigen',
+	'rundgang.erklaerungAusblenden': 'Erklärung ausblenden',
 	'rundgang.schrittVon': (p: { nummer: number; gesamt: number }) => `Schritt ${p.nummer} von ${p.gesamt}`,
 	'rundgang.angebot.titel': 'Neu hier?',
 	'rundgang.angebot.text': 'Ein geführter Rundgang zeigt dir, wie eine Bestellung läuft -- du bestellst dabei selbst.',

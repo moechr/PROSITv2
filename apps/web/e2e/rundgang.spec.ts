@@ -6,16 +6,20 @@ import { expect, test } from './fixtures';
  * eine bestellung abläuft ... die bedienung soll dabei selber die
  * bestellungen auslösen können. das darf auch gerne live passieren").
  *
- * Geprüft wird genau die Eigenschaft, die ihn von einer Bildergalerie
- * unterscheidet: Er schaltet weiter, weil die Bedienung in der ECHTEN App
- * etwas tut -- nicht, weil jemand "Weiter" tippt. Deshalb klickt dieser Test
- * nirgends auf "Weiter", wo es eine Aufgabe gibt, sondern erledigt sie, und
- * die Bestellung am Ende ist eine echte, die über die echte API wieder
- * aufgeräumt wird.
+ * Geprüft wird genau das, was ihn von einer Bildergalerie unterscheidet:
  *
- * Die Schrittfolge selbst (Überspringen, Zurück, Wiederaufnahme) hängt an
- * reinen Funktionen und ist in src/lib/rundgang/rundgang.test.ts abgedeckt --
- * hier geht es um das Zusammenspiel mit der laufenden Oberfläche.
+ * - Er schaltet weiter, weil die Bedienung in der ECHTEN App etwas tut --
+ *   deshalb tippt dieser Test nirgends auf "Weiter", wo es eine Aufgabe gibt,
+ *   sondern erledigt sie. Die Bestellung am Ende ist eine echte und wird über
+ *   die echte API wieder aufgeräumt.
+ * - Er geht aus dem Weg, sobald jemand arbeitet (hands-on gemeldet
+ *   2026-10-03: "verdeckt teilweise große bereiche in der mobilen ansicht").
+ * - Er FOLGT einem Fehltipp, statt sich zu verhaspeln (hands-on gemeldet,
+ *   gleicher Tag: "wenn man sich vertippt ist der rundgang auch asynchron").
+ *
+ * Die Schrittfolge selbst hängt an reinen Funktionen und ist in
+ * src/lib/rundgang/rundgang.test.ts abgedeckt -- hier geht es um das
+ * Zusammenspiel mit der laufenden Oberfläche.
  */
 
 const API_BASE = 'http://localhost:3000';
@@ -63,13 +67,15 @@ test('Rundgang: die Bedienung bestellt sich selbst durch -- echt, bis in "Meine 
 	await page.getByRole('button', { name: 'Rundgang starten' }).click();
 
 	const blase = page.getByRole('dialog', { name: 'Rundgang' });
+	const aufklappen = blase.getByRole('button', { name: 'Erklärung zeigen' });
 	await expect(blase.getByRole('heading', { name: 'So läuft eine Bestellung' })).toBeVisible();
 	await expect(blase.getByText('Schritt 1 von')).toBeVisible();
 	// Das Angebot verschwindet, sobald der Rundgang läuft -- sonst stünde es
 	// mitten im ersten hervorgehobenen Bereich.
 	await expect(page.getByText('Neu hier?')).toBeHidden();
 
-	// Erklärschritt: hier gibt es nichts zu tun.
+	// Erklärschritt: hier gibt es nichts zu tun. Ein Tipp IN der Blase lässt
+	// sie offen -- sie klappt nur weg, wenn jemand die App bedient.
 	await blase.getByRole('button', { name: 'Weiter' }).click();
 	await expect(blase.getByRole('heading', { name: 'Zuerst der Tisch' })).toBeVisible();
 	// Ab hier KEIN "Weiter" mehr, solange es eine Aufgabe gibt -- genau das
@@ -85,6 +91,18 @@ test('Rundgang: die Bedienung bestellt sich selbst durch -- echt, bis in "Meine 
 	await zeile.evaluate((el) => el.scrollIntoView({ block: 'center' }));
 	await zeile.click();
 	await page.waitForURL(/\/tables\/.+/);
+	// Neuer Schritt, neuer Text: aufgeklappt, hier wird gelesen.
+	await expect(blase.getByRole('heading', { name: 'Artikel aufnehmen' })).toBeVisible();
+
+	// Und sobald wieder gearbeitet wird, ist sie weg: Ein Tipp irgendwo
+	// außerhalb der Blase klappt sie auf eine Zeile zusammen und gibt den
+	// Bildschirm frei (hands-on gemeldet, 2026-10-03). Die Kategorie zu
+	// wechseln ändert am Rundgang nichts -- genau deshalb taugt es hier als
+	// Probe. Was zu tun ist, steht weiterhin da.
+	await page.getByRole('tab', { name: 'Getränke', exact: true }).click();
+	await expect(blase.getByRole('heading', { name: 'Artikel aufnehmen' })).toHaveCount(0);
+	await expect(blase.getByText('Tipp einen Artikel an')).toBeVisible();
+	await aufklappen.click();
 	await expect(blase.getByRole('heading', { name: 'Artikel aufnehmen' })).toBeVisible();
 
 	await page.getByRole('button', { name: PRODUCT, exact: true }).click();
@@ -130,6 +148,39 @@ test('Rundgang: die Bedienung bestellt sich selbst durch -- echt, bis in "Meine 
 	// Tischliste ist einmalig, der Einstieg ist es nicht.
 	await page.getByRole('button', { name: 'Menü' }).click();
 	await expect(page.getByRole('button', { name: 'Rundgang', exact: true })).toBeVisible();
+});
+
+test('Rundgang: folgt einem Fehltipp, statt asynchron zu werden', async ({ page }) => {
+	// Hands-on gemeldet (2026-10-03): "wenn man sich vertippt ist der rundgang
+	// auch asynchron". Seit dem Umbau auf Lagen hängt der Schritt an dem, was
+	// auf dem Bildschirm ist -- nicht an dem, was der Rundgang erwartet hat.
+	await anmelden(page);
+	await page.getByRole('button', { name: 'Rundgang starten' }).click();
+
+	const blase = page.getByRole('dialog', { name: 'Rundgang' });
+	await blase.getByRole('button', { name: 'Weiter' }).click();
+
+	const zeile = page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) });
+	await zeile.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+	await zeile.click();
+	await page.waitForURL(/\/tables\/.+/);
+	await page.getByRole('button', { name: PRODUCT, exact: true }).click();
+	await page.getByRole('button', { name: 'Warenkorb', exact: true }).click();
+	await expect(blase.getByText('Prüfen und ändern')).toBeVisible();
+
+	// Vertippt: Warenkorb wieder zu. Der Rundgang geht mit zurück, statt auf
+	// eine Schublade zu zeigen, die nicht mehr offen ist.
+	await page.getByRole('button', { name: 'Warenkorb schließen' }).click();
+	await expect(blase.getByText('Öffne den Warenkorb')).toBeVisible();
+
+	// Und wieder auf: er zieht erneut nach.
+	await page.getByRole('button', { name: 'Warenkorb', exact: true }).click();
+	await expect(blase.getByText('Prüfen und ändern')).toBeVisible();
+
+	// Ganz zurück zur Tischliste -- auch das holt den passenden Schritt.
+	await page.getByRole('button', { name: 'Zurück zu den Tischen' }).click();
+	await page.waitForURL(/\/tables$/);
+	await expect(blase.getByText('Tipp einen Tisch an')).toBeVisible();
 });
 
 test('Rundgang: das × fragt nach und sagt, wo es weitergeht', async ({ page }) => {

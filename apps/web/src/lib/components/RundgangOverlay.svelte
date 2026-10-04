@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { t } from '$lib/i18n/index.svelte';
 	import { rundgang } from '$lib/rundgang/rundgang.svelte';
-	import { seiteVonPfad, type Seite } from '$lib/rundgang/schritte';
+	import { seiteVonLage, seiteVonPfad, type Seite } from '$lib/rundgang/schritte';
 
 	/**
 	 * Der Scheinwerfer des geführten Rundgangs (siehe rundgang/schritte.ts
@@ -18,7 +17,12 @@
 	 * im Zelt mitten im Betrieb festhalten, und er würde aus dem Üben an der
 	 * echten App wieder eine Vorführung machen, bei der man nur dorthin
 	 * tippen darf, wo der Pfeil hinzeigt. Wer danebentippt, dem folgt der
-	 * Rundgang (siehe `passenderIndex()`), statt ihn zurückzuzwingen.
+	 * Rundgang (siehe `folgeIndex()`), statt ihn zurückzuzwingen.
+	 *
+	 * **Und sie geht aus dem Weg, sobald jemand arbeitet** (hands-on
+	 * gemeldet, 2026-10-03: "die rundtour verdeckt teilweise große bereiche in
+	 * der mobilen ansicht, dass man das bedienen/testen nicht richtig möglich
+	 * ist"). Siehe `eingeklappt` unten.
 	 */
 
 	/** Wie weit der Rahmen um das hervorgehobene Element herumsteht. */
@@ -42,9 +46,67 @@
 	let oben = $state(false);
 	/** Gemessen statt geschätzt -- die Blase ist je nach Text und Schriftgröße unterschiedlich hoch. */
 	let blasenHoehe = $state(0);
+	/**
+	 * Wo die Blase anfängt, wenn sie oben andockt: unter der Kopfleiste der
+	 * Ansicht, nicht über ihr.
+	 *
+	 * Auf einem Telefon lag sie sonst genau auf den Kopf-Knöpfen (Menü,
+	 * Zurück, Status, Bezahlen, Suche, Warenkorb) -- wer den Warenkorb wieder
+	 * zuklappen wollte, kam an den Knopf nicht heran (beim Nachstellen auf
+	 * 390×844 aufgefallen, hands-on gemeldet 2026-10-03: "verdeckt teilweise
+	 * große bereiche in der mobilen ansicht, dass man das bedienen/testen
+	 * nicht richtig möglich ist"). Auf dem breiten Bildschirm fiel das nicht
+	 * auf, weil die Blase dort schmal in der Mitte sitzt.
+	 *
+	 * Gemessen am `<header>` der Ansicht -- ein Element, keine Klasse: Jede
+	 * der drei Bedienungs-Seiten hat genau einen, und wenn keiner da ist,
+	 * bleibt es beim normalen Abstand.
+	 */
+	let obenAb = $state(0);
 
 	let schritt = $derived(rundgang.schritt);
 	let anker = $derived(schritt?.anker ?? null);
+
+	/**
+	 * Zusammengeklappt auf eine Zeile -- der Kern der Antwort auf "die
+	 * rundtour verdeckt teilweise große bereiche in der mobilen ansicht, dass
+	 * man das bedienen/testen nicht richtig möglich ist" (hands-on gemeldet,
+	 * 2026-10-03).
+	 *
+	 * Lesen und Tun brauchen unterschiedlich viel Platz. Beim Schrittwechsel
+	 * steht der ganze Text da -- da wird gelesen, nicht bedient. Sobald die
+	 * Bedienung IRGENDWO außerhalb der Blase hintippt, also anfängt zu
+	 * arbeiten, schrumpft sie von allein auf eine Zeile mit der Aufgabe. Der
+	 * Text ist einen Tipp auf den Pfeil entfernt und nicht weg.
+	 *
+	 * Von allein statt über einen "Verstanden"-Knopf: Das wäre ein zusätzlicher
+	 * Tipp in jedem Schritt, nur damit die App wieder bedienbar wird. Die
+	 * Geste, die sie freiräumt, ist dieselbe, mit der die Arbeit anfängt.
+	 */
+	let eingeklappt = $state(false);
+	// Neuer Schritt, neuer Text: wieder ausklappen. Gilt auch, wenn der
+	// Rundgang der Bedienung hinterherspringt -- dann ist der Text neu.
+	$effect(() => {
+		rundgang.index;
+		eingeklappt = false;
+	});
+
+	let blase = $state<HTMLElement | null>(null);
+	$effect(() => {
+		// Nur solange ein Rundgang läuft: Das Overlay hängt im Layout ALLER
+		// Bedienungs-Seiten und ist die meiste Zeit untätig -- dann soll es
+		// auch nichts mithören.
+		if (!rundgang.aktiv) return;
+		function beiTipp(e: PointerEvent) {
+			const ziel = e.target;
+			if (ziel instanceof Node && blase?.contains(ziel)) return;
+			eingeklappt = true;
+		}
+		// `capture`, damit es auch dann zählt, wenn das getroffene Element die
+		// Geste selbst abfängt (die Produktkacheln und die Tischzeilen tun das).
+		window.addEventListener('pointerdown', beiTipp, { capture: true });
+		return () => window.removeEventListener('pointerdown', beiTipp, { capture: true });
+	});
 
 	// Pfad und Prüfung: Alles, was den Rundgang weiterschalten kann, läuft
 	// über diesen einen Effekt -- er hängt an `$page` und an allem, was die
@@ -67,12 +129,19 @@
 	 * bräuchte es an jedem scrollenden Vorfahren einzeln, und einen
 	 * aufklappenden Warenkorb bemerken sie trotzdem nicht.
 	 */
-	onMount(() => {
+	$effect(() => {
+		// Auch das nur bei laufendem Rundgang -- eine Bild-für-Bild-Schleife,
+		// die den ganzen Festtag über nichts tut, gehört nicht auf ein
+		// Telefon, das zehn Stunden durchhalten muss.
+		if (!rundgang.aktiv) {
+			rahmen = null;
+			return;
+		}
 		let laeuft = true;
 		function messen() {
 			if (!laeuft) return;
 			requestAnimationFrame(messen);
-			if (!rundgang.aktiv || !anker) {
+			if (!anker) {
 				rahmen = null;
 				return;
 			}
@@ -94,8 +163,10 @@
 				width: r.width + 2 * LUFT,
 				height: r.height + 2 * LUFT
 			};
+			const kopf = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
+			obenAb = Math.max(0, kopf);
 			const platzUnten = window.innerHeight - blasenHoehe - 2 * LUFT;
-			oben = r.bottom > platzUnten && r.top > blasenHoehe + 2 * LUFT;
+			oben = r.bottom > platzUnten && r.top > obenAb + blasenHoehe + 2 * LUFT;
 		}
 		requestAnimationFrame(messen);
 		return () => {
@@ -162,8 +233,9 @@
 		rundgang.weiter();
 		const ziel = rundgang.schritt;
 		if (!ziel) return;
-		if (seiteVonPfad($page.url.pathname) === ziel.seite) return;
-		const pfad = PFAD_JE_SEITE[ziel.seite];
+		const seite = seiteVonLage(ziel.lage);
+		if (seiteVonPfad($page.url.pathname) === seite) return;
+		const pfad = PFAD_JE_SEITE[seite];
 		if (pfad) goto(pfad);
 	}
 
@@ -180,7 +252,7 @@
 	 * nur noch Unruhe -- die Bewegung soll genau das heißen, was sie hier
 	 * heißt: "hier, dieser Knopf".
 	 */
-	let pulsiert = $derived(Boolean(schritt?.aufgabe) && !rundgang.manuell);
+	let pulsiert = $derived(Boolean(schritt?.aufgabe) && rundgang.wartet);
 
 	/**
 	 * Rückfrage vor dem Abbrechen (hands-on gewünscht, 2026-10-03: "wenn ich
@@ -215,8 +287,15 @@
 </script>
 
 {#if schritt}
-	<!-- Zwei Schleier-Varianten: mit Loch (box-shadow nach außen) und ohne.
-	     Beide `pointer-events: none`, siehe Kommentar oben. -->
+	<!-- Der Schleier: mit Loch, wo ein Ziel steht. Beide Varianten
+	     `pointer-events: none`, siehe Kommentar oben.
+
+	     Gar keinen Schleier gibt es, wenn ein Schritt zwar auf etwas zeigen
+	     WILL, das Ziel aber gerade nicht da ist (die Bedienung hat etwas
+	     anderes aufgeklappt, die Liste ist noch am Laden). Ein abgedunkelter
+	     Bildschirm ohne jeden hellen Fleck erklärt nichts und nimmt nur Sicht
+	     -- genau die Beschwerde, um die es hier geht. Dunkel wird es deshalb
+	     nur bei den Schritten, die bewusst ohne Ziel auskommen. -->
 	{#if rahmen}
 		<div
 			class="loch"
@@ -224,7 +303,7 @@
 			style="top: {rahmen.top}px; left: {rahmen.left}px; width: {rahmen.width}px; height: {rahmen.height}px"
 			aria-hidden="true"
 		></div>
-	{:else}
+	{:else if !schritt.anker}
 		<div class="schleier" aria-hidden="true"></div>
 	{/if}
 
@@ -234,13 +313,51 @@
 	<div
 		class="blase"
 		class:oben
+		class:eingeklappt
+		bind:this={blase}
 		bind:clientHeight={blasenHoehe}
+		style="--blase-oben: {obenAb}px"
 		role="dialog"
 		aria-live="polite"
 		aria-label={t('rundgang.titel')}
 	>
+		{#if eingeklappt && !frageAbbruch}
+			<!-- Eine Zeile: was zu tun ist, und zwei Knöpfe. Mehr darf es nicht
+			     sein -- der Rest des Bildschirms gehört jetzt der Arbeit. -->
+			<div class="kurz">
+				<button
+					class="aufklappen"
+					onclick={() => (eingeklappt = false)}
+					aria-expanded="false"
+					aria-label={t('rundgang.erklaerungZeigen')}
+				>
+					<span class="kurz-zaehler">{rundgang.index + 1}/{rundgang.anzahl}</span>
+					<span class="kurz-text">{t(schritt.aufgabe ?? schritt.titel)}</span>
+					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="m6 15 6-6 6 6" />
+					</svg>
+				</button>
+				<button class="schliessen" onclick={() => (frageAbbruch = true)} aria-label={t('rundgang.beenden')}>
+					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+						<path d="M6 6l12 12M18 6L6 18" />
+					</svg>
+				</button>
+			</div>
+		{:else}
 		<div class="kopf">
 			<span class="zaehler">{t('rundgang.schrittVon', { nummer: rundgang.index + 1, gesamt: rundgang.anzahl })}</span>
+			{#if !frageAbbruch}
+				<button
+					class="schliessen"
+					onclick={() => (eingeklappt = true)}
+					aria-expanded="true"
+					aria-label={t('rundgang.erklaerungAusblenden')}
+				>
+					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="m6 9 6 6 6-6" />
+					</svg>
+				</button>
+			{/if}
 			<button class="schliessen" onclick={() => (frageAbbruch = true)} aria-label={t('rundgang.beenden')}>
 				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
 					<path d="M6 6l12 12M18 6L6 18" />
@@ -278,11 +395,12 @@
 				<h2>{t(schritt.titel)}</h2>
 				<p class="text">{t(schritt.text)}</p>
 
-				{#if schritt.aufgabe && !rundgang.manuell}
+				{#if schritt.aufgabe && rundgang.wartet}
 					<!-- Die Aufgabe ist der eigentliche Inhalt dieses Schritts, nicht
 					     eine Fußnote darunter: Hier macht die Bedienung selbst weiter,
 					     und erst ihr Tipp in der echten App bringt den Rundgang zum
-					     nächsten Schritt. -->
+					     nächsten Schritt. Derselbe Satz bleibt stehen, wenn die Blase
+					     gleich zusammenklappt. -->
 					<p class="aufgabe">
 						<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<path d="M5 12h13" />
@@ -294,12 +412,13 @@
 			</div>
 
 			<div class="knoepfe">
-				<button class="zurueck" onclick={() => rundgang.zurueck()} disabled={rundgang.index === 0}>
-					{t('rundgang.zurueck')}
-				</button>
-				{#if rundgang.manuell}
-					<button class="weiter" onclick={weiter}>{letzter ? t('rundgang.fertig') : t('rundgang.weiter')}</button>
-				{:else}
+				{#if rundgang.kannZurueck}
+					<!-- Nur innerhalb derselben Lage, siehe `kannZurueck` -- ein
+					     Schritt weiter zurück gehörte zu einem Bildschirm, der
+					     gerade nicht da ist. -->
+					<button class="zurueck" onclick={() => rundgang.zurueck()}>{t('rundgang.zurueck')}</button>
+				{/if}
+				{#if rundgang.wartet}
 					<!-- Kein vollwertiger "Weiter"-Knopf neben einer Aufgabe: Sonst
 					     tippt man sich durch den Rundgang, ohne je etwas gemacht zu
 					     haben, und hat am Ende nichts geübt. Übersprungen werden kann
@@ -307,8 +426,11 @@
 					     Bedingung nicht erkannt wurde, wäre schlimmer als einer, den
 					     man abkürzt. -->
 					<button class="ueberspringen" onclick={weiter}>{t('rundgang.ueberspringen')}</button>
+				{:else}
+					<button class="weiter" onclick={weiter}>{letzter ? t('rundgang.fertig') : t('rundgang.weiter')}</button>
 				{/if}
 			</div>
+		{/if}
 		{/if}
 	</div>
 {/if}
@@ -390,15 +512,21 @@
 		right: var(--space-3);
 		bottom: calc(var(--space-3) + var(--safe-bottom));
 		max-width: 32rem;
-		/* Nie mehr als knapp die Hälfte des Bildschirms, egal wie lang der
-		   Text oder wie groß die eingestellte Schrift ist -- darunter liegt
+		/* Nie mehr als gut ein Drittel des Bildschirms, egal wie lang der Text
+		   oder wie groß die eingestellte Schrift ist -- darunter liegt
 		   schließlich die App, mit der gearbeitet werden soll. Lieber in der
-		   Blase scrollen als die halbe Speisekarte verdecken. */
-		max-height: 48vh;
+		   Blase scrollen als die halbe Speisekarte verdecken (hands-on
+		   gemeldet, 2026-10-03: "verdeckt teilweise große bereiche in der
+		   mobilen ansicht"). Und sobald jemand arbeitet, bleibt ohnehin nur
+		   noch eine Zeile stehen, siehe `.eingeklappt`. */
+		max-height: 40vh;
 		display: flex;
 		flex-direction: column;
 		margin: 0 auto;
 		padding: var(--space-4);
+		/* Beim Ein-/Ausklappen nicht springen, sondern gleiten -- sonst wirkt
+		   es wie ein Fehler, wenn die Blase beim ersten Tipp verschwindet. */
+		transition: padding 0.15s ease;
 		border-radius: var(--radius);
 		border: 1px solid var(--color-border);
 		background: var(--color-surface);
@@ -411,16 +539,79 @@
 		pointer-events: auto;
 	}
 
+	.blase.eingeklappt {
+		padding: var(--space-1) var(--space-3);
+	}
+
 	/* Weicht nach oben aus, wenn das Ziel in der unteren Bildschirmhälfte
 	   liegt (Warenkorb-Schublade, Senden-Knopf, Zahlenfeld). */
 	.blase.oben {
 		bottom: auto;
-		top: calc(var(--space-3) + var(--safe-top));
+		/* `--blase-oben` ist die Unterkante der Kopfleiste (im Skript
+		   gemessen) -- die Blase schiebt sich darunter, statt die Knöpfe
+		   zuzudecken. Ohne Kopfleiste bleibt es beim Abstand zur Kerbe. */
+		top: calc(var(--blase-oben, 0px) + var(--space-2) + var(--safe-top));
 	}
 
 	.inhalt {
 		min-height: 0;
 		overflow-y: auto;
+	}
+
+	/* Eingeklappt: eine Zeile, Hand aufs Herz nicht mehr als eine Zeile --
+	   der Rest des Bildschirms gehört der Arbeit (siehe `eingeklappt`). */
+	.kurz {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	.aufklappen {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: var(--tap-min);
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--color-text);
+		font: inherit;
+		font-weight: 600;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.kurz-zaehler {
+		flex-shrink: 0;
+		padding: 0.15em 0.5em;
+		border-radius: 999px;
+		background: var(--color-accent-soft);
+		color: var(--color-text);
+		font-size: 0.75rem;
+		font-weight: 700;
+	}
+
+	/* Höchstens zwei Zeilen: Die Aufgaben sind kurz genug, dass sie damit
+	   ganz dastehen -- eine harte Kürzung auf eine Zeile machte aus "Tipp
+	   einen Artikel an -- am besten ein Getränk." ein "am best…". Länger darf
+	   es trotzdem nicht werden, der Rest des Bildschirms gehört der Arbeit. */
+	.kurz-text {
+		flex: 1;
+		min-width: 0;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		font-size: 0.92rem;
+		line-height: 1.3;
+	}
+
+	.aufklappen svg {
+		flex-shrink: 0;
+		color: var(--color-text-muted);
 	}
 
 	.kopf {

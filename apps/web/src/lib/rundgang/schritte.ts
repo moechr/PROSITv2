@@ -26,28 +26,64 @@ import type { TextSchluessel } from '$lib/i18n/de';
  * Wer das am laufenden Fest trotzdem nicht will, schaltet ihn in der
  * Verwaltung → Event ab (Migration 0051).
  *
- * Diese Datei enthält nur die FOLGE und die Bedingungen, als reine Daten --
- * ohne DOM, ohne Svelte, damit sie prüfbar bleibt (siehe rundgang.test.ts).
- * Die Darstellung steckt in RundgangOverlay.svelte, der Lauf in
+ * **Der Rundgang folgt der Bedienung, nicht umgekehrt** (hands-on gemeldet,
+ * 2026-10-03: "wenn man sich vertippt ist der rundgang auch asynchron").
+ * Siehe `Lage` unten -- das ist der Kern dieser Datei.
+ *
+ * Sie enthält nur die FOLGE und die Bedingungen, als reine Daten -- ohne DOM,
+ * ohne Svelte, damit sie prüfbar bleibt (siehe rundgang.test.ts). Die
+ * Darstellung steckt in RundgangOverlay.svelte, der Lauf in
  * rundgang.svelte.ts.
  */
 
-/** Welche der drei Bedienungs-Seiten ein Schritt braucht. */
-export type Seite = 'tische' | 'tisch' | 'meine';
+/**
+ * **Wo in der Bedienung steht die Person gerade?**
+ *
+ * Der erste Anlauf verband jeden Schritt mit einer Bedingung ("erledigt,
+ * sobald der Warenkorb nicht mehr leer ist") und ließ ihn sonst stehen. Beim
+ * ersten echten Durchgehen fiel auf, woran das scheitert: Ein Fehltipp --
+ * Status aufgeklappt statt Warenkorb, Warenkorb wieder zugeklappt, zurück zur
+ * Tischliste -- und der Rundgang stand auf einem Schritt, den es auf dem
+ * Bildschirm gar nicht mehr gab, inklusive Scheinwerfer auf einem Element,
+ * das weg war (hands-on gemeldet, 2026-10-03: "wenn man sich vertippt ist der
+ * rundgang auch asynchron").
+ *
+ * Deshalb hängt jetzt JEDER Schritt an einer Lage statt an einer eigenen
+ * Bedingung, und der Rundgang fragt bei jeder Änderung nur noch: "In welcher
+ * Lage ist die App -- und passt der laufende Schritt dazu?" Vorwärts geht es
+ * dadurch von allein, sobald die Bedienung die nächste Lage herstellt (das
+ * ersetzt die alten `erledigt`-Bedingungen vollständig), und rückwärts
+ * ebenso, sobald sie eine frühere Lage wiederherstellt. Desynchronisieren
+ * kann sich dabei nichts: Die Lage IST der Stand.
+ */
+export type Lage =
+	/** Tischliste bzw. Zahlenfeld. */
+	| 'tischliste'
+	/** Ein Tisch ist offen, der Warenkorb leer, nichts aufgeklappt, noch nichts gesendet. */
+	| 'tisch-frei'
+	/** Etwas im Warenkorb, die Schublade aber zu. */
+	| 'korb-voll'
+	/** Die Warenkorb-Schublade ist offen. */
+	| 'korb-auf'
+	/** An diesem Tisch wurde gesendet, und gerade ist nichts aufgeklappt. */
+	| 'gesendet'
+	/** Die Status-Ansicht des Tisches ist aufgeklappt. */
+	| 'status'
+	/** Meine Bestellungen. */
+	| 'meine';
 
 /**
- * Was der Rundgang über den Stand der App wissen muss, um zu erkennen, dass
- * die Bedienung einen Schritt selbst erledigt hat.
+ * Was der Rundgang über den Stand der App wissen muss, um die Lage zu
+ * bestimmen.
  *
  * Bewusst ein flacher Schnappschuss statt direkter Zugriffe auf die Stores:
  * Die Hälfte davon (Warenkorb, Status-Klappe) ist lokaler Zustand EINER
  * Seite und von außen gar nicht lesbar -- die Tischseite meldet ihn an den
  * Rundgang (`rundgang.beobachte()`), statt dass der Rundgang in ihr
- * herumgreift. Als reine Daten sind die Bedingungen unten damit ohne Browser
- * prüfbar.
+ * herumgreift. Als reine Daten ist die Lage damit ohne Browser prüfbar.
  */
 export interface RundgangZustand {
-	/** `location.pathname` -- woraus sich die Seite ergibt, siehe `seiteVonPfad()`. */
+	/** `location.pathname`. */
 	pfad: string;
 	/** Einheiten im Warenkorb der offenen Tischseite. */
 	warenkorbAnzahl: number;
@@ -78,12 +114,12 @@ export const LEERER_SEITENZUSTAND: Omit<RundgangZustand, 'pfad'> = {
 
 export interface Schritt {
 	id: string;
-	/** Auf welcher Seite dieser Schritt steht. */
-	seite: Seite;
+	/** In welcher Lage dieser Schritt steht -- siehe `Lage`. */
+	lage: Lage;
 	/**
 	 * Wert eines `data-rundgang`-Attributs im Markup -- darauf zeigt der
-	 * Scheinwerfer. `null` = freistehende Karte in der Bildschirmmitte, für
-	 * Schritte, die etwas erklären statt auf etwas zu zeigen.
+	 * Scheinwerfer. `null` = freistehende Karte, für Schritte, die etwas
+	 * erklären statt auf etwas zu zeigen.
 	 *
 	 * Ein Attribut statt eines CSS-Selektors: Klassennamen sind Gestaltung
 	 * und ändern sich beim nächsten Umbau, ein `data-rundgang` ist eine
@@ -94,16 +130,11 @@ export interface Schritt {
 	titel: TextSchluessel;
 	text: TextSchluessel;
 	/**
-	 * Was die Bedienung selbst tun soll. Nur gesetzt, wenn es auch ein
-	 * `erledigt` dazu gibt -- Aufgabe ohne erkennbares Ergebnis wäre eine
-	 * Anweisung ins Leere.
+	 * Was die Bedienung selbst tun soll. Nur bei Schritten, nach denen eine
+	 * ANDERE Lage kommt -- sonst gäbe es nichts zu tun, was der Rundgang
+	 * bemerken könnte, und die Aufforderung liefe ins Leere.
 	 */
 	aufgabe?: TextSchluessel;
-	/**
-	 * Erkennt, dass die Aufgabe getan ist. Ohne diese Angabe geht es per
-	 * "Weiter" weiter -- reine Erklärschritte warten auf niemanden.
-	 */
-	erledigt?: (z: RundgangZustand) => boolean;
 	/**
 	 * Hat dieser Schritt gerade überhaupt einen Sinn? Wird NUR beim
 	 * Weiterschalten geprüft, nie währenddessen: Ein Schritt, der einem unter
@@ -113,11 +144,45 @@ export interface Schritt {
 	gilt?: (z: RundgangZustand) => boolean;
 }
 
+/**
+ * Die drei Seiten der Bedienung -- gröber als die Lage und nur dort
+ * gebraucht, wo es ums Navigieren geht: "bin ich auf einer Tischseite?"
+ * (dann gilt der gemeldete Seitenzustand) und "wohin muss ich springen?".
+ */
+export type Seite = 'tische' | 'tisch' | 'meine';
+
 export function seiteVonPfad(pfad: string): Seite | null {
 	if (pfad === '/tables' || pfad === '/tables/') return 'tische';
 	if (pfad.startsWith('/tables/')) return 'tisch';
 	if (pfad.startsWith('/my-orders')) return 'meine';
 	return null;
+}
+
+export function seiteVonLage(lage: Lage): Seite {
+	if (lage === 'tischliste') return 'tische';
+	if (lage === 'meine') return 'meine';
+	return 'tisch';
+}
+
+/**
+ * Die Lage aus dem Zustand. `null` = außerhalb der Bedienung (Verwaltung,
+ * Ausgabestelle, Anmeldung); dort pausiert der Rundgang sichtbar, statt sich
+ * selbst zu verstellen.
+ *
+ * Die Reihenfolge der Abfragen ist die Reihenfolge der Sichtbarkeit auf dem
+ * Bildschirm: Die Warenkorb-Schublade liegt über allem, die Status-Ansicht
+ * ersetzt die Speisekarte, und erst darunter kommt es darauf an, ob schon
+ * etwas im Korb liegt oder schon gesendet wurde.
+ */
+export function lageVonZustand(z: RundgangZustand): Lage | null {
+	if (z.pfad.startsWith('/my-orders')) return 'meine';
+	if (z.pfad === '/tables' || z.pfad === '/tables/') return 'tischliste';
+	if (!z.pfad.startsWith('/tables/')) return null;
+	if (z.warenkorbOffen) return 'korb-auf';
+	if (z.statusOffen) return 'status';
+	if (z.warenkorbAnzahl > 0) return 'korb-voll';
+	if (z.sendungen > 0) return 'gesendet';
+	return 'tisch-frei';
 }
 
 /**
@@ -127,64 +192,61 @@ export function seiteVonPfad(pfad: string): Seite | null {
  * bei ausverkauft, Offline), steht jeweils dort im Text, wo es im Ablauf
  * zuerst wichtig wird, statt in einer eigenen Funktionsliste am Ende: Eine
  * Aufzählung von Funktionen merkt sich niemand, eine Stelle im Ablauf schon.
+ *
+ * Zwei aufeinanderfolgende Schritte mit DERSELBEN Lage sind zwei Seiten
+ * desselben Bildschirms -- dazwischen führt der "Weiter"-Knopf. Wechselt die
+ * Lage, führt die Bedienung selbst, und der Rundgang zieht nach.
  */
 export const SCHRITTE: readonly Schritt[] = [
 	{
 		id: 'willkommen',
-		seite: 'tische',
+		lage: 'tischliste',
 		anker: null,
 		titel: 'rundgang.willkommen.titel',
 		text: 'rundgang.willkommen.text'
 	},
 	{
 		id: 'tischwahl',
-		seite: 'tische',
+		lage: 'tischliste',
 		anker: 'tischliste',
 		titel: 'rundgang.tischwahl.titel',
 		text: 'rundgang.tischwahl.text',
-		aufgabe: 'rundgang.tischwahl.aufgabe',
-		erledigt: (z) => seiteVonPfad(z.pfad) === 'tisch'
+		aufgabe: 'rundgang.tischwahl.aufgabe'
 	},
 	{
 		id: 'artikel',
-		seite: 'tisch',
+		lage: 'tisch-frei',
 		anker: 'produktliste',
 		titel: 'rundgang.artikel.titel',
 		text: 'rundgang.artikel.text',
-		aufgabe: 'rundgang.artikel.aufgabe',
-		erledigt: (z) => z.warenkorbAnzahl > 0
+		aufgabe: 'rundgang.artikel.aufgabe'
 	},
 	{
 		id: 'warenkorb',
-		seite: 'tisch',
+		lage: 'korb-voll',
 		anker: 'warenkorb-knopf',
 		titel: 'rundgang.warenkorb.titel',
 		text: 'rundgang.warenkorb.text',
-		aufgabe: 'rundgang.warenkorb.aufgabe',
-		erledigt: (z) => z.warenkorbOffen
+		aufgabe: 'rundgang.warenkorb.aufgabe'
 	},
 	{
 		id: 'zeile',
-		seite: 'tisch',
+		lage: 'korb-auf',
 		anker: 'warenkorb-liste',
 		titel: 'rundgang.zeile.titel',
-		text: 'rundgang.zeile.text',
-		// Nur sinnvoll, solange die Schublade offen ist -- wer sie zwischen
-		// zwei Schritten zuklappt, bekommt sonst einen Scheinwerfer auf nichts.
-		gilt: (z) => z.warenkorbOffen
+		text: 'rundgang.zeile.text'
 	},
 	{
 		id: 'senden',
-		seite: 'tisch',
+		lage: 'korb-auf',
 		anker: 'warenkorb-senden',
 		titel: 'rundgang.senden.titel',
 		text: 'rundgang.senden.text',
-		aufgabe: 'rundgang.senden.aufgabe',
-		erledigt: (z) => z.sendungen > 0
+		aufgabe: 'rundgang.senden.aufgabe'
 	},
 	{
 		id: 'unterwegs',
-		seite: 'tisch',
+		lage: 'gesendet',
 		// Bewusst ohne Anker: Die Bestätigung "Gerade abgeschickt" räumt sich
 		// zwei Sekunden nach der Bestätigung des Servers selbst weg
 		// (outbox.svelte.ts) -- ein Scheinwerfer darauf zeigte beim normalen,
@@ -196,16 +258,15 @@ export const SCHRITTE: readonly Schritt[] = [
 	},
 	{
 		id: 'status',
-		seite: 'tisch',
+		lage: 'gesendet',
 		anker: 'status-knopf',
 		titel: 'rundgang.status.titel',
 		text: 'rundgang.status.text',
-		aufgabe: 'rundgang.status.aufgabe',
-		erledigt: (z) => z.statusOffen
+		aufgabe: 'rundgang.status.aufgabe'
 	},
 	{
 		id: 'bezahlen',
-		seite: 'tisch',
+		lage: 'status',
 		anker: 'bezahlen-knopf',
 		titel: 'rundgang.bezahlen.titel',
 		text: 'rundgang.bezahlen.text',
@@ -217,23 +278,22 @@ export const SCHRITTE: readonly Schritt[] = [
 	},
 	{
 		id: 'wechsel',
-		seite: 'tisch',
+		lage: 'status',
 		anker: 'alle-bestellungen',
 		titel: 'rundgang.wechsel.titel',
 		text: 'rundgang.wechsel.text',
-		aufgabe: 'rundgang.wechsel.aufgabe',
-		erledigt: (z) => seiteVonPfad(z.pfad) === 'meine'
+		aufgabe: 'rundgang.wechsel.aufgabe'
 	},
 	{
 		id: 'aufraeumen',
-		seite: 'meine',
+		lage: 'meine',
 		anker: 'meine-liste',
 		titel: 'rundgang.aufraeumen.titel',
 		text: 'rundgang.aufraeumen.text'
 	},
 	{
 		id: 'fertig',
-		seite: 'meine',
+		lage: 'meine',
 		anker: null,
 		titel: 'rundgang.fertig.titel',
 		text: 'rundgang.fertig.text'
@@ -258,26 +318,96 @@ export function vorherigerIndex(index: number, zustand: RundgangZustand, schritt
 }
 
 /**
- * Wohin der Rundgang gehört, wenn die Bedienung woanders hinnavigiert, als
- * der laufende Schritt erwartet -- typisch: mitten in der Bestellung zurück
- * zur Tischliste.
- *
- * Dann springt der Rundgang auf den letzten Schritt ZURÜCK, der zu der Seite
- * passt, auf der sie jetzt steht (hier: "Tisch wählen"), statt stur stehen zu
- * bleiben und auf einen Anker auf einer anderen Seite zu zeigen. Nur
- * rückwärts, nie vorwärts: Vorwärts zu springen hieße, Schritte zu
- * überspringen, die sie noch nicht gesehen hat.
- *
- * Passt gar nichts (die Seite gehört nicht zur Bedienung -- Verwaltung,
- * Ausgabestelle, Anmeldung), bleibt der Index unverändert: Der Rundgang
- * pausiert sichtbar, statt sich selbst zu verstellen.
+ * Wartet dieser Schritt darauf, dass die Bedienung etwas tut? Genau dann,
+ * wenn der nächste Schritt in einer ANDEREN Lage steht -- dann kann nur sie
+ * ihn herbeiführen. Steht der nächste in derselben Lage, führt der
+ * "Weiter"-Knopf.
  */
-export function passenderIndex(index: number, zustand: RundgangZustand, schritte: readonly Schritt[] = SCHRITTE): number {
-	const seite = seiteVonPfad(zustand.pfad);
-	if (seite === null || index >= schritte.length) return index;
-	if (schritte[index].seite === seite) return index;
+export function wartetAufBedienung(index: number, zustand: RundgangZustand, schritte: readonly Schritt[] = SCHRITTE): boolean {
+	const naechster = naechsterIndex(index, zustand, schritte);
+	if (naechster >= schritte.length) return false;
+	return schritte[naechster].lage !== schritte[index].lage;
+}
+
+/**
+ * Ist diese Lage nachweislich schon durchlaufen -- lässt der aktuelle Stand
+ * also keinen Zweifel, dass es dort nichts mehr zu tun gibt?
+ *
+ * Gebraucht wird das nur für EINE Frage (siehe `folgeIndex()`): Darf der
+ * Rundgang mehr als einen Schritt vorspringen? Er darf, wenn alles
+ * Übersprungene ohnehin erledigt ist -- wer einen Tisch öffnet, in dem noch
+ * ein nicht abgeschickter Warenkorb liegt (den hebt die Tischseite in
+ * localStorage auf), hat "Artikel aufnehmen" längst hinter sich, auch wenn
+ * der Rundgang es nicht gesehen hat.
+ *
+ * Er darf NICHT, wenn der Stand das nicht hergibt: Ein versehentlich
+ * aufgeklappter Status mitten in der Artikelauswahl sieht von außen aus wie
+ * die Lage des Bezahl-Schritts, beweist aber nichts -- bestellt und gesendet
+ * wurde dort noch nichts. Deshalb zählt hier jedes Mal der Zustand, nicht
+ * die Reihenfolge der Lagen.
+ */
+function lagePassiert(lage: Lage, z: RundgangZustand): boolean {
+	switch (lage) {
+		// Auf einer Tischseite ist die Tischliste zwangsläufig vorbei, und ein
+		// offener Tisch ohne alles ist der Ausgangspunkt jeder Bestellung.
+		case 'tischliste':
+		case 'tisch-frei':
+			return true;
+		// Gesendet heißt: Der Korb war voll und offen, auch wenn er jetzt leer ist.
+		case 'korb-voll':
+			return z.warenkorbAnzahl > 0 || z.sendungen > 0;
+		case 'korb-auf':
+			return z.warenkorbOffen || z.sendungen > 0;
+		case 'gesendet':
+			return z.sendungen > 0;
+		case 'status':
+			return z.statusOffen;
+		case 'meine':
+			return z.pfad.startsWith('/my-orders');
+	}
+}
+
+/**
+ * **Der Kern: Welcher Schritt gehört zu dem, was gerade auf dem Bildschirm
+ * ist?** Wird bei jeder Änderung gefragt (siehe `Rundgang.pruefe()`).
+ *
+ * Drei Regeln, in dieser Reihenfolge:
+ *
+ * 1. Passt der laufende Schritt zur Lage, bleibt alles, wie es ist. Das ist
+ *    der Normalfall -- lesen, ohne dass etwas springt.
+ * 2. Vorwärts zum ersten Schritt, der zur Lage passt -- aber nur, wenn alles
+ *    dazwischen nachweislich erledigt ist (`lagePassiert()`). Sonst würde ein
+ *    Fehltipp Schritte überspringen, die noch niemand gesehen hat.
+ * 3. Sonst rückwärts zum nächstbesten Schritt, der zur Lage passt -- beliebig
+ *    weit, und immer der am weitesten fortgeschrittene. Wer die
+ *    Warenkorb-Schublade wieder zuklappt oder zur Tischliste zurückgeht,
+ *    bekommt den Schritt, der dort hingehört, statt einen Scheinwerfer auf
+ *    ein Element, das gar nicht mehr da ist.
+ *
+ * Passt gar nichts, bleibt der Index stehen: Der Rundgang wartet sichtbar,
+ * statt vorzuspringen. Sobald die Lage wieder zu einem Schritt passt, zieht
+ * er von selbst nach.
+ */
+export function folgeIndex(index: number, zustand: RundgangZustand, schritte: readonly Schritt[] = SCHRITTE): number {
+	if (index >= schritte.length) return index;
+	const lage = lageVonZustand(zustand);
+	// Außerhalb der Bedienung (Verwaltung, Ausgabestelle, Anmeldung) wird
+	// nichts verstellt -- der Rundgang pausiert und steht beim Zurückkommen
+	// noch da, wo er war.
+	if (lage === null) return index;
+	if (schritte[index].lage === lage) return index;
+
+	const anwendbar = (s: Schritt) => !s.gilt || s.gilt(zustand);
+	for (let i = index + 1; i < schritte.length; i++) {
+		if (!anwendbar(schritte[i])) continue;
+		if (schritte[i].lage === lage) return i;
+		// Dieser Schritt würde übersprungen -- nur erlaubt, wenn er ohnehin
+		// erledigt ist.
+		if (!lagePassiert(schritte[i].lage, zustand)) break;
+	}
+
 	for (let i = index - 1; i >= 0; i--) {
-		if (schritte[i].seite === seite) return i;
+		if (schritte[i].lage === lage && anwendbar(schritte[i])) return i;
 	}
 	return index;
 }

@@ -1,11 +1,11 @@
 import { browser } from '$app/environment';
 import {
+	folgeIndex,
 	LEERER_SEITENZUSTAND,
 	naechsterIndex,
-	passenderIndex,
 	SCHRITTE,
 	seiteVonPfad,
-	vorherigerIndex,
+	wartetAufBedienung,
 	type RundgangZustand,
 	type Schritt
 } from './schritte';
@@ -58,16 +58,6 @@ class Rundgang {
 	private seitenZustand = $state({ ...LEERER_SEITENZUSTAND });
 	private pfad = $state('');
 	/**
-	 * Nach "Zurück" schaltet der Rundgang nicht mehr von allein weiter.
-	 *
-	 * Sonst wäre "Zurück" auf einem Schritt, dessen Aufgabe längst erledigt
-	 * ist (der Warenkorb ist ja noch voll), wirkungslos: Die Bedingung wäre
-	 * im selben Augenblick wieder erfüllt und würde einen sofort wieder nach
-	 * vorn werfen. Wer zurückblättert, will lesen, nicht erneut bedienen --
-	 * ab dann führt der "Weiter"-Knopf, bis man ihn das nächste Mal benutzt.
-	 */
-	private autoAus = $state(false);
-	/**
 	 * War das einmalige Angebot über der Tischliste schon da? Als Zustand
 	 * gehalten statt bei jedem Lesen aus dem localStorage geholt, sonst
 	 * verschwindet das Angebot beim Wegtippen nicht von selbst (ein
@@ -87,10 +77,8 @@ class Rundgang {
 		if (!Number.isInteger(index) || index < 0 || index >= SCHRITTE.length) return;
 		this.aktiv = true;
 		this.index = index;
-		// Nach einem Neuladen ist nicht bekannt, was vorher erledigt wurde --
-		// den laufenden Schritt deshalb von Hand weiterschalten lassen, statt
-		// die Bedienung erneut etwas tun zu lassen, das sie schon getan hat.
-		this.autoAus = true;
+		// Kein Sonderfall nach dem Neuladen nötig: Der erste Herzschlag setzt
+		// den Schritt ohnehin auf die Lage, in der die App gerade ist.
 	}
 
 	get schritt(): Schritt | null {
@@ -101,16 +89,33 @@ class Rundgang {
 		return SCHRITTE.length;
 	}
 
-	/** Blättert dieser Schritt von Hand weiter -- entweder ohne Aufgabe oder weil "Zurück" gedrückt wurde? */
-	get manuell(): boolean {
-		return this.autoAus || !this.schritt?.erledigt;
+	/**
+	 * Wartet der laufende Schritt darauf, dass die Bedienung etwas tut? Dann
+	 * steht statt "Weiter" die Aufgabe da (und ein stilles "Überspringen").
+	 */
+	get wartet(): boolean {
+		return this.aktiv && wartetAufBedienung(this.index, this.zustand);
+	}
+
+	/**
+	 * Gibt es einen Schritt zurück, der zu DERSELBEN Lage gehört?
+	 *
+	 * Nur dann gibt es "Zurück". Ein Schritt weiter zurück gehörte zu einer
+	 * anderen Lage -- sein Scheinwerfer zeigte auf etwas, das gerade gar
+	 * nicht auf dem Bildschirm ist, und der nächste Herzschlag schöbe einen
+	 * sofort wieder nach vorn. Zurückblättern heißt hier also: dieselbe
+	 * Stelle der App noch einmal erklärt bekommen.
+	 */
+	get kannZurueck(): boolean {
+		const schritt = SCHRITTE[this.index];
+		return Boolean(this.aktiv && schritt && this.index > 0 && SCHRITTE[this.index - 1].lage === schritt.lage);
 	}
 
 	get zustand(): RundgangZustand {
 		// Der von der Tischseite gemeldete Teil gilt nur, solange eine
 		// Tischseite offen ist: Nach dem Zurückgehen zur Liste bliebe sonst
-		// "Warenkorb hat 3 Einheiten" stehen und würde Schritte erfüllen, die
-		// gerade gar nicht stattfinden können.
+		// "Warenkorb hat 3 Einheiten" stehen und würde eine Lage vortäuschen,
+		// die es gerade gar nicht gibt.
 		const aufTisch = seiteVonPfad(this.pfad) === 'tisch';
 		return { pfad: this.pfad, ...(aufTisch ? this.seitenZustand : LEERER_SEITENZUSTAND) };
 	}
@@ -123,7 +128,6 @@ class Rundgang {
 	starten() {
 		this.aktiv = true;
 		this.index = 0;
-		this.autoAus = false;
 		this.angebotAbhaken();
 		this.merken();
 	}
@@ -142,14 +146,12 @@ class Rundgang {
 			return;
 		}
 		this.index = naechster;
-		this.autoAus = false;
 		this.merken();
 	}
 
 	zurueck() {
-		if (!this.aktiv) return;
-		this.index = vorherigerIndex(this.index, this.zustand);
-		this.autoAus = true;
+		if (!this.kannZurueck) return;
+		this.index -= 1;
 		this.merken();
 	}
 
@@ -178,42 +180,22 @@ class Rundgang {
 	}
 
 	/**
-	 * Ein Herzschlag: Ist die Aufgabe des laufenden Schritts erledigt, oder
-	 * steht die Bedienung inzwischen auf einer anderen Seite? Wird vom Overlay
-	 * aufgerufen, sobald sich irgendetwas am Zustand ändert.
+	 * Der Herzschlag: Welcher Schritt gehört zu dem, was gerade auf dem
+	 * Bildschirm ist (`folgeIndex()`)? Wird vom Overlay aufgerufen, sobald
+	 * sich irgendetwas am Zustand ändert.
 	 */
 	pruefe() {
 		if (!this.aktiv) return;
-		/**
-		 * Bis zum Stillstand, nicht nur einen Schritt: Mehrere Bedingungen
-		 * können gleichzeitig erfüllt sein -- wer einen Tisch öffnet, in dem
-		 * noch ein nicht abgeschickter Warenkorb liegt (den hebt die
-		 * Tischseite in localStorage auf), hat "Tisch wählen" UND "Artikel
-		 * aufnehmen" in derselben Bewegung erledigt. Die Obergrenze ist die
-		 * Länge der Folge: Jeder Durchlauf rückt um mindestens einen Schritt
-		 * vor, damit kann hier nichts kreisen.
-		 */
+		// Zwei Durchläufe reichen rechnerisch immer (jeder Treffer ist ein
+		// Festpunkt, siehe folgeIndex) -- die Schleife ist nur die Zusicherung,
+		// dass auch zwei Änderungen zwischen zwei Herzschlägen ankommen, etwa
+		// wenn jemand einen Artikel antippt und den Warenkorb öffnet, bevor
+		// Svelte den Effekt wieder laufen lässt.
 		for (let runden = 0; runden <= SCHRITTE.length; runden++) {
 			const vorher = this.index;
-			this.einSchritt();
-			if (!this.aktiv || this.index === vorher) return;
-		}
-	}
-
-	private einSchritt() {
-		const schritt = SCHRITTE[this.index];
-		if (!schritt) return;
-		const zustand = this.zustand;
-		if (!this.autoAus && schritt.erledigt?.(zustand)) {
-			this.weiter();
-			return;
-		}
-		const passend = passenderIndex(this.index, zustand);
-		if (passend !== this.index) {
-			this.index = passend;
-			// Zurückgesetzt heißt zurückgeblättert: nicht sofort wieder
-			// vorwärtsspringen, nur weil die Bedingung von vorhin noch gilt.
-			this.autoAus = true;
+			const folge = folgeIndex(this.index, this.zustand);
+			if (folge === vorher) return;
+			this.index = folge;
 			this.merken();
 		}
 	}
