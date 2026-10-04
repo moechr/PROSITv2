@@ -334,6 +334,7 @@
 			warenkorbAnzahl: cartCount,
 			warenkorbOffen: cartOpen,
 			statusOffen: statusExpanded,
+			zahlenOffen: paymentOpen,
 			sendungen: rundgangSendungen,
 			offenerBetrag: openTotal
 		});
@@ -767,7 +768,11 @@
 	     räumt die Outbox nach kurzer Zeit selbst weg; was hier stehen bleibt,
 	     wartet noch oder braucht eine Entscheidung (ausverkauft). -->
 	{#if tableOrders.length > 0}
-		<section class="orders">
+		<!-- `data-rundgang`: Ziel des Rundgang-Schritts "Unterwegs" (Migration
+		     0051) -- solange der Kasten steht. Er räumt sich kurz nach der
+		     Bestätigung selbst weg, dann zeigt der Rundgang stattdessen sein
+		     festes Beispiel. -->
+		<section class="orders" data-rundgang="gerade-abgeschickt">
 			<h2>{t('tisch.geradeAbgeschickt')}</h2>
 			{#each tableOrders as order (order.id)}
 				<div class="order">

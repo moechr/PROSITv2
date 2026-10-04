@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { t } from '$lib/i18n/index.svelte';
+	import StatusChip from '$lib/components/StatusChip.svelte';
 	import { rundgang } from '$lib/rundgang/rundgang.svelte';
 	import { seiteVonLage, seiteVonPfad, type Seite } from '$lib/rundgang/schritte';
 
@@ -141,13 +142,17 @@
 		function messen() {
 			if (!laeuft) return;
 			requestAnimationFrame(messen);
-			if (!anker) {
-				rahmen = null;
-				return;
-			}
-			const el = document.querySelector(`[data-rundgang="${anker}"]`);
+			// Ohne Ziel (Schritt ohne Anker, oder der Kasten ist gerade nicht da)
+			// zurück an den Normalplatz unten. Ohne dieses Zurücksetzen blieb die
+			// Blase da hängen, wo der VORIGE Schritt sie hingeschoben hatte --
+			// nach "Absenden" (Ziel unten, Blase oben) lag sie dadurch genau über
+			// dem Kasten "Gerade abgeschickt" (hands-on gemeldet, 2026-10-04: "bei
+			// unterwegs sieht man nicht, dass es abgeschickt wurde, das ist
+			// überdeckt").
+			const el = anker ? document.querySelector(`[data-rundgang="${anker}"]`) : null;
 			if (!el) {
 				rahmen = null;
+				oben = false;
 				return;
 			}
 			const r = el.getBoundingClientRect();
@@ -155,6 +160,7 @@
 			// zusammengefallenen Null-Fläche in der linken oberen Ecke.
 			if (r.width === 0 && r.height === 0) {
 				rahmen = null;
+				oben = false;
 				return;
 			}
 			rahmen = {
@@ -314,6 +320,7 @@
 		class="blase"
 		class:oben
 		class:eingeklappt
+		class:mit-demo={Boolean(schritt.demo) && !eingeklappt}
 		bind:this={blase}
 		bind:clientHeight={blasenHoehe}
 		style="--blase-oben: {obenAb}px"
@@ -391,25 +398,74 @@
 			     Knöpfe darunter stehen fest: Ein Rundgang, dessen "Weiter" man
 			     erst herunterscrollen muss, ist ein Rundgang, in dem man
 			     feststeckt. -->
-			<div class="inhalt">
+			<div class="inhalt scroll-shadows">
 				<h2>{t(schritt.titel)}</h2>
 				<p class="text">{t(schritt.text)}</p>
 
-				{#if schritt.aufgabe && rundgang.wartet}
-					<!-- Die Aufgabe ist der eigentliche Inhalt dieses Schritts, nicht
-					     eine Fußnote darunter: Hier macht die Bedienung selbst weiter,
-					     und erst ihr Tipp in der echten App bringt den Rundgang zum
-					     nächsten Schritt. Derselbe Satz bleibt stehen, wenn die Blase
-					     gleich zusammenklappt. -->
-					<p class="aufgabe">
-						<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-							<path d="M5 12h13" />
-							<path d="m12 5 7 7-7 7" />
-						</svg>
-						{t(schritt.aufgabe)}
-					</p>
+				{#if schritt.demo === 'tischzeile'}
+					<!-- Festes Beispiel statt Live-Daten (siehe `Schritt.demo`): Auf einem
+					     frisch aufgesetzten System steht an keinem Tisch etwas, und der
+					     Rundgang erklärte "3 in Arbeit" ins Leere. Dieselben Zeichen und
+					     Farben wie die echte Tischliste, derselbe Wortlaut über
+					     `tische.inArbeit`. -->
+					<div class="demo">
+						<span class="demo-etikett">{t('rundgang.demo.beispiel')}</span>
+						<div class="demo-zeile">
+							<span class="demo-name">{t('rundgang.demo.tisch')}</span>
+							<span class="demo-arbeit">{t('tische.inArbeit', { anzahl: 3 })}</span>
+							<span class="demo-euro">€</span>
+						</div>
+						<!-- "Zeichen = Bedeutung" als durchlaufender Text: Ein Spaltenraster
+						     (Zeichen links, Erklärung rechts) ließ beide Erklärungen auf einem
+						     Telefon umbrechen und kostete damit die Höhe, die der Blase
+						     fehlte. -->
+						<ul class="demo-legende">
+							<li><span class="demo-arbeit">{t('tische.inArbeit', { anzahl: 3 })}</span> = {t('rundgang.demo.inArbeit')}</li>
+							<li><span class="demo-euro klein">€</span> = {t('rundgang.demo.offen')}</li>
+						</ul>
+					</div>
+				{:else if schritt.demo === 'abgeschickt'}
+					<!-- Der echte Kasten "Gerade abgeschickt" ist im Normalfall nach
+					     zwei Sekunden weg (outbox.svelte.ts) -- zu kurz zum Lesen. Hier
+					     bleibt er stehen: erst "wird gesendet", dann "bestätigt". -->
+					<div class="demo">
+						<span class="demo-etikett">{t('rundgang.demo.beispiel')}</span>
+						<div class="demo-karte">
+							<strong>{t('tisch.geradeAbgeschickt')}</strong>
+							<div class="demo-karte-zeile">
+								<StatusChip variant="warn" label={t('versand.wirdGesendet')} />
+								<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<path d="M5 12h13" />
+									<path d="m12 5 7 7-7 7" />
+								</svg>
+								<StatusChip variant="ok" label={t('versand.bestaetigt')} />
+							</div>
+							<span class="demo-artikel">{t('rundgang.demo.artikel')}</span>
+						</div>
+					</div>
 				{/if}
 			</div>
+
+			{#if schritt.aufgabe && rundgang.wartet}
+				<!-- Die Aufgabe ist der eigentliche Inhalt dieses Schritts, nicht
+				     eine Fußnote darunter: Hier macht die Bedienung selbst weiter,
+				     und erst ihr Tipp in der echten App bringt den Rundgang zum
+				     nächsten Schritt. Derselbe Satz bleibt stehen, wenn die Blase
+				     gleich zusammenklappt.
+
+				     FEST unter dem scrollenden Text statt darin: Mit Beispielbild
+				     passt nicht mehr alles in die Blase, und das Erste, was dann
+				     unten wegrutschte, war ausgerechnet die Aufgabe (beim Nachstellen
+				     auf 390×844 aufgefallen: "Tipp einen Tisch an" war nicht mehr zu
+				     sehen). -->
+				<p class="aufgabe">
+					<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M5 12h13" />
+						<path d="m12 5 7 7-7 7" />
+					</svg>
+					{t(schritt.aufgabe)}
+				</p>
+			{/if}
 
 			<div class="knoepfe">
 				{#if rundgang.kannZurueck}
@@ -543,6 +599,14 @@
 		padding: var(--space-1) var(--space-3);
 	}
 
+	/* Mit Beispielbild brauchen Text, Beispiel und feste Aufgabe zusammen mehr
+	   Platz, als 40 % hergeben -- sonst bleibt vom Beispiel ein Streifen. Das ist
+	   die LESE-Haltung: Der erste Tipp irgendwo in der App klappt die Blase auf
+	   eine Zeile zusammen, dann gehört der Bildschirm wieder der Arbeit. */
+	.blase.mit-demo {
+		max-height: 56vh;
+	}
+
 	/* Weicht nach oben aus, wenn das Ziel in der unteren Bildschirmhälfte
 	   liegt (Warenkorb-Schublade, Senden-Knopf, Zahlenfeld). */
 	.blase.oben {
@@ -556,6 +620,9 @@
 	.inhalt {
 		min-height: 0;
 		overflow-y: auto;
+		/* Der Rest der Blase (Kopf, Aufgabe, Knöpfe) bleibt stehen -- nur der Text
+		   scrollt, und die Schatten von `.scroll-shadows` zeigen, DASS er es tut. */
+		flex: 0 1 auto;
 	}
 
 	/* Eingeklappt: eine Zeile, Hand aufs Herz nicht mehr als eine Zeile --
@@ -689,6 +756,114 @@
 		margin-top: 0.15em;
 	}
 
+	/* Festes Beispielbild in der Blase (siehe `Schritt.demo`): Zeichen und Farben
+	   wie die echte Tischliste bzw. der echte Kasten, aber bewusst als Beispiel
+	   abgesetzt -- gestrichelter Rahmen und ein Etikett, damit niemand versucht,
+	   darauf zu tippen. */
+	.demo {
+		margin: var(--space-2) 0 0;
+		padding: var(--space-2) var(--space-3);
+		border: 1px dashed var(--color-border);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg);
+		pointer-events: none;
+	}
+
+	.demo-etikett {
+		display: block;
+		margin-bottom: var(--space-2);
+		font-size: 0.7rem;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--color-text-muted);
+	}
+
+	.demo-zeile {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius-sm);
+		background: var(--color-surface);
+		font-size: 1rem;
+		font-weight: 600;
+	}
+
+	.demo-name {
+		flex: 1;
+		min-width: 0;
+	}
+
+	/* Dieselben Werte wie `.in-arbeit` und `.open-mark` auf der Tischliste. */
+	.demo-arbeit {
+		flex-shrink: 0;
+		font-size: 0.82rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+	}
+
+	.demo-euro {
+		flex-shrink: 0;
+		width: 1.6rem;
+		height: 1.6rem;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 999px;
+		background: var(--color-warn-bg);
+		color: var(--color-warn);
+		font-size: 0.9rem;
+		font-weight: 700;
+	}
+
+	.demo-legende {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		margin: var(--space-2) 0 0;
+		padding: 0;
+		list-style: none;
+		font-size: 0.8rem;
+		line-height: 1.5;
+		color: var(--color-text-muted);
+	}
+
+	/* Das Zeichen steht im Fließtext der Zeile und behält dort sein Aussehen
+	   aus der echten Tischliste. */
+	.demo-legende .demo-arbeit {
+		font-size: inherit;
+		color: var(--color-text);
+	}
+
+	.demo-euro.klein {
+		width: 1.25rem;
+		height: 1.25rem;
+		vertical-align: middle;
+		font-size: 0.75rem;
+	}
+
+	.demo-karte {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--space-3);
+		border-radius: var(--radius-sm);
+		background: var(--color-surface);
+		font-size: 0.9rem;
+	}
+
+	.demo-karte-zeile {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		color: var(--color-text-muted);
+	}
+
+	.demo-artikel {
+		font-weight: 600;
+	}
+
 	/* "Wo finde ich ihn wieder" in der Abbruch-Frage -- dieselbe Form wie die
 	   Aufgabe, aber ruhiger eingefärbt: Es ist ein Hinweis, keine Handlung. */
 	.wiederfinden {
@@ -750,5 +925,44 @@
 		background: none;
 		color: var(--color-text-muted);
 		text-decoration: underline;
+	}
+
+	/*
+	 * Niedrige Bildschirme (kleines Telefon, Querformat): Dort passen Text,
+	 * Beispiel, feste Aufgabe und Knöpfe nicht mehr in die Standardhöhe, und vom
+	 * Beispiel blieb nur die Überschrift stehen (beim Nachstellen auf 375×667
+	 * aufgefallen). Statt die Blase einfach höher zu machen, geht zuerst der
+	 * Schmuck raus: Fortschrittsbalken, Ränder, Knopfhöhe. Der Rest der Höhe
+	 * kommt nur Schritten mit Beispiel zugute.
+	 */
+	@media (max-height: 720px) {
+		.blase {
+			padding: var(--space-3);
+		}
+
+		.blase.mit-demo {
+			max-height: 62vh;
+		}
+
+		.balken {
+			display: none;
+		}
+
+		.kopf {
+			margin-bottom: var(--space-1);
+		}
+
+		.text {
+			font-size: 0.88rem;
+			line-height: 1.35;
+		}
+
+		.knoepfe {
+			margin-top: var(--space-2);
+		}
+
+		.knoepfe button {
+			min-height: 48px;
+		}
 	}
 </style>

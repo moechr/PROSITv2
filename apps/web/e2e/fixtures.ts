@@ -1,7 +1,7 @@
 import { test as base, expect, request as playwrightRequest } from '@playwright/test';
 
 export { expect };
-export type { APIRequestContext, Dialog, Page } from '@playwright/test';
+export type { APIRequestContext, Dialog, Locator, Page } from '@playwright/test';
 
 /**
  * Angemeldeter `request`-Kontext für alle Specs (Ebene 11, Anmeldung).

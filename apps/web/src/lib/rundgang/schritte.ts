@@ -65,6 +65,15 @@ export type Lage =
 	| 'korb-voll'
 	/** Die Warenkorb-Schublade ist offen. */
 	| 'korb-auf'
+	/**
+	 * Der Zahldialog ist offen -- ein VOLLBILD-Sheet, das den Kopf mit allen
+	 * Knöpfen darunter begräbt (hands-on gemeldet, 2026-10-04: "was macht die
+	 * ausgabe ist je nach konfig nicht klickbar da das bezahlen fenster
+	 * überlagert ist"). Mit "Sofortabrechnung" geht er nach jedem Absenden von
+	 * allein auf; ohne diese Lage zeigte der Rundgang dann auf den Status-Knopf,
+	 * den niemand mehr erreicht.
+	 */
+	| 'zahlen'
 	/** An diesem Tisch wurde gesendet, und gerade ist nichts aufgeklappt. */
 	| 'gesendet'
 	/** Die Status-Ansicht des Tisches ist aufgeklappt. */
@@ -91,6 +100,8 @@ export interface RundgangZustand {
 	warenkorbOffen: boolean;
 	/** Status-Ansicht des Tisches aufgeklappt? */
 	statusOffen: boolean;
+	/** Zahldialog offen? Liegt als Vollbild über allem -- siehe Lage `zahlen`. */
+	zahlenOffen: boolean;
 	/**
 	 * Wie oft auf DIESER Tischseite abgeschickt wurde. Zählt nur hoch, nie
 	 * zurück, und beginnt mit jedem Öffnen eines Tisches wieder bei 0 --
@@ -108,6 +119,7 @@ export const LEERER_SEITENZUSTAND: Omit<RundgangZustand, 'pfad'> = {
 	warenkorbAnzahl: 0,
 	warenkorbOffen: false,
 	statusOffen: false,
+	zahlenOffen: false,
 	sendungen: 0,
 	offenerBetrag: 0
 };
@@ -129,6 +141,20 @@ export interface Schritt {
 	anker: string | null;
 	titel: TextSchluessel;
 	text: TextSchluessel;
+	/**
+	 * Ein kleines Beispielbild IN der Sprechblase (hands-on gemeldet,
+	 * 2026-10-04: "die beispiele wie viele artikel in arbeit sieht man bei
+	 * einer blanko demo nicht -- und garantiert ists auch nicht, dass was drin
+	 * ist. ggfs hier in der hilfe die symbole und eine zeile als demo
+	 * anzeigen").
+	 *
+	 * Ein Rundgang, der auf Live-Daten verweist ("3 in Arbeit"), erklärt auf
+	 * einem frisch aufgesetzten System ins Leere -- genau dort, wo er am
+	 * meisten gebraucht wird. Das Beispiel steht deshalb fest in der Blase, mit
+	 * denselben Zeichen und Farben wie das Original, und hängt von nichts ab,
+	 * was auf dem Bildschirm gerade da sein müsste.
+	 */
+	demo?: 'tischzeile' | 'abgeschickt';
 	/**
 	 * Was die Bedienung selbst tun soll. Nur bei Schritten, nach denen eine
 	 * ANDERE Lage kommt -- sonst gäbe es nichts zu tun, was der Rundgang
@@ -170,14 +196,16 @@ export function seiteVonLage(lage: Lage): Seite {
  * selbst zu verstellen.
  *
  * Die Reihenfolge der Abfragen ist die Reihenfolge der Sichtbarkeit auf dem
- * Bildschirm: Die Warenkorb-Schublade liegt über allem, die Status-Ansicht
- * ersetzt die Speisekarte, und erst darunter kommt es darauf an, ob schon
+ * Bildschirm: Der Zahldialog füllt alles, die Warenkorb-Schublade liegt über
+ * der Seite, die Status-Ansicht ersetzt die Speisekarte, und erst darunter kommt es darauf an, ob schon
  * etwas im Korb liegt oder schon gesendet wurde.
  */
 export function lageVonZustand(z: RundgangZustand): Lage | null {
 	if (z.pfad.startsWith('/my-orders')) return 'meine';
 	if (z.pfad === '/tables' || z.pfad === '/tables/') return 'tischliste';
 	if (!z.pfad.startsWith('/tables/')) return null;
+	// Das Vollbild-Sheet liegt über ALLEM, auch über der Warenkorb-Schublade.
+	if (z.zahlenOffen) return 'zahlen';
 	if (z.warenkorbOffen) return 'korb-auf';
 	if (z.statusOffen) return 'status';
 	if (z.warenkorbAnzahl > 0) return 'korb-voll';
@@ -211,6 +239,7 @@ export const SCHRITTE: readonly Schritt[] = [
 		anker: 'tischliste',
 		titel: 'rundgang.tischwahl.titel',
 		text: 'rundgang.tischwahl.text',
+		demo: 'tischzeile',
 		aufgabe: 'rundgang.tischwahl.aufgabe'
 	},
 	{
@@ -245,16 +274,33 @@ export const SCHRITTE: readonly Schritt[] = [
 		aufgabe: 'rundgang.senden.aufgabe'
 	},
 	{
+		// Mit "Sofortabrechnung" geht der Zahldialog nach dem Absenden von allein
+		// auf und deckt alles zu -- auch den Status-Knopf des übernächsten
+		// Schritts. Ohne die Einstellung gibt es diesen Schritt nicht
+		// (`gilt`), und der Rundgang geht gleich zu "Unterwegs".
+		id: 'zahlen',
+		lage: 'zahlen',
+		anker: 'zahldialog-schliessen',
+		titel: 'rundgang.zahlen.titel',
+		text: 'rundgang.zahlen.text',
+		aufgabe: 'rundgang.zahlen.aufgabe',
+		gilt: (z) => z.zahlenOffen
+	},
+	{
 		id: 'unterwegs',
 		lage: 'gesendet',
-		// Bewusst ohne Anker: Die Bestätigung "Gerade abgeschickt" räumt sich
-		// zwei Sekunden nach der Bestätigung des Servers selbst weg
-		// (outbox.svelte.ts) -- ein Scheinwerfer darauf zeigte beim normalen,
-		// schnellen Fall auf eine leere Stelle. Der Schritt erklärt das
-		// Prinzip dahinter, und das steht für sich.
-		anker: null,
+		// Zeigt auf den Kasten "Gerade abgeschickt" -- solange es ihn gibt. Er
+		// räumt sich zwei Sekunden nach der Bestätigung des Servers selbst weg
+		// (outbox.svelte.ts), im schnellen Normalfall ist er also gleich wieder
+		// fort (hands-on gemeldet, 2026-10-04: "bei unterwegs sieht man nicht,
+		// dass es abgeschickt wurde"). Deshalb steht dasselbe als festes Beispiel
+		// in der Blase (`demo`); der Scheinwerfer ist nur der Bonus, wenn der
+		// Kasten noch da ist. Fehlt er, passiert nichts -- kein Schleier, kein
+		// Rahmen ins Leere.
+		anker: 'gerade-abgeschickt',
 		titel: 'rundgang.unterwegs.titel',
-		text: 'rundgang.unterwegs.text'
+		text: 'rundgang.unterwegs.text',
+		demo: 'abgeschickt'
 	},
 	{
 		id: 'status',
@@ -358,6 +404,12 @@ function lagePassiert(lage: Lage, z: RundgangZustand): boolean {
 			return z.warenkorbAnzahl > 0 || z.sendungen > 0;
 		case 'korb-auf':
 			return z.warenkorbOffen || z.sendungen > 0;
+		// Den Zahldialog braucht nicht jede Bestellung (nur mit Sofortabrechnung
+		// oder über den Bezahlen-Knopf) -- als "durchlaufen" gilt er, sobald
+		// gesendet wurde, sonst blockierte er das Vorspringen für alle, die ihn
+		// nie sehen.
+		case 'zahlen':
+			return z.zahlenOffen || z.sendungen > 0;
 		case 'gesendet':
 			return z.sendungen > 0;
 		case 'status':

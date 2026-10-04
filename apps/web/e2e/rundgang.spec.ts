@@ -16,6 +16,9 @@ import { expect, test } from './fixtures';
  *   2026-10-03: "verdeckt teilweise große bereiche in der mobilen ansicht").
  * - Er FOLGT einem Fehltipp, statt sich zu verhaspeln (hands-on gemeldet,
  *   gleicher Tag: "wenn man sich vertippt ist der rundgang auch asynchron").
+ * - Er erklärt mit festen Beispielen statt mit Live-Daten, deckt bei
+ *   "Unterwegs" nicht den Kasten zu und führt über den Zahldialog, wenn der
+ *   als Vollbild aufgeht (hands-on gemeldet 2026-10-04).
  *
  * Die Schrittfolge selbst hängt an reinen Funktionen und ist in
  * src/lib/rundgang/rundgang.test.ts abgedeckt -- hier geht es um das
@@ -50,13 +53,85 @@ async function anmelden(page: import('./fixtures').Page) {
 	await page.waitForURL('**/tables');
 }
 
+/**
+ * Die Dev-Datenbank ist geteilter Zustand: Andere Specs schalten
+ * Sofortabrechnung um und geben sie nicht immer so zurück, wie sie sie fanden.
+ * Der Rundgang verzweigt aber genau daran (Zahldialog-Schritt), also setzt jeder
+ * Test hier seinen Ausgangswert ausdrücklich und stellt den alten danach wieder her.
+ */
+let eventVorher: Record<string, unknown> | null = null;
+
+async function setzeSofortabrechnung(request: import('./fixtures').APIRequestContext, an: boolean) {
+	const event = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	await request.patch(`${API_BASE}/event`, { data: { ...event, sofortabrechnungEnabled: an } });
+}
+
+/**
+ * Holt eine Tischzeile in den freien Streifen zwischen dem festen Kopf der Liste
+ * und der Sprechblase -- so, wie es eine Bedienung täte.
+ *
+ * Mittig scrollen (`scrollIntoView({ block: 'center' })`) reicht nicht mehr: Mit
+ * dem Beispielbild nimmt die Blase im Lesezustand gut die Hälfte des
+ * Bildschirms, und die Mitte liegt dann darunter. Antippen lässt sich jede
+ * Zeile trotzdem -- sie muss nur im sichtbaren Streifen stehen.
+ */
+async function zeileInsBild(zeile: import('./fixtures').Locator) {
+	// Erst den Rundgang seinen eigenen Scroll machen lassen: 60 ms nach jedem
+	// Schrittwechsel holt er sein Ziel (hier die ERSTE Tischzeile) sanft in den
+	// Streifen, wenn es draußen liegt. Scrolle ich vorher los, steht dieses Ziel
+	// oben außer Sicht, er scrollt dagegen an, und die Zeile wandert unter dem
+	// Klick (Log: "element is not stable", mal vom Kopf, mal von der Blase
+	// abgefangen). Eine Bedienung liest erst und scrollt dann -- der Test auch.
+	await zeile.page().waitForTimeout(150);
+	// Nachsteuern statt einmal scrollen: Der Platzhalter am Seitenende
+	// (--rundgang-reserve) entsteht erst, nachdem die Blase gemessen wurde. Ist
+	// das Dokument beim ersten Scrollen noch zu kurz, wird der Scroll
+	// abgeschnitten und die Zeile landet in der Blase (zeitabhängig, deshalb mal
+	// ja, mal nein). Solange wiederholen, bis sie im freien Streifen steht.
+	await expect(async () => {
+		const steht = await zeile.evaluate((el) => {
+			const kopf = document.querySelector('.sticky-head')?.getBoundingClientRect().bottom ?? 0;
+			const blase =
+				document.querySelector('[role="dialog"][aria-label="Rundgang"]')?.getBoundingClientRect().top ??
+				window.innerHeight;
+			const r = el.getBoundingClientRect();
+			if (r.top >= kopf && r.bottom <= blase) return true;
+			window.scrollBy(0, r.top - kopf - 8);
+			return false;
+		});
+		expect(steht).toBe(true);
+	}).toPass({ timeout: 5000 });
+}
+
 test.beforeEach(async ({ request }) => {
+	eventVorher = await request.get(`${API_BASE}/event`).then((r) => r.json());
+	await setzeSofortabrechnung(request, false);
 	await tischAbraeumen(request);
 });
 
 test.afterEach(async ({ request }) => {
 	await tischAbraeumen(request);
+	if (eventVorher) await request.patch(`${API_BASE}/event`, { data: eventVorher });
 });
+
+/** Führt bis zum Schritt "Absenden" -- der Warenkorb ist gefüllt und offen. */
+async function bisZumAbsenden(page: import('./fixtures').Page) {
+	await anmelden(page);
+	await page.getByRole('button', { name: 'Rundgang starten' }).click();
+	const blase = page.getByRole('dialog', { name: 'Rundgang' });
+	await blase.getByRole('button', { name: 'Weiter' }).click();
+
+	const zeile = page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) });
+	await zeileInsBild(zeile);
+	await zeile.click();
+	await page.waitForURL(/\/tables\/.+/);
+	await page.getByRole('button', { name: PRODUCT, exact: true }).click();
+	await page.getByRole('button', { name: 'Warenkorb', exact: true }).click();
+	await expect(blase.getByRole('heading', { name: 'Prüfen und ändern' })).toBeVisible();
+	await blase.getByRole('button', { name: 'Weiter' }).click();
+	await expect(blase.getByRole('heading', { name: 'Absenden' })).toBeVisible();
+	return blase;
+}
 
 test('Rundgang: die Bedienung bestellt sich selbst durch -- echt, bis in "Meine Bestellungen"', async ({ page }) => {
 	await anmelden(page);
@@ -78,6 +153,13 @@ test('Rundgang: die Bedienung bestellt sich selbst durch -- echt, bis in "Meine 
 	// sie offen -- sie klappt nur weg, wenn jemand die App bedient.
 	await blase.getByRole('button', { name: 'Weiter' }).click();
 	await expect(blase.getByRole('heading', { name: 'Zuerst der Tisch' })).toBeVisible();
+	// Das Beispiel steht fest in der Blase (hands-on gemeldet, 2026-10-04: "die
+	// beispiele ... sieht man bei einer blanko demo nicht"): Die Tischzeile samt
+	// "in Arbeit"-Angabe und €-Zeichen, unabhängig davon, ob an irgendeinem
+	// Tisch gerade etwas los ist.
+	await expect(blase.getByText('Beispiel', { exact: true })).toBeVisible();
+	await expect(blase.getByText('Tisch 12')).toBeVisible();
+	await expect(blase.getByText('3 in Arbeit').first()).toBeVisible();
 	// Ab hier KEIN "Weiter" mehr, solange es eine Aufgabe gibt -- genau das
 	// ist der Prüfgegenstand.
 	await expect(blase.getByRole('button', { name: 'Weiter' })).toHaveCount(0);
@@ -88,7 +170,7 @@ test('Rundgang: die Bedienung bestellt sich selbst durch -- echt, bis in "Meine 
 	// am body sicher (--rundgang-reserve, tokens.css). Bewusst nicht der
 	// angeleuchtete erste Tisch: Antippbar bleiben muss JEDER.
 	const zeile = page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) });
-	await zeile.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+	await zeileInsBild(zeile);
 	await zeile.click();
 	await page.waitForURL(/\/tables\/.+/);
 	// Neuer Schritt, neuer Text: aufgeklappt, hier wird gelesen.
@@ -118,6 +200,11 @@ test('Rundgang: die Bedienung bestellt sich selbst durch -- echt, bis in "Meine 
 	// Ausgabestelle und wird am Ende dieses Tests wieder abgeräumt.
 	await page.getByRole('button', { name: 'Bestellung senden' }).click();
 	await expect(blase.getByRole('heading', { name: 'Unterwegs' })).toBeVisible();
+	// Der echte Kasten "Gerade abgeschickt" ist nach zwei Sekunden weg -- das
+	// Beispiel in der Blase bleibt (hands-on gemeldet, 2026-10-04: "bei
+	// unterwegs sieht man nicht, dass es abgeschickt wurde").
+	await expect(blase.getByText('Gerade abgeschickt', { exact: true })).toBeVisible();
+	await expect(blase.getByText('wird gesendet', { exact: true })).toBeVisible();
 
 	await blase.getByRole('button', { name: 'Weiter' }).click();
 	await expect(blase.getByRole('heading', { name: 'Was macht die Ausgabe?' })).toBeVisible();
@@ -161,7 +248,7 @@ test('Rundgang: folgt einem Fehltipp, statt asynchron zu werden', async ({ page 
 	await blase.getByRole('button', { name: 'Weiter' }).click();
 
 	const zeile = page.getByRole('button', { name: new RegExp(`${TABLE}(?!\\d)`) });
-	await zeile.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+	await zeileInsBild(zeile);
 	await zeile.click();
 	await page.waitForURL(/\/tables\/.+/);
 	await page.getByRole('button', { name: PRODUCT, exact: true }).click();
@@ -206,6 +293,97 @@ test('Rundgang: das × fragt nach und sagt, wo es weitergeht', async ({ page }) 
 	await blase.getByRole('button', { name: 'Rundgang beenden' }).click();
 	await blase.getByRole('button', { name: 'Beenden', exact: true }).click();
 	await expect(blase).toHaveCount(0);
+});
+
+test.describe('auf dem Telefon', () => {
+	// Die drei Fehler vom 2026-10-04 zeigten sich alle erst auf einem schmalen
+	// Bildschirm: Breit sitzt die Blase klein in der Mitte und deckt kaum etwas.
+	test.use({ viewport: { width: 390, height: 844 } });
+
+	test('"Unterwegs" deckt den Kasten "Gerade abgeschickt" nicht zu', async ({ page }) => {
+		// Hands-on gemeldet (2026-10-04): "bei unterwegs sieht man nicht, dass es
+		// abgeschickt wurde, das ist überdeckt". Ursache: Nach "Absenden" (Ziel
+		// unten) saß die Blase OBEN -- und blieb dort, weil der Schritt "Unterwegs"
+		// keinen Platz neu bestimmte. Genau dort steht aber der Kasten.
+		const blase = await bisZumAbsenden(page);
+		await expect(blase).toHaveClass(/\boben\b/); // Voraussetzung: sie sitzt oben
+
+		await page.getByRole('button', { name: 'Bestellung senden' }).click();
+		await expect(blase.getByRole('heading', { name: 'Unterwegs' })).toBeVisible();
+		await expect(blase).not.toHaveClass(/\boben\b/);
+
+		// Und sie liegt tatsächlich am UNTEREN Rand, nicht im Kopfbereich, in dem
+		// der Kasten erscheint. Gemessen wird die Unterkante: Wie hoch die Blase
+		// ist, hängt vom Text ab (mit Beispielbild gut die Hälfte), wo sie endet
+		// nicht.
+		const box = await blase.boundingBox();
+		expect(box!.y + box!.height).toBeGreaterThan(844 - 40);
+	});
+
+	test('"Unterwegs" sitzt auch dann unten, wenn der Kasten schon wieder weg ist', async ({ page }) => {
+		// Der echte Kasten räumt sich zwei Sekunden nach der Bestätigung selbst weg
+		// (outbox.svelte.ts) -- im schnellen Normalfall fehlt er also, sobald der
+		// Rundgang ihn messen will. Der Test oben läuft, solange er noch steht, und
+		// würde die Korrektur deshalb gar nicht bemerken: Dann bestimmt der Kasten
+		// selbst den Platz der Blase. Hier verschwindet er absichtlich sofort, wie
+		// in dem Fall, den die Bedienung gemeldet hat (2026-10-04).
+		const blase = await bisZumAbsenden(page);
+		await expect(blase).toHaveClass(/\boben\b/); // Voraussetzung: sie sitzt oben
+
+		await page.evaluate(() => {
+			// Der Kasten verliert sein Ziel-Attribut, sobald er auftaucht -- für den
+			// Rundgang ist er damit "nicht da". Der Beobachter läuft vor dem nächsten
+			// Bild und damit vor der nächsten Messung.
+			new MutationObserver(() => {
+				document.querySelectorAll('[data-rundgang="gerade-abgeschickt"]').forEach((el) => el.removeAttribute('data-rundgang'));
+			}).observe(document.body, { subtree: true, childList: true });
+		});
+
+		await page.getByRole('button', { name: 'Bestellung senden' }).click();
+		await expect(blase.getByRole('heading', { name: 'Unterwegs' })).toBeVisible();
+		await expect(blase).not.toHaveClass(/\boben\b/);
+	});
+
+	test('mit Sofortabrechnung führt der Rundgang über den Zahldialog -- dahinter ist nichts klickbar', async ({
+		page,
+		request
+	}) => {
+		// Hands-on gemeldet (2026-10-04): "was macht die ausgabe ist je nach konfig
+		// nicht klickbar da das bezahlen fenster überlagert ist". Der Zahldialog
+		// ist ein VOLLBILD-Sheet; mit Sofortabrechnung geht er nach jedem Absenden
+		// von allein auf und begräbt den Status-Knopf.
+		await setzeSofortabrechnung(request, true);
+		const blase = await bisZumAbsenden(page);
+
+		await page.getByRole('button', { name: 'Bestellung senden' }).click();
+		await expect(blase.getByRole('heading', { name: 'Der Zahldialog' })).toBeVisible();
+
+		// Die Voraussetzung, damit der Test etwas beweist: Der Status-Knopf ist
+		// jetzt wirklich nicht erreichbar.
+		await expect(
+			page.getByRole('button', { name: 'Status öffnen' }).click({ trial: true, timeout: 1500 })
+		).rejects.toThrow();
+
+		// Der Rundgang zeigt aufs Kreuz, und das ist antippbar.
+		await page.locator('[data-rundgang="zahldialog-schliessen"]').click();
+		await expect(blase.getByRole('heading', { name: 'Unterwegs' })).toBeVisible();
+
+		await blase.getByRole('button', { name: 'Weiter' }).click();
+		await expect(blase.getByRole('heading', { name: 'Was macht die Ausgabe?' })).toBeVisible();
+		// Und nun lässt sich der Status-Knopf wirklich tippen.
+		await page.getByRole('button', { name: 'Status öffnen' }).click();
+		await expect(
+			blase.getByRole('heading', { name: 'Kassieren' }).or(blase.getByRole('heading', { name: 'Deine ganze Schicht' }))
+		).toBeVisible();
+	});
+
+	test('ohne Sofortabrechnung gibt es den Zahldialog-Schritt gar nicht', async ({ page }) => {
+		const blase = await bisZumAbsenden(page);
+		await page.getByRole('button', { name: 'Bestellung senden' }).click();
+		// Direkt zu "Unterwegs", ohne Umweg über einen Dialog, den es nicht gibt.
+		await expect(blase.getByRole('heading', { name: 'Unterwegs' })).toBeVisible();
+		await expect(blase.getByRole('heading', { name: 'Der Zahldialog' })).toHaveCount(0);
+	});
 });
 
 test('Rundgang: ausgeschaltet in der Verwaltung heißt weg -- Angebot wie Menüeintrag', async ({ page, request }) => {

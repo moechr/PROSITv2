@@ -55,6 +55,16 @@ describe('lageVonZustand', () => {
 		expect(lageVonZustand(alles)).toBe('korb-auf');
 		expect(lageVonZustand({ ...alles, warenkorbOffen: false })).toBe('status');
 	});
+
+	it('zeigt den Zahldialog über allem, weil er den ganzen Bildschirm füllt', () => {
+		// Hands-on gemeldet (2026-10-04): Mit "Sofortabrechnung" geht er nach dem
+		// Absenden von allein auf und begräbt den Kopf samt Status-Knopf. Der
+		// Rundgang muss das als EIGENE Lage kennen, sonst zeigt er auf einen
+		// Knopf, den niemand mehr erreicht.
+		const offen = { ...LEER, pfad: TISCH, sendungen: 1, zahlenOffen: true };
+		expect(lageVonZustand(offen)).toBe('zahlen');
+		expect(lageVonZustand({ ...offen, statusOffen: true, warenkorbOffen: true })).toBe('zahlen');
+	});
 });
 
 describe('Schrittfolge', () => {
@@ -66,6 +76,25 @@ describe('Schrittfolge', () => {
 			// erfüllen -- der Rundgang bemerkte sie nie und bliebe stehen.
 			expect(naechster?.lage, SCHRITTE[i].id).not.toBe(SCHRITTE[i].lage);
 		}
+	});
+
+	it('hat für die Beispiele aus der Hilfe alle Texte in beiden Sprachen', () => {
+		// Die Beispiele (hands-on gemeldet, 2026-10-04) stehen fest in der Blase
+		// und hängen von keinen Live-Daten ab -- also müssen auch ihre Texte da
+		// sein, sonst bliebe das Beispiel eine leere Hülle.
+		const schluessel = [
+			'rundgang.demo.beispiel',
+			'rundgang.demo.tisch',
+			'rundgang.demo.inArbeit',
+			'rundgang.demo.offen',
+			'rundgang.demo.artikel'
+		] as const;
+		for (const s of schluessel) {
+			expect(de[s], s).toBeTruthy();
+			expect(en[s], s).toBeTruthy();
+		}
+		// Beide Beispiele hängen an einem Schritt, der sie braucht.
+		expect(SCHRITTE.filter((x) => x.demo).map((x) => x.demo)).toEqual(['tischzeile', 'abgeschickt']);
 	});
 
 	it('hat alle Texte in beiden Sprachen', () => {
@@ -85,7 +114,7 @@ describe('Schrittfolge', () => {
 		const wechsel = lagen.filter((lage, i) => i === 0 || lage !== lagen[i - 1]);
 		// Kein Hin und Her: jede Lage genau einmal, in der Reihenfolge, in der
 		// eine Bestellung tatsächlich entsteht.
-		expect(wechsel).toEqual(['tischliste', 'tisch-frei', 'korb-voll', 'korb-auf', 'gesendet', 'status', 'meine']);
+		expect(wechsel).toEqual(['tischliste', 'tisch-frei', 'korb-voll', 'korb-auf', 'zahlen', 'gesendet', 'status', 'meine']);
 	});
 });
 
@@ -164,6 +193,23 @@ describe('folgeIndex', () => {
 		// nicht auf "Tipp einen Tisch an" stehen bleiben, während die
 		// Bedienung längst am Tisch steht.
 		expect(folgeIndex(index('tischwahl'), { ...LEER, pfad: TISCH, warenkorbAnzahl: 2 })).toBe(index('warenkorb'));
+	});
+
+	it('geht in den Zahldialog, sobald er aufgeht -- und danach nach "Unterwegs"', () => {
+		const dialog = { ...LEER, pfad: TISCH, sendungen: 1, zahlenOffen: true };
+		expect(folgeIndex(index('senden'), dialog)).toBe(index('zahlen'));
+		// Dialog zu: der Zustand zeigt wieder "gesendet" -- der Rundgang geht
+		// weiter, statt auf dem Dialog stehen zu bleiben.
+		expect(folgeIndex(index('zahlen'), { ...dialog, zahlenOffen: false })).toBe(index('unterwegs'));
+	});
+
+	it('kennt den Zahldialog-Schritt nicht, wenn es keinen Zahldialog gibt', () => {
+		// Ohne Sofortabrechnung geht nichts von allein auf: Der Schritt wird
+		// übersprungen, der Rundgang geht gleich von "Senden" zu "Unterwegs".
+		const gesendet = { ...LEER, pfad: TISCH, sendungen: 1 };
+		expect(folgeIndex(index('senden'), gesendet)).toBe(index('unterwegs'));
+		expect(naechsterIndex(index('senden'), gesendet)).toBe(index('unterwegs'));
+		expect(naechsterIndex(index('senden'), { ...gesendet, zahlenOffen: true })).toBe(index('zahlen'));
 	});
 
 	it('rührt nichts an, solange die Bedienung außerhalb der Bedienung unterwegs ist', () => {
@@ -247,6 +293,32 @@ describe('Ein ganzer Durchlauf', () => {
 
 		rundgang.weiter();
 		expect(rundgang.aktiv).toBe(false);
+	});
+
+	/**
+	 * Mit "Sofortabrechnung" geht nach dem Absenden der Zahldialog als Vollbild
+	 * auf (hands-on gemeldet, 2026-10-04) -- der Status-Knopf ist dann gar nicht
+	 * zu erreichen. Der Rundgang muss den Dialog als eigenen Schritt führen und
+	 * erst danach zum Status.
+	 */
+	it('führt bei Sofortabrechnung über den Zahldialog, bevor es zum Status geht', () => {
+		rundgang.starten();
+		rundgang.weiter();
+		amTisch({ warenkorbAnzahl: 1, warenkorbOffen: true });
+		rundgang.weiter();
+		expect(schrittId()).toBe('senden');
+
+		// Senden + Dialog gehen in DERSELBEN Bewegung auf (sendOrderInner).
+		amTisch({ sendungen: 1, zahlenOffen: true });
+		expect(schrittId()).toBe('zahlen');
+		expect(rundgang.wartet).toBe(true);
+		// Zurück gibt es hier nicht: davor liegt ein anderer Bildschirm.
+		expect(rundgang.kannZurueck).toBe(false);
+
+		amTisch({ sendungen: 1 });
+		expect(schrittId()).toBe('unterwegs');
+		rundgang.weiter();
+		expect(schrittId()).toBe('status');
 	});
 
 	/**

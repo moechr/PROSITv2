@@ -211,6 +211,8 @@ Zwei Dinge musst du dabei nicht beachten:
 - **Der Erklärtext steht dir nicht im Weg.** Sobald du irgendwo in der App tippst, klappt er von
   allein auf eine Zeile zusammen, in der nur noch steht, was zu tun ist. Mit dem **Pfeil** holst du
   ihn wieder hervor.
+- **Die Beispiele stehen fest da.** Wo der Rundgang etwas an der Tischliste oder an „Gerade abgeschickt" erklärt, zeigt er ein Beispiel in der Sprechblase selbst -- du musst nicht darauf hoffen, dass an deinem Tisch gerade etwas los ist.
+- **Ist die Sofortabrechnung an,** geht der Zahldialog nach dem Absenden von allein auf und füllt den ganzen Bildschirm. Der Rundgang zeigt dann auf das Kreuz oben rechts; kassieren musst du zum Üben nichts.
 - **Verdrücken kannst du dich nicht.** Der Rundgang richtet sich danach, was wirklich auf dem
   Bildschirm ist: Machst du den Warenkorb wieder zu oder gehst zurück zur Tischliste, geht er
   einfach mit. Du musst nichts „richtig" treffen, damit es weitergeht.
