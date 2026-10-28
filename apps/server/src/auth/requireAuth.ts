@@ -291,6 +291,33 @@ export function brauchtVerwaltung(pfad: string): boolean {
 	return NUR_VERWALTUNG.some((r) => r.test(pfad));
 }
 
+/**
+ * Der Pfad, gegen den die Regeln oben geprüft werden -- so, wie ihn der
+ * Router gesehen hat, nicht so, wie er auf der Leitung stand.
+ *
+ * Der rohe `request.url` reicht dafür nicht: find-my-way dekodiert
+ * `%xx`-Folgen VOR dem Routing. `GET /databas%65-backup` landete deshalb im
+ * Handler von `/database-backup`, während `/^\/database-backup$/` am rohen
+ * Text vorbeiging -- kompletter Datenbank-Dump ohne Anmeldung. Dasselbe
+ * hebelte `NUR_VERWALTUNG` aus (`POST /st%61ff` mit einem Bedien-Token).
+ *
+ * Deshalb wird der Pfad aus dem Routen-Muster und den (vom Router schon
+ * dekodierten) Parametern neu zusammengesetzt. Die Regeln bleiben dadurch in
+ * der lesbaren Klartext-Form. Ein `/` innerhalb eines Parameterwerts (`%2F`)
+ * bleibt kodiert, sonst würde aus `/staff/x%2Fverify-pin` ein Pfad, der wie
+ * die Ausnahme `/staff/:id/verify-pin` aussieht.
+ *
+ * Ohne passende Route (404) gibt es kein Muster -- dann läuft ohnehin kein
+ * Handler, der rohe Pfad genügt.
+ */
+export function gerouteterPfad(request: FastifyRequest): string {
+	const muster = request.routeOptions.url;
+	if (!muster) return request.url.split('?')[0];
+	const params = (request.params ?? {}) as Record<string, string | undefined>;
+	const wert = (name: string) => (params[name] ?? '').replace(/\//g, '%2F');
+	return muster.replace(/:([A-Za-z0-9_]+)/g, (_, name: string) => wert(name)).replace(/\*$/, () => params['*'] ?? '');
+}
+
 /** Prüft das Token und hängt `request.staffAuth` an. Beendet die Anfrage bei jedem Fehlschlag selbst. */
 export async function requireAuth(request: FastifyRequest, reply: FastifyReply): Promise<void> {
 	const header = request.headers.authorization;
@@ -389,10 +416,9 @@ export function resetPersonalMerker(): void {
 export function registerAuthHook(app: FastifyInstance, options: { publicDemo: boolean } = { publicDemo: false }): void {
 	const { publicDemo } = options;
 	app.addHook('preHandler', async (request, reply) => {
-		// `routerPath` wäre die Musterform ("/tables/:id"); hier bewusst der
-		// echte Pfad, damit die Regeln oben lesbar bleiben und nicht von
-		// Fastify-Interna abhängen. Query-Teil abschneiden.
-		const pfad = request.url.split('?')[0];
+		// Der Pfad, den der Router tatsächlich ausgewertet hat -- NICHT der rohe
+		// `request.url`, siehe gerouteterPfad().
+		const pfad = gerouteterPfad(request);
 
 		// Greift VOR allem anderen -- auch vor einer sonst öffentlichen Route
 		// (z. B. /provision/:hostname/agent) und vor einem gültigen Token,

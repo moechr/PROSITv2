@@ -87,10 +87,20 @@ chmod 700 "$CERT_DIR"
 # Caddy-Container neu lädt -- ohne diesen Hook läge nach 90 Tagen ein
 # erneuertes Zertifikat auf der Platte, das Caddy erst nach einem manuellen
 # Neustart überhaupt einliest.
+#
+# `--force` ist dabei der eigentliche Punkt: Die Caddyfile ändert sich bei
+# einer Erneuerung nicht, und ein `caddy reload` mit unveränderter
+# Konfiguration tut nichts -- auch die per `tls <datei>` geladenen
+# Zertifikate liest Caddy dann NICHT neu ein. Ohne `--force` lief der Hook
+# also durch, und Caddy lieferte weiter das alte Zertifikat bis zum Ablauf.
+#
+# Beide Container nacheinander statt "a, sonst b": Auf echter Hardware gibt
+# es je Knoten nur einen (der andere Aufruf scheitert still), in der
+# Einzelrechner-Übung laufen beide und teilen sich dasselbe HA_CERT_DIR.
 "$ACME" --install-cert -d "$HA_DOMAIN" \
 	--fullchain-file "$CERT_DIR/fullchain.pem" \
 	--key-file "$CERT_DIR/privkey.pem" \
-	--reloadcmd "cd '$REPO_DIR' && (docker compose -f infra/docker-compose.ha.yml --env-file infra/.env.ha exec -T caddy-a caddy reload --config /etc/caddy/Caddyfile 2>/dev/null || docker compose -f infra/docker-compose.ha.yml --env-file infra/.env.ha exec -T caddy-b caddy reload --config /etc/caddy/Caddyfile 2>/dev/null || true)"
+	--reloadcmd "cd '$REPO_DIR' && for c in caddy-a caddy-b; do docker compose -f infra/docker-compose.ha.yml --env-file infra/.env.ha exec -T \$c caddy reload --force --config /etc/caddy/Caddyfile 2>/dev/null; done; true"
 
 log ''
 log '======================================================================'
