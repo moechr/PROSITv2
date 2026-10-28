@@ -240,6 +240,18 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 				expect(res.statusCode, `GET ${url} war ohne Anmeldung erreichbar`).toBe(401);
 			});
 		}
+
+		/**
+		 * Der Router dekodiert `%xx` vor dem Routing -- die Sperre muss
+		 * dieselbe Route auch in kodierter Schreibweise erkennen (Fund
+		 * 2026-10-29: `/databas%65-backup` lieferte den Dump ohne Anmeldung).
+		 */
+		for (const url of ['/databas%65-backup', '/%65xport', '/server-l%6Fg']) {
+			it(`GET ${url} (kodiert) ohne Token -> 401`, async () => {
+				const res = await app.inject({ method: 'GET', url });
+				expect(res.statusCode, `GET ${url} war ohne Anmeldung erreichbar`).toBe(401);
+			});
+		}
 	});
 
 	/**
@@ -294,6 +306,17 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 				payload: {}
 			});
 			// 403 statt 401: Angemeldet ist sie ja -- ihr fehlt die Freigabe.
+			expect(res.statusCode).toBe(403);
+			expect(res.json().error).toBe('forbidden');
+		});
+
+		it('auch nicht über eine kodierte Schreibweise der Route', async () => {
+			const res = await app.inject({
+				method: 'POST',
+				url: '/pr%6Fducts',
+				headers: { authorization: `Bearer ${await tokenFuer(staffOhnePin)}` },
+				payload: {}
+			});
 			expect(res.statusCode).toBe(403);
 			expect(res.json().error).toBe('forbidden');
 		});
