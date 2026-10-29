@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
 import { commitAndPublish, discardPendingEvents, eventBus } from '../events/bus.js';
+import { geteilt, GETEILT_MAX_ALTER_MS } from '../events/geteilteAntwort.js';
 import { AlreadyServedError, cancelLine, LineNotFoundError } from '../orders/cancelLine.js';
 import { editLine, NotEditableError } from '../orders/editLine.js';
 import {
@@ -500,23 +501,30 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		// Positionen bleiben bewusst unbegrenzt, die sind durch die
 		// tatsächliche Auslastung der Station natürlich klein (siehe
 		// fetchOpenAndRecentLines()).
-		const pool = getPool();
-		const rows = await fetchOpenAndRecentLines(
-			pool,
-			`exists (select 1 from product_stations ps where ps.product_id = ol.product_id and ps.station_id = $1)`,
-			params.data.stationId
-		);
-
-		const lines = rows.map((row) => ({
-			line: mapRowToLine(row),
-			order: {
-				id: row.order_id,
-				tableId: row.table_id,
-				tableLabel: row.table_label,
-				waiterName: row.staff_name,
-				createdAt: toEpochMs(row.order_created_at)
-			}
-		}));
+		//
+		// Geteilt (events/geteilteAntwort.ts): Mehrere Bildschirme derselben
+		// Station laden nach jedem Ereignis gleichzeitig -- einmal rechnen genügt.
+		// Nur 1 s statt GETEILT_MAX_ALTER_MS: Das Ende des Änderungsfensters löst
+		// kein Ereignis aus, eine länger gemerkte Antwort hielte eine gerade
+		// freigegebene Position bis zum nächsten Abruf zurück.
+		const stationId = params.data.stationId;
+		const lines = await geteilt(`open-lines:${stationId}`, 1000, async () => {
+			const rows = await fetchOpenAndRecentLines(
+				getPool(),
+				`exists (select 1 from product_stations ps where ps.product_id = ol.product_id and ps.station_id = $1)`,
+				stationId
+			);
+			return rows.map((row) => ({
+				line: mapRowToLine(row),
+				order: {
+					id: row.order_id,
+					tableId: row.table_id,
+					tableLabel: row.table_label,
+					waiterName: row.staff_name,
+					createdAt: toEpochMs(row.order_created_at)
+				}
+			}));
+		});
 
 		// Header statt Body-Feld, damit die Antwort ein einfaches Array bleibt
 		// (siehe StationLine[] auf dem Client) -- die Station zeigt damit an,
@@ -932,13 +940,16 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 	 * Bearbeitung befindlicher Positionen je Tisch, für alle Tische auf einmal.
 	 */
 	app.get('/tables/overview', async (_request, reply) => {
-		const pool = getPool();
-		const client = await pool.connect();
-		try {
-			const overview = await getTableOverview(client);
-			return reply.send({ overview });
-		} finally {
-			client.release();
-		}
+		// Jede Bedienung lädt das nach jeder Bestellung irgendwo im Zelt --
+		// einmal rechnen und teilen, siehe events/geteilteAntwort.ts.
+		const overview = await geteilt('tables-overview', GETEILT_MAX_ALTER_MS, async () => {
+			const client = await getPool().connect();
+			try {
+				return await getTableOverview(client);
+			} finally {
+				client.release();
+			}
+		});
+		return reply.send({ overview });
 	});
 }

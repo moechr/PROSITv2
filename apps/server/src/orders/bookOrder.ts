@@ -82,15 +82,23 @@ export async function resolveLeafIngredientIds(client: PoolClient, productId: st
  * Wer die Sperren immer in derselben Reihenfolge nimmt, kann nicht über Kreuz
  * warten; die Sperren in bookLine selbst finden die Zeilen danach schon
  * gesperrt vor und warten nicht mehr.
+ *
+ * Gibt zurück, ob überhaupt ein gezählter Bestand dabei ist. Ohne den ändert
+ * die Bestellung an der Speisekarte nichts, und das `menu`-Ereignis, das
+ * alle Geräte die Speisekarte neu laden lässt, kann entfallen.
  */
-async function bestandVorabSperren(client: PoolClient, lines: IncomingOrderLine[]): Promise<void> {
+async function bestandVorabSperren(client: PoolClient, lines: IncomingOrderLine[]): Promise<boolean> {
 	const ids = new Set<string>();
 	for (const line of lines) {
 		const quellen = line.components && line.components.length > 0 ? line.components.map((k) => k.ingredientId) : [line.productId];
 		for (const quelle of quellen) for (const id of await resolveLeafIngredientIds(client, quelle)) ids.add(id);
 	}
-	if (ids.size === 0) return;
-	await client.query('select id from products where id = any($1::uuid[]) order by id for update', [[...ids]]);
+	if (ids.size === 0) return false;
+	const { rows } = await client.query<{ stock: number | null }>(
+		'select stock from products where id = any($1::uuid[]) order by id for update',
+		[[...ids]]
+	);
+	return rows.some((r) => r.stock !== null);
 }
 
 /**
@@ -313,8 +321,10 @@ export async function appendOrderLines(
 		)
 	);
 
-	await bestandVorabSperren(client, lines);
+	// Erst schätzen, dann sperren: Die Schätzung liest viele Positionen und
+	// soll nicht laufen, während andere Bestellungen auf den Bestand warten.
 	const waitData = await computeStationWaitData(client, order.rows[0].event_id);
+	const bestandGefuehrt = await bestandVorabSperren(client, lines);
 
 	const results: BookedLineResult[] = [];
 	for (const [index, line] of lines.entries()) {
@@ -330,7 +340,7 @@ export async function appendOrderLines(
 	await enqueueEntryTickets(client, orderId, neueIds);
 
 	publishAfterCommit(client, { type: 'orders' });
-	if (results.some((r) => r.result === 'gebucht')) publishAfterCommit(client, { type: 'menu' });
+	if (bestandGefuehrt && results.some((r) => r.result === 'gebucht')) publishAfterCommit(client, { type: 'menu' });
 
 	return results;
 }
@@ -387,8 +397,9 @@ export async function bookOrder(client: PoolClient, order: IncomingOrder): Promi
 	// Einmal je Bestellung, nicht je Position (siehe `waitData`-Parameter bei
 	// bookLine) -- derselbe Warteschlangen-/Tempo-Schnappschuss gilt für alle
 	// Positionen dieser einen Bestellung.
-	await bestandVorabSperren(client, order.lines);
 	const waitData = await computeStationWaitData(client, eventId);
+	// Nach der Schätzung, siehe appendOrderLines.
+	const bestandGefuehrt = await bestandVorabSperren(client, order.lines);
 
 	const results: BookedLineResult[] = [];
 	for (const [index, line] of order.lines.entries()) {
@@ -406,7 +417,7 @@ export async function bookOrder(client: PoolClient, order: IncomingOrder): Promi
 	// etwas passiert ist, das andere Clients interessiert.
 	// Erst nach dem Commit verschicken -- siehe events/bus.ts.
 	publishAfterCommit(client, { type: 'orders' });
-	if (results.some((r) => r.result === 'gebucht')) publishAfterCommit(client, { type: 'menu' });
+	if (bestandGefuehrt && results.some((r) => r.result === 'gebucht')) publishAfterCommit(client, { type: 'menu' });
 
 	return results;
 }

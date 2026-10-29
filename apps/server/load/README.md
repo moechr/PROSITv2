@@ -181,7 +181,27 @@ Auf dem Entwicklungsrechner (Generator, Server und Datenbank auf einer Maschine)
 2. **Deadlocks beim Bestellen,** mehrmals pro Minute: Zwei Bestellungen mit denselben Produkten in
    anderer Reihenfolge sperrten den Bestand über Kreuz. **Behoben** durch Sperren in fester
    Reihenfolge.
-3. **Offen: Die Neuladerei aller Geräte ist der Engpass.** In drei Minuten 8.700 Abrufe der
-   Tischübersicht und 6.500 der Speisekarte, aber nur 235 Bestellungen. `GET /menu` kostet schon
-   ohne Last rund 100 ms; bei 30 Geräten sind das 3 s Serverarbeit pro Bestellung. Die
-   Stationsliste ist inzwischen über 500 KB groß.
+3. **Die Neuladerei aller Geräte war der Engpass.** In drei Minuten 8.700 Abrufe der
+   Tischübersicht und 6.500 der Speisekarte, aber nur 235 Bestellungen. **Entschärft:**
+   Speisekarte, Tischübersicht und Stationsliste werden einmal gerechnet und mit allen Geräten
+   geteilt, bis das nächste Ereignis kommt (`src/events/geteilteAntwort.ts`). Das
+   `menu`-Ereignis kommt nur noch, wenn sich ein gezählter Bestand ändert. Die Bestellung
+   sperrt den Bestand erst nach der Wartezeit-Schätzung.
+
+   Vorher und nachher, gleicher Aufbau, frische Datenbank, je drei Minuten `spitze`:
+
+   | Messgröße | vorher | nachher |
+   | --- | ---: | ---: |
+   | Bestellungen bestätigt | 299 | 328 |
+   | Bestellung senden, p50 / p95 | 3,2 s / 14,3 s | 0,21 s / 1,9 s |
+   | Bestellung → Station, p50 / p95 | 5,2 s / 74 s | 0,38 s / 4,0 s |
+   | `GET /menu`: Abrufe / Zeitüberschreitungen | 5.520 / 2.772 | 446 / 1 |
+   | `GET /tables/overview`: Zeitüberschreitungen | 881 | 67 |
+   | Stationsliste: Zeitüberschreitungen | 384 | 0 |
+   | Zahlungen ohne Gewissheit aufgegeben | 13 | 0 |
+   | `/health` ohne Störung, p95 | 404 ms | 91 ms |
+
+   Was bleibt: Die Tischübersicht wird weiter von allen Bedienungen nach jeder Bestellung
+   geladen (14.000 Abrufe in drei Minuten), kostet aber jetzt nur noch eine Datenbankrunde je
+   Ereignis. Die Wartezeit-Schätzung liest alle fertigen Positionen des Abends und wird mit der
+   Zeit langsamer; geteilt fällt das kaum noch ins Gewicht, im Langlauf (L7) beobachten.

@@ -1,4 +1,5 @@
 import type { FastifyReply } from 'fastify';
+import { verwerfen } from './geteilteAntwort.js';
 
 export type ServerEvent =
 	| { type: 'orders' }
@@ -18,6 +19,11 @@ export type ServerEvent =
  * spürbar billiger und weniger fehleranfällig als eine fein-granulare
  * Tisch-/Stations-Auflösung an jeder Aufrufstelle.
  *
+ * Seit dem Lasttest (2026-10-29, 30 Geräte) mit einer Einschränkung: Billig
+ * bleibt das nur, weil die meistgeladenen Antworten (Speisekarte,
+ * Tischübersicht, Stationsliste) einmal gerechnet und geteilt werden, siehe
+ * geteilteAntwort.ts. Ohne das kostete eine Bestellung 60 Datenbankrunden.
+ *
  * Nur für den aktiven Einzelserver gedacht (Ebene 10, Redundanz, ist noch
  * nicht gebaut) — bei einem Failover verbinden sich Clients einfach neu und
  * bekommen wie bei jedem Reconnect sofort den aktuellen Stand.
@@ -34,6 +40,10 @@ class EventBus {
 	}
 
 	publish(event: ServerEvent) {
+		// VOR dem Versand: Die Geräte laden auf das Ereignis hin neu und sollen
+		// dabei nicht den gemerkten Stand von vorher bekommen (geteilteAntwort.ts).
+		// Kommen und Gehen von Geräten ändert an Speisekarte und Tischen nichts.
+		if (event.type !== 'devices') verwerfen();
 		const payload = `data: ${JSON.stringify(event)}\n\n`;
 		for (const reply of this.clients) {
 			reply.raw.write(payload);

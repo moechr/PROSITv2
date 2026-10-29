@@ -203,10 +203,11 @@ ob eine Station überhaupt Primary sein kann. Die Ausfall-Szenarien folgen, soba
 `spitze` rund 110, `ueberlast` rund 340.
 
 **Erste Läufe auf dem Entwicklungsrechner (2026-10-29)** haben zwei Fehler gefunden, die den Server
-unter Last stilllegten (erschöpfter Verbindungspool, Deadlocks beim Bestellen; beide behoben), und
-einen offenen Engpass: Jede Bestellung lässt alle Geräte Speisekarte und Tischübersicht neu laden.
-Details in `apps/server/load/README.md`. Bevor L1–L7 auf echter Hardware Sinn ergeben, muss dieser
-Engpass entschärft sein. Sonst misst der Test vor allem ihn.
+unter Last stilllegten (erschöpfter Verbindungspool, Deadlocks beim Bestellen), und einen Engpass:
+Jede Bestellung ließ alle Geräte Speisekarte und Tischübersicht neu laden. Alle drei sind behoben
+bzw. entschärft; bei rund 110 Bestellungen pro Minute erscheint eine Bestellung jetzt im p95 nach
+4 s an der Station statt nach 74 s. Details in `apps/server/load/README.md`. Damit ist der Weg frei
+für L1–L7 auf echter Hardware.
 
 | Nr. | Szenario | Dauer | Last |
 | --- | --- | --- | --- |

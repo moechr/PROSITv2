@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyReply } from 'fastify';
 import { buildApp } from '../app.js';
+import { eventBus } from '../events/bus.js';
 
 /**
  * Zwei Fehler, die erst der Lasttest (apps/server/load/, 2026-10-29) unter 30
@@ -21,6 +23,8 @@ describe.skipIf(!process.env.DATABASE_URL)('Viele Bestellungen gleichzeitig', ()
 	let tableId: string;
 	let token: string;
 	const produkte: string[] = [];
+	/** Ohne Bestandsführung -- eine Bestellung ändert an der Speisekarte nichts. */
+	let fassbier: string;
 
 	beforeAll(async () => {
 		app = await buildApp();
@@ -45,6 +49,12 @@ describe.skipIf(!process.env.DATABASE_URL)('Viele Bestellungen gleichzeitig', ()
 				).rows[0].id
 			);
 		}
+		fassbier = (
+			await pool.query<{ id: string }>(
+				"insert into products (event_id, name, price, stock) values ($1, 'Fassbier', 4, null) returning id",
+				[eventId]
+			)
+		).rows[0].id;
 		const staffId = (
 			await pool.query<{ id: string }>(
 				"insert into staff (event_id, name, role, allowed_views) values ($1, 'Gleichzeitig', 'kellner', array['bedienung']) returning id",
@@ -87,4 +97,38 @@ describe.skipIf(!process.env.DATABASE_URL)('Viele Bestellungen gleichzeitig', ()
 		const { rows } = await pool.query<{ stock: number }>('select stock from products where id = $1', [produkte[1]]);
 		expect(rows[0].stock).toBe(100000 - 40);
 	}, 30_000);
+
+	/** Hört mit wie ein Gerät am Live-Kanal. */
+	async function ereignisseBei(ausloesen: () => Promise<unknown>): Promise<string[]> {
+		const gehoert: string[] = [];
+		const geraet = { raw: { write: (s: string) => gehoert.push(JSON.parse(s.slice('data: '.length)).type) } } as unknown as FastifyReply;
+		eventBus.subscribe(geraet);
+		try {
+			await ausloesen();
+		} finally {
+			eventBus.unsubscribe(geraet);
+		}
+		return gehoert;
+	}
+
+	it('meldet die Speisekarte nur, wenn sich ein gezählter Bestand ändert', async () => {
+		expect(await ereignisseBei(() => bestellen([fassbier]))).toEqual(['orders']);
+		expect(await ereignisseBei(() => bestellen([produkte[0]]))).toEqual(['orders', 'menu']);
+	});
+
+	it('liefert nach einer Bestellung sofort den neuen Stand, obwohl die Übersicht geteilt wird', async () => {
+		const offen = async () => {
+			const res = await app.inject({ method: 'GET', url: '/tables/overview' });
+			return (res.json().overview as Record<string, { openTotal: number }>)[tableId]?.openTotal ?? 0;
+		};
+		const vorher = await offen();
+		expect(await offen()).toBe(vorher); // jetzt gemerkt
+		await bestellen([fassbier]);
+		expect(await offen()).toBe(vorher + 5); // Preis aus bestellen()
+
+		const karte = async () => (await app.inject({ method: 'GET', url: '/menu' })).json().products as { id: string; stock: number | null }[];
+		const bestandVorher = (await karte()).find((p) => p.id === produkte[2])!.stock!;
+		await bestellen([produkte[2]]);
+		expect((await karte()).find((p) => p.id === produkte[2])!.stock).toBe(bestandVorher - 1);
+	});
 });
