@@ -214,6 +214,16 @@ parallel. Alle behoben. Für L4 („DB-Knoten weg“) heißt das: Der Server mus
 Datenbankwechsel überleben, nicht nur die Datenbank. Details in `apps/server/load/README.md`.
 Damit ist der Weg frei für L1–L7 auf echter Hardware.
 
+**Erster Knoten auf echter Hardware (2026-10-29):** prosit-a (i5-7300U, 4 Threads, 16 GB) mit dem
+Docker-HA-Stack, ohne Partner, Generator über das echte WLAN. Nach zwei Läufen und den
+Optimierungen dazwischen (Drosselung der Ereignisse, Freigabe-Ereignis, Indizes) trägt ein Knoten
+560 Bestellungen pro Minute ohne Stau, das Fünffache der geplanten Stoßzeit, bei p95 0,8 s je
+Bestellung. Server- und Datenbankausfall übersteht er; keepalived gibt die VIP dabei für etwa
+10 s ab und nimmt sie zurück. Engpass ist jetzt Postgres, nicht mehr Node. Zwei Befunde betreffen
+das Konzept direkt: Der Knoten hat ohne Internet keine Zeitquelle (38 s Abweichung, Abschnitt 6), und die Geräte brauchen WLAN-Profile, die sich selbst neu verbinden. Ergebnisse in
+`apps/server/load/README.md`, Berichte in `docs/lasttest/`. Offen für die 3er-Redundanz: L2 bis L6
+mit allen Knoten, sobald die Hardware da ist.
+
 | Nr. | Szenario | Dauer | Last |
 | --- | --- | --- | --- |
 | L1 | Grundlast | 60 min | 30 Bestellungen/min, 20 SSE-Verbindungen |

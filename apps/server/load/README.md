@@ -302,3 +302,69 @@ dem Ansturm mit 40 Bedienungen (Minute 48–55, bis zu 578 Bestellungen in den O
 bis zu 5 Minuten, ehe sich alles nach etwa sieben Minuten wieder fing. Die
 Speisekarte wird dank Punkt 3 der ersten Läufe kaum noch abgerufen. Ob das auf echter Hardware
 mit getrenntem Generator besser aussieht, zeigt erst der Lauf dort.
+
+## Auf echter Hardware (2026-10-29)
+
+**Aufbau:** HA-Knoten prosit-a (Intel i5-7300U, 2 Kerne/4 Threads, 16 GB, Ubuntu 24.04,
+Docker-Stack aus `infra/docker-compose.ha.yml`, Partner B fehlte), per Kabel am Access Point
+des WLANs PROSIT. Generator auf einem Notebook im selben WLAN, Ziel
+`https://prosit1.moehome.de/api` über die VIP. Derselbe Fahrplan wie oben, Server per
+`docker kill` bei Minute 30, Datenbank per `docker kill` für 20 s bei Minute 43, Drucker als
+Agent (ein virtueller Netzwerkdrucker bräuchte eine eingehende Verbindung zum Notebook).
+Berichte: `docs/lasttest/2026-10-29-hardware-lauf1.md` und `-lauf2.md`; CPU je Container
+alle 10 s mit `docker stats` auf dem Server.
+
+**Lauf 1 (Stand 0afcde7)** war in allen Prüfungen sauber, kein Datenverlust, Server und
+keepalived überlebten beide Ausfälle (die VIP war je etwa 10 s weg). Er zeigte fünf Dinge:
+
+1. **Die Freigabe nach dem Änderungsfenster meldete sich nicht.** In ruhigen Phasen sah die
+   Station eine Position erst beim nächsten Polling, bis zu 25 s nach dem Fenster (p95 22 s bei
+   20 Bestellungen pro Minute). **Behoben** (`freigabeNachCommit` in `src/events/bus.ts`).
+2. **Die Ereignisse banden einen ganzen Prozessorkern.** Rund fünf `orders` pro Sekunde, und
+   jedes ließ 40 Bedienungen die Tischübersicht holen: 175 Abrufe pro Sekunde, 448.000 in der
+   Stunde. **Behoben:** `orders`/`menu` gehen höchstens alle 500 ms an die Geräte, das erste
+   sofort, die übrigen gesammelt (`src/events/bus.ts`).
+3. **„Zuletzt fertig“ an der Station wurde mit dem Abend teurer.** Die Abfrage las alle
+   fertigen Positionen der letzten drei Stunden, um 100 davon zu zeigen (131 ms bei 9.400).
+   **Behoben** mit zwei Teilindizes (Migration 0052). Ebenso zählt die Bestellung offene
+   Positionen nur noch, statt alle zu ranken (51 ms → 10 ms).
+4. **Eine gleichzeitig wiederholte Bestellung scheiterte mit 500** (Outbox wiederholt, während
+   der erste Versuch läuft). **Behoben** mit einer Advisory-Sperre wie beim Kassieren.
+5. **Der Agent-Drucker der Theke kam nicht hinterher:** 4.531 Bons standen am Ende noch an,
+   p95 20 Minuten bis zum Druck. Das lag an der Last auf der Datenbank (siehe Lauf 2), nicht
+   am Agenten -- aber kein echter Drucker druckt die hier verlangten 150 Bons pro Minute.
+   Für die Theke deshalb keinen Bon pro Getränk einstellen.
+
+**Lauf 2 (Stand 176100a)**, gleicher Fahrplan, Datenbank vorher auf denselben Stand
+zurückgesetzt. Die virtuelle Station schloss jetzt bis zu 60 statt 20 Positionen je Takt ab.
+Zwischen Minute 10 und 16 verlor das Notebook sein WLAN (Treiber, siehe unten); danach liefen
+gut 500 aufgestaute Bestellungen mit 680 pro Minute ab, p95 0,4 s je Bestellung.
+
+| | Lauf 1 | Lauf 2 |
+| --- | ---: | ---: |
+| Bestellungen bestätigt / Positionen | 6.031 / 13.606 | 6.734 / 15.103 |
+| Höchste Last ohne Stau | rund 300 pro Minute | 560 pro Minute (Minute 50) |
+| `POST /orders` auf dem Gerät, p50 / p95 | 1,1 s / 10,1 s | 0,24 s / 0,82 s |
+| Abrufe der Tischübersicht / Zeitüberschreitungen | 448.000 / 23.203 | 143.462 / 1.109 |
+| Stationsliste, Zeitüberschreitungen | 3.618 | 73 |
+| Fertigmeldung → Bon, p50 / p95 | 256 s / 1.197 s | 2,8 s / 126 s |
+| Bons am Ende noch in der Warteschlange | 4.531 | 0 |
+| Node-CPU in der Überlast (Minute 20–25) | 108 % | 53 % |
+| Fehler 500 außerhalb des Datenbankausfalls | 1 (Punkt 4) | 0 |
+
+Beide Läufe: nichts verloren, nichts doppelt kassiert. Drei bzw. ein Bon kamen doppelt, jeweils
+weil eine Quittung des Agenten fünfmal verloren ging -- dann druckt der Server lieber erneut.
+
+**Was offen bleibt:**
+
+- **Offene Positionen einer Station sind unbegrenzt**, damit nichts verloren geht. Tippt eine
+  Station nie „fertig“ (oder kommt nicht hinterher), wächst ihre Abfrage den Abend über; im
+  Lauf bei 4.000 bis 8.000 offenen der virtuellen Theke bis zu 2,6 Kerne Postgres. Ob die
+  Station dann z. B. nur die ältesten 200 zeigt und den Rest zählt, ist eine Produktfrage.
+- **Uhr ohne Zeitquelle:** Der Server erreicht ohne Internet keinen NTP-Server und ging 38 s
+  vor. Für echte Geräte und zwei Knoten braucht es eine lokale Zeitquelle (chrony, siehe
+  `docs/konzept-cluster.md`).
+- **WLAN-Profile der Geräte auf „automatisch verbinden“** stellen: Das Notebook verband sich
+  nach einer Trennung durch den Treiber nicht von selbst, sechs Minuten ohne Netz.
+- **Beim Deployen erst migrieren, dann Verkehr annehmen:** Eine Anfrage traf den neuen Server,
+  bevor die Migrationen durch waren (Spalte fehlte, 500).
