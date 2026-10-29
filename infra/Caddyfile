@@ -29,6 +29,9 @@ prosit.moehome.de {
 
 	handle_path /api/* {
 		reverse_proxy localhost:3000 {
+			# Präfix, das handle_path abschneidet -- für Adressen, die der Server
+			# selbst ausgibt (setup-station.sh, siehe routes/provisioning.ts).
+			header_up X-Forwarded-Prefix /api
 			# Sofort weiterreichen statt zu puffern — sonst kommen SSE-Events
 			# (Ebene 4) verzögert oder gar nicht beim Client an.
 			flush_interval -1

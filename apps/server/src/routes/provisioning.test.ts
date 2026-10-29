@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
@@ -387,5 +388,22 @@ describe.skipIf(!process.env.DATABASE_URL)('Auto-Provisionierung', () => {
 			const res = await app.inject({ method: 'GET', url: `/provision/${encodeURIComponent(boese)}` });
 			expect(res.statusCode, `"${boese}" wurde angenommen`).toBe(400);
 		}
+	});
+
+	it('liefert das Einrichtungsskript auch komprimiert vollständig aus', async () => {
+		const res = await app.inject({ method: 'GET', url: '/setup-station.sh', headers: { 'accept-encoding': 'gzip' } });
+		expect(res.statusCode).toBe(200);
+		expect(res.headers['content-encoding']).toBe('gzip');
+		expect(gunzipSync(res.rawPayload).toString()).toContain('#!/usr/bin/env bash');
+	});
+
+	it('trägt hinter Caddy das /api-Präfix ins Skript ein', async () => {
+		const res = await app.inject({
+			method: 'GET',
+			url: '/setup-station.sh',
+			headers: { host: 'prosit1.moehome.de', 'x-forwarded-proto': 'https', 'x-forwarded-prefix': '/api' }
+		});
+		expect(res.body).toContain('SERVER="https://prosit1.moehome.de/api"');
+		expect(res.body).toContain('WEB="https://prosit1.moehome.de"');
 	});
 });

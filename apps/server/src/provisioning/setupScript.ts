@@ -81,9 +81,16 @@ apt-get update -qq
 # cage: ein Wayland-Compositor, der genau EIN Fenster vollflächig zeigt.
 # Bewusst statt eines vollen Desktops -- ein Stationsdisplay braucht keinen,
 # und weniger Bewegliches heißt weniger, das sich beim nächsten Release ändert.
-apt-get install -y -qq --no-install-recommends cage chromium curl python3 >/dev/null || \\
-	apt-get install -y -qq --no-install-recommends cage chromium-browser curl python3 >/dev/null
-CHROMIUM="$(command -v chromium || command -v chromium-browser)"
+apt-get install -y -qq --no-install-recommends cage curl python3 >/dev/null
+# Chromium ist auf Ubuntu ein Snap. Nach einer PXE-Installation hat der
+# Erststart ihn schon offline eingespielt (infra/pxe/erststart.sh) -- das
+# Übergangspaket chromium-browser würde ihn sonst aus dem Store holen wollen,
+# den es im Festnetz nicht gibt.
+if [ ! -x /snap/bin/chromium ] && ! command -v chromium >/dev/null && ! command -v chromium-browser >/dev/null; then
+	apt-get install -y -qq --no-install-recommends chromium >/dev/null || \\
+		apt-get install -y -qq --no-install-recommends chromium-browser >/dev/null
+fi
+CHROMIUM="$(command -v chromium || command -v chromium-browser || echo /snap/bin/chromium)"
 
 # --------------------------------------------------------------- Kiosk-Start
 # Die Kiosk-Adresse trägt den Hostnamen mit (?geraet=...): Damit ordnet sich

@@ -1,0 +1,15 @@
+# PROSIT -- Maschinen für die Netzinstallation (liegt als /srv/prosit-pxe/maschinen.conf)
+#
+# Eine Zeile je Gerät:  MAC  HOSTNAME  ROLLE
+#
+#   MAC       aus dem GRUB-Menü ("MAC-Adresse anzeigen") oder aus
+#             journalctl -u dnsmasq auf prosit-a
+#   HOSTNAME  klein, wie das Geräteprofil in Verwaltung -> Geräte heißt
+#   ROLLE     kandidat | replikat | station  (siehe docs/konzept-cluster.md)
+#
+# Danach: sudo /srv/prosit-pxe/maschinen-erzeugen.sh
+# Nur eingetragene Geräte werden installiert, und jedes nur einmal.
+#
+# aa:bb:cc:dd:ee:01  prosit-b     kandidat
+# aa:bb:cc:dd:ee:02  prosit-c     kandidat
+# aa:bb:cc:dd:ee:03  schank-1     station

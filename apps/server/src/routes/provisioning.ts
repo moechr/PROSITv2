@@ -255,19 +255,30 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 	 * Deshalb: `WEB_BASE_URL` wenn gesetzt, sonst `?web=` an der Anfrage,
 	 * sonst derselbe Host auf dem Standard-Webport. Die Vermutung steht als
 	 * Kommentar im erzeugten Skript, damit sie nicht stillschweigend falsch ist.
+	 *
+	 * Hinter Caddy schneidet `handle_path /api/*` das Präfix ab, bevor die
+	 * Anfrage hier ankommt. Caddy reicht es deshalb als `X-Forwarded-Prefix`
+	 * mit (siehe infra/Caddyfile*): Ohne das zeigte `SERVER` im Skript auf die
+	 * Weboberfläche, und `/provision/...` lieferte deren HTML statt des Profils.
+	 * Mit Präfix liegt die Weboberfläche am selben Origin, nicht auf :5183.
+	 *
+	 * `return reply` ist Pflicht: Ohne das kam das Skript mit
+	 * @fastify/compress als gzip mit `content-length: 0` an (real auf prosit-a,
+	 * 2026-10-30, „stream closed prematurely" im Log).
 	 */
 	app.get('/setup-station.sh', async (request, reply) => {
 		const proto = (request.headers['x-forwarded-proto'] as string | undefined) ?? 'http';
 		const host = request.headers.host ?? 'localhost:3000';
-		const serverBase = `${proto}://${host}`;
+		const prefix = ((request.headers['x-forwarded-prefix'] as string | undefined) ?? '').replace(/\/+$/, '');
+		const serverBase = `${proto}://${host}${prefix}`;
 
 		const query = z.object({ web: z.string().url().optional() }).safeParse(request.query);
 		const webBase =
 			process.env.WEB_BASE_URL ??
 			(query.success ? query.data.web : undefined) ??
-			`${proto}://${host.split(':')[0]}:5183`;
+			(prefix ? `${proto}://${host}` : `${proto}://${host.split(':')[0]}:5183`);
 
-		reply
+		return reply
 			.header('Content-Type', 'text/x-shellscript; charset=utf-8')
 			.send(buildSetupScript(serverBase.replace(/\/+$/, ''), webBase.replace(/\/+$/, '')));
 	});
