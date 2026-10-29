@@ -10,6 +10,7 @@
 import { parseArgs } from 'node:util';
 import { FUNKPROFILE, type FunkprofilName } from './funk.js';
 import { LASTPROFILE, type LastprofilName } from './geraete.js';
+import { fahrplanLaden, fahrplanStarten } from './fahrplan.js';
 import { Lauf } from './lauf.js';
 import { adressen, steuerungStarten } from './steuerung.js';
 
@@ -24,6 +25,9 @@ const { values: a } = parseArgs({
 		'wlan-anteil': { type: 'string', default: '0.5' },
 		'wlan-stationen': { type: 'string', default: 'stabil' },
 		dauer: { type: 'string' },
+		fahrplan: { type: 'string' },
+		drucker: { type: 'string', default: 'gemischt' },
+		'drucker-host': { type: 'string' },
 		port: { type: 'string', default: '4488' },
 		notiz: { type: 'string', default: '' },
 		'ja-testdaten': { type: 'boolean', default: false },
@@ -48,6 +52,9 @@ if (a.hilfe) {
   --wlan-anteil 0..1      Anteil gestörter Bedienungen, der Rest hat stabiles WLAN  [0.5]
   --wlan-stationen NAME   WLAN der Stationen  [stabil]
   --dauer MIN             nach so vielen Minuten selbst beenden; ohne: bis "Beenden" oder Strg+C
+  --fahrplan DATEI        wechselnde Last nach Plan, z. B. load/fahrplan-festabend.json
+  --drucker ART           gemischt | netz | agent | aus: virtuelle Drucker an Stationen mit Bon  [gemischt]
+  --drucker-host ADRESSE  Adresse dieses Rechners, wie der Server sie erreicht (für Netzwerkdrucker)
   --port N                Steuerseite; 0 = keine  [4488]
   --notiz TEXT            kommt in den Bericht (Hardware, Aufbau, ...)
   --ja-testdaten          nötig, wenn --api nicht auf diesen Rechner zeigt
@@ -66,9 +73,19 @@ if (!['localhost', '127.0.0.1', '::1'].includes(host) && !a['ja-testdaten']) {
 if (a.unsicher) process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 if (!(a.profil in LASTPROFILE)) abbrechen(`Unbekanntes Profil ${a.profil}.`);
 for (const w of [a.wlan, a['wlan-stationen']]) if (!(w in FUNKPROFILE)) abbrechen(`Unbekanntes WLAN-Profil ${w}.`);
+if (!['gemischt', 'netz', 'agent', 'aus'].includes(a.drucker)) abbrechen(`Unbekannte Druckerart ${a.drucker}.`);
+
+const fahrplan = a.fahrplan ? await fahrplanLaden(a.fahrplan).catch((err: Error) => abbrechen(err.message)) : null;
 
 const lauf = new Lauf(
-	{ api, adminName: a.admin ?? null, adminPin: process.env.LAST_ADMIN_PIN ?? null, notiz: a.notiz },
+	{
+		api,
+		adminName: a.admin ?? null,
+		adminPin: process.env.LAST_ADMIN_PIN ?? null,
+		notiz: a.notiz,
+		drucker: a.drucker as 'gemischt' | 'netz' | 'agent' | 'aus',
+		druckerHost: a['drucker-host'] ?? null
+	},
 	{
 		bedienungen: Number(a.bedienungen),
 		last: a.profil as LastprofilName,
@@ -78,6 +95,10 @@ const lauf = new Lauf(
 		wlanStationen: a['wlan-stationen'] as FunkprofilName
 	}
 );
+
+// Ein unerwarteter Fehler irgendwo in einem Gerät soll den Lauf nicht beenden,
+// sondern sichtbar werden -- der Bericht am Ende ist mehr wert als ein Abbruch.
+process.on('unhandledRejection', (err) => lauf.notiere(`Unerwarteter Fehler: ${err instanceof Error ? err.message : String(err)}`));
 
 const port = Number(a.port);
 let endet = false;
@@ -109,3 +130,7 @@ try {
 	abbrechen(err instanceof Error ? err.message : String(err));
 }
 if (a.dauer) setTimeout(() => void beenden(), Number(a.dauer) * 60_000);
+if (fahrplan) {
+	lauf.notiere(`Fahrplan "${fahrplan.name}" mit ${fahrplan.schritte.length} Schritten`);
+	fahrplanStarten(lauf, fahrplan.schritte, () => void beenden());
+}

@@ -48,11 +48,50 @@ Zum Einrichten meldet er sich als Verwaltung an: als erste Verwaltungsperson ohn
 | `--wlan-anteil 0..1` | Anteil gestörter Bedienungen; der Rest hat stabiles WLAN | 0.5 |
 | `--wlan-stationen NAME` | WLAN der Stationen | `stabil` |
 | `--dauer MIN` | nach so vielen Minuten selbst beenden | bis „Beenden" |
+| `--fahrplan DATEI` | wechselnde Last nach Plan, siehe unten | – |
+| `--drucker ART` | `gemischt`, `netz`, `agent`, `aus`: virtuelle Drucker an Stationen mit Bon | `gemischt` |
+| `--drucker-host ADRESSE` | Adresse dieses Rechners, wie der Server sie erreicht (für Netzwerkdrucker) | erste eigene IPv4 |
 | `--port N` | Steuerseite; `0` = keine | 4488 |
 | `--notiz TEXT` | kommt in den Bericht | – |
 | `--unsicher` | selbstsigniertes Zertifikat akzeptieren (`tls internal`) | – |
 
-Alles außer `--api`, `--admin` und `--port` lässt sich auf der Steuerseite im Lauf ändern.
+Alles außer `--api`, `--admin`, `--drucker` und `--port` lässt sich auf der Steuerseite im Lauf ändern.
+
+### Fahrplan
+
+Für lange Läufe mit wechselnder Last, ohne dass jemand an der Steuerseite sitzen muss. Eine
+JSON-Datei mit Schritten; jeder nennt einen Zeitpunkt in Minuten ab Start, eine Notiz für den
+Verlauf, Einstellungen wie auf der Steuerseite und optional eine Aktion (`pause`, `weiter`,
+`funkloch`, `drucker-aus`, `beenden`, die beiden mit `sek` als Dauer). Beispiel:
+[`fahrplan-festabend.json`](fahrplan-festabend.json), ein Festabend in einer Stunde mit
+Stoßzeit, Überlast, Funkloch, Druckerausfall, Pausen und Ansturm.
+
+```bash
+npm run lasttest -- --api http://192.168.178.50:3000 --ja-testdaten --bedienungen 10 --fahrplan load/fahrplan-festabend.json
+```
+
+Der Bericht enthält dann einen Verlauf je Minute, an dem man sieht, bei welcher Last es kippt.
+
+### Drucker
+
+An jeder Station mit Bon-Modus hängt ein virtueller Drucker, abwechselnd auf beiden Wegen, die
+es im Zelt gibt:
+
+- **Netzwerkdrucker:** Der Server schickt die Bon-Bytes per TCP an den Generator, wie an Port
+  9100 eines echten Bondruckers. Der Server muss den Generator dafür erreichen können
+  (`--drucker-host`, Firewall).
+- **Druck-Agent:** Der Generator koppelt sich per Kopplungscode, holt per Long-Poll ab und
+  quittiert jeden Bon, wie `apps/print-agent`.
+
+Die Stationen schließen dann über „Bon abschließen" ab, wie die echte Stationsansicht. Gemessen
+wird die Zeit von der Fertigmeldung bis zum Bon. „Alle Drucker aus" (Steuerseite oder Fahrplan)
+trennt jede Verbindung bzw. stoppt das Abholen, wie ein Stromausfall an der Ausgabe; der Server
+muss die Bons danach nachliefern. Am Ende vergleicht der Abgleich erwartete und gedruckte Bons und
+fragt den Server nach wartenden und verfallenen.
+
+Der Lauf ordnet den Stationen dafür eigene Drucker zu und stellt die bisherige Zuordnung am Ende
+wieder her; die angelegten Drucker und Agenten löscht er. Bricht der Generator hart ab, bleiben
+sie stehen und müssen in der Verwaltung von Hand entfernt werden.
 
 ### Lastprofile
 
@@ -164,6 +203,13 @@ die echten Geräte. Am Ende fragt der Generator den Server nach jeder verfolgten
 | Gebucht, aber nie an der Station angezeigt | 0 |
 | Mehr bezahlt als kassiert (Doppelbuchung) | 0 |
 | Kassieren bestätigt, beim Server nicht bezahlt | 0 |
+| Bon verloren (abgeschlossen, nie gedruckt, nicht mehr in der Warteschlange) | 0 |
+| Bon zu viel oder doppelt gedruckt | 0 |
+| Bon am Ende noch in der Warteschlange / verfallen | 0 |
+| Tische, die der Abgleich nicht lesen konnte | 0 |
+
+Ist der Server am Ende nicht erreichbar, entsteht der Bericht trotzdem; die letzte Zeile sagt
+dann, dass die übrigen Prüfungen nicht aussagekräftig sind.
 
 Aussagekräftige Läufe nach `docs/lasttest/` übernehmen und Hardware, Netz und Softwarestand von
 Hand ergänzen.
@@ -205,3 +251,40 @@ Auf dem Entwicklungsrechner (Generator, Server und Datenbank auf einer Maschine)
    geladen (14.000 Abrufe in drei Minuten), kostet aber jetzt nur noch eine Datenbankrunde je
    Ereignis. Die Wartezeit-Schätzung liest alle fertigen Positionen des Abends und wird mit der
    Zeit langsamer; geteilt fällt das kaum noch ins Gewicht, im Langlauf (L7) beobachten.
+
+## Was die Langläufe gefunden haben (2026-10-29)
+
+Zwei Läufe à 60 Minuten mit `fahrplan-festabend.json` (10 bis 40 Bedienungen, Funkloch,
+Überlast, Druckerausfall, Pause und Ansturm), virtuellen Druckern (zwei Netzwerkdrucker, ein
+Agent) und zwei Ausfällen von außen: Server hart beendet und neu gestartet bei Minute 30,
+Datenbank abgestürzt (`pg_ctl -m immediate`) für 20 s bei Minute 43. Alles auf dem
+Entwicklungsrechner.
+
+1. **Der Server starb mit der Datenbank und kam nicht wieder.** Bricht eine Datenbankverbindung
+   weg, meldet `pg` das als `error`-Ereignis; ohne Zuhörer beendet Node den ganzen Prozess. Im
+   ersten Lauf an einer ruhenden Verbindung im Pool, im zweiten an einer, die eine Anfrage
+   gerade zwischen zwei Abfragen ihrer Transaktion hielt. Danach 17 Minuten lang keine einzige
+   Bestellung, 2.186 in den Outboxen. **Behoben** (`src/db.ts`): Zuhörer am Pool und an jeder
+   Verbindung. Ein Prozesswächter (systemd `Restart=always`) gehört trotzdem dazu.
+2. **Die Drucker-Weckleitung blieb nach einem Datenbankausfall tot.** Die LISTEN-Verbindung
+   versuchte genau einmal, sich neu zu verbinden. Bons kamen dann nur noch über den 15-s-Takt
+   und das 25-s-Long-Poll. **Behoben** (`src/printing/jobSignal.ts`): Sie versucht es weiter,
+   bis es klappt.
+3. **Deadlocks zwischen Abschließen und Bestellen** (87 im ersten, 68 im zweiten Lauf), sichtbar
+   als 500 bei `print-batch` und `POST /orders`. Das Abschließen schreibt die Zubereitungszeit
+   am Produkt fort und sperrte die Produkte in Abschlussreihenfolge. Nachdem die Reihenfolge
+   vereinheitlicht war, blieb eine zweite Ursache: Jede neue Bestellzeile hält über ihren
+   Fremdschlüssel eine `key share`-Sperre auf ihr Produkt, in Tipp-Reihenfolge, und `for update`
+   wartet darauf. **Behoben:** Alle Vorabsperren auf Produkte nehmen `for no key update`, in
+   fester Reihenfolge und nur bei gezähltem Bestand.
+4. **Unter Dauerfeuer liefen die geteilten Antworten wieder parallel.** Kamen Ereignisse
+   schneller, als eine Berechnung dauerte, startete jeder Abruf nach einem Ereignis eine neue.
+   **Behoben:** Je Antwort läuft höchstens eine Berechnung, eine weitere wartet und bedient alle.
+
+Was der Rechner hergibt (kein Fehler, aber die Grenze dieses Aufbaus): Bis etwa 100 Bestellungen
+pro Minute bleibt das Senden einer Bestellung im p95 unter 1,5 s. Darüber werden alle Endpunkte
+gleichmäßig langsam (Median 2 bis 3 s), weil sich alles die zehn Verbindungen des Pools teilt.
+Bei 240 pro Minute (`ueberlast`) und nach dem Server-Neustart steigt „Bestellung → Station“ im
+p95 auf 45 bis 125 s, gemessen ab dem Antippen, also mit allem, was die Outboxen aufhält. Die
+Speisekarte wird dank Punkt 3 der ersten Läufe kaum noch abgerufen. Ob das auf echter Hardware
+mit getrenntem Generator besser aussieht, zeigt erst der Lauf dort.

@@ -58,6 +58,7 @@ export function steuerungStarten(lauf: Lauf, port: number, beenden: () => void):
 				if (art === 'pause') lauf.pausieren(true);
 				else if (art === 'weiter') lauf.pausieren(false);
 				else if (art === 'funkloch') lauf.funklochFuerAlle(typeof sek === 'number' ? Math.min(Math.max(sek, 1), 600) : 20);
+				else if (art === 'drucker-aus') lauf.druckerAus(typeof sek === 'number' ? Math.min(Math.max(sek, 1), 1800) : 60);
 				else if (art === 'beenden') beenden();
 				else return antworten(400, { error: 'unbekannte Aktion' });
 				return antworten(200, lauf.stand());

@@ -6,7 +6,9 @@
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { AgentDrucker, NetzDrucker, type VirtuellerDrucker } from './drucker.js';
 import { Funk, FUNKPROFILE, schlafen, type FunkprofilName } from './funk.js';
 import { Bedienung, LASTPROFILE, Station, type Kontext, type LastprofilName, type Produkt } from './geraete.js';
 import { Messung } from './messung.js';
@@ -27,6 +29,10 @@ export interface Ziel {
 	adminName: string | null;
 	adminPin: string | null;
 	notiz: string;
+	/** Virtuelle Drucker an den Stationen mit Bon-Modus; `gemischt` wechselt Netzwerk und Agent ab. */
+	drucker: 'gemischt' | 'netz' | 'agent' | 'aus';
+	/** Adresse dieses Rechners, wie der Server sie für die Netzwerkdrucker erreicht. */
+	druckerHost: string | null;
 }
 
 type Zustand = 'startet' | 'laeuft' | 'pausiert' | 'auslauf' | 'fertig';
@@ -44,13 +50,20 @@ export class Lauf {
 	zustand: Zustand = 'startet';
 	readonly beginn = Date.now();
 	private bedienungen: Bedienung[] = [];
+	/** Auch abgezogene -- ein Kassiervorgang kann sie überdauern. */
+	private alleBedienungen: Bedienung[] = [];
 	private stationen: Station[] = [];
+	private drucker: VirtuellerDrucker[] = [];
+	/** Zum Aufräumen: angelegte Drucker, gekoppelte Agenten, frühere Zuordnung der Stationen. */
+	private angelegt = { instanzen: [] as string[], agenten: [] as string[], zuordnung: new Map<string, string | null>() };
 	private personen = new Map<string, string>();
 	private adminToken = '';
 	private referenz: Funk;
 	private kopf: Record<string, string> = {};
 	echteGeraete: unknown = null;
 	protokoll: { am: number; text: string }[] = [];
+	/** Je Minute ein Schnappschuss -- bei wechselnder Last sieht man so, wann es kippt. */
+	minuten: { minute: number; einstellungen: string; kurz: ReturnType<Lauf['stand']>['kurz'] }[] = [];
 	bericht: { datei: string; zusammenfassung: string[] } | null = null;
 
 	constructor(
@@ -107,7 +120,9 @@ export class Lauf {
 		const [menu, sitzplan, stationen] = await Promise.all([
 			this.direkt<{ products: Produkt[] }>('GET', '/menu'),
 			this.direkt<{ rooms: { tables: { id: string }[] }[] }>('GET', '/sitzplan'),
-			this.direkt<{ stations: { id: string; name: string; releaseDelaySeconds?: number }[] }>('GET', '/stations')
+			this.direkt<{
+				stations: { id: string; name: string; releaseDelaySeconds?: number; bonMode?: 'kein' | 'fertigstellung' | 'eingang'; printInstanceId?: string | null }[];
+			}>('GET', '/stations')
 		]);
 		this.ctx.produkte = menu.daten.products ?? [];
 		this.ctx.tische = (sitzplan.daten.rooms ?? []).flatMap((r) => r.tables.map((t) => t.id));
@@ -122,25 +137,113 @@ export class Lauf {
 		);
 
 		for (const s of stationsliste) {
-			const station = new Station(s.id, s.name, new Funk(this.einstellungen.wlanStationen, this.ziel.api), this.adminToken, this.ctx, s.releaseDelaySeconds ?? 0);
+			const station = new Station(
+				s.id,
+				s.name,
+				new Funk(this.einstellungen.wlanStationen, this.ziel.api),
+				this.adminToken,
+				this.ctx,
+				s.releaseDelaySeconds ?? 0,
+				s.bonMode ?? 'kein'
+			);
 			this.stationen.push(station);
-			void station.starten();
 		}
+		if (this.ziel.drucker !== 'aus') await this.druckerEinrichten(stationsliste);
+		for (const station of this.stationen) void station.starten();
 		await this.bedienungenAnpassen();
 		this.zustand = 'laeuft';
 
 		void this.referenzMessen();
 		void this.echteGeraeteHolen();
+		void this.minutenMitschreiben();
+	}
+
+	/**
+	 * Je Station mit Bon-Modus ein virtueller Drucker. Die bisherige Zuordnung
+	 * merkt sich der Lauf und stellt sie am Ende wieder her (`aufraeumen`).
+	 */
+	private async druckerEinrichten(liste: { id: string; name: string; bonMode?: string; printInstanceId?: string | null }[]): Promise<void> {
+		const lokal = ['localhost', '127.0.0.1', '::1'].includes(new URL(this.ziel.api).hostname);
+		const host =
+			this.ziel.druckerHost ??
+			(lokal
+				? '127.0.0.1'
+				: Object.values(networkInterfaces())
+						.flat()
+						.find((s) => s && s.family === 'IPv4' && !s.internal)?.address);
+		if (!host) throw new Error('Keine eigene Adresse für die Netzwerkdrucker gefunden -- --drucker-host angeben.');
+
+		const mitBon = liste.filter((s) => s.bonMode && s.bonMode !== 'kein');
+		for (const [i, s] of mitBon.entries()) {
+			const station = this.stationen.find((st) => st.id === s.id)!;
+			const art = this.ziel.drucker === 'gemischt' ? (i % 2 === 0 ? 'netz' : 'agent') : this.ziel.drucker;
+			const name = `Lasttest ${s.name}`;
+			const instanz = await this.direkt<{ id: string }>('POST', '/print-instances', { name });
+			if (instanz.status !== 201) throw new Error(`Drucker für ${s.name} nicht angelegt (${instanz.status}).`);
+			const id = instanz.daten.id;
+			this.angelegt.instanzen.push(id);
+
+			let drucker: VirtuellerDrucker;
+			if (art === 'netz') {
+				const netz = new NetzDrucker(name, 'netz', id, this.ctx.messung);
+				const port = await netz.starten(lokal ? '127.0.0.1' : '0.0.0.0');
+				await this.pruefen(this.direkt('PATCH', `/print-instances/${id}`, { transport: 'network', host, port }), `Drucker ${name}`);
+				drucker = netz;
+			} else {
+				await this.pruefen(this.direkt('PATCH', `/print-instances/${id}`, { transport: 'agent', host: null, port: null }), `Drucker ${name}`);
+				const code = await this.direkt<{ code: string }>('POST', '/print-agents/pairing-code');
+				const paar = await this.direkt<{ agentId: string; token: string }>('POST', '/print-agents/pair', { code: code.daten.code, name });
+				if (paar.status !== 201) throw new Error(`Agent für ${s.name} nicht gekoppelt (${paar.status}).`);
+				this.angelegt.agenten.push(paar.daten.agentId);
+				const agent = new AgentDrucker(name, id, this.ctx.messung, new Funk(this.einstellungen.wlanStationen, this.ziel.api), paar.daten.token);
+				void agent.starten();
+				drucker = agent;
+			}
+			this.angelegt.zuordnung.set(s.id, s.printInstanceId ?? null);
+			await this.pruefen(this.direkt('PATCH', `/stations/${s.id}/print-instance`, { printInstanceId: id }), `Zuordnung ${s.name}`);
+			station.drucker = drucker;
+			this.drucker.push(drucker);
+		}
+		if (this.drucker.length > 0) {
+			this.notiere(`Drucker: ${this.drucker.map((d) => `${d.name} (${d.art === 'netz' ? 'Netzwerk' : 'Agent'})`).join(', ')}`);
+		}
+	}
+
+	private async pruefen(antwort: Promise<{ status: number }>, was: string): Promise<void> {
+		const a = await antwort;
+		if (a.status >= 300) throw new Error(`${was}: Server antwortet ${a.status}.`);
+	}
+
+	/** Drucker und Agenten wieder entfernen, frühere Zuordnung der Stationen herstellen. */
+	private async aufraeumen(): Promise<void> {
+		for (const d of this.drucker) await d.stoppen();
+		for (const [stationId, vorher] of this.angelegt.zuordnung) {
+			await this.direkt('PATCH', `/stations/${stationId}/print-instance`, { printInstanceId: vorher }).catch(() => {});
+		}
+		for (const id of this.angelegt.agenten) await this.direkt('DELETE', `/print-agents/${id}`).catch(() => {});
+		for (const id of this.angelegt.instanzen) await this.direkt('DELETE', `/print-instances/${id}`).catch(() => {});
+	}
+
+	/** Alle Drucker gleichzeitig aus, wie ein Stromausfall an der Ausgabe. */
+	druckerAus(sek: number): void {
+		for (const d of this.drucker) d.ausschalten(sek);
+		this.notiere(`Alle Drucker ${sek} s aus`);
 	}
 
 	private async person(nr: number): Promise<{ id: string; name: string }> {
 		const name = `Lasttest ${String(nr).padStart(2, '0')}`;
 		let id = this.personen.get(name);
-		if (!id) {
-			const neu = await this.direkt<{ id: string }>('POST', '/staff', { name, role: 'kellner', allowedViews: ['bedienung'] });
-			if (neu.status !== 201) throw new Error(`Konnte ${name} nicht anlegen (${neu.status}).`);
-			id = neu.daten.id;
-			this.personen.set(name, id);
+		// Unter Last kann der Server kurz mit 500 antworten -- ein paar Mal versuchen.
+		for (let versuch = 1; !id; versuch++) {
+			const neu = await this.direkt<{ id: string }>('POST', '/staff', { name, role: 'kellner', allowedViews: ['bedienung'] }).catch(() => null);
+			if (neu?.status === 201) {
+				id = neu.daten.id;
+				this.personen.set(name, id);
+			} else if (versuch >= 5) {
+				throw new Error(`Konnte ${name} nicht anlegen (${neu?.status ?? 'keine Antwort'}).`);
+			} else {
+				await schlafen(3000);
+			}
 		}
 		return { id, name };
 	}
@@ -155,6 +258,7 @@ export class Lauf {
 			});
 			const b = new Bedienung(nr, await this.person(nr), funk, this.ctx);
 			this.bedienungen.push(b);
+			this.alleBedienungen.push(b);
 			void b.starten(this.zustand === 'startet' ? Math.random() * 30_000 : Math.random() * 3000);
 		}
 		// Abziehen: die zuletzt hinzugekommenen zuerst.
@@ -221,6 +325,19 @@ export class Lauf {
 		}
 	}
 
+	private async minutenMitschreiben(): Promise<void> {
+		while (this.ctx.aktiv) {
+			await schlafen(60_000);
+			if (!this.ctx.aktiv) return;
+			const e = this.einstellungen;
+			this.minuten.push({
+				minute: Math.round((Date.now() - this.beginn) / 60_000),
+				einstellungen: `${this.zustand === 'pausiert' ? 'Pause, ' : ''}${e.bedienungen} × ${e.last}${e.pauseSek ? ` (${e.pauseSek} s)` : ''}, WLAN ${e.wlan} ${Math.round(e.wlanAnteil * 100)} %`,
+				kurz: this.stand().kurz
+			});
+		}
+	}
+
 	private async echteGeraeteHolen(): Promise<void> {
 		while (this.ctx.aktiv) {
 			await schlafen(15_000);
@@ -255,6 +372,17 @@ export class Lauf {
 				outbox: s.inArbeit,
 				funkloecher: s.funk.funkloecher,
 				letzterFehler: s.funk.letzterFehler
+			})),
+			...this.drucker.map((d) => ({
+				name: d.name,
+				art: d.art === 'netz' ? 'Drucker (Netzwerk)' : 'Drucker (Agent)',
+				funk: '–',
+				angemeldet: true,
+				offline: d.aus,
+				sseHaengt: false,
+				outbox: d.ausstehend,
+				funkloecher: d.ausgeschaltet,
+				letzterFehler: d.letzterFehler
 			}))
 		];
 		return {
@@ -273,7 +401,8 @@ export class Lauf {
 				stationP95: Math.max(
 					...Object.keys(FUNKPROFILE).map((f) => m.fenster(`Bestellung → Station (Bedienung ${f})`, minute).p95)
 				),
-				referenzP95: m.fenster('Referenz: GET /health ohne Störung', minute).p95
+				referenzP95: m.fenster('Referenz: GET /health ohne Störung', minute).p95,
+				bonP95: m.fenster('Fertigmeldung → Bon am Drucker', minute).p95
 			},
 			zaehler: m.zaehlerstand(),
 			letzteMinute: m.fensterAlle(minute),
@@ -301,7 +430,7 @@ export class Lauf {
 			g.funk.beruhigen();
 		}
 		const frist = Date.now() + 120_000;
-		while (Date.now() < frist && this.bedienungen.some((b) => b.outboxLaenge > 0)) await schlafen(1000);
+		while (Date.now() < frist && this.alleBedienungen.some((b) => b.outboxLaenge > 0 || b.kassiertGerade)) await schlafen(1000);
 		// Die Stationen zeigen die letzten Bestellungen erst nach ihrem
 		// Änderungsfenster -- darauf warten, sonst zählte der Abgleich sie als
 		// "nie angezeigt". Höchstens Fenster plus eine Minute.
@@ -312,25 +441,69 @@ export class Lauf {
 		const stationsFrist = Date.now() + (fenster + 60) * 1000;
 		while (Date.now() < stationsFrist && offen() > 0) await schlafen(1000);
 
+		// Drucker: Der Server versucht einen ausgeschalteten Drucker mit wachsender
+		// Pause erneut (bis 60 s) -- so lange warten, bis nichts mehr ansteht.
+		for (const d of this.drucker) d.ausschalten(0);
+		const druckFrist = Date.now() + 120_000;
+		while (Date.now() < druckFrist && (await this.wartendeBons()) > 0) await schlafen(2000);
+
 		const abgleich = await this.abgleichen();
 		this.ctx.aktiv = false;
+		// Ist der Server am Ende tot, kann nicht aufgeräumt werden -- der Bericht
+		// ist dann umso wichtiger und muss trotzdem entstehen.
+		await this.aufraeumen().catch((err: Error) => this.notiere(`Aufräumen nicht möglich: ${err.message}`));
 		const datei = await this.berichtSchreiben(abgleich);
 		this.zustand = 'fertig';
 		return datei;
 	}
 
+	private async druckerStand(): Promise<Map<string, { pendingJobs: number; expiredJobs: number }>> {
+		const a = await this.direkt<{ printInstances: { id: string; pendingJobs: number; expiredJobs: number }[] }>('GET', '/print-instances').catch(() => null);
+		return new Map((a?.daten?.printInstances ?? []).map((p) => [p.id, p]));
+	}
+
+	private async wartendeBons(): Promise<number> {
+		if (this.drucker.length === 0) return 0;
+		const stand = await this.druckerStand();
+		return this.drucker.reduce((s, d) => s + (stand.get(d.instanzId)?.pendingJobs ?? 0), 0);
+	}
+
 	private async abgleichen() {
 		const tische = new Set([...this.ctx.zeilen.values()].map((z) => z.tischId));
 		const server = new Map<string, { qty: number; paidQty: number }>();
+		let nichtGelesen = 0;
 		for (const tischId of tische) {
-			const a = await this.direkt<{ lines: { lineId: string; qty: number; paidQty: number }[] }[]>('GET', `/tables/${tischId}/orders`);
-			if (a.status !== 200 || !Array.isArray(a.daten)) continue;
+			const a = await this.direkt<{ lines: { lineId: string; qty: number; paidQty: number }[] }[]>('GET', `/tables/${tischId}/orders`).catch(() => null);
+			if (!a || a.status !== 200 || !Array.isArray(a.daten)) {
+				nichtGelesen++;
+				continue;
+			}
 			for (const o of a.daten) for (const l of o.lines) server.set(l.lineId, { qty: l.qty, paidQty: l.paidQty ?? 0 });
 		}
 		const stationen = new Set(this.stationen.map((s) => s.id));
 		const zeilen = [...this.ctx.zeilen.entries()];
 		const bezahlt = (id: string) => this.ctx.bezahlt.get(id) ?? { sicher: 0, unsicher: 0 };
+		const druckerStand = await this.druckerStand();
+		const drucker = this.drucker.map((d) => {
+			const s = druckerStand.get(d.instanzId);
+			return {
+				name: d.name,
+				art: d.art,
+				erwartet: d.erwartet,
+				erhalten: d.erhalten,
+				doppelt: d.doppelt,
+				wartend: s?.pendingJobs ?? 0,
+				verfallen: s?.expiredJobs ?? 0
+			};
+		});
 		return {
+			drucker,
+			bonsVerloren: drucker.reduce((n, d) => n + Math.max(0, d.erwartet - d.erhalten - d.wartend - d.verfallen), 0),
+			bonsZuViel: drucker.reduce((n, d) => n + Math.max(0, d.erhalten - d.erwartet) + d.doppelt, 0),
+			bonsWartend: drucker.reduce((n, d) => n + d.wartend, 0),
+			bonsVerfallen: drucker.reduce((n, d) => n + d.verfallen, 0),
+			/** Tische, die der Abgleich nicht lesen konnte -- dann sind "verloren" und die Bezahlprüfungen nicht aussagekräftig. */
+			tischeNichtGelesen: nichtGelesen,
 			verfolgtePositionen: zeilen.length,
 			gebucht: zeilen.filter(([, z]) => z.ergebnis === 'gebucht').length,
 			ausverkauft: zeilen.filter(([, z]) => z.ergebnis === 'ausverkauft').length,
@@ -340,7 +513,15 @@ export class Lauf {
 			gebuchtOhneAntwort: zeilen.filter(([id, z]) => !z.ergebnis && server.has(id)).length,
 			nieAnStation: zeilen.filter(([, z]) => z.ergebnis === 'gebucht' && z.stationId && stationen.has(z.stationId) && !z.anStation).length,
 			zuVielBezahlt: zeilen.filter(([id]) => (server.get(id)?.paidQty ?? 0) > bezahlt(id).sicher + bezahlt(id).unsicher).length,
-			bezahltAberNichtGebucht: zeilen.filter(([id]) => (server.get(id)?.paidQty ?? 0) < bezahlt(id).sicher).length
+			bezahltAberNichtGebucht: zeilen.filter(([id]) => (server.get(id)?.paidQty ?? 0) < bezahlt(id).sicher).length,
+			/** Zum Nachgehen: jede Position, bei der Bezahlung und Server nicht zusammenpassen. */
+			bezahlAbweichungen: zeilen
+				.filter(([id]) => {
+					const s = server.get(id)?.paidQty ?? 0;
+					return s < bezahlt(id).sicher || s > bezahlt(id).sicher + bezahlt(id).unsicher;
+				})
+				.slice(0, 50)
+				.map(([id, z]) => ({ lineId: id, tischId: z.tischId, ...bezahlt(id), server: server.get(id) ?? null }))
 		};
 	}
 
@@ -364,12 +545,21 @@ export class Lauf {
 		zeilen.push('');
 
 		const pruefung: [string, number, boolean][] = [
+			['Tische, die der Abgleich nicht lesen konnte (Server am Ende nicht erreichbar?)', abgleich.tischeNichtGelesen, abgleich.tischeNichtGelesen === 0],
 			['Verloren (bestätigt gebucht, beim Server nicht da)', abgleich.verloren, abgleich.verloren === 0],
 			['Am Ende noch in einer Outbox', abgleich.nochInOutbox, abgleich.nochInOutbox === 0],
 			['Gebucht, obwohl die Antwort nie ankam', abgleich.gebuchtOhneAntwort, true],
 			['Gebucht, aber nie an der Station angezeigt', abgleich.nieAnStation, abgleich.nieAnStation === 0],
 			['Mehr bezahlt als kassiert (Doppelbuchung)', abgleich.zuVielBezahlt, abgleich.zuVielBezahlt === 0],
-			['Kassieren bestätigt, beim Server nicht bezahlt', abgleich.bezahltAberNichtGebucht, abgleich.bezahltAberNichtGebucht === 0]
+			['Kassieren bestätigt, beim Server nicht bezahlt', abgleich.bezahltAberNichtGebucht, abgleich.bezahltAberNichtGebucht === 0],
+			...(this.drucker.length > 0
+				? ([
+						['Bon verloren (abgeschlossen, nie gedruckt, nicht mehr in der Warteschlange)', abgleich.bonsVerloren, abgleich.bonsVerloren === 0],
+						['Bon zu viel oder doppelt gedruckt', abgleich.bonsZuViel, abgleich.bonsZuViel === 0],
+						['Bon am Ende noch in der Warteschlange', abgleich.bonsWartend, abgleich.bonsWartend === 0],
+						['Bon verfallen (älter als 30 min, nicht mehr gedruckt)', abgleich.bonsVerfallen, abgleich.bonsVerfallen === 0]
+					] as [string, number, boolean][])
+				: [])
 		];
 		zeilen.push('## Abgleich mit dem Server', '');
 		zeilen.push(
@@ -379,6 +569,25 @@ export class Lauf {
 		zeilen.push('| Prüfung | Anzahl | |', '| --- | ---: | --- |');
 		for (const [text, n, ok] of pruefung) zeilen.push(`| ${text} | ${n} | ${ok ? 'ok' : '**prüfen**'} |`);
 		zeilen.push('');
+		if (abgleich.drucker.length > 0) {
+			zeilen.push('| Drucker | Weg | erwartet | gedruckt | doppelt | wartend | verfallen |', '| --- | --- | ---: | ---: | ---: | ---: | ---: |');
+			for (const d of abgleich.drucker) {
+				zeilen.push(`| ${d.name} | ${d.art === 'netz' ? 'Netzwerk' : 'Agent'} | ${d.erwartet} | ${d.erhalten} | ${d.doppelt} | ${d.wartend} | ${d.verfallen} |`);
+			}
+			zeilen.push('');
+		}
+
+		if (this.minuten.length > 0) {
+			zeilen.push('## Verlauf je Minute', '');
+			zeilen.push('Werte der jeweils letzten Minute.', '');
+			zeilen.push('| Min | Einstellung | bestätigt/min | in Outboxen | offline | p95 Bestellung | p95 bis Station | p95 bis Bon | p95 Referenz |');
+			zeilen.push('| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
+			for (const m of this.minuten) {
+				const k = m.kurz;
+				zeilen.push(`| ${m.minute} | ${m.einstellungen} | ${k.bestaetigtProMin} | ${k.inOutboxen} | ${k.offline} | ${ms(k.bestellungP95)} | ${ms(k.stationP95)} | ${ms(k.bonP95)} | ${ms(k.referenzP95)} |`);
+			}
+			zeilen.push('');
+		}
 
 		zeilen.push('## Zähler', '', '| Was | Anzahl |', '| --- | ---: |');
 		for (const [name, n] of Object.entries(stand.zaehler)) zeilen.push(`| ${name} | ${n} |`);
@@ -409,7 +618,7 @@ export class Lauf {
 		zeilen.push('');
 
 		await writeFile(`${datei}.md`, zeilen.join('\n'), 'utf8');
-		await writeFile(`${datei}.json`, JSON.stringify({ stand, abgleich }, null, 2), 'utf8');
+		await writeFile(`${datei}.json`, JSON.stringify({ stand, abgleich, minuten: this.minuten }, null, 2), 'utf8');
 		this.bericht = {
 			datei: `${datei}.md`,
 			zusammenfassung: pruefung.map(([text, n, ok]) => `${ok ? 'ok' : 'PRÜFEN'}  ${text}: ${n}`)

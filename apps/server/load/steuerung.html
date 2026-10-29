@@ -64,6 +64,7 @@
 		<div class="kachel"><b id="k-offline">–</b><span>Geräte gerade offline</span></div>
 		<div class="kachel"><b id="k-bestellung">–</b><span>p95 Bestellung senden</span></div>
 		<div class="kachel"><b id="k-station">–</b><span>p95 bis an der Station</span></div>
+		<div class="kachel"><b id="k-bon">–</b><span>p95 Fertigmeldung bis Bon</span></div>
 		<div class="kachel"><b id="k-referenz">–</b><span>p95 Server ohne Störung</span></div>
 	</div>
 
@@ -92,6 +93,8 @@
 		<button id="pause">Pause</button>
 		<button id="funkloch">Funkloch für alle (<span id="w-funkloch">20</span> s)</button>
 		<input type="number" id="funklochSek" value="20" min="1" max="600" style="width:5rem" aria-label="Dauer des Funklochs in Sekunden">
+		<button id="druckerAus">Alle Drucker aus (<span id="w-druckerAus">60</span> s)</button>
+		<input type="number" id="druckerAusSek" value="60" min="1" max="1800" style="width:5rem" aria-label="Dauer des Druckerausfalls in Sekunden">
 		<button id="beenden" class="gefahr">Lauf beenden und Bericht schreiben</button>
 	</div>
 
@@ -148,6 +151,7 @@
 		$('k-bestellung').textContent = ms(s.kurz.bestellungP95);
 		$('k-station').textContent = ms(s.kurz.stationP95);
 		$('k-referenz').textContent = ms(s.kurz.referenzP95);
+		$('k-bon').textContent = ms(s.kurz.bonP95);
 
 		if (!bedient) {
 			$('bedienungen').value = e.bedienungen;
@@ -161,7 +165,7 @@
 		optionen($('wlanStationen'), s.funkprofile, e.wlanStationen);
 		$('pause').textContent = s.zustand === 'pausiert' ? 'Weiter' : 'Pause';
 		const zu = s.zustand === 'auslauf' || s.zustand === 'fertig';
-		for (const id of ['pause', 'funkloch', 'beenden']) $(id).disabled = zu;
+		for (const id of ['pause', 'funkloch', 'druckerAus', 'beenden']) $(id).disabled = zu;
 
 		$('bericht').innerHTML = s.bericht
 			? `<div class="bericht"><b>Bericht geschrieben:</b> ${esc(s.bericht.datei)}<pre>${s.bericht.zusammenfassung.map(esc).join('\n')}</pre></div>`
@@ -175,8 +179,8 @@
 			`<tr><td>${esc(k.name)}</td><td>${k.anzahl}</td><td class="${k.fehler ? 'bad' : ''}" title="${esc(Object.entries(k.fehlerArten).map(([a, n]) => a + ': ' + n).join(', '))}">${k.fehler}</td><td>${ms(k.p50)}</td><td>${ms(k.p95)}</td><td>${ms(k.p99)}</td><td>${ms(k.max)}</td><td>${k.kb ?? ''}</td></tr>`));
 
 		const jetzt = Date.now();
-		tabelle($('t-geraete'), ['Gerät', 'Art', 'WLAN', 'Zustand', 'Outbox / in Arbeit', 'Funklöcher', 'Letzter Fehler'], s.geraete.map((g) => {
-			const zustand = !g.angemeldet ? '<span class="warn">meldet sich an</span>' : g.offline ? '<span class="bad">offline</span>' : g.sseHaengt ? '<span class="warn">Live-Kanal hängt</span>' : '<span class="ok">online</span>';
+		tabelle($('t-geraete'), ['Gerät', 'Art', 'WLAN', 'Zustand', 'Outbox / in Arbeit / Bons offen', 'Ausfälle', 'Letzter Fehler'], s.geraete.map((g) => {
+			const zustand = !g.angemeldet ? '<span class="warn">meldet sich an</span>' : g.offline ? `<span class="bad">${g.art.startsWith('Drucker') ? 'aus' : 'offline'}</span>` : g.sseHaengt ? '<span class="warn">Live-Kanal hängt</span>' : '<span class="ok">online</span>';
 			const fehler = g.letzterFehler ? `${esc(g.letzterFehler.text)} <span class="mt">vor ${Math.round((jetzt - g.letzterFehler.am) / 1000)} s</span>` : '';
 			return `<tr><td>${esc(g.name)}</td><td class="links">${g.art}</td><td class="links">${g.funk}</td><td class="links">${zustand}</td><td>${g.outbox}</td><td>${g.funkloecher}</td><td class="links">${fehler}</td></tr>`;
 		}));
@@ -206,6 +210,8 @@
 	for (const id of ['last', 'wlan', 'wlanStationen']) $(id).addEventListener('change', () => post('/einstellungen', { [id]: $(id).value }));
 	$('pauseSek').addEventListener('change', () => post('/einstellungen', { pauseSek: $('pauseSek').value ? Number($('pauseSek').value) : null }));
 	$('funklochSek').addEventListener('input', () => ($('w-funkloch').textContent = $('funklochSek').value));
+	$('druckerAusSek').addEventListener('input', () => ($('w-druckerAus').textContent = $('druckerAusSek').value));
+	$('druckerAus').addEventListener('click', () => post('/aktion', { art: 'drucker-aus', sek: Number($('druckerAusSek').value) }));
 	$('pause').addEventListener('click', () => post('/aktion', { art: stand?.zustand === 'pausiert' ? 'weiter' : 'pause' }));
 	$('funkloch').addEventListener('click', () => post('/aktion', { art: 'funkloch', sek: Number($('funklochSek').value) }));
 	$('beenden').addEventListener('click', () => {

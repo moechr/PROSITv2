@@ -1,0 +1,117 @@
+{
+	"name": "Festabend in einer Stunde",
+	"schritte": [
+		{
+			"nachMin": 0,
+			"notiz": "Einlass: wenig Personal, ruhig",
+			"einstellungen": {
+				"bedienungen": 10,
+				"last": "normal",
+				"pauseSek": null,
+				"wlan": "wackelig",
+				"wlanAnteil": 0.2,
+				"wlanStationen": "stabil"
+			}
+		},
+		{
+			"nachMin": 4,
+			"notiz": "Zelt füllt sich, alle Bedienungen da",
+			"einstellungen": {
+				"bedienungen": 30,
+				"wlanAnteil": 0.3
+			}
+		},
+		{
+			"nachMin": 10,
+			"notiz": "Stoßzeit",
+			"einstellungen": {
+				"last": "spitze",
+				"wlanAnteil": 0.5
+			}
+		},
+		{
+			"nachMin": 16,
+			"notiz": "Access Point fällt 30 s aus",
+			"aktion": "funkloch",
+			"sek": 30
+		},
+		{
+			"nachMin": 20,
+			"notiz": "Überlast: alle bestellen gleichzeitig",
+			"einstellungen": {
+				"last": "ueberlast"
+			}
+		},
+		{
+			"nachMin": 25,
+			"notiz": "Zelt voll, WLAN schlecht, Stationen wackelig",
+			"einstellungen": {
+				"last": "spitze",
+				"wlan": "schlecht",
+				"wlanAnteil": 0.4,
+				"wlanStationen": "wackelig"
+			}
+		},
+		{
+			"nachMin": 28,
+			"notiz": "Strom an der Ausgabe weg: alle Drucker 90 s aus",
+			"aktion": "drucker-aus",
+			"sek": 90
+		},
+		{
+			"nachMin": 33,
+			"notiz": "Ein Drittel der Bedienungen macht Pause",
+			"einstellungen": {
+				"bedienungen": 20,
+				"last": "normal",
+				"wlan": "wackelig",
+				"wlanAnteil": 0.3,
+				"wlanStationen": "stabil"
+			}
+		},
+		{
+			"nachMin": 38,
+			"notiz": "Aushilfen dazu: 40 Bedienungen in der Stoßzeit",
+			"einstellungen": {
+				"bedienungen": 40,
+				"last": "spitze"
+			}
+		},
+		{
+			"nachMin": 46,
+			"notiz": "Küche steht: 2 Minuten keine neuen Bestellungen",
+			"aktion": "pause"
+		},
+		{
+			"nachMin": 48,
+			"notiz": "Nach der Pause stürmen alle los",
+			"aktion": "weiter",
+			"einstellungen": {
+				"bedienungen": 40,
+				"pauseSek": 3
+			}
+		},
+		{
+			"nachMin": 51,
+			"notiz": "Beruhigung",
+			"einstellungen": {
+				"bedienungen": 30,
+				"last": "normal",
+				"pauseSek": null,
+				"wlanAnteil": 0.3
+			}
+		},
+		{
+			"nachMin": 56,
+			"notiz": "Ausklang",
+			"einstellungen": {
+				"bedienungen": 5
+			}
+		},
+		{
+			"nachMin": 60,
+			"notiz": "Ende",
+			"aktion": "beenden"
+		}
+	]
+}

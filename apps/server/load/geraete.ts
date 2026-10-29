@@ -12,11 +12,14 @@
  *   (`catalog.svelte.ts`), Bestellungen über eine Outbox mit 20 s Timeout und
  *   Wiederholung (`lib/api.ts`, `lib/outbox/`), Kassieren mit Zahlungs-ID.
  * - Station: offene Positionen bei `orders` und alle 25 s
- *   (`(station)/station/[id]/+page.svelte`), fertig melden per Batch.
+ *   (`(station)/station/[id]/+page.svelte`), abschließen per Batch: mit
+ *   Bon-Modus über `print-batch` ("Bon abschließen", erzeugt den Laufzettel),
+ *   ohne über `status-batch`.
  */
 
 import { randomUUID } from 'node:crypto';
 import { Funk, Netzfehler, schlafen, zufall, type Antwort, type FunkprofilName } from './funk.js';
+import type { VirtuellerDrucker } from './drucker.js';
 import type { Messung } from './messung.js';
 
 export interface Lastprofil {
@@ -158,6 +161,9 @@ export class Bedienung {
 		return this.outbox.length;
 	}
 
+	/** Ein Kassiervorgang samt Wiederholungen läuft gerade -- der Abgleich wartet darauf. */
+	kassiertGerade = false;
+
 	get name(): string {
 		return this.person.name;
 	}
@@ -297,6 +303,15 @@ export class Bedienung {
 	}
 
 	private async kassieren(): Promise<void> {
+		this.kassiertGerade = true;
+		try {
+			await this.kassierenVersuchen();
+		} finally {
+			this.kassiertGerade = false;
+		}
+	}
+
+	private async kassierenVersuchen(): Promise<void> {
 		const tischId = auswahl([...this.offeneTische]);
 		// Was noch in der Outbox steckt, steht auch nicht auf der Rechnung.
 		if (this.outbox.some((b) => b.tischId === tischId)) return;
@@ -369,8 +384,12 @@ export class Station {
 		private readonly token: string,
 		private readonly ctx: Kontext,
 		/** Änderungsfenster der Station: so lange hält der Server eine Position absichtlich zurück. */
-		readonly fensterSek = 0
+		readonly fensterSek = 0,
+		readonly bonModus: 'kein' | 'fertigstellung' | 'eingang' = 'kein'
 	) {}
+
+	/** Virtueller Drucker dieser Station, falls einer zugeordnet ist (drucker.ts). */
+	drucker: VirtuellerDrucker | null = null;
 
 	private rufe<T>(name: string, methode: string, pfad: string, optionen?: { body?: unknown }) {
 		return rufe<T>(this.ctx, this.funk, this.token, name, methode, pfad, optionen);
@@ -413,9 +432,40 @@ export class Station {
 			.map(([id]) => id)
 			.slice(0, 20);
 		if (ids.length === 0) return;
-		const a = await this.rufe('PATCH /order-lines/status-batch', 'PATCH', '/order-lines/status-batch', {
-			body: { lineIds: ids, status: 'fertig' }
-		});
-		if (a.status < 500) for (const id of ids) this.faellig.delete(id);
+		// Schlägt ein Batch mit 4xx fehl (eine Position ist z. B. schon von einer
+		// anderen Station abgeschlossen), alle einzeln -- sonst blieben die übrigen
+		// für immer offen.
+		if (await this.abschliessen(ids)) return;
+		for (const id of ids) await this.abschliessen([id]);
+	}
+
+	/**
+	 * Positionen, deren Abschluss womöglich beim Server ankam, ohne dass die
+	 * Antwort zurückkam. Meldet der nächste Versuch "schon abgeschlossen", ist
+	 * der Bon trotzdem eingereiht -- sonst zählte der Abgleich ihn als Doppeldruck.
+	 */
+	private vielleichtAbgeschlossen = new Set<string>();
+
+	/** true, wenn der Server geantwortet hat (auch mit 4xx); dann sind die Positionen erledigt. */
+	private async abschliessen(ids: string[]): Promise<boolean> {
+		const mitBon = this.bonModus !== 'kein';
+		let a: Antwort;
+		try {
+			a = mitBon
+				? await this.rufe('POST /order-lines/print-batch', 'POST', '/order-lines/print-batch', { body: { lineIds: ids, scope: 'all' } })
+				: await this.rufe('PATCH /order-lines/status-batch', 'PATCH', '/order-lines/status-batch', { body: { lineIds: ids, status: 'fertig' } });
+		} catch (err) {
+			if (err instanceof Netzfehler && err.vielleichtAngekommen) for (const id of ids) this.vielleichtAbgeschlossen.add(id);
+			throw err; // bleibt in `faellig`, nächster Takt versucht es erneut
+		}
+		if (a.status >= 500) return true; // dito
+		if (a.status >= 400 && ids.length > 1) return false;
+		for (const id of ids) this.faellig.delete(id);
+		if (this.bonModus === 'fertigstellung' && this.drucker) {
+			const mitBonAngekommen = a.status < 300 ? ids.length : ids.filter((id) => this.vielleichtAbgeschlossen.has(id)).length;
+			if (mitBonAngekommen > 0) this.drucker.fertigGemeldet(mitBonAngekommen);
+		}
+		for (const id of ids) this.vielleichtAbgeschlossen.delete(id);
+		return true;
 	}
 }
