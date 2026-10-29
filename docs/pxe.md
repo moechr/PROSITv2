@@ -1,0 +1,78 @@
+# Stationen per Netzboot installieren (PXE)
+
+Stand 2026-10-30. Gehört zu [konzept-cluster.md](konzept-cluster.md), Abschnitt 2: Alle Stationen
+werden gleich installiert, die Rolle ist nur Konfiguration.
+
+## Ablauf
+
+1. Gerät per **Kabel** ins Festnetz (10.10.10.0/24), im UEFI den Netzwerk-Boot (IPv4 PXE) an erste
+   Stelle. Secure Boot darf an bleiben.
+2. Starten. Das GRUB-Menü von prosit-a erscheint. Unbekannte Geräte starten nach 10 s von der Platte.
+   Über „MAC-Adresse anzeigen" bekommt man die Adresse für Schritt 3.
+3. Auf prosit-a eintragen und Einträge erzeugen:
+
+   ```bash
+   sudo nano /srv/prosit-pxe/maschinen.conf
+   sudo /srv/prosit-pxe/maschinen-erzeugen.sh
+   ```
+
+4. In der Verwaltung unter **Geräte** ein Geräteprofil zum Hostnamen anlegen und das
+   **Aufbaufenster** öffnen.
+5. Gerät neu starten. Es installiert sich ohne Rückfrage (Platte wird gelöscht), startet neu und
+   richtet sich beim Erststart selbst ein: Offline-Paketquelle, Chromium, bei Kandidat/Replikat
+   Docker, dann `setup-station.sh` mit dem Profil. Fortschritt: `journalctl -fu prosit-erststart`
+   auf dem Gerät oder auf dessen Bildschirm.
+
+Jede Maschine wird **nur einmal** installiert. Danach ist ihr Eintrag gesperrt
+(`/srv/prosit-pxe/http/maschinen/<mac>.cfg.erledigt`). Noch einmal installieren:
+`sudo /srv/prosit-pxe/maschinen-erzeugen.sh --neu <hostname>`.
+
+Zugang zu den installierten Geräten: SSH als `prosit` mit denselben Schlüsseln wie auf prosit-a.
+Das Konsolen-Passwort steht in `/srv/prosit-pxe/zugang` (nur root).
+
+## Aufbau
+
+| Teil | Wo | Aufgabe |
+| --- | --- | --- |
+| dnsmasq (Proxy-DHCP + TFTP) | `/etc/dnsmasq.d/prosit-pxe.conf` | Hängt an die DHCP-Antwort des Routers nur den Bootloader an. Der Router bleibt DHCP-Server. |
+| shim + GRUB | `/srv/prosit-pxe/tftp` | Von Ubuntu signiert, deshalb geht es mit Secure Boot. Nur UEFI. |
+| HTTP :8088 (`prosit-pxe-http`) | `/srv/prosit-pxe/http` | Kernel, Initrd, ISO, Autoinstall je Host, Paketspiegel, Snaps, `/fertig/<mac>` |
+| Autoinstall | `http/seed/<host>/user-data` | Ubuntu 24.04, LVM auf der größten Platte, Benutzer `prosit`, SSH nur mit Schlüssel |
+| `late.sh` | im Installer | Erststart anlegen, Platte vor Netzboot setzen, Installation als erledigt melden |
+| `prosit-erststart` | auf dem Gerät | Spiegel als Quelle, Snaps, Docker, `setup-station.sh`. Wiederholt sich jede Minute, bis es klappt. |
+
+Quellen im Repo: `infra/pxe/`.
+
+## prosit-a einrichten
+
+Braucht **einmal** Internet, um den Spiegel zu füllen. Im Festnetz hat nur das Notebook welches:
+
+```bash
+python infra/pxe/tunnel-proxy.py
+```
+
+```bash
+ssh -R 3128:127.0.0.1:3128 prosit@10.10.10.11
+```
+
+In dieser SSH-Sitzung auf prosit-a:
+
+```bash
+sudo http_proxy=http://127.0.0.1:3128 https_proxy=http://127.0.0.1:3128 sh /opt/prosit/infra/pxe/spiegel-bauen.sh ~/ubuntu-24.04.4-live-server-amd64.iso
+sudo sh /opt/prosit/infra/pxe/pxe-setup.sh
+```
+
+`spiegel-bauen.sh` rechnet gegen den Paketstand des ISO aus, welche `.deb` eine Station zusätzlich
+braucht, und lädt nur die. Die Snaps (Chromium mit Basen und Inhaltsgebern) exportiert es aus dem
+snapd von prosit-a, ohne Download. Zum Auffrischen einfach wiederholen.
+
+## Grenzen
+
+- **Nur UEFI.** Legacy-BIOS bräuchte pxelinux; bisher hat keine Hardware das verlangt.
+- **Arbeitsspeicher:** Der Ubuntu-Installer lädt das ganze ISO (3,4 GB) in den RAM. Unter etwa 6 GB
+  RAM scheitert die Installation.
+- **Nur am Kabel.** PXE über WLAN gibt es nicht.
+- **Kandidaten bekommen Docker, aber noch keinen Knoten-Stack.** Der kommt mit
+  `infra/knoten-setup.sh` und Patroni/etcd (konzept-cluster.md, Abschnitt 4).
+- **Keine Zeitquelle im Festnetz** (konzept-cluster.md, Abschnitt 6). Die Geräte laufen auf ihrer
+  eigenen Uhr.
