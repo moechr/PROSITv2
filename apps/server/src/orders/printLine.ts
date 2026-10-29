@@ -105,6 +105,23 @@ export async function printLine(client: PoolClient, lineId: string, scope: Print
  * eigene Batch-ID/Spalte braucht.
  */
 export async function printLines(client: PoolClient, lineIds: string[], scope: PrintScope): Promise<void> {
+	// Jede Position schreibt die Zubereitungszeit an ihrem Produkt fort
+	// (updateAvgPrepTime) und sperrt dabei die Produktzeile -- in der
+	// Reihenfolge, in der die Station abschließt. Eine gleichzeitige Bestellung
+	// sperrt dieselben Zeilen nach ID sortiert (bookOrder.ts); unterschiedliche
+	// Reihenfolgen führten im Langlauf (2026-10-29) zu Deadlocks. Deshalb alle
+	// betroffenen Produkte vorab in derselben Reihenfolge sperren.
+	//
+	// `for no key update`, nicht `for update`: Jede neue Bestellzeile hält über
+	// ihren Fremdschlüssel eine `key share`-Sperre auf ihr Produkt, und zwar in
+	// der Reihenfolge, in der getippt wurde. `for update` wartet darauf, und im
+	// zweiten Langlauf (2026-10-29) liefen so Abschluss und Bestellung erneut
+	// über Kreuz. `for no key update` verträgt sich mit `key share` -- und ist
+	// genau die Sperre, die das UPDATE der Zubereitungszeit ohnehin nimmt.
+	await client.query(
+		`select id from products where id in (select product_id from order_lines where id = any($1::uuid[])) order by id for no key update`,
+		[lineIds]
+	);
 	for (const lineId of lineIds) await applyPrint(client, lineId, scope);
 	publishAfterCommit(client, { type: 'orders' });
 }

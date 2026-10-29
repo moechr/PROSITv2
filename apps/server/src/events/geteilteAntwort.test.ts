@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { geteilt, verwerfen } from './geteilteAntwort.js';
+import { geteilt, verwerfen, zuruecksetzen } from './geteilteAntwort.js';
 
 afterEach(() => {
-	verwerfen();
+	zuruecksetzen();
 	vi.useRealTimers();
 });
 
@@ -45,13 +45,37 @@ describe('geteilt', () => {
 		expect(await geteilt('menu', 5000, async () => 'nach dem Commit')).toBe('nach dem Commit');
 	});
 
-	it('wartet nach einem Ereignis nicht auf eine Berechnung von vorher', async () => {
+	it('rechnet nach einem Ereignis nicht neben der alten Berechnung, sondern danach einmal für alle', async () => {
 		const alt = aufAbruf('alt');
 		void geteilt('menu', 5000, alt.berechnen);
 		verwerfen();
 		const neu = vi.fn(async () => 'neu');
-		expect(await geteilt('menu', 5000, neu)).toBe('neu');
+		const abrufe = Array.from({ length: 30 }, () => geteilt('menu', 5000, neu));
+		await Promise.resolve();
+		expect(neu).not.toHaveBeenCalled(); // die alte läuft noch
 		alt.fertig();
+		expect(await Promise.all(abrufe)).toEqual(Array(30).fill('neu'));
+		expect(neu).toHaveBeenCalledTimes(1);
+	});
+
+	it('hält unter Dauerfeuer höchstens eine Berechnung gleichzeitig am Laufen', async () => {
+		let gleichzeitig = 0;
+		let hoechstens = 0;
+		const berechnen = async () => {
+			gleichzeitig++;
+			hoechstens = Math.max(hoechstens, gleichzeitig);
+			await new Promise((r) => setTimeout(r, 5));
+			gleichzeitig--;
+			return 'x';
+		};
+		const abrufe: Promise<string>[] = [];
+		for (let i = 0; i < 50; i++) {
+			verwerfen(); // ein Ereignis vor jedem Abruf
+			abrufe.push(geteilt('tables-overview', 5000, berechnen));
+			await new Promise((r) => setTimeout(r, 1));
+		}
+		await Promise.all(abrufe);
+		expect(hoechstens).toBe(1);
 	});
 
 	it('rechnet nach Ablauf der Frist neu, auch ohne Ereignis', async () => {

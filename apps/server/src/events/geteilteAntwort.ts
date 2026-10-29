@@ -12,9 +12,15 @@
  * - **Spätere Abrufe** bekommen das Ergebnis, bis das nächste Ereignis kommt
  *   (`verwerfen()` aus `events/bus.ts`) oder `maxAlterMs` um ist. Die Frist
  *   fängt ab, was sich ohne Ereignis ändert -- etwa geschätzte Wartezeiten.
- * - **Eine Berechnung, die vor dem Ereignis begann**, wird nicht gemerkt: Sie
- *   kann den Stand vor dem Commit gelesen haben. Wer nach dem Ereignis fragt,
- *   löst eine neue aus.
+ * - **Eine Berechnung, die vor dem Ereignis begann**, wird nicht gemerkt und
+ *   nicht an spätere Abrufe weitergegeben: Sie kann den Stand vor dem Commit
+ *   gelesen haben.
+ * - **Höchstens eine Berechnung je Antwort läuft, eine weitere wartet.** Wer
+ *   nach einem Ereignis fragt, während noch eine Berechnung von vorher läuft,
+ *   wartet sie ab; danach wird genau einmal neu gerechnet, für alle, die bis
+ *   dahin gefragt haben. Ohne das liefen unter Dauerfeuer (Ereignisse schneller,
+ *   als eine Berechnung dauert) wieder viele parallel -- im Langlauf
+ *   (2026-10-29) lief der Pool genau so voll.
  *
  * Nur für Antworten, die nicht von der Anfrage abhängen (kein Token, keine
  * Sprache, keine Person). Und nur im Speicher dieses Prozesses -- im
@@ -22,10 +28,12 @@
  */
 
 interface Eintrag {
-	stand: number;
-	bis: number;
-	wert?: unknown;
-	laufend?: Promise<unknown>;
+	/** Gemerktes Ergebnis und der Stand, zu dem es gilt. */
+	gemerkt: { stand: number; bis: number; wert: unknown } | null;
+	/** Die gerade laufende Berechnung und der Stand, zu dem sie begann. */
+	laufend: { stand: number; ergebnis: Promise<unknown> } | null;
+	/** Die eine Berechnung, die nach der laufenden für alle Neueren folgt. */
+	folgend: Promise<unknown> | null;
 }
 
 /**
@@ -41,27 +49,51 @@ let stand = 0;
 /** Alles Gemerkte gilt ab jetzt als veraltet. */
 export function verwerfen(): void {
 	stand++;
+	for (const eintrag of eintraege.values()) eintrag.gemerkt = null;
+}
+
+/** Nur für Tests: alles vergessen, auch laufende Berechnungen. */
+export function zuruecksetzen(): void {
+	stand++;
 	eintraege.clear();
 }
 
-export async function geteilt<T>(schluessel: string, maxAlterMs: number, berechnen: () => Promise<T>): Promise<T> {
-	const eintrag = eintraege.get(schluessel);
-	if (eintrag && eintrag.stand === stand) {
-		if ('wert' in eintrag && Date.now() < eintrag.bis) return eintrag.wert as T;
-		if (eintrag.laufend) return eintrag.laufend as Promise<T>;
-	}
-
+function starten<T>(eintrag: Eintrag, maxAlterMs: number, berechnen: () => Promise<T>): Promise<T> {
 	const meinStand = stand;
-	const laufend = berechnen();
-	eintraege.set(schluessel, { stand: meinStand, bis: 0, laufend });
-	try {
-		const wert = await laufend;
-		if (stand === meinStand && eintraege.get(schluessel)?.laufend === laufend) {
-			eintraege.set(schluessel, { stand: meinStand, bis: Date.now() + maxAlterMs, wert });
+	const ergebnis = berechnen();
+	eintrag.laufend = { stand: meinStand, ergebnis };
+	ergebnis.then(
+		(wert) => {
+			if (eintrag.laufend?.ergebnis === ergebnis) eintrag.laufend = null;
+			if (stand === meinStand) eintrag.gemerkt = { stand: meinStand, bis: Date.now() + maxAlterMs, wert };
+		},
+		() => {
+			if (eintrag.laufend?.ergebnis === ergebnis) eintrag.laufend = null;
 		}
-		return wert;
-	} catch (err) {
-		if (eintraege.get(schluessel)?.laufend === laufend) eintraege.delete(schluessel);
-		throw err;
+	);
+	return ergebnis;
+}
+
+export async function geteilt<T>(schluessel: string, maxAlterMs: number, berechnen: () => Promise<T>): Promise<T> {
+	let eintrag = eintraege.get(schluessel);
+	if (!eintrag) {
+		eintrag = { gemerkt: null, laufend: null, folgend: null };
+		eintraege.set(schluessel, eintrag);
 	}
+	const e = eintrag;
+
+	if (e.gemerkt && e.gemerkt.stand === stand && Date.now() < e.gemerkt.bis) return e.gemerkt.wert as T;
+	if (e.laufend && e.laufend.stand === stand) return e.laufend.ergebnis as Promise<T>;
+	if (e.laufend) {
+		// Eine Berechnung von vor dem letzten Ereignis läuft noch: nicht daneben
+		// eine zweite starten, sondern danach genau eine für alle Neueren.
+		e.folgend ??= e.laufend.ergebnis
+			.catch(() => undefined)
+			.then(() => {
+				e.folgend = null;
+				return starten(e, maxAlterMs, berechnen);
+			});
+		return e.folgend as Promise<T>;
+	}
+	return starten(e, maxAlterMs, berechnen);
 }

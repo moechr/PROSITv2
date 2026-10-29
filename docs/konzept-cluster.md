@@ -206,8 +206,13 @@ ob eine Station überhaupt Primary sein kann. Die Ausfall-Szenarien folgen, soba
 unter Last stilllegten (erschöpfter Verbindungspool, Deadlocks beim Bestellen), und einen Engpass:
 Jede Bestellung ließ alle Geräte Speisekarte und Tischübersicht neu laden. Alle drei sind behoben
 bzw. entschärft; bei rund 110 Bestellungen pro Minute erscheint eine Bestellung jetzt im p95 nach
-4 s an der Station statt nach 74 s. Details in `apps/server/load/README.md`. Damit ist der Weg frei
-für L1–L7 auf echter Hardware.
+4 s an der Station statt nach 74 s. Zwei Langläufe à 60 Minuten mit wechselnder Last, virtuellen
+Druckern und Ausfällen von außen fanden vier weitere: Der Server starb mit einem kurzen
+Datenbankausfall und kam nicht wieder, die Drucker-Weckleitung blieb danach tot, Abschließen und
+Bestellen liefen über Kreuz (Deadlocks), und die geteilten Antworten liefen unter Dauerfeuer wieder
+parallel. Alle behoben. Für L4 („DB-Knoten weg“) heißt das: Der Server muss einen
+Datenbankwechsel überleben, nicht nur die Datenbank. Details in `apps/server/load/README.md`.
+Damit ist der Weg frei für L1–L7 auf echter Hardware.
 
 | Nr. | Szenario | Dauer | Last |
 | --- | --- | --- | --- |

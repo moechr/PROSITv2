@@ -98,6 +98,52 @@ describe.skipIf(!process.env.DATABASE_URL)('Viele Bestellungen gleichzeitig', ()
 		expect(rows[0].stock).toBe(100000 - 40);
 	}, 30_000);
 
+	it('kann gleichzeitig abschließen und bestellen, ohne Deadlock', async () => {
+		// Erst Positionen anlegen, die die Stationen abschließen können.
+		const angelegt = await Promise.all(Array.from({ length: 20 }, () => bestellen(produkte)));
+		const zeilenJeBestellung = angelegt.map((a) => (a.json().lines as { lineId: string }[]).map((l) => l.lineId));
+
+		// Abschließen in umgekehrter Produktreihenfolge, gleichzeitig neue
+		// Bestellungen in der normalen -- genau das lief im Langlauf über Kreuz.
+		const abschliessen = zeilenJeBestellung.map((ids) =>
+			app.inject({
+				method: 'POST',
+				url: '/order-lines/print-batch',
+				headers: { authorization: `Bearer ${token}` },
+				payload: { lineIds: [...ids].reverse(), scope: 'all' }
+			})
+		);
+		const neue = Array.from({ length: 20 }, () => bestellen(produkte));
+		const antworten = await Promise.all([...abschliessen, ...neue]);
+		expect(antworten.filter((a) => a.statusCode >= 300).map((a) => a.body)).toEqual([]);
+	}, 60_000);
+
+	it('wartet beim Abschließen und Bestellen nicht auf die Fremdschlüssel-Sperre einer offenen Bestellung', async () => {
+		// Eine Bestellung, die gerade Zeilen einfügt, hält über den Fremdschlüssel
+		// order_lines -> products eine `key share`-Sperre auf jedes Produkt, in
+		// Tipp-Reihenfolge. Mit `for update` warteten Abschluss und Bestand
+		// darauf -- im zweiten Langlauf (2026-10-29) der Rest der Deadlocks.
+		const [zeile] = (await bestellen([produkte[3]])).json().lines as { lineId: string }[];
+		const offen = await pool.connect();
+		try {
+			await offen.query('begin');
+			await offen.query('select id from products where id = $1 for key share', [produkte[3]]);
+			const bis = (p: Promise<{ statusCode: number }>) =>
+				Promise.race([p.then((a) => a.statusCode), new Promise((r) => setTimeout(() => r('wartet'), 3000))]);
+			const abschluss = app.inject({
+				method: 'POST',
+				url: '/order-lines/print-batch',
+				headers: { authorization: `Bearer ${token}` },
+				payload: { lineIds: [zeile.lineId], scope: 'all' }
+			});
+			expect(await bis(abschluss)).toBe(200);
+			expect(await bis(bestellen([produkte[3]]))).toBe(201);
+		} finally {
+			await offen.query('rollback');
+			offen.release();
+		}
+	}, 30_000);
+
 	/** Hört mit wie ein Gerät am Live-Kanal. */
 	async function ereignisseBei(ausloesen: () => Promise<unknown>): Promise<string[]> {
 		const gehoert: string[] = [];

@@ -45,6 +45,9 @@ export async function cancelLine(client: PoolClient, lineId: string): Promise<vo
 	// eine 'ausverkauft'-Zeile hat nie etwas dekrementiert.
 	if (line.result === 'gebucht') {
 		const leafIds = await resolveLeafIngredientIds(client, line.product_id);
+		// Erst in fester Reihenfolge sperren, wie bookOrder.ts -- ein UPDATE über
+		// mehrere Zeilen sperrt sonst in Zufallsreihenfolge.
+		await client.query('select id from products where id = any($1::uuid[]) and stock is not null order by id for no key update', [leafIds]);
 		await client.query('update products set stock = stock + $2 where id = any($1::uuid[]) and stock is not null', [
 			leafIds,
 			line.qty

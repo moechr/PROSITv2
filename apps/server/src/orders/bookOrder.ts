@@ -86,6 +86,16 @@ export async function resolveLeafIngredientIds(client: PoolClient, productId: st
  * Gibt zurück, ob überhaupt ein gezählter Bestand dabei ist. Ohne den ändert
  * die Bestellung an der Speisekarte nichts, und das `menu`-Ereignis, das
  * alle Geräte die Speisekarte neu laden lässt, kann entfallen.
+ *
+ * Gesperrt wird nur, was einen gezählten Bestand hat (`stock is not null`):
+ * Bei Fassbier ohne Zählung gibt es nichts zu schützen, und die Sperre ließ
+ * jede Bierbestellung auf die vorige warten. Dieselbe Reihenfolge (nach ID)
+ * halten alle ein, die mehrere Produktzeilen sperren -- auch das Abschließen
+ * an der Station (printLine.ts), das die Zubereitungszeit am Produkt
+ * fortschreibt. Im Langlauf (2026-10-29) liefen genau diese beiden über Kreuz.
+ * Gesperrt wird mit `for no key update`, damit die Sperre nicht auf die
+ * `key share`-Sperren wartet, die neue Bestellzeilen über ihren Fremdschlüssel
+ * aufs Produkt nehmen (Begründung in printLine.ts).
  */
 async function bestandVorabSperren(client: PoolClient, lines: IncomingOrderLine[]): Promise<boolean> {
 	const ids = new Set<string>();
@@ -95,7 +105,7 @@ async function bestandVorabSperren(client: PoolClient, lines: IncomingOrderLine[
 	}
 	if (ids.size === 0) return false;
 	const { rows } = await client.query<{ stock: number | null }>(
-		'select stock from products where id = any($1::uuid[]) order by id for update',
+		'select stock from products where id = any($1::uuid[]) and stock is not null order by id for no key update',
 		[[...ids]]
 	);
 	return rows.some((r) => r.stock !== null);
@@ -178,7 +188,7 @@ async function bookLine(
 	}
 	const leafIds = [...mengeJeBlatt.keys()];
 	const locked = await client.query<{ id: string; stock: number | null }>(
-		'select id, stock from products where id = any($1::uuid[]) order by id for update',
+		'select id, stock from products where id = any($1::uuid[]) and stock is not null order by id for no key update',
 		[leafIds]
 	);
 	// Der Bestand läuft dabei bewusst ins Negative statt bei null zu klemmen:
