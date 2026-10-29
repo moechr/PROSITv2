@@ -430,7 +430,10 @@ export class Station {
 		const ids = [...this.faellig.entries()]
 			.filter(([, ab]) => ab <= jetzt)
 			.map(([id]) => id)
-			.slice(0, 20);
+			// Mit 20 je Takt kam die Theke unter `ueberlast` nicht hinterher und
+			// schob am Ende 8.000 offene Positionen vor sich her (Lauf auf echter
+			// Hardware, 2026-10-29) -- das maß dann vor allem diesen Rückstau.
+			.slice(0, 60);
 		if (ids.length === 0) return;
 		// Schlägt ein Batch mit 4xx fehl (eine Position ist z. B. schon von einer
 		// anderen Station abgeschlossen), alle einzeln -- sonst blieben die übrigen
