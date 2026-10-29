@@ -63,6 +63,13 @@ const OEFFENTLICH: { method: string; pfad: RegExp; grund: string }[] = [
 			'Auto-Provisionierung: Eine frisch aufgesetzte Maschine hat noch nichts, womit sie sich ausweisen könnte -- ' +
 			'und genau dieser Aufruf verschafft ihr den Agent-Zugang. Statt einer Dauerlücke schützt das ausdrücklich ' +
 			'eingeschaltete, ablaufende Aufbaufenster (events.provisioning_until, geprüft in routes/provisioning.ts).'
+	},
+	{
+		method: 'POST',
+		pfad: /^\/messwerte$/,
+		grund:
+			'Messmodus des Lasttests (routes/messwerte.ts): Kiosk-Stationen zeigen ihre Ansicht ohne Anmeldung und müssen ' +
+			'trotzdem melden können. Nur Zahlen im Speicher, mit Obergrenze; in der öffentlichen Vorführung gesperrt.'
 	}
 ];
 
@@ -169,6 +176,11 @@ const GESPERRT_IM_OEFFENTLICHEN_DEMO: { method: string | null; pfad: RegExp; gru
 			'manueller Reset-Knopf bleibt zu -- auf der öffentlichen Instanz löst ein Intervall im Serverprozess selbst ' +
 			'aus (scheduledDemoReset.ts), ein von außen erreichbarer Reset-Knopf ließe sich sonst als Störung gegen ' +
 			'andere gerade aktive Besucher missbrauchen'
+	},
+	{
+		method: null,
+		pfad: /^\/messwerte/,
+		grund: 'Messmodus nimmt ohne Anmeldung an (siehe OEFFENTLICH) -- auf einer öffentlichen Instanz nur Speicherfutter'
 	}
 ];
 
@@ -192,7 +204,11 @@ const GESCHUETZTE_LESEZUGRIFFE: RegExp[] = [
 	// Druckerzuordnung. Das ist der Bauplan des Fests, kein Betriebsdatum --
 	// und anders als `/provision/:hostname` (das nur EIN Profil herausgibt und
 	// nur im offenen Aufbaufenster) hat es keinen Grund, offen zu sein.
-	/^\/device-profiles$/
+	/^\/device-profiles$/,
+	// Antwortzeiten aller Geräte im Messmodus (routes/messwerte.ts) --
+	// Testauswertung, kein Betriebsdatum. Das MELDEN (`POST /messwerte`)
+	// geht ohne Anmeldung, siehe OEFFENTLICH.
+	/^\/messwerte\/auswertung$/
 ];
 
 /**
@@ -265,7 +281,10 @@ const NUR_VERWALTUNG: RegExp[] = [
 	// nicht erst anmeldepflichtig (siehe GESCHUETZTE_LESEZUGRIFFE).
 	/^\/devices/,
 	/^\/reports/,
-	/^\/demo\//
+	/^\/demo\//,
+	// Nur die Auswertung, nicht `/messwerte` selbst: Melden muss jedes Gerät
+	// im Messmodus können, auch eine Kiosk-Station ohne Anmeldung.
+	/^\/messwerte\/auswertung$/
 ];
 
 /**

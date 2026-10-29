@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROSIT Lasttest</title>
+<style>
+	:root {
+		--bg: #f6f6f4; --fl: #ffffff; --tx: #1d1d1b; --mt: #6b6b66; --rd: #dcdcd6;
+		--ok: #1f7a3d; --warn: #a15c00; --bad: #b3261e; --ak: #2c5fb3;
+		color-scheme: light;
+	}
+	@media (prefers-color-scheme: dark) {
+		:root { --bg: #161615; --fl: #22221f; --tx: #ecece8; --mt: #a0a09a; --rd: #3a3a35;
+			--ok: #5cc27e; --warn: #e3a44a; --bad: #f0786e; --ak: #7aa7f0; color-scheme: dark; }
+	}
+	* { box-sizing: border-box; }
+	body { margin: 0; background: var(--bg); color: var(--tx); font: 15px/1.4 system-ui, sans-serif; }
+	main { max-width: 76rem; margin: 0 auto; padding: 16px; }
+	h1 { font-size: 1.3rem; margin: 0 0 4px; }
+	h2 { font-size: 1rem; margin: 24px 0 8px; }
+	.mt { color: var(--mt); }
+	.kopf { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; }
+	.zustand { font-weight: 600; padding: 2px 10px; border-radius: 999px; background: var(--fl); border: 1px solid var(--rd); }
+	.zustand.laeuft { color: var(--ok); } .zustand.pausiert, .zustand.auslauf { color: var(--warn); }
+	.kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 8px; margin-top: 12px; }
+	.kachel { background: var(--fl); border: 1px solid var(--rd); border-radius: 8px; padding: 10px 12px; }
+	.kachel b { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+	.kachel span { color: var(--mt); font-size: .85rem; }
+	.regler { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 12px; background: var(--fl); border: 1px solid var(--rd); border-radius: 8px; padding: 12px; }
+	label { display: grid; gap: 4px; font-size: .9rem; }
+	input[type=range] { width: 100%; }
+	select, input[type=number] { font: inherit; padding: 4px 6px; background: var(--bg); color: var(--tx); border: 1px solid var(--rd); border-radius: 6px; }
+	.knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+	button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--rd); background: var(--fl); color: var(--tx); cursor: pointer; }
+	button.haupt { background: var(--ak); color: #fff; border-color: var(--ak); }
+	button.gefahr { color: var(--bad); }
+	.tabelle { overflow-x: auto; background: var(--fl); border: 1px solid var(--rd); border-radius: 8px; }
+	table { border-collapse: collapse; width: 100%; font-size: .88rem; font-variant-numeric: tabular-nums; }
+	th, td { padding: 5px 10px; border-bottom: 1px solid var(--rd); text-align: right; white-space: nowrap; }
+	th:first-child, td:first-child { text-align: left; }
+	th { color: var(--mt); font-weight: 600; }
+	td.links { text-align: left; }
+	.bad { color: var(--bad); } .warn { color: var(--warn); } .ok { color: var(--ok); }
+	.protokoll { font-size: .85rem; max-height: 14rem; overflow-y: auto; background: var(--fl); border: 1px solid var(--rd); border-radius: 8px; padding: 8px 12px; }
+	.bericht { background: var(--fl); border: 2px solid var(--ak); border-radius: 8px; padding: 12px; }
+	.bericht pre { margin: 6px 0 0; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+	<div class="kopf">
+		<h1>PROSIT Lasttest</h1>
+		<span id="zustand" class="zustand">…</span>
+		<span class="mt" id="ziel"></span>
+	</div>
+	<div class="mt" id="notiz"></div>
+
+	<div id="bericht"></div>
+
+	<div class="kacheln">
+		<div class="kachel"><b id="k-proMin">–</b><span>Bestellungen bestätigt / min</span></div>
+		<div class="kachel"><b id="k-outbox">–</b><span>stecken in Outboxen</span></div>
+		<div class="kachel"><b id="k-offline">–</b><span>Geräte gerade offline</span></div>
+		<div class="kachel"><b id="k-bestellung">–</b><span>p95 Bestellung senden</span></div>
+		<div class="kachel"><b id="k-station">–</b><span>p95 bis an der Station</span></div>
+		<div class="kachel"><b id="k-referenz">–</b><span>p95 Server ohne Störung</span></div>
+	</div>
+
+	<h2>Einstellungen <span class="mt">(gelten sofort)</span></h2>
+	<div class="regler">
+		<label>Bedienungen: <b id="w-bedienungen"></b>
+			<input type="range" id="bedienungen" min="0" max="100" step="1">
+		</label>
+		<label>Lastprofil
+			<select id="last"></select>
+		</label>
+		<label>Pause zwischen Aktionen (s, leer = laut Profil)
+			<input type="number" id="pauseSek" min="1" step="1" placeholder="laut Profil">
+		</label>
+		<label>WLAN der gestörten Bedienungen
+			<select id="wlan"></select>
+		</label>
+		<label>Anteil gestörter Bedienungen: <b id="w-wlanAnteil"></b>
+			<input type="range" id="wlanAnteil" min="0" max="1" step="0.05">
+		</label>
+		<label>WLAN der Stationen
+			<select id="wlanStationen"></select>
+		</label>
+	</div>
+	<div class="knoepfe">
+		<button id="pause">Pause</button>
+		<button id="funkloch">Funkloch für alle (<span id="w-funkloch">20</span> s)</button>
+		<input type="number" id="funklochSek" value="20" min="1" max="600" style="width:5rem" aria-label="Dauer des Funklochs in Sekunden">
+		<button id="beenden" class="gefahr">Lauf beenden und Bericht schreiben</button>
+	</div>
+
+	<h2>Letzte Minute</h2>
+	<div class="tabelle"><table id="t-minute"></table></div>
+
+	<h2>Geräte</h2>
+	<div class="tabelle"><table id="t-geraete"></table></div>
+
+	<h2>Echte Geräte im Messmodus <span class="mt">(App mit ?messen=1 öffnen)</span></h2>
+	<div class="tabelle"><table id="t-echt"></table></div>
+
+	<h2>Gesamt seit Beginn</h2>
+	<div class="tabelle"><table id="t-gesamt"></table></div>
+
+	<h2>Zähler</h2>
+	<div class="tabelle"><table id="t-zaehler"></table></div>
+
+	<h2>Verlauf</h2>
+	<div class="protokoll" id="protokoll"></div>
+</main>
+<script>
+	const $ = (id) => document.getElementById(id);
+	const ms = (n) => (n == null ? '–' : n >= 10000 ? (n / 1000).toFixed(1) + ' s' : Math.round(n) + ' ms');
+	const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+	let bedient = false; // Während jemand einen Regler zieht, nicht überschreiben.
+	let stand = null;
+
+	async function post(pfad, daten) {
+		const res = await fetch(pfad, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(daten) });
+		if (res.ok) zeigen(await res.json());
+	}
+
+	function optionen(sel, werte, aktuell) {
+		if (sel.options.length !== werte.length) sel.innerHTML = werte.map((w) => `<option>${esc(w)}</option>`).join('');
+		if (!bedient) sel.value = aktuell;
+	}
+
+	function tabelle(el, kopf, zeilen) {
+		el.innerHTML = `<thead><tr>${kopf.map((k) => `<th>${k}</th>`).join('')}</tr></thead><tbody>${zeilen.join('') || `<tr><td class="mt" colspan="${kopf.length}">noch nichts</td></tr>`}</tbody>`;
+	}
+
+	function zeigen(s) {
+		stand = s;
+		const e = s.einstellungen;
+		$('zustand').textContent = { startet: 'startet', laeuft: 'läuft', pausiert: 'pausiert', auslauf: 'läuft aus', fertig: 'fertig' }[s.zustand];
+		$('zustand').className = `zustand ${s.zustand}`;
+		const min = Math.floor(s.laufzeitSek / 60), sek = s.laufzeitSek % 60;
+		$('ziel').textContent = `${s.ziel} · ${min}:${String(sek).padStart(2, '0')} min`;
+		$('notiz').textContent = s.notiz || '';
+		$('k-proMin').textContent = s.kurz.bestaetigtProMin;
+		$('k-outbox').textContent = s.kurz.inOutboxen;
+		$('k-offline').textContent = s.kurz.offline;
+		$('k-bestellung').textContent = ms(s.kurz.bestellungP95);
+		$('k-station').textContent = ms(s.kurz.stationP95);
+		$('k-referenz').textContent = ms(s.kurz.referenzP95);
+
+		if (!bedient) {
+			$('bedienungen').value = e.bedienungen;
+			$('wlanAnteil').value = e.wlanAnteil;
+			if (document.activeElement !== $('pauseSek')) $('pauseSek').value = e.pauseSek ?? '';
+		}
+		$('w-bedienungen').textContent = $('bedienungen').value;
+		$('w-wlanAnteil').textContent = Math.round($('wlanAnteil').value * 100) + ' %';
+		optionen($('last'), s.lastprofile, e.last);
+		optionen($('wlan'), s.funkprofile, e.wlan);
+		optionen($('wlanStationen'), s.funkprofile, e.wlanStationen);
+		$('pause').textContent = s.zustand === 'pausiert' ? 'Weiter' : 'Pause';
+		const zu = s.zustand === 'auslauf' || s.zustand === 'fertig';
+		for (const id of ['pause', 'funkloch', 'beenden']) $(id).disabled = zu;
+
+		$('bericht').innerHTML = s.bericht
+			? `<div class="bericht"><b>Bericht geschrieben:</b> ${esc(s.bericht.datei)}<pre>${s.bericht.zusammenfassung.map(esc).join('\n')}</pre></div>`
+			: '';
+
+		const kopf = ['Messgröße', 'Anzahl', 'Fehler', 'p50', 'p95'];
+		tabelle($('t-minute'), kopf, s.letzteMinute.filter((k) => k.anzahl || k.fehler).map((k) =>
+			`<tr><td>${esc(k.name)}</td><td>${k.anzahl}</td><td class="${k.fehler ? 'bad' : ''}">${k.fehler}</td><td>${ms(k.p50)}</td><td class="${k.p95 > 2000 ? 'warn' : ''}">${ms(k.p95)}</td></tr>`));
+
+		tabelle($('t-gesamt'), ['Messgröße', 'Anzahl', 'Fehler', 'p50', 'p95', 'p99', 'max', 'Ø KB'], s.gesamt.map((k) =>
+			`<tr><td>${esc(k.name)}</td><td>${k.anzahl}</td><td class="${k.fehler ? 'bad' : ''}" title="${esc(Object.entries(k.fehlerArten).map(([a, n]) => a + ': ' + n).join(', '))}">${k.fehler}</td><td>${ms(k.p50)}</td><td>${ms(k.p95)}</td><td>${ms(k.p99)}</td><td>${ms(k.max)}</td><td>${k.kb ?? ''}</td></tr>`));
+
+		const jetzt = Date.now();
+		tabelle($('t-geraete'), ['Gerät', 'Art', 'WLAN', 'Zustand', 'Outbox / in Arbeit', 'Funklöcher', 'Letzter Fehler'], s.geraete.map((g) => {
+			const zustand = !g.angemeldet ? '<span class="warn">meldet sich an</span>' : g.offline ? '<span class="bad">offline</span>' : g.sseHaengt ? '<span class="warn">Live-Kanal hängt</span>' : '<span class="ok">online</span>';
+			const fehler = g.letzterFehler ? `${esc(g.letzterFehler.text)} <span class="mt">vor ${Math.round((jetzt - g.letzterFehler.am) / 1000)} s</span>` : '';
+			return `<tr><td>${esc(g.name)}</td><td class="links">${g.art}</td><td class="links">${g.funk}</td><td class="links">${zustand}</td><td>${g.outbox}</td><td>${g.funkloecher}</td><td class="links">${fehler}</td></tr>`;
+		}));
+
+		const echte = s.echteGeraete?.geraete ?? [];
+		tabelle($('t-echt'), ['Gerät', 'Ansicht', 'Anfragen', 'Fehler', 'p50', 'p95', 'p99', 'max'], echte.map((g) =>
+			`<tr><td>${esc(g.name ?? g.deviceId)}</td><td class="links">${esc(g.rolle ?? '')}</td><td>${g.anzahl}</td><td class="${g.fehler ? 'bad' : ''}">${g.fehler}</td><td>${ms(g.p50)}</td><td>${ms(g.p95)}</td><td>${ms(g.p99)}</td><td>${ms(g.max)}</td></tr>`));
+
+		tabelle($('t-zaehler'), ['Was', 'Anzahl'], Object.entries(s.zaehler).map(([n, z]) => `<tr><td>${esc(n)}</td><td>${z}</td></tr>`));
+		$('protokoll').innerHTML = s.protokoll.slice().reverse().map((p) => `<div><span class="mt">${new Date(p.am).toLocaleTimeString('de-DE')}</span> ${esc(p.text)}</div>`).join('');
+	}
+
+	async function holen() {
+		try {
+			const res = await fetch('/stand', { cache: 'no-store' });
+			if (res.ok) zeigen(await res.json());
+		} catch {
+			$('zustand').textContent = 'Generator nicht erreichbar';
+			$('zustand').className = 'zustand';
+		}
+	}
+
+	for (const id of ['bedienungen', 'wlanAnteil']) {
+		$(id).addEventListener('input', () => { bedient = true; $('w-' + id).textContent = id === 'wlanAnteil' ? Math.round($(id).value * 100) + ' %' : $(id).value; });
+		$(id).addEventListener('change', async () => { await post('/einstellungen', { [id]: Number($(id).value) }); bedient = false; });
+	}
+	for (const id of ['last', 'wlan', 'wlanStationen']) $(id).addEventListener('change', () => post('/einstellungen', { [id]: $(id).value }));
+	$('pauseSek').addEventListener('change', () => post('/einstellungen', { pauseSek: $('pauseSek').value ? Number($('pauseSek').value) : null }));
+	$('funklochSek').addEventListener('input', () => ($('w-funkloch').textContent = $('funklochSek').value));
+	$('pause').addEventListener('click', () => post('/aktion', { art: stand?.zustand === 'pausiert' ? 'weiter' : 'pause' }));
+	$('funkloch').addEventListener('click', () => post('/aktion', { art: 'funkloch', sek: Number($('funklochSek').value) }));
+	$('beenden').addEventListener('click', () => {
+		if (confirm('Lauf beenden? Die Outboxen laufen noch leer, dann wird abgeglichen und der Bericht geschrieben.')) post('/aktion', { art: 'beenden' });
+	});
+
+	holen();
+	setInterval(holen, 2000);
+</script>
+</body>
+</html>

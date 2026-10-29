@@ -186,20 +186,27 @@ ob eine Station überhaupt Primary sein kann. Die Ausfall-Szenarien folgen, soba
 
 **Werkzeuge:**
 
-- **k6** für die Last über die HTTP-API: Anmelden, Bestellen, Kassieren mit realistischen Pausen. Neues
-  Verzeichnis `apps/server/load/`.
-- **Ein kleines Node-Skript als SSE-Zuhörer**, das je Station misst, wann eine Bestellung ankommt. k6
-  kann SSE nicht ohne Erweiterung, und die Zeit von der Bestellung bis zur Anzeige ist die Zahl, die
-  im Zelt zählt.
-- **`apps/web/stress`** (vorhanden) für das sichtbare Verhalten mit echten Browserfenstern, parallel zur
-  k6-Last.
+- **Lastgenerator `apps/server/load/`** (gebaut 2026-10-29, Anleitung dort im README): virtuelle
+  Bedienungen und Stationen, die sich wie die App verhalten, je Gerät eigenes WLAN-Profil, Steuerseite
+  zum Zusehen und Nachregeln im Lauf, Abgleich mit dem Server und Bericht am Ende. Statt k6, weil
+  k6 den Live-Kanal nicht ohne Erweiterung kann und gerade das Neuladen aller Geräte auf jedes
+  Ereignis die Last ausmacht.
+- **Messmodus der App** (`?messen=1`): echte Handys und Stationen melden ihre eigenen Antwortzeiten,
+  mit dem echten WLAN dazwischen.
+- **`apps/web/stress`** (vorhanden) für das sichtbare Verhalten mit echten Browserfenstern.
 - **Mitschreiben:** `docker stats` und `vmstat` auf jedem Kandidaten, `pg_stat_statements` für die
   teuersten Abfragen, `pg_stat_replication` für den Rückstand, die etcd-Kennzahl
   `wal_fsync_duration_seconds` für die Platte.
 
-**Last:** Grundlage ist die Annahme aus `events/bus.ts` (20–30 Bestellungen pro Minute, rund 20
-Geräte). Gemessen wird mit Reserve, also dem Drei- bis Fünffachen. Die Zahlen werden angepasst, sobald
-die echten Werte feststehen (Abschnitt 11).
+**Last:** 30 Bedienungen in einem großen Zelt zur Stoßzeit, teils mit instabilem WLAN (festgelegt
+2026-10-29). Das Profil `normal` des Generators ergibt damit rund 22 Bestellungen pro Minute,
+`spitze` rund 110, `ueberlast` rund 340.
+
+**Erste Läufe auf dem Entwicklungsrechner (2026-10-29)** haben zwei Fehler gefunden, die den Server
+unter Last stilllegten (erschöpfter Verbindungspool, Deadlocks beim Bestellen; beide behoben), und
+einen offenen Engpass: Jede Bestellung lässt alle Geräte Speisekarte und Tischübersicht neu laden.
+Details in `apps/server/load/README.md`. Bevor L1–L7 auf echter Hardware Sinn ergeben, muss dieser
+Engpass entschärft sein. Sonst misst der Test vor allem ihn.
 
 | Nr. | Szenario | Dauer | Last |
 | --- | --- | --- | --- |

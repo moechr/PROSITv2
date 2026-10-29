@@ -11,7 +11,8 @@
 		"seed": "tsx --env-file-if-exists=.env db/seed.ts",
 		"test": "vitest run",
 		"test:watch": "vitest",
-		"typecheck": "tsc -p tsconfig.json --noEmit"
+		"typecheck": "tsc -p tsconfig.json --noEmit && tsc -p load/tsconfig.json",
+		"lasttest": "tsx load/lasttest.ts"
 	},
 	"dependencies": {
 		"@fastify/compress": "^9.2.0",

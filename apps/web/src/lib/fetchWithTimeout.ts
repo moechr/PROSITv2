@@ -23,6 +23,7 @@ import { t } from '$lib/i18n/index.svelte';
  */
 import { authHeaders } from './auth';
 import { clockSync } from './clockSync.svelte';
+import { messwertMerken } from './messwerte';
 
 export class TimeoutError extends Error {
 	constructor(timeoutMs: number) {
@@ -34,6 +35,9 @@ export class TimeoutError extends Error {
 export async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 8000): Promise<Response> {
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), timeoutMs);
+	// Für den Messmodus (messwerte.ts); ausgeschaltet ein reiner Funktionsaufruf.
+	const beginn = performance.now();
+	const methode = init.method ?? 'GET';
 	try {
 		// Token zentral anhängen statt an jeder der ~30 Aufrufstellen einzeln.
 		// Ein eigener Authorization-Header gewinnt trotzdem -- der Print-Agent
@@ -44,6 +48,7 @@ export async function fetchWithTimeout(url: string, init: RequestInit = {}, time
 		// Sprache der App, damit Fehlermeldungen des Servers passend kommen.
 		if (!headers.has('Accept-Language')) headers.set('Accept-Language', eigene['Accept-Language']);
 		const res = await fetch(url, { ...init, headers, signal: controller.signal });
+		messwertMerken(methode, url, res.status, performance.now() - beginn);
 		// Uhrabgleich hier zentral, nicht an einzelnen Aufrufen: jede Antwort
 		// trägt den `Date`-Header, und JEDE Ansicht, die Serverzeitstempel mit
 		// ihrer eigenen Uhr vergleicht, braucht den Versatz -- die Ausgabe
@@ -52,6 +57,7 @@ export async function fetchWithTimeout(url: string, init: RequestInit = {}, time
 		clockSync.fromResponse(res);
 		return res;
 	} catch (err) {
+		messwertMerken(methode, url, 0, performance.now() - beginn);
 		if (err instanceof DOMException && err.name === 'AbortError') throw new TimeoutError(timeoutMs);
 		throw err;
 	} finally {

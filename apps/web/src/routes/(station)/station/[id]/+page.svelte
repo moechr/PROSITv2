@@ -11,6 +11,7 @@
 	import { catalog } from '$lib/catalog.svelte';
 	import { clockSync } from '$lib/clockSync.svelte';
 	import { friendlyError } from '$lib/friendlyError';
+	import { stationsZeilenGesehen } from '$lib/messwerte';
 	import {
 		fetchStationLines,
 		LineActionError,
@@ -201,6 +202,14 @@
 			const result = await fetchStationLines(stationId);
 			if (seq !== reloadSeq) return; // inzwischen von einem neueren Abruf überholt
 			lines = result.lines;
+			stationsZeilenGesehen(
+				result.lines.map((l) => ({
+					lineId: l.line.lineId,
+					sichtbarAb:
+						l.line.orderedAt + (catalog.stations.find((s) => s.id === l.line.stationId)?.releaseDelaySeconds ?? 0) * 1000
+				})),
+				clockSync.now()
+			);
 			finishedHistoryHours = result.finishedHistoryHours;
 			finishedHistoryLimit = result.finishedHistoryLimit;
 			loadError = null;

@@ -15,6 +15,7 @@ import { registerDemoRoutes } from './routes/demo.js';
 import { registerDirektverkaufRoutes } from './routes/direktverkauf.js';
 import { registerEventRoutes } from './routes/events.js';
 import { registerMenuRoutes } from './routes/menu.js';
+import { registerMesswerteRoutes } from './routes/messwerte.js';
 import { registerProvisioningRoutes } from './routes/provisioning.js';
 import { registerOrderRoutes } from './routes/orders.js';
 import { registerOrderStatusRoutes } from './routes/orderStatus.js';
@@ -205,6 +206,7 @@ export async function buildApp() {
 	registerProvisioningRoutes(app);
 	registerReportRoutes(app);
 	registerDirektverkaufRoutes(app);
+	registerMesswerteRoutes(app);
 
 	// Nur auf einer Demo-/Vorführinstanz registriert (siehe routes/demo.ts) --
 	// auf einer echten Festival-Instanz existiert /demo/reset strukturell

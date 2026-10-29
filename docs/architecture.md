@@ -230,6 +230,8 @@ Stock-Events gehen an **alle** verbundenen Geräte, nicht nur an das auslösende
 
 Bricht SSE dauerhaft ab: kurzes Polling als Fallback, bei Reconnect einmaliger kompletter Refetch (`GET /products`) statt einzelnen verpassten Events hinterherzulaufen.
 
+**Lasttest (2026-10-29), der Preis der groben Ereignisse:** Weil jedes Ereignis nur „hat sich geändert" sagt, lädt jedes Gerät daraufhin seine ganze Ansicht neu. Mit 30 Bedienungen löst eine einzige Bestellung rund 60 Abrufe aus (`orders` → Tischübersicht, `menu` → Speisekarte), dazu einen je Station. `GET /menu` kostet schon ohne Last rund 100 ms, das sind 3 s Serverarbeit pro Bestellung. Bei 110 Bestellungen pro Minute liefen die Abrufe in Zeitüberschreitungen, bei 235 Bestellungen in drei Minuten zählte der Generator 8.700 Abrufe der Tischübersicht und 6.500 der Speisekarte. Der Ansatz „lieber ein unnötiger Refetch" (`events/bus.ts`) trägt also nicht bis 30 Geräte. Noch offen; Messwerkzeug und Zahlen in `apps/server/load/`.
+
 ## Ebene 5 · Datenhaltung
 
 **Postgres**, wegen der Streaming-Replikation aus Ebene 10 gesetzt, nicht wegen der Last (SQLite wäre für die reine Bestellmenge ausreichend gewesen).
