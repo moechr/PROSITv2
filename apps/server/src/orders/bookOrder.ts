@@ -70,6 +70,30 @@ export async function resolveLeafIngredientIds(client: PoolClient, productId: st
 }
 
 /**
+ * Sperrt den Bestand ALLER Positionen einer Bestellung auf einmal und in
+ * fester Reihenfolge (nach ID), bevor bookLine Position für Position bucht.
+ *
+ * Ohne das sperrt jede Position ihre Blätter erst, wenn sie dran ist, also in
+ * der Reihenfolge, in der die Bedienung getippt hat. Bestellung 1 mit Bier und
+ * Pizza, gleichzeitig Bestellung 2 mit Pizza und Bier: Jede hält eine Zeile
+ * und wartet auf die andere, Postgres bricht eine davon mit "deadlock
+ * detected" ab und die Bedienung sieht einen Fehler. Im Lasttest (30
+ * Bedienungen, Spitzenlast, 2026-10-29) passierte das mehrmals pro Minute.
+ * Wer die Sperren immer in derselben Reihenfolge nimmt, kann nicht über Kreuz
+ * warten; die Sperren in bookLine selbst finden die Zeilen danach schon
+ * gesperrt vor und warten nicht mehr.
+ */
+async function bestandVorabSperren(client: PoolClient, lines: IncomingOrderLine[]): Promise<void> {
+	const ids = new Set<string>();
+	for (const line of lines) {
+		const quellen = line.components && line.components.length > 0 ? line.components.map((k) => k.ingredientId) : [line.productId];
+		for (const quelle of quellen) for (const id of await resolveLeafIngredientIds(client, quelle)) ids.add(id);
+	}
+	if (ids.size === 0) return;
+	await client.query('select id from products where id = any($1::uuid[]) order by id for update', [[...ids]]);
+}
+
+/**
  * Bucht eine Zeile atomar: SELECT ... FOR UPDATE sperrt alle betroffenen
  * Blatt-Zutaten, bevor entschieden wird — das ist der eigentliche
  * Check-and-Decrement aus Ebene 3. Zwei gleichzeitige Transaktionen auf
@@ -146,7 +170,7 @@ async function bookLine(
 	}
 	const leafIds = [...mengeJeBlatt.keys()];
 	const locked = await client.query<{ id: string; stock: number | null }>(
-		'select id, stock from products where id = any($1::uuid[]) for update',
+		'select id, stock from products where id = any($1::uuid[]) order by id for update',
 		[leafIds]
 	);
 	// Der Bestand läuft dabei bewusst ins Negative statt bei null zu klemmen:
@@ -289,6 +313,7 @@ export async function appendOrderLines(
 		)
 	);
 
+	await bestandVorabSperren(client, lines);
 	const waitData = await computeStationWaitData(client, order.rows[0].event_id);
 
 	const results: BookedLineResult[] = [];
@@ -362,6 +387,7 @@ export async function bookOrder(client: PoolClient, order: IncomingOrder): Promi
 	// Einmal je Bestellung, nicht je Position (siehe `waitData`-Parameter bei
 	// bookLine) -- derselbe Warteschlangen-/Tempo-Schnappschuss gilt für alle
 	// Positionen dieser einen Bestellung.
+	await bestandVorabSperren(client, order.lines);
 	const waitData = await computeStationWaitData(client, eventId);
 
 	const results: BookedLineResult[] = [];

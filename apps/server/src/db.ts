@@ -9,7 +9,12 @@ export function getPool(): pg.Pool {
 		if (!databaseUrl) {
 			throw new Error('DATABASE_URL ist nicht gesetzt.');
 		}
-		pool = new pg.Pool({ connectionString: databaseUrl });
+		// Wartefrist auf eine freie Verbindung: Ohne sie wartet eine Anfrage bei
+		// erschöpftem Pool für immer, und der Server steht, ohne dass ein Fehler
+		// auftaucht (Lasttest 2026-10-29, siehe routes/orders.ts). Mit Frist
+		// scheitert sie nach 10 s mit 500 -- die Outbox wiederholt, und im Log
+		// steht, dass etwas klemmt.
+		pool = new pg.Pool({ connectionString: databaseUrl, connectionTimeoutMillis: 10_000 });
 	}
 	return pool;
 }

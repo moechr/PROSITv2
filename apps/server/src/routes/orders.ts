@@ -70,7 +70,13 @@ export function registerOrderRoutes(app: FastifyInstance) {
 			// ist für ein lesbares Protokoll den einen zusätzlichen (schnellen,
 			// indizierten) Lookup wert, eine rohe UUID hilft niemandem beim
 			// Nachvollziehen.
-			const { rows: tableRows } = await pool.query<{ display_name: string }>(
+			//
+			// Über `client`, NICHT `pool.query`: Wer seine Verbindung noch hält
+			// und eine zweite verlangt, legt unter Last den ganzen Server still.
+			// Im Lasttest (2026-10-29) hielten zehn gleichzeitige Bestellungen
+			// alle zehn Verbindungen des Pools und warteten jede auf eine elfte --
+			// danach bestätigte der Server keine einzige Bestellung mehr.
+			const { rows: tableRows } = await client.query<{ display_name: string }>(
 				'select display_name from tables where id = $1',
 				[parsed.data.tableId]
 			);

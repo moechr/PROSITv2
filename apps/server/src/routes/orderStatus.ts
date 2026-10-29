@@ -901,7 +901,8 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 
 			// Eine Wiederholung hat nichts gebucht -- also auch keine zweite Zeile im Protokoll.
 			if (!result.wiederholt) {
-				const { rows: tableRows } = await pool.query<{ display_name: string }>(
+				// Über `client`, nicht `pool.query` -- siehe routes/orders.ts.
+				const { rows: tableRows } = await client.query<{ display_name: string }>(
 					'select display_name from tables where id = $1',
 					[params.data.tableId]
 				);
