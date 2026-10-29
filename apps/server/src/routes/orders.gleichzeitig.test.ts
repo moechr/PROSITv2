@@ -90,6 +90,27 @@ describe.skipIf(!process.env.DATABASE_URL)('Viele Bestellungen gleichzeitig', ()
 		expect(antworten.map((a) => a.statusCode)).toEqual(Array(30).fill(201));
 	}, 30_000);
 
+	it('bucht eine gleichzeitig wiederholte Bestellung einmal und antwortet allen', async () => {
+		// Lasttest auf echter Hardware (2026-10-29): Die Outbox wiederholte,
+		// während der erste Versuch noch lief -- einer der beiden scheiterte am
+		// Primärschlüssel mit 500.
+		for (let runde = 0; runde < 5; runde++) {
+			const payload = {
+				id: randomUUID(),
+				tableId,
+				lines: [{ id: randomUUID(), productId: fassbier, name: 'x', price: 4, qty: 1 }]
+			};
+			const antworten = await Promise.all(
+				Array.from({ length: 6 }, () =>
+					app.inject({ method: 'POST', url: '/orders', headers: { authorization: `Bearer ${token}` }, payload })
+				)
+			);
+			expect(antworten.map((a) => a.statusCode)).toEqual(Array(6).fill(201));
+			const { rows } = await pool.query<{ n: number }>('select count(*)::int as n from order_lines where order_id = $1', [payload.id]);
+			expect(rows[0].n).toBe(1);
+		}
+	}, 30_000);
+
 	it('bucht dieselben Produkte in verschiedener Reihenfolge ohne Deadlock', async () => {
 		const reihenfolgen = Array.from({ length: 40 }, (_, i) => (i % 2 === 0 ? produkte : [...produkte].reverse()));
 		const antworten = await Promise.all(reihenfolgen.map((r) => bestellen(r)));
@@ -182,6 +203,29 @@ describe.skipIf(!process.env.DATABASE_URL)('Viele Bestellungen gleichzeitig', ()
 	it('meldet die Speisekarte nur, wenn sich ein gezählter Bestand ändert', async () => {
 		expect(await ereignisseBei(() => bestellen([fassbier]))).toEqual(['orders']);
 		expect(await ereignisseBei(() => bestellen([produkte[0]]))).toEqual(['orders', 'menu']);
+	});
+
+	it('meldet sich noch einmal, wenn das Änderungsfenster der Station abläuft', async () => {
+		// Lasttest auf echter Hardware (2026-10-29): Das Freiwerden nach dem
+		// Fenster meldete sich nicht, die Station sah die Position erst beim
+		// nächsten Polling.
+		const stationId = (
+			await pool.query<{ id: string }>(
+				"insert into stations (event_id, name, release_delay_seconds) values ($1, 'Küche', 1) returning id",
+				[eventId]
+			)
+		).rows[0].id;
+		const schnitzel = (
+			await pool.query<{ id: string }>("insert into products (event_id, name, price, stock) values ($1, 'Schnitzel', 5, null) returning id", [
+				eventId
+			])
+		).rows[0].id;
+		await pool.query('insert into product_stations (product_id, station_id) values ($1, $2)', [schnitzel, stationId]);
+		const gehoert = await ereignisseBei(async () => {
+			await bestellen([schnitzel]);
+			await new Promise((r) => setTimeout(r, 2500));
+		});
+		expect(gehoert).toEqual(['orders', 'orders']);
 	});
 
 	it('liefert nach einer Bestellung sofort den neuen Stand, obwohl die Übersicht geteilt wird', async () => {

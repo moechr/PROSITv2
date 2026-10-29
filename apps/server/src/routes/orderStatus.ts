@@ -300,27 +300,40 @@ async function fetchOpenAndRecentLines(
 		and now() >= coalesce(ol.added_at, o.created_at) + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
 	`;
 
-	const [openResult, historyIdsResult] = await Promise.all([
+	// Fertige und stornierte getrennt, je nach ihrem eigenen Zeitpunkt sortiert:
+	// So kann jede Abfrage ihren Index (Migration 0052) von der neuesten
+	// Position rückwärts lesen und nach `FINISHED_HISTORY_LIMIT` Treffern
+	// aufhören. Eine gemeinsame Abfrage mit `or` und `coalesce` im `order by`
+	// las alle Kandidaten der letzten drei Stunden und sortierte erst dann --
+	// im Lasttest auf echter Hardware (2026-10-29) 9.400 Zeilen je Abruf.
+	const [openResult, fertigResult, storniertResult] = await Promise.all([
 		pool.query<LineRow>(`${lineSelect} where ${commonWhere} and ol.status in ('offen', 'in_arbeit')`, [param]),
-		pool.query<{ id: string }>(
-			`select ol.id
+		pool.query<{ id: string; zeit: Date }>(
+			`select ol.id, ol.finished_at as zeit
 			${lineFilterJoins}
 			where ${commonWhere}
-			and (
-				(ol.status = 'fertig' and ol.finished_at >= now() - ${FINISHED_HISTORY_WINDOW})
-				or (
-					ol.status = 'storniert'
-					and ol.cancelled_at >= coalesce(ol.added_at, o.created_at) + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
-					and ol.cancelled_at >= now() - ${FINISHED_HISTORY_WINDOW}
-				)
-			)
-			order by coalesce(ol.finished_at, ol.cancelled_at) desc
+			and ol.status = 'fertig' and ol.finished_at >= now() - ${FINISHED_HISTORY_WINDOW}
+			order by ol.finished_at desc
+			limit ${FINISHED_HISTORY_LIMIT}`,
+			[param]
+		),
+		pool.query<{ id: string; zeit: Date }>(
+			`select ol.id, ol.cancelled_at as zeit
+			${lineFilterJoins}
+			where ${commonWhere}
+			and ol.status = 'storniert'
+			and ol.cancelled_at >= coalesce(ol.added_at, o.created_at) + (coalesce(st.release_delay_seconds, 0) || ' seconds')::interval
+			and ol.cancelled_at >= now() - ${FINISHED_HISTORY_WINDOW}
+			order by ol.cancelled_at desc
 			limit ${FINISHED_HISTORY_LIMIT}`,
 			[param]
 		)
 	]);
 
-	const historyIds = historyIdsResult.rows.map((r) => r.id);
+	const historyIds = [...fertigResult.rows, ...storniertResult.rows]
+		.sort((a, b) => new Date(b.zeit).getTime() - new Date(a.zeit).getTime())
+		.slice(0, FINISHED_HISTORY_LIMIT)
+		.map((r) => r.id);
 	const historyResult =
 		historyIds.length > 0 ? await pool.query<LineRow>(`${lineSelect} where ol.id = any($1::uuid[])`, [historyIds]) : { rows: [] as LineRow[] };
 

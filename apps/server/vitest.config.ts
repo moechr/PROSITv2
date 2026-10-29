@@ -19,6 +19,11 @@ export default defineConfig({
 		 * gut 60 s parallel), weil die Dateien nicht mehr um dieselbe Datenbank
 		 * konkurrieren.
 		 */
-		fileParallelism: false
+		fileParallelism: false,
+		/**
+		 * Die Tests erwarten ein Ereignis direkt nach der Aktion; die Drosselung
+		 * der Ereignisse (events/bus.ts) prüft bus.drossel.test.ts eigens.
+		 */
+		env: { PROSIT_EREIGNIS_ABSTAND_MS: '0' }
 	}
 });

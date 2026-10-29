@@ -4,7 +4,7 @@ import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
 import { geteilt, GETEILT_MAX_ALTER_MS } from '../events/geteilteAntwort.js';
 import { computeRemainingStock } from '../menu/availability.js';
-import { computeStationWaitData, estimateProductWaitSeconds } from '../menu/waitEstimate.js';
+import { computeStationLoad, estimateProductWaitSeconds } from '../menu/waitEstimate.js';
 import { meldung } from '../i18n/meldungen.js';
 
 /**
@@ -88,7 +88,7 @@ async function speisekarte() {
 		// Schalter abzuschalten -- ein Event ohne Fertigmeldungen liefert einfach
 		// leere Maps, estimateProductWaitSeconds() fällt dann für jedes Produkt
 		// auf `avgPrepSeconds` zurück.
-		computeStationWaitData(pool, eventId)
+		computeStationLoad(pool, eventId)
 	]);
 
 	// Rohe Stückzahl statt nur eines booleschen "verfügbar" — der Kellner soll

@@ -111,8 +111,35 @@ export async function computeStationWaitData(pool: PoolClient | ReturnType<typeo
 	return { paceSecondsByStation, lineWaitSecondsById, openCountByStation };
 }
 
+/** Was eine Schätzung für einen noch nicht bestellten Artikel braucht: Tempo und Anzahl offener Positionen je Station. */
+export type StationLoad = Pick<StationWaitData, 'paceSecondsByStation' | 'openCountByStation'>;
+
+/**
+ * Wie `computeStationWaitData`, aber ohne die Position jeder einzelnen
+ * offenen Zeile -- für die Bestellung (bookOrder.ts) und die Speisekarte,
+ * die nur "wie viele warten an der Station" brauchen. Die Ränge zu
+ * berechnen hieß, ALLE offenen Positionen zu sortieren und zu übertragen; im
+ * Lasttest auf echter Hardware (2026-10-29, 8.400 offene an der Theke) 51 ms
+ * je Bestellung, mitten in ihrer Transaktion. Gezählt sind es 10 ms.
+ */
+export async function computeStationLoad(pool: PoolClient | ReturnType<typeof getPool>, eventId: string): Promise<StationLoad> {
+	const [paceSecondsByStation, { rows }] = await Promise.all([
+		fetchStationPace(pool, eventId),
+		pool.query<{ station_id: string; offen: string }>(
+			`select station.station_id, count(*) as offen
+			from order_lines ol
+			join lateral (select ps.station_id from product_stations ps where ps.product_id = ol.product_id limit 1) station on true
+			join stations st on st.id = station.station_id
+			where ol.status in ('offen', 'in_arbeit') and ol.result = 'gebucht' and st.event_id = $1
+			group by station.station_id`,
+			[eventId]
+		)
+	]);
+	return { paceSecondsByStation, openCountByStation: new Map(rows.map((r) => [r.station_id, Number(r.offen)])) };
+}
+
 /** Schätzung für einen noch NICHT bestellten Artikel -- reiht sich hinter allen gerade offenen Positionen seiner Station ein. `null` ohne Station oder ohne verlässliches Tempo (Aufrufer fällt dann auf `avgPrepSeconds` zurück). */
-export function estimateProductWaitSeconds(data: StationWaitData, stationId: string | null): number | null {
+export function estimateProductWaitSeconds(data: StationLoad, stationId: string | null): number | null {
 	if (!stationId) return null;
 	const pace = data.paceSecondsByStation.get(stationId);
 	if (pace == null) return null;

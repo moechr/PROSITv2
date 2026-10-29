@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { computeStationWaitData, estimateProductWaitSeconds, PACE_SAMPLE_SIZE } from './waitEstimate.js';
+import { computeStationLoad, computeStationWaitData, estimateProductWaitSeconds, PACE_SAMPLE_SIZE } from './waitEstimate.js';
 
 /**
  * Vorausschauende Wartezeit-Schätzung (siehe ausführlichen Kommentar in
@@ -131,9 +131,15 @@ describe.skipIf(!process.env.DATABASE_URL)('waitEstimate', () => {
 
 		// Ein noch NICHT bestellter Artikel würde sich hinten anstellen: 2 offene + die eigene.
 		expect(estimateProductWaitSeconds(data, stationId)).toBeCloseTo(180, 0);
+
+		// Die schlanke Variante für Bestellung und Speisekarte zählt nur -- und
+		// muss für den nächsten Artikel genau dasselbe ergeben.
+		const last = await computeStationLoad(pool, eventId);
+		expect(last.openCountByStation.get(stationId)).toBe(2);
+		expect(estimateProductWaitSeconds(last, stationId)).toBe(estimateProductWaitSeconds(data, stationId));
 	});
 
 	it('estimateProductWaitSeconds liefert null ohne Station', () => {
-		expect(estimateProductWaitSeconds({ paceSecondsByStation: new Map(), lineWaitSecondsById: new Map(), openCountByStation: new Map() }, null)).toBeNull();
+		expect(estimateProductWaitSeconds({ paceSecondsByStation: new Map(), openCountByStation: new Map() }, null)).toBeNull();
 	});
 });

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { publishAfterCommit } from '../events/bus.js';
-import { computeStationWaitData, estimateProductWaitSeconds, type StationWaitData } from '../menu/waitEstimate.js';
+import { freigabeNachCommit, publishAfterCommit } from '../events/bus.js';
+import { computeStationLoad, estimateProductWaitSeconds, type StationLoad } from '../menu/waitEstimate.js';
 import { enqueueEntryTickets } from '../printing/enqueuePrintJob.js';
 import { m, UebersetzbarerFehler } from '../i18n/meldungen.js';
 
@@ -154,7 +154,7 @@ async function bookLine(
 	 * wenn der Aufrufer (der Idempotenz-Kurzschluss oben, oder
 	 * appendOrderLines) keine mitgibt.
 	 */
-	waitData: StationWaitData | null = null
+	waitData: StationLoad | null = null
 ): Promise<'gebucht' | 'ausverkauft'> {
 	const savepoint = `line_${savepointIndex}`;
 	await client.query(`savepoint ${savepoint}`);
@@ -333,7 +333,7 @@ export async function appendOrderLines(
 
 	// Erst schätzen, dann sperren: Die Schätzung liest viele Positionen und
 	// soll nicht laufen, während andere Bestellungen auf den Bestand warten.
-	const waitData = await computeStationWaitData(client, order.rows[0].event_id);
+	const waitData = await computeStationLoad(client, order.rows[0].event_id);
 	const bestandGefuehrt = await bestandVorabSperren(client, lines);
 
 	const results: BookedLineResult[] = [];
@@ -350,9 +350,27 @@ export async function appendOrderLines(
 	await enqueueEntryTickets(client, orderId, neueIds);
 
 	publishAfterCommit(client, { type: 'orders' });
+	await freigabenAnkuendigen(client, orderId);
 	if (bestandGefuehrt && results.some((r) => r.result === 'gebucht')) publishAfterCommit(client, { type: 'menu' });
 
 	return results;
+}
+
+/**
+ * Für jede Station dieser Bestellung mit Änderungsfenster ein `orders`, wenn
+ * das Fenster abläuft -- sonst sieht die Station die Position erst beim
+ * nächsten Polling (siehe freigabeNachCommit in events/bus.ts).
+ */
+async function freigabenAnkuendigen(client: PoolClient, orderId: string): Promise<void> {
+	const { rows } = await client.query<{ sekunden: number }>(
+		`select distinct st.release_delay_seconds as sekunden
+		from order_lines ol
+		join product_stations ps on ps.product_id = ol.product_id
+		join stations st on st.id = ps.station_id
+		where ol.order_id = $1 and st.release_delay_seconds > 0`,
+		[orderId]
+	);
+	if (rows.length > 0) freigabeNachCommit(client, rows.map((r) => r.sekunden));
 }
 
 /**
@@ -366,6 +384,13 @@ export async function appendOrderLines(
  * verlorener Server-Antwort dupliziert nichts.
  */
 export async function bookOrder(client: PoolClient, order: IncomingOrder): Promise<BookedLineResult[]> {
+	// Zwei gleichzeitige Anfragen mit derselben ID (die Outbox wiederholt,
+	// während der erste Versuch noch läuft) sahen beide noch keine Bestellung
+	// und fügten beide ein -- eine scheiterte am Primärschlüssel mit 500
+	// (Lasttest auf echter Hardware, 2026-10-29). Wie beim Kassieren
+	// (payTable.ts): Die zweite wartet hier, bis die erste committet hat, und
+	// findet sie dann unten.
+	await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [order.id]);
 	const existing = await client.query('select id from orders where id = $1', [order.id]);
 	if (existing.rowCount) {
 		// Nur nach den ursprünglichen Warenkorb-Zeilen-IDs suchen, nicht nach
@@ -407,7 +432,7 @@ export async function bookOrder(client: PoolClient, order: IncomingOrder): Promi
 	// Einmal je Bestellung, nicht je Position (siehe `waitData`-Parameter bei
 	// bookLine) -- derselbe Warteschlangen-/Tempo-Schnappschuss gilt für alle
 	// Positionen dieser einen Bestellung.
-	const waitData = await computeStationWaitData(client, eventId);
+	const waitData = await computeStationLoad(client, eventId);
 	// Nach der Schätzung, siehe appendOrderLines.
 	const bestandGefuehrt = await bestandVorabSperren(client, order.lines);
 
@@ -427,6 +452,7 @@ export async function bookOrder(client: PoolClient, order: IncomingOrder): Promi
 	// etwas passiert ist, das andere Clients interessiert.
 	// Erst nach dem Commit verschicken -- siehe events/bus.ts.
 	publishAfterCommit(client, { type: 'orders' });
+	await freigabenAnkuendigen(client, order.id);
 	if (bestandGefuehrt && results.some((r) => r.result === 'gebucht')) publishAfterCommit(client, { type: 'menu' });
 
 	return results;
