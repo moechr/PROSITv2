@@ -516,6 +516,8 @@ export const de = {
 	'station.erneutDrucken': (p: { anzahl: number }) => `${p.anzahl} Bon(s) erneut drucken`,
 	'station.nieGedruckt': (p: { anzahl: number }) => `${p.anzahl} Bon(s) wurden nie gedruckt.`,
 	'station.nieGedrucktErklaerung': 'Sie waren zu lange unterwegs und kommen nicht mehr von allein — die Positionen gelten hier trotzdem als abgearbeitet.',
+	'station.weitereOffene': (p: { anzahl: number; gezeigt: number }) =>
+		`${p.anzahl} weitere offene Position(en) warten dahinter. Angezeigt werden die ältesten ${p.gezeigt}; die übrigen rücken nach, sobald diese erledigt sind.`,
 	'station.wartenAufDrucker': (p: { anzahl: number }) => `${p.anzahl} Bon(s) warten noch auf den Drucker.`,
 	'station.sichtbareListe': 'Sichtbare Liste',
 	'station.nachTisch': 'Nach Tisch',

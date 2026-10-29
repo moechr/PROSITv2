@@ -76,6 +76,19 @@ const FINISHED_HISTORY_WINDOW = `interval '${FINISHED_HISTORY_HOURS} hours'`;
  */
 const FINISHED_HISTORY_LIMIT = 100;
 
+/**
+ * Obergrenze für offene/in Arbeit befindliche Positionen JE STATION (Lasttest
+ * auf echter Hardware, 2026-10-29): Die Annahme "durch die Auslastung
+ * natürlich klein" hielt nicht -- eine überlastete Theke sammelte 4.000-8.000
+ * offene Positionen, jeder Abruf schleppte sie alle samt Anzeige-Joins mit,
+ * Postgres lief bei bis zu 258 % CPU. Niemand arbeitet 8.000 Positionen auf
+ * einem Bildschirm ab: Gezeigt werden die in Arbeit befindlichen und dann die
+ * ältesten, die Gesamtzahl kommt als Header mit (`X-Open-Lines-Total`), damit
+ * die Station sagt, wie viele noch dahinter warten (hands-on entschieden,
+ * 2026-10-29: "Ja, begrenzen").
+ */
+const OPEN_LINES_LIMIT = 200;
+
 interface LineRow {
 	/** Gewählte Zutaten eines zusammengestellten Getränks (Migration 0037) -- leeres Array bei jedem normalen Produkt. */
 	components: { id: string; name: string; qty: number }[];
@@ -270,15 +283,11 @@ const lineFilterJoins = `
 
 /**
  * Gemeinsame Abfrage für beide "offene Positionen einer/aller Stationen"-
- * Routen unten -- zwei getrennte, jeweils für sich schon eng begrenzte
- * Abfragen statt einer einzigen (offene/in Arbeit sind durch die tatsächliche
- * Auslastung der Station natürlich klein, deshalb bewusst unbegrenzt;
- * fertig/storniert bekommen zusätzlich zum Zeitfenster ein Zeilenlimit, s.
- * `FINISHED_HISTORY_LIMIT`) statt einer Abfrage mit gemischten, teils
- * limitierten Bedingungen -- so bleibt jede für sich lesbar und der
- * eigentliche Zweck ("offene Positionen NIE abschneiden, historische
- * Positionen SCHON") ist direkt an der Struktur ablesbar, nicht nur an
- * WHERE-Bedingungen versteckt.
+ * Routen unten -- getrennte, jeweils für sich begrenzte Abfragen statt einer
+ * einzigen (offene/in Arbeit: die ältesten `OPEN_LINES_LIMIT` je Station;
+ * fertig/storniert: Zeitfenster plus `FINISHED_HISTORY_LIMIT`) statt einer
+ * Abfrage mit gemischten, teils limitierten Bedingungen -- so bleibt jede
+ * für sich lesbar.
  *
  * Für fertig/storniert zweistufig: erst NUR die IDs der 200 neuesten
  * ermitteln (leichte Abfrage, siehe `lineFilterJoins`), dann erst die vollen
@@ -293,7 +302,7 @@ async function fetchOpenAndRecentLines(
 	pool: ReturnType<typeof getPool>,
 	stationExistsClause: string,
 	param: string
-): Promise<LineRow[]> {
+): Promise<{ rows: LineRow[]; openTotal: number }> {
 	const commonWhere = `
 		${stationExistsClause}
 		and ol.result = 'gebucht'
@@ -306,8 +315,25 @@ async function fetchOpenAndRecentLines(
 	// aufhören. Eine gemeinsame Abfrage mit `or` und `coalesce` im `order by`
 	// las alle Kandidaten der letzten drei Stunden und sortierte erst dann --
 	// im Lasttest auf echter Hardware (2026-10-29) 9.400 Zeilen je Abruf.
-	const [openResult, fertigResult, storniertResult] = await Promise.all([
-		pool.query<LineRow>(`${lineSelect} where ${commonWhere} and ol.status in ('offen', 'in_arbeit')`, [param]),
+	//
+	// Offene ebenso zweistufig, je Station gedeckelt (`OPEN_LINES_LIMIT`) --
+	// je Station, damit in der Supervisions-Ansicht eine überlaufende Theke
+	// nicht die übrigen Stationen verdrängt.
+	const [openIdResult, fertigResult, storniertResult] = await Promise.all([
+		pool.query<{ id: string; gesamt: string }>(
+			`select id, gesamt from (
+				select ol.id,
+					row_number() over (
+						partition by station.station_id
+						order by (ol.status = 'in_arbeit') desc, coalesce(ol.added_at, o.created_at), ol.id
+					) as rang,
+					count(*) over () as gesamt
+				${lineFilterJoins}
+				where ${commonWhere} and ol.status in ('offen', 'in_arbeit')
+			) kandidaten
+			where rang <= ${OPEN_LINES_LIMIT}`,
+			[param]
+		),
 		pool.query<{ id: string; zeit: Date }>(
 			`select ol.id, ol.finished_at as zeit
 			${lineFilterJoins}
@@ -334,15 +360,15 @@ async function fetchOpenAndRecentLines(
 		.sort((a, b) => new Date(b.zeit).getTime() - new Date(a.zeit).getTime())
 		.slice(0, FINISHED_HISTORY_LIMIT)
 		.map((r) => r.id);
-	const historyResult =
-		historyIds.length > 0 ? await pool.query<LineRow>(`${lineSelect} where ol.id = any($1::uuid[])`, [historyIds]) : { rows: [] as LineRow[] };
+	const ids = [...openIdResult.rows.map((r) => r.id), ...historyIds];
+	const { rows } = ids.length > 0 ? await pool.query<LineRow>(`${lineSelect} where ol.id = any($1::uuid[])`, [ids]) : { rows: [] as LineRow[] };
 
-	// Beide Teilmengen wieder in derselben Reihenfolge wie zuvor zusammenführen
-	// (chronologisch nach Bestellzeit) -- die ID-Vorauswahl sortierte
-	// zwischenzeitlich nach Fertigstellung, nur um die neuesten zu treffen.
-	return [...openResult.rows, ...historyResult.rows].sort(
-		(a, b) => toEpochMs(a.order_created_at) - toEpochMs(b.order_created_at)
-	);
+	// Wieder chronologisch nach Bestellzeit zusammenführen -- die ID-Vorauswahl
+	// sortierte zwischenzeitlich nach Fertigstellung, nur um die neuesten zu treffen.
+	return {
+		rows: rows.sort((a, b) => toEpochMs(a.order_created_at) - toEpochMs(b.order_created_at)),
+		openTotal: Number(openIdResult.rows[0]?.gesamt ?? 0)
+	};
 }
 
 export function registerOrderStatusRoutes(app: FastifyInstance) {
@@ -463,7 +489,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		const eventId = eventRows[0]?.id;
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
-		const rows = await fetchOpenAndRecentLines(
+		const { rows, openTotal } = await fetchOpenAndRecentLines(
 			pool,
 			`exists (
 				select 1 from product_stations ps
@@ -486,6 +512,8 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 
 		reply.header('X-Finished-History-Hours', String(FINISHED_HISTORY_HOURS));
 		reply.header('X-Finished-History-Limit', String(FINISHED_HISTORY_LIMIT));
+		reply.header('X-Open-Lines-Total', String(openTotal));
+		reply.header('X-Open-Lines-Limit', String(OPEN_LINES_LIMIT));
 		return reply.send(lines);
 	});
 
@@ -510,10 +538,9 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		// (COLLAPSED_FINISHED_GROUPS in StationSummary.svelte). Kein echtes
 		// Nachladen älterer Einträge ("load more") -- das wäre zusätzliche
 		// Pagination-UI, die für den eigentlichen Zweck ("was ist gerade fertig
-		// geworden") nicht gebraucht wird; offene/in Arbeit befindliche
-		// Positionen bleiben bewusst unbegrenzt, die sind durch die
-		// tatsächliche Auslastung der Station natürlich klein (siehe
-		// fetchOpenAndRecentLines()).
+		// geworden") nicht gebraucht wird. Offene/in Arbeit befindliche
+		// Positionen sind seit 2026-10-29 ebenfalls gedeckelt, siehe
+		// `OPEN_LINES_LIMIT`.
 		//
 		// Geteilt (events/geteilteAntwort.ts): Mehrere Bildschirme derselben
 		// Station laden nach jedem Ereignis gleichzeitig -- einmal rechnen genügt.
@@ -521,13 +548,13 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		// kein Ereignis aus, eine länger gemerkte Antwort hielte eine gerade
 		// freigegebene Position bis zum nächsten Abruf zurück.
 		const stationId = params.data.stationId;
-		const lines = await geteilt(`open-lines:${stationId}`, 1000, async () => {
-			const rows = await fetchOpenAndRecentLines(
+		const { lines, openTotal } = await geteilt(`open-lines:${stationId}`, 1000, async () => {
+			const { rows, openTotal } = await fetchOpenAndRecentLines(
 				getPool(),
 				`exists (select 1 from product_stations ps where ps.product_id = ol.product_id and ps.station_id = $1)`,
 				stationId
 			);
-			return rows.map((row) => ({
+			const lines = rows.map((row) => ({
 				line: mapRowToLine(row),
 				order: {
 					id: row.order_id,
@@ -537,6 +564,7 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 					createdAt: toEpochMs(row.order_created_at)
 				}
 			}));
+			return { lines, openTotal };
 		});
 
 		// Header statt Body-Feld, damit die Antwort ein einfaches Array bleibt
@@ -545,6 +573,8 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 		// diese Zahl separat und potenziell abweichend im Client zu pflegen.
 		reply.header('X-Finished-History-Hours', String(FINISHED_HISTORY_HOURS));
 		reply.header('X-Finished-History-Limit', String(FINISHED_HISTORY_LIMIT));
+		reply.header('X-Open-Lines-Total', String(openTotal));
+		reply.header('X-Open-Lines-Limit', String(OPEN_LINES_LIMIT));
 		return reply.send(lines);
 	});
 

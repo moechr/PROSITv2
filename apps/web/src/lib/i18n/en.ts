@@ -524,6 +524,8 @@ export const en: Texte = {
 	'station.erneutDrucken': (p: { anzahl: number }) => `Reprint ${p.anzahl} ticket(s)`,
 	'station.nieGedruckt': (p: { anzahl: number }) => `${p.anzahl} ticket(s) were never printed.`,
 	'station.nieGedrucktErklaerung': 'They were in transit too long and will not come out by themselves — the items still count as done here.',
+	'station.weitereOffene': (p: { anzahl: number; gezeigt: number }) =>
+		`${p.anzahl} more open item(s) are queued behind. Showing the oldest ${p.gezeigt}; the rest move up as these are done.`,
 	'station.wartenAufDrucker': (p: { anzahl: number }) => `${p.anzahl} ticket(s) still waiting for the printer.`,
 	'station.sichtbareListe': 'Visible list',
 	'station.nachTisch': 'By table',
