@@ -4,7 +4,14 @@ import { getPool } from '../db.js';
 import { commitAndPublish, discardPendingEvents, eventBus } from '../events/bus.js';
 import { AlreadyServedError, cancelLine, LineNotFoundError } from '../orders/cancelLine.js';
 import { editLine, NotEditableError } from '../orders/editLine.js';
-import { getTableBill, getTableOverview, InvalidSelectionError, payTableLines, TableNotFoundError } from '../orders/payTable.js';
+import {
+	getTableBill,
+	getTableOverview,
+	InvalidSelectionError,
+	PaymentIdConflictError,
+	payTableLines,
+	TableNotFoundError
+} from '../orders/payTable.js';
 import { logAction } from '../logging/actionLog.js';
 import { computeStationWaitData } from '../menu/waitEstimate.js';
 import { NotPrintableError, printLine, printLines } from '../orders/printLine.js';
@@ -855,17 +862,28 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 	 * Positionen/Mengen (Ebene 1: Teilbeträge
 	 * möglich, nicht nur die ganze Rechnung auf einmal). Trinkgeld optional,
 	 * gehört zu diesem einen Kassiervorgang.
+	 *
+	 * Wer kassiert hat, kommt aus dem Token, nicht aus dem Body -- dasselbe
+	 * wie bei POST /orders (siehe orders.ts). `waiterName` im Body wird von
+	 * älteren Geräten noch mitgeschickt und deshalb weiter angenommen, aber
+	 * ignoriert. `id` (optional, vom Gerät erzeugt) macht eine Wiederholung
+	 * nach verlorener Antwort unschädlich, siehe payTableLines().
 	 */
 	app.post('/tables/:tableId/pay', async (request, reply) => {
 		const params = z.object({ tableId: z.string().uuid() }).safeParse(request.params);
 		const body = z
 			.object({
+				id: z.string().uuid().optional(),
 				lines: z.array(z.object({ lineId: z.string().uuid(), qty: z.number().int().positive() })).min(1),
 				tipAmount: z.number().nonnegative().optional(),
 				waiterName: z.string().nullish()
 			})
 			.safeParse(request.body);
 		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		// Ohne Token nur auf einer fabrikfrischen Installation (siehe
+		// frischeInstallation() in requireAuth.ts) -- dann gibt es auch keinen Namen.
+		const kassiert = request.staffAuth?.name ?? null;
 
 		const pool = getPool();
 		const client = await pool.connect();
@@ -876,26 +894,31 @@ export function registerOrderStatusRoutes(app: FastifyInstance) {
 				params.data.tableId,
 				body.data.lines,
 				body.data.tipAmount ?? 0,
-				body.data.waiterName ?? null
+				kassiert,
+				body.data.id ?? null
 			);
 			await commitAndPublish(client);
 
-			const { rows: tableRows } = await pool.query<{ display_name: string }>(
-				'select display_name from tables where id = $1',
-				[params.data.tableId]
-			);
-			logAction('bezahlt', {
-				staff: body.data.waiterName,
-				table: tableRows[0]?.display_name,
-				amount: result.amount,
-				detail: result.tipAmount > 0 ? `davon ${result.tipAmount.toFixed(2)} € Trinkgeld` : undefined
-			});
+			// Eine Wiederholung hat nichts gebucht -- also auch keine zweite Zeile im Protokoll.
+			if (!result.wiederholt) {
+				const { rows: tableRows } = await pool.query<{ display_name: string }>(
+					'select display_name from tables where id = $1',
+					[params.data.tableId]
+				);
+				logAction('bezahlt', {
+					staff: kassiert,
+					table: tableRows[0]?.display_name,
+					amount: result.amount,
+					detail: result.tipAmount > 0 ? `davon ${result.tipAmount.toFixed(2)} € Trinkgeld` : undefined
+				});
+			}
 
-			return reply.send(result);
+			return reply.send({ amount: result.amount, tipAmount: result.tipAmount });
 		} catch (err) {
 			await client.query('rollback');
 			discardPendingEvents(client);
 			if (err instanceof InvalidSelectionError) return reply.code(409).send({ error: 'invalid_selection', message: fehlertext(request, err) });
+			if (err instanceof PaymentIdConflictError) return reply.code(409).send({ error: 'payment_id_conflict', message: fehlertext(request, err) });
 			throw err;
 		} finally {
 			client.release();

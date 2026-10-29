@@ -32,6 +32,14 @@ class HaStatus {
 	 */
 	lage = $state<HaLage>('einzelbetrieb');
 
+	/**
+	 * Ablauf des TLS-Zertifikats (apps/server/src/zertifikat.ts) -- reist mit
+	 * derselben Abfrage mit, statt eine eigene zu bekommen. `null` heißt
+	 * "unbekannt" (keine Prüfadresse konfiguriert, Handshake gescheitert,
+	 * älterer Server) und löst bewusst keine Warnung aus.
+	 */
+	zertifikat = $state<{ gueltigBis: string; restTage: number } | null>(null);
+
 	init() {
 		if (!browser) return;
 		void this.abfragen();
@@ -42,10 +50,14 @@ class HaStatus {
 		try {
 			const res = await fetchWithTimeout(`${apiBase}/health`, {}, 5000);
 			if (!res.ok) return;
-			const daten = (await res.json()) as { lage?: HaLage };
+			const daten = (await res.json()) as {
+				lage?: HaLage;
+				zertifikat?: { gueltigBis: string; restTage: number } | null;
+			};
 			// Ältere Server kennen `lage` noch nicht -- dann lieber gar kein
 			// Hinweis als ein falscher.
 			this.lage = daten.lage ?? 'einzelbetrieb';
+			this.zertifikat = daten.zertifikat ?? null;
 		} catch {
 			// Server gerade nicht erreichbar: den letzten bekannten Stand
 			// behalten. Ein Verbindungsverlust ist bereits Sache des

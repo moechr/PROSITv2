@@ -70,6 +70,12 @@ export const de = {
 	'ha.ohneReserve.aktion': 'bitte den Admin holen.',
 	'ha.ohneReserve.folge': 'Bestellen, Kassieren und Drucken laufen ganz normal weiter.',
 
+	// ------------------------------------------- Zertifikat (Verwaltung)
+	'zertifikat.laeuftAb': (p: { tage: number; datum: string }) =>
+		`⚠ Das HTTPS-Zertifikat dieses Servers läuft in ${p.tage} Tagen ab (${p.datum}). Vor dem Fest erneuern — dafür braucht der Server Internet. Ohne gültiges Zertifikat erreicht kein Gerät mehr den Server.`,
+	'zertifikat.abgelaufen': (p: { datum: string }) =>
+		`⚠ Das HTTPS-Zertifikat dieses Servers ist abgelaufen (${p.datum}). Geräte, die es prüfen, erreichen den Server nicht mehr — sofort erneuern (Server braucht dafür Internet).`,
+
 	// -------------------------------------------------- Verbindung
 	'verbindung.haengtSeit': (p: { minuten: number }) => `⚠ Eine Bestellung hängt seit ${p.minuten} Min. fest und ist noch nicht raus — Verbindung prüfen.`,
 	'verbindung.gestoertSeit': (p: { minuten: number }) => `⚠ Verbindung seit ${p.minuten} Min. gestört — Verbindung prüfen.`,

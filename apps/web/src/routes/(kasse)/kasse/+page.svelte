@@ -135,6 +135,7 @@
 	let ticketLabel = $state('');
 	let ticketTableId = $state('');
 	let bookedLines = $state<{ lineId: string; qty: number }[]>([]);
+	let paymentId = '';
 
 	let givenText = $state('');
 	let paying = $state(false);
@@ -219,6 +220,9 @@
 				// Warenkorb-Stand herleiten.
 				const bill = await fetchTableBill(ticket.tableId);
 				bookedLines = bill.lines.map((l) => ({ lineId: l.lineId, qty: l.openQty }));
+				// Eine ID je Bon, nicht je Tipp: Ein erneuter Versuch nach einer
+				// Zeitüberschreitung bucht so nicht doppelt (siehe payTable()).
+				paymentId = newId();
 			}
 		} catch (err) {
 			bookError = friendlyError(err, t('kasse.bonFehler'));
@@ -237,7 +241,12 @@
 		payError = '';
 		slowPaying.start();
 		try {
-			await payTable(ticketTableId, bookedLines, 0, session.currentUser);
+			await payTable(paymentId, ticketTableId, bookedLines, 0);
+			// Bezahlt heißt: nichts mehr offen, was "Neuer Verkauf" stornieren
+			// müsste. Ohne das stornierte newSale() die gerade BEZAHLTEN
+			// Positionen (cancelLine sperrt nur servierte) -- die Küche sah ein
+			// Storno, der Bestand kam zurück, der Umsatz fehlte in der Auswertung.
+			bookedLines = [];
 			step = 'done';
 		} catch (err) {
 			payError = friendlyError(err, t('kasse.kassierenFehler'));

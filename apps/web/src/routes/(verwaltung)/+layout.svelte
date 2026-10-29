@@ -5,6 +5,7 @@
 	import { catalog } from '$lib/catalog.svelte';
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import AnsichtSperre from '$lib/components/AnsichtSperre.svelte';
+	import ZertifikatHinweis from '$lib/components/ZertifikatHinweis.svelte';
 
 	let { children } = $props();
 
@@ -87,6 +88,8 @@
 			<AppMenuButton />
 			<h1>{t('ansicht.verwaltung')}</h1>
 		</header>
+
+		<ZertifikatHinweis />
 
 		<nav class="tabs">
 			{#each tabGroups as group, i (i)}

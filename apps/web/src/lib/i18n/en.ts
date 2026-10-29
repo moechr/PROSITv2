@@ -78,6 +78,12 @@ export const en: Texte = {
 	'ha.ohneReserve.aktion': 'please fetch the admin.',
 	'ha.ohneReserve.folge': 'Ordering, payment and printing carry on as normal.',
 
+	// ------------------------------------------- Zertifikat (Verwaltung)
+	'zertifikat.laeuftAb': (p) =>
+		`⚠ This server's HTTPS certificate expires in ${p.tage} days (${p.datum}). Renew it before the event — the server needs internet for that. Without a valid certificate no device can reach the server.`,
+	'zertifikat.abgelaufen': (p) =>
+		`⚠ This server's HTTPS certificate has expired (${p.datum}). Devices that check it can no longer reach the server — renew it now (the server needs internet for that).`,
+
 	// -------------------------------------------------- Verbindung
 	'verbindung.haengtSeit': (p: { minuten: number }) => `⚠ An order has been stuck for ${p.minuten} min and hasn't gone out yet — check the connection.`,
 	'verbindung.gestoertSeit': (p: { minuten: number }) => `⚠ Connection down for ${p.minuten} min — check the connection.`,

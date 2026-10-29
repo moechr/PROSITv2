@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { verifyPin } from '../auth/pin.js';
+import { fehlversuchMerken, fehlversucheVergessen, gesperrtFuer } from '../auth/pinSperre.js';
 import { issueToken } from '../auth/token.js';
 import { getPool } from '../db.js';
 import { meldung } from '../i18n/meldungen.js';
@@ -60,8 +61,18 @@ export function registerAuthRoutes(app: FastifyInstance) {
 
 			if (staff.pin_hash) {
 				if (!body.data.pin) return reply.code(401).send({ error: 'pin_required', message: meldung(request, 'auth.pinNoetig') });
+				// Vor dem Prüfen, nicht danach: Während der Sperre wird gar nicht
+				// erst verglichen -- auch ein zufällig richtiger PIN kommt nicht durch.
+				const minuten = gesperrtFuer(staff.id);
+				if (minuten !== null) {
+					return reply.code(429).send({ error: 'pin_locked', message: meldung(request, 'auth.zuVieleVersuche', { minuten }) });
+				}
 				const ok = await verifyPin(body.data.pin, staff.pin_hash);
-				if (!ok) return reply.code(403).send({ error: 'invalid_pin', message: meldung(request, 'auth.pinFalsch') });
+				if (!ok) {
+					fehlversuchMerken(staff.id);
+					return reply.code(403).send({ error: 'invalid_pin', message: meldung(request, 'auth.pinFalsch') });
+				}
+				fehlversucheVergessen(staff.id);
 			}
 
 			const token = issueToken({

@@ -221,6 +221,24 @@ fi
 mkdir -p /etc/systemd/logind.conf.d
 printf '[Login]\\nHandleLidSwitch=ignore\\nIdleAction=ignore\\n' >/etc/systemd/logind.conf.d/prosit.conf
 
+# ------------------------------------------------------------------- Uhrzeit
+# Uhrzeit vom Festserver statt aus dem Internet. Ein Raspberry Pi hat keine
+# batteriegepufferte Uhr und startet im Zelt ohne Internet mit falscher
+# Zeit -- dann hält Chromium das HTTPS-Zertifikat für "noch nicht gültig"
+# bzw. "abgelaufen", und die Station erreicht den Server nicht mehr. Die
+# Internet-Zeitserver bleiben als Rückfall stehen. Voraussetzung: Auf dem
+# Server läuft ein Zeitdienst (docs/handbuch-technik.md, "Komplett offline").
+SERVER_HOST="$(printf '%s' "\${SERVER}" | sed -E 's#^[a-z]+://##; s#[:/].*$##')"
+if [ -n "$(systemctl list-unit-files systemd-timesyncd.service --no-legend 2>/dev/null)" ]; then
+	sagen "Uhrzeit vom Server \${SERVER_HOST} beziehen"
+	mkdir -p /etc/systemd/timesyncd.conf.d
+	printf '[Time]\\nNTP=%s\\n' "\${SERVER_HOST}" >/etc/systemd/timesyncd.conf.d/prosit.conf
+	timedatectl set-ntp true 2>/dev/null || true
+	systemctl restart systemd-timesyncd 2>/dev/null || true
+else
+	sagen "Hinweis: systemd-timesyncd fehlt -- Uhrzeit bitte selbst auf \${SERVER_HOST} stellen."
+fi
+
 # ------------------------------------------------------------------- Drucker
 DRUCKER_ANZAHL="$(printf '%s' "$PROFIL" | python3 -c "import sys,json;print(len(json.load(sys.stdin).get('printers',[])))")"
 if [ "\${AGENT}" = "True" ] || [ "\${AGENT}" = "true" ]; then

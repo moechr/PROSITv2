@@ -156,6 +156,47 @@ test('Direktverkauf: "Abbrechen" während des Kassierens storniert wirklich -- k
 	expect(offen, `Bon ${ticketLabel} hat nach "Abbrechen" noch offene, unbezahlte Positionen`).toEqual([]);
 });
 
+/**
+ * Die Kehrseite des Abbrechen-Fixes (Code-Review 2026-10-29): "Neuer
+ * Verkauf" läuft über dieselbe Funktion wie "Abbrechen" und stornierte
+ * deshalb auch NACH erfolgreichem Kassieren alles in `bookedLines` -- also
+ * genau die gerade bezahlten Positionen. Die Küche sah ein Storno, der
+ * Bestand kam zurück, der Umsatz fehlte.
+ */
+test('Direktverkauf: "Neuer Verkauf" nach dem Kassieren storniert nichts', async ({ page, request }) => {
+	await setDirektverkauf(request, true);
+
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Bedienung' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL('**/tables');
+
+	await page.getByRole('button', { name: 'Menü' }).click();
+	await page.getByRole('link', { name: 'POS-Kasse', exact: true }).click();
+	await page.waitForURL('**/kasse');
+
+	await page.getByRole('button', { name: PRODUCT, exact: true }).click();
+	await page.getByRole('button', { name: /Kassieren/ }).click();
+	await expect(page.getByText(/^Bon\s/)).toBeVisible({ timeout: 10000 });
+	const ticketLabel = (await page.locator('.ticket-hint').innerText()).replace('Bon ', '').trim();
+
+	await page.getByRole('button', { name: 'Als bezahlt markieren' }).click();
+	await expect(page.getByRole('heading', { name: new RegExp(`^Bon Nr\\. ${ticketLabel}$`) })).toBeVisible({ timeout: 10000 });
+	await page.getByRole('button', { name: 'Neuer Verkauf' }).click();
+	// Erst wenn die Bon-Anzeige weg ist, ist newSale() durch -- inklusive
+	// eventueller Storno-Aufrufe, die es vorher abwartet.
+	await expect(page.getByRole('heading', { name: new RegExp(`^Bon Nr\\. ${ticketLabel}$`) })).toHaveCount(0);
+
+	// Serverseitig, aus demselben Grund wie im Test darüber.
+	const verlauf = (await request
+		.get(`${API_BASE}/waiters/Christoph/orders`)
+		.then((r) => r.json())) as { tableLabel: string; lines: { status: string }[] }[];
+	const bon = verlauf.find((o) => o.tableLabel === ticketLabel);
+	expect(bon, `Bon ${ticketLabel} nicht im Verlauf`).toBeDefined();
+	expect(bon!.lines.map((l) => l.status)).not.toContain('storniert');
+});
+
 test('Direktverkauf: Kasse-Zugang ist unsichtbar, solange in der Verwaltung nicht eingeschaltet', async ({ page, request }) => {
 	await setDirektverkauf(request, false);
 

@@ -268,17 +268,23 @@ export interface PaymentResult {
  * Positionen/Mengen (Ebene 1): Teilbeträge sind möglich,
  * nicht nur die ganze Rechnung auf einmal. Trinkgeld gehört zu diesem einen
  * Kassiervorgang.
+ *
+ * `paymentId` erzeugt der Aufrufer EINMAL je Kassiervorgang und schickt sie
+ * bei einem erneuten Versuch unverändert wieder mit: Kam die erste Anfrage
+ * an und nur die Antwort nicht zurück (Zeitüberschreitung), bucht der Server
+ * dann nicht ein zweites Mal. Wer kassiert hat, nimmt der Server aus dem
+ * Token -- deshalb kein Name mehr im Body.
  */
 export async function payTable(
+	paymentId: string,
 	tableId: string,
 	lines: PaymentSelection[],
-	tipAmount: number,
-	waiterName: string | null
+	tipAmount: number
 ): Promise<PaymentResult> {
 	const res = await fetchWithTimeout(`${apiBase}/tables/${tableId}/pay`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ lines, tipAmount, waiterName })
+		body: JSON.stringify({ id: paymentId, lines, tipAmount })
 	});
 	if (!res.ok) {
 		const body = await res.json().catch(() => null);

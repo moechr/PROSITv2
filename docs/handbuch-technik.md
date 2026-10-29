@@ -926,6 +926,76 @@ eine Neulade-Schleife auslöst.
 Die **Build-Kennung** (Zeitstempel + Kürzel) bleibt im Menü sichtbar — man muss am Gerät ablesen
 können, welcher Stand läuft.
 
+### Komplett offline: Zertifikat, Namensauflösung, Uhrzeit
+
+Die PWA braucht HTTPS (Service Worker), und HTTPS hängt an drei Dingen, die im Zelt ohne Internet
+nicht von selbst da sind. Fällt eines davon aus, sehen alle Geräte nur „offline" — die Outbox
+füllt sich, nichts kommt an, und nichts in der App nennt die eigentliche Ursache.
+
+**1. Das Zertifikat muss am Festtag noch gültig sein.** Let's Encrypt stellt für 90 Tage aus (Tendenz
+kürzer, angekündigt sind 45 Tage). Erneuert wird nur, solange der Rechner läuft **und** Internet hat —
+ein Festserver, der zwischen zwei Festen im Schrank steht, erneuert nie. Deshalb:
+
+- `GET /health` meldet `zertifikat: { gueltigBis, restTage }` (`apps/server/src/zertifikat.ts`). Der
+  Server prüft dafür per TLS-Handshake von außen, genau wie ein Gerät. Prüfadresse:
+  `CERT_CHECK_URL` (sonst `WEB_BASE_URL`), optional `CERT_CHECK_CONNECT=host:port`, wenn die Verbindung
+  woanders hingehen soll (im HA-Verbund `caddy-a:443` bzw. `caddy-b:443`, schon eingetragen). Ohne
+  Prüfadresse gibt es keine Auskunft und keine Warnung.
+- Die **Verwaltung** zeigt ab 30 Tagen Restlaufzeit einen Hinweis (`ZertifikatHinweis.svelte`). Bei
+  30 Tagen hätte die automatische Erneuerung schon gegriffen; steht der Hinweis da, ist sie
+  ausgeblieben.
+- **Vor jedem Fest** den Server einige Tage vorher mit Internet laufen lassen oder die Erneuerung von
+  Hand anstoßen (`~/.acme.sh/acme.sh --renew -d <domain> --force`), dann in der Verwaltung prüfen,
+  dass kein Hinweis mehr steht.
+- Erneuert acme.sh, lädt der Hook Caddy mit `caddy reload --force` neu. Ohne `--force` liest Caddy
+  die Datei nicht neu ein. Auf Knoten, die vor dieser Änderung eingerichtet wurden,
+  `sh infra/ha-cert-setup.sh` einmal erneut ausführen, damit acme.sh den neuen Hook speichert.
+
+**2. Der Name muss im Zelt auflösbar sein.** `prosit.moehome.de` zeigt öffentlich auf eine private
+IP. Ohne Internet beantwortet niemand diese Frage, und die Geräte finden den Server nicht. Nötig ist
+ein DNS-Eintrag im lokalen Netz, z. B. dnsmasq auf dem Server:
+
+```
+# /etc/dnsmasq.d/prosit.conf
+address=/prosit.moehome.de/192.168.178.50
+```
+
+und im Router dieser Rechner als DNS-Server für das Fest-WLAN (DHCP-Option). Mit Internet schlägt
+umgekehrt der **DNS-Rebind-Schutz** mancher Router zu (FritzBox: öffentlicher Name → private IP wird
+verworfen): dort unter Heimnetz → Netzwerk → Netzwerkeinstellungen den Namen als Ausnahme eintragen.
+
+**3. Die Uhrzeit muss stimmen.** Ein Gerät mit falscher Uhr hält das Zertifikat für „noch nicht
+gültig" oder „abgelaufen". Handys holen sich die Zeit aus dem Mobilfunknetz, ein Raspberry Pi ohne
+Pufferbatterie startet aber mit der zuletzt gespeicherten Zeit. Deshalb:
+
+- `setup-station.sh` stellt `systemd-timesyncd` der Stationen auf den Festserver als Zeitquelle um
+  (`/etc/systemd/timesyncd.conf.d/prosit.conf`); die Internet-Zeitserver bleiben als Rückfall stehen.
+- Auf dem **Server** muss dafür ein Zeitdienst laufen, der auch ohne Internet antwortet — z. B.
+  chrony mit
+
+  ```
+  # /etc/chrony/conf.d/prosit.conf
+  allow 192.168.0.0/16
+  local stratum 10
+  ```
+
+  und eine Server-Hardware mit echter, gepufferter Uhr (die meisten NUCs; kein Pi ohne RTC-Modul).
+
+**Der Hetzner-Token gehört nicht auf den Festserver.** `ha-cert-setup.sh` legt einen Token mit
+Schreibrecht auf die **ganze** Zone ab. Wird der Rechner entwendet, lässt sich damit die ganze Domain
+umbiegen. Zwei Auswege:
+
+- `_acme-challenge.<festname>` per CNAME auf eine eigene, kleine Zone delegieren (acme.sh:
+  `--challenge-alias`) und nur dafür einen Token ausstellen, oder
+- das Zertifikat auf einem Rechner holen, der ohnehin dauerhaft online ist (die Synology pflegt schon
+  `*.moehome.de`), und es vor dem Fest nach `HA_CERT_DIR` kopieren. Dann braucht der Festserver gar
+  keinen Token und kein Internet für die Erneuerung.
+
+**Für Installationen, die dauerhaft offline bleiben** und nur vereinseigene Geräte nutzen, ist eine
+eigene CA die Alternative: `tls internal` mit **derselben** Root auf beiden Knoten (Caddys
+`/data/caddy/pki` von A nach B kopieren), die Root auf jeder Station installieren. Für private Handys
+der Bedienungen taugt das nicht — iOS verlangt dafür ein Profil plus einen Vertrauens-Schalter.
+
 ## 15. Wenn etwas ausfällt
 
 | Ausfall | Was passiert | Was zu tun ist |

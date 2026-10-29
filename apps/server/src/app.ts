@@ -5,6 +5,7 @@ import Fastify, { type FastifyBaseLogger } from 'fastify';
 import pino from 'pino';
 import { fileLogStream } from './logging/fileLog.js';
 import { haStatus } from './haStatus.js';
+import { zertifikatStand } from './zertifikat.js';
 import { registerAuthHook } from './auth/requireAuth.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerAuthRoutes } from './routes/auth.js';
@@ -179,6 +180,9 @@ export async function buildApp() {
 			standby: process.env.PROSIT_STANDBY === 'true',
 			lage,
 			standbys,
+			// Ablauf des TLS-Zertifikats (siehe zertifikat.ts) -- öffentlich
+			// ohnehin: Jeder, der die Seite aufruft, bekommt es mitgeliefert.
+			zertifikat: zertifikatStand(),
 			gestartetAm,
 			gitSha: process.env.GIT_SHA || null
 		};
