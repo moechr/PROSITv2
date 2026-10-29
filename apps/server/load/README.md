@@ -357,10 +357,14 @@ weil eine Quittung des Agenten fünfmal verloren ging -- dann druckt der Server 
 
 **Was offen bleibt:**
 
-- **Offene Positionen einer Station sind unbegrenzt**, damit nichts verloren geht. Tippt eine
-  Station nie „fertig“ (oder kommt nicht hinterher), wächst ihre Abfrage den Abend über; im
-  Lauf bei 4.000 bis 8.000 offenen der virtuellen Theke bis zu 2,6 Kerne Postgres. Ob die
-  Station dann z. B. nur die ältesten 200 zeigt und den Rest zählt, ist eine Produktfrage.
+- ~~**Offene Positionen einer Station sind unbegrenzt.**~~ Erledigt in df25792 (entschieden:
+  „Ja, begrenzen“): Die Station bekommt die in Arbeit befindlichen und dann die ältesten 200
+  offenen Positionen, je Station auch in der Supervisions-Ansicht. Die Gesamtzahl kommt als
+  Header `X-Open-Lines-Total`, die Station zeigt „N weitere offene Positionen warten
+  dahinter“. Vorher wuchs die Abfrage mit dem Rückstand (im Lauf bei 4.000 bis 8.000 offenen
+  der virtuellen Theke bis zu 2,6 Kerne Postgres). Auf prosit-a gemessen mit 8.000 offenen
+  Positionen an einer Station: 138 ms je Abruf vorher, 39 ms jetzt (33 ms Auswahl, 6 ms
+  Anzeige-Joins für 200 Zeilen), und die Antwort trägt 200 statt 8.000 Zeilen.
 - **Uhr ohne Zeitquelle:** Der Server erreicht ohne Internet keinen NTP-Server und ging 38 s
   vor. Für echte Geräte und zwei Knoten braucht es eine lokale Zeitquelle (chrony, siehe
   `docs/konzept-cluster.md`).
