@@ -133,6 +133,14 @@ export async function payTableLines(
 		}
 	}
 
+	// Alle Zeilen vorab in fester Reihenfolge sperren. Die Schleife unten
+	// sperrt in Auswahlreihenfolge; zwei Kassiervorgänge am selben Tisch (zwei
+	// Geräte, oder Outboxen, die nach einem Server-Neustart gleichzeitig
+	// nachliefern) warteten so über Kreuz aufeinander (Kontrolllauf 2026-10-29).
+	await client.query('select id from order_lines where id = any($1::uuid[]) order by id for update', [
+		selections.map((s) => s.lineId)
+	]);
+
 	let amount = 0;
 	const paidLines: { lineId: string; qty: number }[] = [];
 

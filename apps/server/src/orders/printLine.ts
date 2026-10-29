@@ -105,6 +105,11 @@ export async function printLine(client: PoolClient, lineId: string, scope: Print
  * eigene Batch-ID/Spalte braucht.
  */
 export async function printLines(client: PoolClient, lineIds: string[], scope: PrintScope): Promise<void> {
+	// Die Positionen selbst sperrt applyPrint einzeln in Abschlussreihenfolge,
+	// das Kassieren dieselben Zeilen nach ID sortiert (payTable.ts). Also auch
+	// hier erst alle in fester Reihenfolge -- und vor den Produkten, wie überall.
+	await client.query('select id from order_lines where id = any($1::uuid[]) order by id for update', [lineIds]);
+
 	// Jede Position schreibt die Zubereitungszeit an ihrem Produkt fort
 	// (updateAvgPrepTime) und sperrt dabei die Produktzeile -- in der
 	// Reihenfolge, in der die Station abschließt. Eine gleichzeitige Bestellung

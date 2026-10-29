@@ -280,11 +280,25 @@ Entwicklungsrechner.
 4. **Unter Dauerfeuer liefen die geteilten Antworten wieder parallel.** Kamen Ereignisse
    schneller, als eine Berechnung dauerte, startete jeder Abruf nach einem Ereignis eine neue.
    **Behoben:** Je Antwort läuft höchstens eine Berechnung, eine weitere wartet und bedient alle.
+5. **Zwei Zahlungen am selben Tisch sperrten über Kreuz** (gefunden im Kontrolllauf, ein
+   Deadlock direkt nach dem Server-Neustart, als die Outboxen gleichzeitig nachlieferten). Das
+   Kassieren sperrte die Positionen in Auswahlreihenfolge. **Behoben:** Kassieren und Abschließen
+   sperren die Positionen vorab nach ID sortiert.
+
+**Kontrolllauf** (derselbe Fahrplan, dieselben Ausfälle, mit den Fixes 1–4): Der Server
+überlebte Neustart und Datenbankabsturz. Acht Verbindungen rissen mitten in Anfragen ab und
+wurden nur protokolliert. Der Abgleich war sauber: 12.622 Positionen, nichts verloren, nichts doppelt
+kassiert, keine Zahlung fehlt, alle 10.054 erwarteten Bons gedruckt. Fehler 500 gab es nur in den
+20 s ohne Datenbank (997) und einmal durch Punkt 5. Ein Bon kam doppelt an der Theke; vermutlich
+beim harten Beenden zwischen „an den Drucker geschickt“ und „als gedruckt vermerkt“. Ein
+Netzwerkdrucker (Port 9100) quittiert nichts, dort ist „lieber zweimal als nie“ gewollt.
 
 Was der Rechner hergibt (kein Fehler, aber die Grenze dieses Aufbaus): Bis etwa 100 Bestellungen
 pro Minute bleibt das Senden einer Bestellung im p95 unter 1,5 s. Darüber werden alle Endpunkte
 gleichmäßig langsam (Median 2 bis 3 s), weil sich alles die zehn Verbindungen des Pools teilt.
 Bei 240 pro Minute (`ueberlast`) und nach dem Server-Neustart steigt „Bestellung → Station“ im
-p95 auf 45 bis 125 s, gemessen ab dem Antippen, also mit allem, was die Outboxen aufhält. Die
+p95 auf 45 bis 125 s, gemessen ab dem Antippen, also mit allem, was die Outboxen aufhält; nach
+dem Ansturm mit 40 Bedienungen (Minute 48–55, bis zu 578 Bestellungen in den Outboxen) sogar auf
+bis zu 5 Minuten, ehe sich alles nach etwa sieben Minuten wieder fing. Die
 Speisekarte wird dank Punkt 3 der ersten Läufe kaum noch abgerufen. Ob das auf echter Hardware
 mit getrenntem Generator besser aussieht, zeigt erst der Lauf dort.

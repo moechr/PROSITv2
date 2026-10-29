@@ -118,6 +118,28 @@ describe.skipIf(!process.env.DATABASE_URL)('Viele Bestellungen gleichzeitig', ()
 		expect(antworten.filter((a) => a.statusCode >= 300).map((a) => a.body)).toEqual([]);
 	}, 60_000);
 
+	it('kassiert dieselben Positionen von zwei Geräten in verschiedener Reihenfolge ohne Deadlock', async () => {
+		// Kontrolllauf (2026-10-29): Nach dem Server-Neustart lieferten die
+		// Outboxen gleichzeitig nach, und zwei Zahlungen am selben Tisch sperrten
+		// die Positionen über Kreuz. Hier wollen zwei Geräte dieselben Positionen
+		// kassieren: Eins bekommt sie, das andere ein ehrliches 409 -- nie ein 500.
+		const angelegt = await Promise.all(Array.from({ length: 10 }, () => bestellen(produkte)));
+		const zahlungen = angelegt.flatMap((a) => {
+			const ids = (a.json().lines as { lineId: string }[]).map((l) => l.lineId);
+			return [ids, [...ids].reverse()].map((reihe) =>
+				app.inject({
+					method: 'POST',
+					url: `/tables/${tableId}/pay`,
+					headers: { authorization: `Bearer ${token}` },
+					payload: { id: randomUUID(), lines: reihe.map((lineId) => ({ lineId, qty: 1 })), tipAmount: 0, waiterName: 'Gleichzeitig' }
+				})
+			);
+		});
+		const status = (await Promise.all(zahlungen)).map((a) => a.statusCode);
+		const paare = Array.from({ length: 10 }, (_, i) => [status[2 * i], status[2 * i + 1]].sort().join('/'));
+		expect(paare).toEqual(Array(10).fill('200/409'));
+	}, 60_000);
+
 	it('wartet beim Abschließen und Bestellen nicht auf die Fremdschlüssel-Sperre einer offenen Bestellung', async () => {
 		// Eine Bestellung, die gerade Zeilen einfügt, hält über den Fremdschlüssel
 		// order_lines -> products eine `key share`-Sperre auf jedes Produkt, in
