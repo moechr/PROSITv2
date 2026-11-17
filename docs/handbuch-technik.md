@@ -158,6 +158,178 @@ Wichtig an dieser Kette:
 3. **Das Ereignis wird erst beim Commit veröffentlicht** (`commitAndPublish`). Ein Rollback
    veröffentlicht nichts — die Ausgabe sieht nie eine Bestellung, die es nicht gibt.
 
+### Der ganze Weg als Ablaufdiagramm
+
+Die ASCII-Skizze oben zeigt nur das Absenden. Die folgenden vier Diagramme laufen den Rest ab:
+Buchen, Ausgabestelle und Druck, Stornieren, Bezahlen. Sie gelten **je Position**, nicht je
+Bestellung: Jede Position wird einzeln gebucht, abgehakt, gedruckt, storniert und bezahlt.
+
+**1 · Absenden und Buchen**
+
+```mermaid
+flowchart TB
+  subgraph Geraet["Bedienung · Handy (PWA)"]
+    W1["Warenkorb: „Absenden“"]
+    W2["Outbox (IndexedDB)<br/>Zustand Wartend<br/>Bestell-UUID kommt vom Gerät"]
+    W3{"Server<br/>erreichbar?"}
+    W4["Wartet, Backoff 1,5 s bis 20 s<br/>zusätzlich bei „online“ und App-Resume"]
+    W5["Chip „bestätigt“<br/>Eintrag verschwindet nach ca. 2 s aus der Outbox"]
+    W6["Popup „ausverkauft“<br/>Zustand Abgelehnt, nie automatischer Retry"]
+    W7["Ersatz wählen<br/>POST /orders/:id/lines<br/>(selbe Bestellung)"]
+    W8["Ersatzlos erledigt<br/>outbox.dismiss"]
+    W9["Später entscheiden<br/>Position bleibt in „Meine Bestellungen“"]
+  end
+
+  subgraph Server["Server"]
+    S1["POST /orders<br/>idempotent über die Bestell-ID"]
+    S2["bookOrder(): je Position<br/>Zutaten sperren (select … for update)"]
+    S3{"Bestand reicht<br/>oder allow_oversell?"}
+    S4["Position gebucht<br/>Bestand abgebucht"]
+    S5["Position ausverkauft<br/>nichts abgebucht"]
+    S6["Commit, danach Ereignisse<br/>„orders“ und „menu“ (SSE)"]
+    S7{"Ergebnis<br/>je Position"}
+  end
+
+  W1 --> W2 --> W3
+  W3 -- nein --> W4 --> W3
+  W3 -- ja --> S1 --> S2 --> S3
+  S3 -- ja --> S4 --> S6
+  S3 -- nein --> S5 --> S6
+  S6 --> S7
+  S7 -- gebucht --> W5
+  S7 -- ausverkauft --> W6
+  W6 --> W7
+  W6 --> W8
+  W6 --> W9
+  W7 -- "wird genauso gebucht" --> S2
+  S6 -.-> ST["weiter an der Ausgabestelle<br/>(Diagramm 2)"]
+```
+
+**2 · Ausgabestelle, Abschluss und Druck**
+
+```mermaid
+flowchart TB
+  A["Position gebucht<br/>Status offen"]
+  B{"Freigabeverzögerung der Station<br/>(release_delay_seconds) abgelaufen?"}
+  C["Für die Station unsichtbar<br/>Bedienung kann noch spurlos ändern oder stornieren"]
+  D["Position erscheint in der Stationsansicht<br/>Ändern nicht mehr möglich, Stornieren schon"]
+  E["Helfer bearbeitet die Position<br/>und hakt sie ab (Bon drucken)"]
+  F["Status fertig<br/>finished_at gesetzt, Durchschnittszeit aktualisiert"]
+  R["Zuträger bringt die Bestellung zum Tisch<br/>fertig ist der Endzustand, kein Quittieren"]
+  G{"bon_mode<br/>der Station"}
+  H["Arbeitsbon schon beim Bestellen angelegt<br/>print_jobs mit not_before = Freigabezeitpunkt"]
+  I["Laufzettel jetzt anlegen<br/>(Direktverkauf-Sammelmodus: erst wenn<br/>nichts mehr offen ist, dann ein Zettel)"]
+  J["kein weiterer Bon<br/>eingang: kam schon beim Bestellen<br/>kein: rein digital"]
+  T["Auftrag in print_jobs (Postgres)<br/>Spooler wird beim Commit per pg_notify geweckt"]
+  U{"transport"}
+  P1["network: Spooler im Server<br/>schreibt per TCP 9100"]
+  P2["agent: Print-Agent holt per Long-Poll ab<br/>druckt per USB oder TCP"]
+  P3["manual: wartet auf Bestätigung<br/>in der Verwaltung"]
+  V{"Ausgeliefert?"}
+  Z["Bon liegt am Drucker"]
+  X["Wiederholung nach 0/2/5/15/60 s<br/>zu alt: Auftrag verfällt"]
+  Y["Station zeigt den Rückstand<br/>Nachdruck per Knopf möglich"]
+
+  A --> B
+  A -. "bon_mode = eingang" .-> H
+  B -- nein --> C
+  C -- "Zeit vergeht" --> B
+  B -- ja --> D --> E --> F
+  F --> R
+  F --> G
+  G -- fertigstellung --> I
+  G -- "eingang oder kein" --> J
+  H --> T
+  I --> T
+  T --> U
+  U --> P1
+  U --> P2
+  U --> P3
+  P1 --> V
+  P2 --> V
+  P3 --> V
+  V -- ja --> Z
+  V -- nein --> X
+  X -- "solange nicht verfallen" --> U
+  X -.-> Y
+```
+
+Der Abschluss der Position (`fertig`) hängt nie am Drucker: Ohne Drucker oder bei ausgeschaltetem
+Drucker läuft der Ablauf an der Station unverändert weiter, nur der Zettel fehlt. `in_arbeit` und
+`serviert` gibt es im Schema, die Oberfläche setzt sie im normalen Ablauf nicht.
+
+**3 · Stornieren**
+
+```mermaid
+flowchart TB
+  A["„Stornieren“ tippen<br/>Sicherheitsabfrage mit Menge und Produkt<br/>(war die Position bezahlt: Rückgabebetrag steht in der Abfrage)"]
+  B["POST /order-lines/:id/cancel<br/>Zeile gesperrt (for update)"]
+  C{"Status der Position"}
+  D["bereits storniert<br/>nichts passiert (idempotent)"]
+  E["serviert<br/>Fehler: schon serviert"]
+  F{"Beim Bestellen<br/>tatsächlich gebucht?"}
+  G["Bestand zurückbuchen"]
+  H["nichts zurückbuchen<br/>(ausverkauft hat nie abgebucht)"]
+  I["Status storniert<br/>cancelled_at gesetzt"]
+  J{"Arbeitsbon<br/>schon gedruckt?"}
+  K["Auftrag aus der Warteschlange entfernen<br/>es kam nie Papier heraus"]
+  L["Storno-Bon hinterherschicken<br/>ein Zettel je Drucker"]
+  M{"Station hat die Position schon gesehen?<br/>(Freigabeverzögerung vorbei)"}
+  N["Verschwindet spurlos"]
+  O["Bleibt an der Station sichtbar<br/>mit Markierung storniert"]
+  P["Ereignis „orders“<br/>bei Rückbuchung zusätzlich „menu“"]
+
+  A --> B --> C
+  C -- storniert --> D
+  C -- serviert --> E
+  C -- "offen, in Arbeit, fertig" --> F
+  F -- ja --> G --> I
+  F -- nein --> H --> I
+  I --> J
+  J -- nein --> K
+  J -- ja --> L
+  I --> M
+  M -- nein --> N
+  M -- ja --> O
+  I --> P
+```
+
+**4 · Bezahlen**
+
+```mermaid
+flowchart TB
+  A{"Wie wird abgerechnet?"}
+  B["Laufender Tab pro Tisch<br/>Zahldialog manuell öffnen:<br/>Status → Bezahldialog oder Symbol in der Tischliste"]
+  C["Sofortabrechnung<br/>Zahldialog öffnet direkt nach „Absenden“"]
+  D["Direktverkauf an /kasse<br/>bucht beim Wechsel zu „checkout“,<br/>die Ausgabestellen arbeiten schon, der Gast zahlt noch"]
+  E["Zahldialog: Positionen und Mengen antippen<br/>Teilzahlung ist der Normalfall"]
+  F{"Server<br/>erreichbar?"}
+  G["Offline nicht möglich<br/>Bezahlen braucht den Server"]
+  H["payTableLines()<br/>jede gewählte Zeile gesperrt,<br/>Menge gegen die offene Menge geprüft"]
+  I["paid_qty erhöht<br/>payments und payment_lines angelegt<br/>Rückgeld oder Trinkgeld im selben Vorgang"]
+  J{"Alle Positionen<br/>vollständig bezahlt?"}
+  K["Rest bleibt offen<br/>paid_qty kleiner qty ist ein gültiger Zwischenstand"]
+  L["Tisch ohne offenen Betrag"]
+  M{"Direktverkauf und<br/>Abholschein-Modus nicht aus?"}
+  N["Abholschein-Jobs (pro_station oder einzelbon)<br/>an den POS-Kasse-Drucker"]
+  O["Abbruch vor dem Bezahlen:<br/>„Neuer Verkauf“ storniert die gebuchten Positionen<br/>schlägt das fehl, bleiben sie stehen und lassen sich erneut versuchen"]
+
+  A -- Tab --> B
+  A -- Sofort --> C
+  A -- Direktverkauf --> D
+  B --> E
+  C --> E
+  D --> E
+  E --> F
+  F -- nein --> G
+  F -- ja --> H --> I --> J
+  J -- nein --> K
+  J -- ja --> L
+  I --> M
+  M -- ja --> N
+  D -. "Gast bricht ab" .-> O
+```
+
 ### Anmerkungen: Gedächtnis und Geltungsbereich
 
 Zwei Feinheiten im Positionseditor (`LineEditor.svelte`), beide 2026-08-29 nachgeschärft:
