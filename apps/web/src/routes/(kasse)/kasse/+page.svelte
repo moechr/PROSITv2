@@ -783,10 +783,12 @@
 		gap: var(--space-2);
 	}
 
+	/* 2.75rem = 44px, Apples Mindestgröße für Trefferflächen (vorher 1.8rem
+	   = 29px, HIG-Abgleich 2026-11-17) -- gilt ebenso für `.step` unten. */
 	.line-actions .edit,
 	.line-actions .remove {
-		width: 1.8rem;
-		height: 1.8rem;
+		width: 2.75rem;
+		height: 2.75rem;
 		flex-shrink: 0;
 		display: inline-flex;
 		align-items: center;
@@ -807,8 +809,8 @@
 	}
 
 	.ticket-line .step {
-		width: 1.8rem;
-		height: 1.8rem;
+		width: 2.75rem;
+		height: 2.75rem;
 		border-radius: 999px;
 		border: 1px solid var(--color-border);
 		background: var(--color-bg);

@@ -102,8 +102,10 @@
 	}
 
 	.status-notch {
-		width: 0.7rem;
-		height: 0.7rem;
+		/* px statt rem (vorher 0.7rem): ein Statuspunkt wird mit größerer
+		   Schrift nicht besser lesbar, nur die Kopfzeile breiter (2026-11-17). */
+		width: 11px;
+		height: 11px;
 		border-radius: 999px;
 		background: var(--color-crit);
 		box-shadow: 0 0 0 2px var(--color-surface);

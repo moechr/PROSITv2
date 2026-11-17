@@ -1103,15 +1103,18 @@
 		   vereinheitlichten Knopfgröße (siehe `.back, .icon-toggle` unten)
 		   und den jetzt reinen Icon-Knöpfen (Status/Bezahlen, siehe dort)
 		   der letzte Baustein, um sechs Knöpfe wieder unterzubringen. */
-		gap: var(--space-1);
-		padding: var(--space-3);
+		/* In px statt --space-*: siehe den Kommentar an `.back, .icon-toggle`
+		   unten -- die Leiste ist bis auf den letzten Pixel verplant und darf
+		   mit der persönlichen Schriftgröße nicht mitwachsen. */
+		gap: 4px;
+		padding: 12px;
 		/* Menü-Icon sitzt hier drin (AppMenuButton) -- ohne den Zuschlag
 		   liefe es auf einem iPhone unter Kerbe/Dynamic Island (hands-on
 		   gemeldet, 2026-08-25, Fix betrifft den ganzen App-Rand, nicht nur
 		   unten). Wirkt hier dauerhaft: `.sticky-head` (siehe unten) hält
 		   diese Topbar bei `top: 0`, sie steht also nach jedem
 		   Zurückscrollen wieder exakt an der Bildschirmkante. */
-		padding-top: calc(var(--space-3) + var(--safe-top));
+		padding-top: calc(12px + var(--safe-top));
 	}
 
 	/* Raum als kleine Nebeninfo vor dem Tischnamen. Beide bekommen die volle
@@ -1172,14 +1175,22 @@
 	   Telefon-Bildschirm nebeneinander (siehe Kommentar am Zurück-Pfeil).
 	   Icons dafür bewusst dicker gezeichnet (stroke-width 2.5 statt 2), damit
 	   sie bei kleinerer Fläche nicht schwach wirken. */
+	/* Feste px statt rem (2026-11-17, HIG-Abgleich): Bei persönlicher
+	   Schriftgröße "sehr groß" (--font-scale 1.3) wuchsen die sechs Knöpfe
+	   mit auf 57px, und auf 375px Breite lag der Warenkorb-Knopf komplett
+	   außerhalb des Bildschirms (nachgemessen: Seite 417px breit). Die Knöpfe
+	   tragen nur Symbole, keinen Text -- größere Schrift macht sie nicht
+	   lesbarer, nur breiter. So hält es auch iOS selbst: Symbole in
+	   Navigations- und Werkzeugleisten wachsen nicht mit der dynamischen
+	   Schriftgröße. 44px ist Apples Mindestgröße für Trefferflächen. */
 	.back,
 	.icon-toggle {
-		min-height: 2.75rem;
-		min-width: 2.75rem;
+		min-height: 44px;
+		min-width: 44px;
 		border-radius: var(--radius);
 		border: 1px solid var(--color-border);
 		background: var(--color-surface);
-		font-size: 1.1rem;
+		font-size: 17.6px;
 		font-weight: 600;
 		cursor: pointer;
 	}
@@ -1202,7 +1213,7 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		padding: 0 var(--space-3);
+		padding: 0 12px;
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);
 		border-color: transparent;
@@ -1240,7 +1251,21 @@
 	   Leiste: das kostet einmal 8px statt fünfmal, und die Leiste ist auf
 	   schmalen Geräten bis auf den letzten Pixel verplant. */
 	.quick-pay {
-		margin-left: var(--space-2);
+		margin-left: 8px;
+	}
+
+	/* 320px-Geräte: Mit 44px-Menüknopf (vorher 41.6px) fehlten hier ein paar
+	   Pixel -- schmalere Ränder statt kleinerer Knöpfe (2026-11-17,
+	   nachgemessen: Leiste endet dann bei 312px, bei jeder Schriftgröße). */
+	@media (max-width: 340px) {
+		.topbar {
+			padding-left: 8px;
+			padding-right: 8px;
+		}
+
+		.quick-pay {
+			margin-left: 4px;
+		}
 	}
 
 	/* Tischübergreifender Warnpunkt am Status-Knopf (früher vier einzelne
@@ -1356,7 +1381,11 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		font-size: 0.62rem;
+		/* px wie die Knöpfe selbst: eine mitwachsende Blase würde bei großer
+		   Schrift breiter als ihr 44px-Knopf und wieder in den Nachbarn
+		   ragen (siehe oben). Der Betrag steht ohnehin noch einmal groß in
+		   der Tischzeile darunter. */
+		font-size: 10px;
 		font-weight: 700;
 		border: 2px solid var(--color-bg);
 	}

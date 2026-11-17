@@ -47,14 +47,29 @@
 		display: flex;
 		align-items: center;
 		flex-shrink: 0;
-		gap: var(--space-2);
+		/* px statt --space-2: Menü und Punkt stehen in Kopfzeilen, die bis auf
+		   den letzten Pixel verplant sind, und dürfen mit der persönlichen
+		   Schriftgröße nicht breiter werden (2026-11-17). */
+		gap: 8px;
+	}
+
+	/* Sehr schmale Geräte (iPhone SE 1. Generation, 320px): die sechs
+	   Knöpfe der Tisch-Kopfzeile passen nur mit etwas engeren Fugen
+	   (siehe auch `.topbar` in tables/[id]/+page.svelte). */
+	@media (max-width: 340px) {
+		.app-chrome {
+			gap: 4px;
+		}
 	}
 
 	.menu-btn {
 		position: relative;
 		flex-shrink: 0;
-		width: 2.6rem;
-		height: 2.6rem;
+		/* 44px fest statt 2.6rem: vorher knapp unter Apples Mindestgröße
+		   (41.6px), und bei großer persönlicher Schriftgröße wuchs der Knopf
+		   mit und drückte die Kopfzeile aus dem Bild (2026-11-17). */
+		width: 44px;
+		height: 44px;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;

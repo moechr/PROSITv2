@@ -742,8 +742,9 @@
 
 	.close-x {
 		flex-shrink: 0;
-		width: 2.4rem;
-		height: 2.4rem;
+		/* 44px Mindestgröße (HIG-Abgleich 2026-11-17, vorher 38px). */
+		width: 2.75rem;
+		height: 2.75rem;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;

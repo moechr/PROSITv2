@@ -278,9 +278,10 @@
 		flex-shrink: 0;
 	}
 
+	/* 44px Mindestgröße (HIG-Abgleich 2026-11-17, vorher 32px). */
 	.step {
-		width: 2rem;
-		height: 2rem;
+		width: 2.75rem;
+		height: 2.75rem;
 		border-radius: 999px;
 		border: 1px solid var(--color-border);
 		background: var(--color-surface);

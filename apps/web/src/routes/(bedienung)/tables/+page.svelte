@@ -395,6 +395,7 @@
 
 	.topbar {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		/* Rand wie in der Tisch-Ansicht (tables/[id]/+page.svelte, dort
 		   2026-09-06 aus Platznot verkleinert) -- vorher 16px hier und 12px
@@ -415,14 +416,17 @@
 		padding-top: calc(var(--space-3) + var(--safe-top));
 	}
 
+	/* Der Titel wird nie gekürzt (2026-11-17, HIG-Abgleich): Bei
+	   persönlicher Schriftgröße "sehr groß" stand hier nur noch "Ti…".
+	   Wird es zu eng, rutscht stattdessen "Meine Bestellungen" in eine
+	   eigene Zeile darunter (`flex-wrap` an `.topbar`, `margin-left: auto`
+	   am Knopf) -- bei normaler Schrift passt weiterhin alles in eine
+	   Zeile, auch auf 320px. */
 	h1 {
-		flex: 1;
-		min-width: 0;
+		flex: 1 0 auto;
 		margin: 0;
 		font-size: 1.4rem;
-		overflow: hidden;
 		white-space: nowrap;
-		text-overflow: ellipsis;
 	}
 
 	/* Zwei Zeilen übereinander statt Icon/Text/Marker nebeneinander
@@ -436,6 +440,7 @@
 	   beides passt in dieselbe Knopfhöhe (--tap-min), die er ohnehin hatte. */
 	.bestellungen-btn {
 		flex-shrink: 0;
+		margin-left: auto;
 		display: inline-flex;
 		flex-direction: column;
 		justify-content: center;

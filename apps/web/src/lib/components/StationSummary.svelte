@@ -1839,7 +1839,8 @@
 	}
 
 	.sort-switch button {
-		min-height: 2rem;
+		/* 44px Mindestgröße (HIG-Abgleich 2026-11-17, vorher 32px). */
+		min-height: 2.75rem;
 		padding: 0 var(--space-3);
 		border-radius: var(--radius-sm);
 		border: 1px solid var(--color-border);

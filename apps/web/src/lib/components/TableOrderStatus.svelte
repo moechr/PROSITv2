@@ -998,6 +998,18 @@
 		background: transparent;
 		color: var(--color-crit);
 		cursor: pointer;
+		position: relative;
+	}
+
+	/* Sichtbar bleibt der kleine 32px-Kreis (so gewünscht, siehe oben),
+	   antippbar ist aber eine 44px-Fläche -- Apples Mindestgröße für
+	   Trefferflächen (HIG-Abgleich 2026-11-17). Gerade beim Stornieren soll
+	   ein knapp danebengehender Finger nicht ins Leere tippen. */
+	.storno-icon-btn::after {
+		content: '';
+		position: absolute;
+		inset: -6px;
+		border-radius: 999px;
 	}
 
 	.storno-icon-btn:disabled {
