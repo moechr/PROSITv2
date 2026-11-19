@@ -2,6 +2,7 @@
 	import { betrag, t } from '$lib/i18n/index.svelte';
 	import { catalog, isLowStock, type Product } from '$lib/catalog.svelte';
 	import { scrollLock } from '$lib/scrollLock';
+	import { modal } from '$lib/modal';
 
 	/**
 	 * Ersatz für eine ausverkaufte Position wählen (hands-on gewünscht,
@@ -57,6 +58,7 @@
 	});
 </script>
 
+<div class="modal-root" use:modal={{ onClose: busy ? undefined : onClose }}>
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <section class="sheet" aria-label={t('ersatz.waehlen')}>
 	<header>
@@ -103,6 +105,7 @@
 
 	<button class="close" onclick={onClose} disabled={busy}>{t('allgemein.abbrechen')}</button>
 </section>
+</div>
 
 <style>
 	/* z-index 46/47 statt der bisherigen 40/41 -- sonst läge dieses Sheet bei

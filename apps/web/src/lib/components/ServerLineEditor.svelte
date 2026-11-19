@@ -4,6 +4,7 @@
 	import { noteMemory } from '$lib/noteMemory.svelte';
 	import type { ServerLine } from '$lib/orderstate/orderStatus';
 	import { scrollLock } from '$lib/scrollLock';
+	import { modal } from '$lib/modal';
 
 	/**
 	 * Bearbeitet eine bereits gesendete, noch nicht freigegebene Position
@@ -66,6 +67,7 @@
 	}
 </script>
 
+<div class="modal-root" use:modal={{ onClose: onClose }}>
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet scroll-shadows">
 	<h2>{line.name}</h2>
@@ -103,6 +105,7 @@
 		<button class="cancel" onclick={onClose}>{t('allgemein.abbrechen')}</button>
 		<button class="apply" onclick={apply}>{t('allgemein.uebernehmen')}</button>
 	</div>
+</div>
 </div>
 
 <style>

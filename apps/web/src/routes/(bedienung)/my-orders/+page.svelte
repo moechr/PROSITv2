@@ -14,9 +14,9 @@
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OutboxOrder, OutboxState } from '$lib/outbox/types';
 	import { cancelLine, editLine } from '$lib/orderstate/api';
+	import { formatWaitTime } from '$lib/orderstate/orderStatus';
 	import {
 		offeneRueckerstattungen,
-		offeneZubereitung,
 		unbezahlteZeilen,
 		waiterHistory
 	} from '$lib/waiterHistory.svelte';
@@ -58,6 +58,13 @@
 		return Math.round((Date.now() - order.createdAt) / 1000);
 	}
 
+	/** Unter einer Minute in Sekunden, darüber wie überall in Minuten/Stunden
+	 *  -- "~3869s" (real gesehen, 2026-11-19) liest im Zelt niemand ab. */
+	function wartezeit(order: OutboxOrder): string {
+		const sekunden = waitSeconds(order);
+		return sekunden < 60 ? `${sekunden}s` : formatWaitTime(Math.round(sekunden / 60));
+	}
+
 	// Server-gestützter Verlauf (Ebene 1, lange offener Punkt): übersteht
 	// Reload/Geräte-/App-Wechsel, anders als die rein lokale, transiente
 	// Outbox oben. Kommt jetzt aus dem geteilten `waiterHistory`-Modul
@@ -86,10 +93,6 @@
 	);
 	let rueckerstattungCount = $derived(
 		offeneRueckerstattungen(history, waiterHistory.erledigteRueckerstattungen)
-	);
-	let inArbeitCount = $derived(offeneZubereitung(history));
-	let legendeSichtbar = $derived(
-		needsAction.length > 0 || unbezahltCount > 0 || rueckerstattungCount > 0 || inArbeitCount > 0
 	);
 
 	// Ersetzt den früheren Status-Umschalter auf der Tischseite (Ebene 1):
@@ -273,6 +276,9 @@
 			ersatzFehler = friendlyError(err, t('tisch.stornierenFehler'));
 		}
 	}
+
+	/** Nichts zu tun: alles angekommen, nichts zurückzugeben, nichts offen. */
+	let nichtsZuTun = $derived(needsAction.length === 0 && offeneRueckgaben.length === 0 && tischeMitOffenemBetrag.length === 0);
 </script>
 
 <!-- Kopf und Inhalt getrennt, damit die Ansicht im Startbildschirm-Modus
@@ -310,52 +316,12 @@
      Ende wieder aufräumen lässt. -->
 <div class="scroll-region scroll-shadows" data-rundgang="meine-liste">
 
-<!-- Legende: dieselben Zeichen wie am Bottom-Nav-Knopf, hier mit Kurztext
-     und Anzahl -- siehe Begründung bei `legendeSichtbar` oben. Nur
-     gerendert, wenn wirklich etwas ansteht, aus demselben Grund wie am
-     Knopf selbst: keine leere Zeile aus reiner Vorsicht. -->
-{#if legendeSichtbar}
-	<ul class="legende">
-		{#if needsAction.length > 0}
-			<li>
-				<span class="badge">{needsAction.length}</span>
-				<span>{t('meine.unterwegs', { anzahl: needsAction.length })}</span>
-			</li>
-		{/if}
-		{#if unbezahltCount > 0}
-			<li>
-				<span class="icon icon-crit">€</span>
-				<span>{t('warnung.unbezahlt', { anzahl: unbezahltCount })}</span>
-			</li>
-		{/if}
-		{#if rueckerstattungCount > 0}
-			<li>
-				<!-- Dasselbe SVG wie am Bottom-Nav-Knopf statt des ↩-Zeichens
-				     (hands-on gemeldet, 2026-08-29: "der Storno pfeil icon ist am
-				     handy noch furchtbar hässlich") -- Unicode-Pfeile hängen vom
-				     Gerätefont ab. -->
-				<span class="icon icon-crit">
-					<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<path d="M9 15 3 9l6-6" />
-						<path d="M3 9h12a5 5 0 0 1 0 10h-4" />
-					</svg>
-				</span>
-				<span>{t('meine.rueckerstattung', { anzahl: rueckerstattungCount })}</span>
-			</li>
-		{/if}
-		{#if inArbeitCount > 0}
-			<li>
-				<span class="icon icon-muted">
-					<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<circle cx="12" cy="12" r="9" />
-						<path d="M12 7v5l3.5 3.5" />
-					</svg>
-				</span>
-				<span>{t('warnung.inZubereitung', { anzahl: inArbeitCount })}</span>
-			</li>
-		{/if}
-	</ul>
-{/if}
+<!-- Keine Zähler-Legende mehr oben (hands-on gemeldet, 2026-11-19: "die
+     'meine bestellungen' ansicht ist auch noch unübersichtlich. die bedienung
+     will einfach schnell wissen, was los ist"): Sie wiederholte nur, was die
+     Abschnitte darunter ohnehin zeigen, plus "in Zubereitung" -- eine
+     Information, für die niemand etwas tun muss. Oben steht jetzt nur, was zu
+     tun ist; alles Übrige steht im Verlauf. -->
 
 <!-- Ganz oben, noch vor den offenen Bestellungen: hier liegt fremdes Geld.
      Storniert wird oft Minuten später und an anderer Stelle als bezahlt --
@@ -387,6 +353,9 @@
 {#if tischeMitOffenemBetrag.length > 0}
 	<section class="offene-tische">
 		<h2>{t('meine.nochOffen')}</h2>
+		{#if unbezahltCount > 0}
+			<p class="unbezahlt-hinweis">{t('warnung.unbezahlt', { anzahl: unbezahltCount })}</p>
+		{/if}
 		<ul>
 			{#each tischeMitOffenemBetrag as tisch (tisch.tableId)}
 				<li>
@@ -402,20 +371,19 @@
 {/if}
 
 {#if needsAction.length === 0}
-	{#if connectionStatus.online}
-		<p class="empty ok">{t('meine.allesGesendet')}</p>
-	{:else}
+	{#if !connectionStatus.online}
 		<p class="empty offline">
 			{t('meine.offlineUnsicher')}
 		</p>
 	{/if}
 {:else}
+	<h2 class="abschnitt">{t('meine.unterwegs', { anzahl: needsAction.length })}</h2>
 	<div class="list">
 		{#each needsAction as order (order.id)}
 			<div class="row">
 				<div class="row-main">
 					<span class="table-label">{tischName(order.tableLabel)}</span>
-					<span class="wait">~{waitSeconds(order)}s</span>
+					<span class="wait">~{wartezeit(order)}</span>
 					<StatusChip variant={stateVariant[order.state]} label={t(stateLabel[order.state])} />
 				</div>
 
@@ -512,6 +480,10 @@
 	/>
 {/if}
 
+{#if nichtsZuTun && connectionStatus.online}
+	<p class="empty ok">{t('meine.allesGesendet')}</p>
+{/if}
+
 <section class="history">
 	<div class="history-head-row">
 		<h2 class="history-head">{t('meine.verlauf')}</h2>
@@ -581,56 +553,6 @@
 	   mit Trennzeichen: Auf einem schmalen Gerät bricht eine lange Zeile
 	   sonst mitten im Text um, eine Liste bricht sauber zwischen den
 	   Einträgen. */
-	.legende {
-		list-style: none;
-		margin: 0 0 var(--space-3);
-		padding: 0 var(--space-4);
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.legende li {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
-	}
-
-	.legende .badge,
-	.legende .icon {
-		flex-shrink: 0;
-		border-radius: 999px;
-		min-width: 1.5em;
-		height: 1.5em;
-		padding: 0 0.35em;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		font-size: 0.78rem;
-		font-weight: 700;
-		line-height: 1;
-	}
-
-	.legende .badge {
-		background: var(--color-warn);
-		color: white;
-	}
-
-	.legende .icon-crit {
-		background: var(--color-crit-bg);
-		color: var(--color-crit);
-		border: 1px solid var(--color-crit);
-	}
-
-	.legende .icon-muted {
-		background: var(--color-bg);
-		color: var(--color-text-muted);
-		border: 1px solid var(--color-border);
-		font-weight: 600;
-	}
-
 	.history {
 		padding: 0 var(--space-4) var(--space-4);
 	}
@@ -738,6 +660,18 @@
 	   ist eine Abkürzung, kein Alarm. */
 	.offene-tische {
 		margin: var(--space-3) var(--space-4) 0;
+	}
+
+	.unbezahlt-hinweis {
+		margin: 0 0 var(--space-2);
+		font-size: 0.9rem;
+		font-weight: 600;
+		color: var(--color-crit);
+	}
+
+	.abschnitt {
+		margin: 0 0 var(--space-2);
+		font-size: 1rem;
 	}
 
 	.offene-tische h2 {

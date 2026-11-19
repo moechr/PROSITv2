@@ -39,6 +39,7 @@
 	import { startPolling } from '$lib/poll';
 	import { subscribeToEvents } from '$lib/sse';
 	import { scrollLock } from '$lib/scrollLock';
+	import { modal } from '$lib/modal';
 	import { swipeTabs } from '$lib/swipeTabs';
 	import type { ServerOrder } from '$lib/orderstate/orderStatus';
 	import { session } from '$lib/session.svelte';
@@ -862,7 +863,7 @@
 				<!-- `data-rundgang`: Ziel des Rundgang-Schritts "Artikel aufnehmen"
 				     (Migration 0051) in diesem Modus -- im Kachel-Modus trägt es
 				     die erste Kachel, siehe unten. -->
-				<div data-rundgang="produktliste">
+				<div class="suche-rahmen" data-rundgang="produktliste">
 					<ProduktSchnellsuche products={catalog.products} onSelect={addToCart} {cartQuantities} />
 				</div>
 			{:else}
@@ -972,6 +973,12 @@
 		     komplett, jedes andere Sheet (LineEditor/PaymentDialog/MixSheet/...)
 		     sperrt über seine eigene backdrop-Direktive. Genau deshalb fiel der
 		     Warenkorb zuerst auf. -->
+		<!-- Seit 2026-11-19 wie jedes andere Fenster über `use:modal` (siehe
+		     lib/modal.ts): die Kopfzeile liegt zwar weiter sichtbar über dem
+		     Backdrop, ist aber gesperrt -- ein Tipp darauf, auch auf das ×
+		     des Warenkorb-Knopfs, fällt auf den Backdrop durch und schließt
+		     den Warenkorb, statt im Hintergrund etwas auszulösen. -->
+		<div class="modal-root" use:modal={{ onClose: () => (cartOpen = false) }}>
 		<div class="cart-backdrop" use:scrollLock onclick={() => (cartOpen = false)} role="presentation"></div>
 		<div class="cart-drawer scroll-shadows" data-rundgang="warenkorb-liste">
 			<h2>{t('tisch.warenkorb')}</h2>
@@ -1055,6 +1062,7 @@
 					{sending ? t('tisch.wirdGesendet') : t('tisch.bestellungSenden')}
 				</Button>
 			</div>
+		</div>
 		</div>
 	{/if}
 {/if}
@@ -1470,6 +1478,18 @@
 	:global(html[data-standalone]) .list.suche-modus {
 		height: 100%;
 		min-height: 0;
+	}
+
+	/* Der Rahmen um die Schnellsuche (seit dem Rundgang, 3a67bbd, nur da,
+	   um `data-rundgang` zu tragen) unterbrach die Höhenkette: `.wrap` in
+	   ProduktSchnellsuche.svelte rechnet `height:100%` von hier aus, und ein
+	   Block ohne eigene Höhe ergibt `auto`. Folge im Startbildschirm-Modus:
+	   die Trefferliste wuchs frei auf ~7000px, und die Tastatur stand erst
+	   ganz unten (hands-on gemeldet, 2026-11-19: "die tastatur kommt erst
+	   wenn ich nach unten scrolle"). Kein `display: contents`, weil der
+	   Rundgang die Box des Rahmens ausmisst. */
+	:global(html[data-standalone]) .suche-rahmen {
+		height: 100%;
 	}
 
 	.product-row {

@@ -316,3 +316,17 @@ button {
 		animation: none !important;
 	}
 }
+
+/* Wurzel jedes überlagerten Fensters (siehe lib/modal.ts): umschließt
+   Backdrop + Fenster nur logisch, damit `use:modal` den Rest der Seite
+   sperren kann -- als eigene Box würde es das Layout der festen
+   (`position: fixed`) Kinder nicht stören, aber `contents` hält es ganz
+   heraus. Der Fokus landet beim Öffnen auf dem Fenster selbst; ein Rahmen
+   darum wäre dort nur Rauschen. */
+.modal-root {
+	display: contents;
+}
+
+.modal-root [tabindex='-1']:focus {
+	outline: none;
+}

@@ -10,6 +10,7 @@
 	import { fetchTableBill, payTable, type TableBill } from '$lib/orderstate/api';
 	import { createSlowFlag } from '$lib/pendingActions.svelte';
 	import { scrollLock } from '$lib/scrollLock';
+	import { modal } from '$lib/modal';
 	import { session } from '$lib/session.svelte';
 	import { subscribeToEvents } from '$lib/sse';
 
@@ -405,6 +406,7 @@
 	}
 </script>
 
+<div class="modal-root" use:modal={{ onClose }}>
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet">
 	<!-- Eigene, feste Kopfzeile statt eines mit hochscrollenden <h2> (hands-on
@@ -625,12 +627,14 @@
 		</div>
 	{/if}
 </div>
+</div>
 
 {#if keypadOpen}
 	<!-- Eigener Zifferblock statt Systemtastatur (siehe Script-Kommentar bei
 	     `keypadOpen`) -- eigene, höhere Ebene über dem Zahldialog-Sheet
 	     selbst, sonst würde der Dialog beim Tippen mit hinter der System-
 	     tastatur wegrutschen. -->
+	<div class="modal-root" use:modal={{ onClose: () => (keypadOpen = false) }}>
 	<div class="backdrop keypad-backdrop" use:scrollLock onclick={() => (keypadOpen = false)} role="presentation"></div>
 	<div class="keypad-sheet">
 		<!-- Zu zahlender Betrag bleibt beim Eintippen sichtbar (hands-on
@@ -647,11 +651,13 @@
 		/>
 		<button class="keypad-close" onclick={() => (keypadOpen = false)}>{t('allgemein.schliessen')}</button>
 	</div>
+	</div>
 {/if}
 
 {#if confirmingPayment}
 	<!-- Eigene, höchste Ebene (siehe Script-Kommentar bei `confirmingPayment`)
 	     -- über dem Zifferblock, falls der ausnahmsweise doch noch offen war. -->
+	<div class="modal-root" use:modal={{ onClose: dismissConfirm }}>
 	<div class="backdrop confirm-backdrop" use:scrollLock onclick={dismissConfirm} role="presentation"></div>
 	<div class="confirm-popup" role="alertdialog" aria-modal="true" aria-labelledby="confirm-payment-text">
 		<p id="confirm-payment-text">
@@ -668,6 +674,7 @@
 			<button class="confirm-popup-cancel" onclick={dismissConfirm}>{t('allgemein.abbrechen')}</button>
 			<button class="confirm-popup-accept" onclick={payAfterConfirm}>{t('bezahlen.bezahltMarkieren')}</button>
 		</div>
+	</div>
 	</div>
 {/if}
 

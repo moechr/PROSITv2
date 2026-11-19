@@ -20,6 +20,7 @@
 	import { catalog, LOW_STOCK_THRESHOLD, type Category } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import { scrollLock } from '$lib/scrollLock';
+	import { modal } from '$lib/modal';
 
 	/**
 	 * Speisekarten-Verwaltung (Ebene 11, aus dem OrderSprinter-Abgleich,
@@ -534,6 +535,7 @@
 {/if}
 
 {#if stockEditTarget}
+	<div class="modal-root" use:modal={{ onClose: stockSaving ? undefined : () => (stockEditTarget = null) }}>
 	<div class="backdrop" use:scrollLock onclick={() => (stockEditTarget = null)} role="presentation"></div>
 	<div class="keypad-sheet">
 		<p class="keypad-title">{t('speisekarte.bestandVon', { name: stockEditTarget.name })}</p>
@@ -542,6 +544,7 @@
 		{/if}
 		<NumericKeypad label={t('speisekarte.bestand')} maxLength={4} onConfirm={confirmStock} />
 		<button class="keypad-close" disabled={stockSaving} onclick={() => (stockEditTarget = null)}>{t('allgemein.schliessen')}</button>
+	</div>
 	</div>
 {/if}
 

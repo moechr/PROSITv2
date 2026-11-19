@@ -179,9 +179,14 @@ test('Startbildschirm: ein offenes Sheet sperrt die Liste dahinter und gibt sie 
 	await page.waitForTimeout(200);
 	expect(await region.evaluate((el) => el.scrollTop), 'Liste scrollt hinter dem Warenkorb mit').toBe(0);
 
-	// Der Warenkorb-Knopf im Kopf muss trotz Backdrop klickbar bleiben
+	// Der Warenkorb-Knopf im Kopf muss trotz Backdrop den Warenkorb schließen
 	// (2026-08-29 genau hier gebrochen: Kopf ohne eigenen Stapelkontext).
-	await page.getByRole('button', { name: 'Warenkorb' }).click();
+	// Seit 2026-11-19 ist die Kopfzeile bei offenem Warenkorb gesperrt
+	// (lib/modal.ts). Ein echter Tipp auf das × des Warenkorb-Knopfs fällt auf
+	// den Backdrop durch und schließt den Warenkorb trotzdem -- genau das
+	// prüft der Klick auf die Bildschirmposition statt auf den Knopf.
+	const knopf = (await page.locator('[data-rundgang="warenkorb-knopf"]').boundingBox())!;
+	await page.mouse.click(knopf.x + knopf.width / 2, knopf.y + knopf.height / 2);
 	await expect(page.locator('.cart-drawer')).toHaveCount(0);
 
 	await region.hover();
@@ -236,4 +241,31 @@ test('Startbildschirm: die Verbindungs-Warnung schiebt den Inhalt nicht aus dem 
 	const shell = (await page.locator('.shell').boundingBox())!;
 	expect(Math.round(shell.y + shell.height), 'Inhalt ragt trotz Warnung unten heraus').toBeLessThanOrEqual(700);
 	await expect(page.getByRole('button', { name: 'Menü' })).toBeVisible();
+});
+
+/**
+ * Regression 2026-11-19 (hands-on gemeldet: "die schnellsuche ist wohl
+ * defekt, die tastatur kommt erst wenn ich nach unten scrolle"): Der
+ * Rundgang-Rahmen um ProduktSchnellsuche hatte die Höhenkette unterbrochen,
+ * im Startbildschirm-Modus stand die Bildschirmtastatur dadurch hinter der
+ * kompletten Artikelliste (~7000px tiefer). Im Browser-Tab trat es nicht auf.
+ */
+test('Startbildschirm: die Tastatur der Schnellsuche steht sofort unten im Bild', async ({ page }) => {
+	await anmelden(page, true);
+	await page.getByRole('button', { name: /Stammtisch(?!\d)/ }).click();
+	await page.waitForURL(/\/tables\/.+/);
+	const umschalter = page.getByRole('button', { name: 'Buchstaben-Suche anzeigen' });
+	if (await umschalter.isVisible()) await umschalter.click();
+
+	const dock = page.locator('.dock');
+	await expect(dock).toBeVisible();
+	const box = (await dock.boundingBox())!;
+	expect(Math.round(box.y + box.height), 'Tastatur ragt unten heraus').toBeLessThanOrEqual(700);
+	expect(Math.round(box.y), 'Tastatur steht unterhalb des Bildschirms').toBeLessThan(700 - 100);
+
+	const ergebnisse = page.locator('.results');
+	expect(
+		await ergebnisse.evaluate((el) => el.scrollHeight > el.clientHeight),
+		'Die Trefferliste scrollt nicht selbst'
+	).toBe(true);
 });

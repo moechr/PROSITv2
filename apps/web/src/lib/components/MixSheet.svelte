@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { betrag, t } from '$lib/i18n/index.svelte';
 	import { scrollLock } from '$lib/scrollLock';
+	import { modal } from '$lib/modal';
 	import { noteMemory } from '$lib/noteMemory.svelte';
 	import type { MixChoice, Product } from '$lib/catalog.svelte';
 
@@ -63,6 +64,7 @@
 	}
 </script>
 
+<div class="modal-root" use:modal={{ onClose: onClose }}>
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <!-- Nur die Zutatenliste scrollt, Titel oben und Zusatz/Bestätigen unten
      docken fest an (hands-on gewünscht, 2026-09-03: "zB beim alkoholfreien
@@ -140,6 +142,7 @@
 		</button>
 		<button class="close" onclick={onClose}>{t('allgemein.abbrechen')}</button>
 	</div>
+</div>
 </div>
 
 <style>

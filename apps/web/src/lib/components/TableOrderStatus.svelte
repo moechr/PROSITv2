@@ -12,7 +12,6 @@
 		compareByUrgency,
 		compareOrdersByNewest,
 		isBeforeRelease,
-		overallStatus,
 		shortLineId,
 		statusLabel,
 		statusVariant,
@@ -25,6 +24,7 @@
 	} from '$lib/orderstate/orderStatus';
 	import GroupCancelSheet from '$lib/components/GroupCancelSheet.svelte';
 	import { scrollLock } from '$lib/scrollLock';
+	import { modal } from '$lib/modal';
 	import { session } from '$lib/session.svelte';
 	import { waiterHistory } from '$lib/waiterHistory.svelte';
 
@@ -92,69 +92,97 @@
 		)
 	);
 
-	/**
-	 * Status-Filter vereinfacht (hands-on gemeldet, 2026-08-07: "beim Status
-	 * soll die Filterung vereinfacht werden. Es sollen die fertigen Orders
-	 * einfach ausgeblendet werden können, dann wird einfach der Rest
-	 * angezeigt") -- aus der vorherigen Dreiteilung (Jeder Status/In
-	 * Arbeit/Fertig) wurde ein einzelner Ein/Aus-Schalter. "Fertig" bündelt
-	 * fertig+serviert+storniert (nicht mehr aktiv zu bearbeiten) -- dieselbe
-	 * Zweiteilung, die `editHint()`/`.line.done` unten schon für "bearbeitbar
-	 * vs. abgeschlossen" verwenden. Filtert Zeilen aus, keine ganzen
-	 * Bestellungen -- eine Bestellung mit gemischtem Status bleibt mit ihren
-	 * passenden Zeilen sichtbar.
-	 *
-	 * Standardmäßig AN (hands-on entschieden, 2026-08-17, anstelle des
-	 * vorherigen "Zuletzt bezahlt"-Banners samt Rückgängig-Knopf: "es würde
-	 * mir auch reichen, wenn ... bei den einzelnen artikeln ... die checkbox
-	 * zu sehen [ist], wenn bezahlt ist ... default soll die bedienung 'noch
-	 * in bearbeitung' und 'nicht bezahlt' ... gefiltert haben"). Zusammen mit
-	 * `hidePaid` unten die zwei Filter, die von Anfang an nur die für die
-	 * Bedienung gerade relevanten Fälle zeigen -- fertige/bezahlte Positionen
-	 * bleiben ein Tap entfernt, statt dauerhaft mitzulaufen.
-	 */
-	let hideFinished = $state(true);
 	function isFinishedLine(line: ServerLine): boolean {
 		return line.status === 'fertig' || line.status === 'serviert' || line.status === 'storniert';
 	}
 
-	/**
-	 * Zweiter Filter, analog zu `hideFinished` (hands-on entschieden,
-	 * 2026-08-17, siehe dortige Begründung): blendet vollständig bezahlte
-	 * Positionen aus. "Vollständig" statt "irgendetwas bezahlt" -- eine
-	 * Teilzahlung (mehrere Gäste am selben Tisch) ist weiterhin eine offene
-	 * Aufgabe, keine erledigte.
-	 */
-	let hidePaid = $state(true);
+	/** Vollständig bezahlt -- eine Teilzahlung ist weiterhin eine offene Aufgabe. */
 	function isFullyPaidLine(line: ServerLine): boolean {
 		return (line.paidQty ?? 0) >= line.qty;
 	}
 
 	/**
-	 * Kombination beider Filter als UND, nicht ODER (hands-on korrigiert,
-	 * 2026-08-18: "die Filter 'Fertige' und 'bezahlte' ... sollten wie ein
-	 * UND wirken und nicht wie ein ODER"). Vorher verschwand eine Position
-	 * schon, wenn IRGENDEIN aktiver Filter zutraf -- eine per
-	 * Sofortabrechnung sofort bezahlte, aber noch gar nicht zubereitete
-	 * Position verschwand dadurch allein wegen `hidePaid`, obwohl sie noch
-	 * zubereitet und gebracht werden muss. Umgekehrt verschwand eine fertige,
-	 * aber noch nicht kassierte Position allein wegen `hideFinished`, obwohl
-	 * das Kassieren noch aussteht. Jetzt verschwindet eine Position erst,
-	 * wenn ALLE gerade aktiven Filter gleichzeitig zutreffen -- erst dann ist
-	 * wirklich nichts mehr zu tun. Ist nur einer der beiden Schalter aktiv,
-	 * ändert sich nichts: der wirkt weiterhin für sich allein, der
-	 * Unterschied entsteht ausschließlich im (Standard-)Fall, dass beide an
-	 * sind.
+	 * Gruppieren statt filtern (hands-on entschieden, 2026-11-19, ersetzt die
+	 * beiden Schalter "Fertige/Bezahlte ausgeblendet" von 2026-08-17/18): Die
+	 * Schalter verwirrten, weil trotz "Fertige ausgeblendet" fertige Positionen
+	 * sichtbar blieben, solange sie unbezahlt waren (die UND-Regel von
+	 * 2026-08-18). Die Regel selbst bleibt -- erledigt ist eine Bestellung erst,
+	 * wenn alles fertig UND bezahlt (oder storniert) ist --, sie entscheidet
+	 * jetzt aber über ganze Bestellungen: oben was läuft, darunter eingeklappt
+	 * "N erledigt anzeigen".
 	 */
-	function matchesFilters(line: ServerLine): boolean {
-		const activeReasons: boolean[] = [];
-		if (hideFinished) activeReasons.push(isFinishedLine(line));
-		if (hidePaid) activeReasons.push(isFullyPaidLine(line));
-		return activeReasons.length === 0 || !activeReasons.every(Boolean);
+	function isDoneOrder(order: ServerOrder): boolean {
+		return order.lines.every((l) => isFinishedLine(l) && (l.status === 'storniert' || isFullyPaidLine(l)));
+	}
+	let showDone = $state(false);
+
+	/**
+	 * Bon suchen (hands-on gewünscht, 2026-11-19: "kann eine bedienung dann die
+	 * bon uuid noch irgendwie zuordnen, wenn man zb einen bon nachforschen
+	 * muss?"). Auf dem Bon steht je nach Bon-Art die Kurzkennung der
+	 * Bestellung ODER der Position (beides die letzten vier Zeichen der ID,
+	 * siehe shortLineId) -- die Suche findet beide, man muss also nicht wissen,
+	 * welche gedruckt war. Treffer werden aufgeklappt, auch erledigte.
+	 */
+	let suche = $state('');
+	let sucheNorm = $derived(suche.replace(/[#\s]/g, '').toUpperCase());
+	function passtZurSuche(order: ServerOrder): boolean {
+		if (!sucheNorm) return true;
+		return (
+			shortLineId(order.id).startsWith(sucheNorm) || order.lines.some((l) => shortLineId(l.lineId).startsWith(sucheNorm))
+		);
+	}
+
+	/** Eine Zeile pro Bestellung; die Einzelheiten erst auf Antippen. */
+	let expandedOrders = $state(new Set<string>());
+	function toggleOrder(id: string) {
+		const next = new Set(expandedOrders);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		expandedOrders = next;
+	}
+	function isOrderExpanded(id: string): boolean {
+		return expandedOrders.has(id) || sucheNorm.length > 0;
+	}
+
+	/** Kurzinhalt für die eingeklappte Zeile: "2× Radler 0,5l, 1× Wasser". */
+	function inhaltKurz(order: ServerOrder): string {
+		const aktiv = order.lines.filter((l) => l.status !== 'storniert');
+		const basis = aktiv.length > 0 ? aktiv : order.lines;
+		const mengen = new Map<string, number>();
+		for (const l of basis) mengen.set(l.name, (mengen.get(l.name) ?? 0) + l.qty);
+		return [...mengen].map(([name, qty]) => `${qty}× ${name}`).join(', ');
+	}
+
+	/**
+	 * Wo die Bestellung gerade ist, je Ausgabestelle (hands-on entschieden,
+	 * 2026-11-19): "Theke · fertig", "Küche · in Arbeit". Der Name kommt aus
+	 * der Verwaltung, deshalb kein "bei der …" davor -- das Format passt zu
+	 * jedem Namen. Ganz storniert: ein einziges "storniert".
+	 */
+	function stationsStand(order: ServerOrder): { label: string; variant: 'ok' | 'warn' | 'crit' }[] {
+		const aktiv = order.lines.filter((l) => l.status !== 'storniert');
+		if (aktiv.length === 0) return [{ label: t('status.storniert'), variant: 'crit' }];
+		const jeStation = new Map<string, boolean>();
+		for (const l of aktiv) {
+			const fertig = l.status === 'fertig' || l.status === 'serviert';
+			jeStation.set(l.stationId, (jeStation.get(l.stationId) ?? true) && fertig);
+		}
+		return [...jeStation].map(([stationId, fertig]) => ({
+			label: `${catalog.stationLabel(stationId)} · ${fertig ? t('status.fertig') : t('status.inArbeit')}`,
+			variant: fertig ? 'ok' : 'warn'
+		}));
+	}
+
+	/** Noch offener Betrag der Bestellung (stornierte Positionen zählen nicht). */
+	function offenerBetrag(order: ServerOrder): number {
+		return order.lines
+			.filter((l) => l.status !== 'storniert')
+			.reduce((summe, l) => summe + Math.max(0, l.price * l.qty - (l.paidAmount ?? 0)), 0);
 	}
 
 	function sortedLines(order: ServerOrder) {
-		return [...order.lines].filter(matchesFilters).sort(compareByUrgency);
+		return [...order.lines].sort(compareByUrgency);
 	}
 
 	/**
@@ -266,8 +294,9 @@
 		return expandedGroups.has(key);
 	}
 
-	/** Bestellungen, die nach den Filtern keine einzige passende Zeile mehr haben, verschwinden ganz -- kein leerer Kartenrahmen ohne Inhalt. */
-	let filteredOrders = $derived(visibleOrders.filter((order) => order.lines.some(matchesFilters)));
+	let gesuchteOrders = $derived(visibleOrders.filter(passtZurSuche));
+	let laufendeOrders = $derived(gesuchteOrders.filter((o) => sucheNorm.length > 0 || !isDoneOrder(o)));
+	let erledigteOrders = $derived(sucheNorm.length > 0 ? [] : gesuchteOrders.filter(isDoneOrder));
 
 	// "Leer" und "gerade nicht ladbar" sehen für die Bedienung sonst gleich
 	// aus (Backlog: Gast fragt nach Bestellstatus, Antwort könnte auf
@@ -291,7 +320,12 @@
 	function estimatedPrepText(line: ServerLine): string | null {
 		if (line.status === 'fertig' || line.status === 'serviert' || line.status === 'storniert') return null;
 		const avgPrepSeconds = catalog.productById(line.productId)?.avgPrepSeconds ?? null;
-		return formatPrepMinutes(preferredWaitSeconds(line.estimatedWaitSeconds, avgPrepSeconds));
+		const sekunden = preferredWaitSeconds(line.estimatedWaitSeconds, avgPrepSeconds);
+		// Eine "übliche Dauer" über zwei Stunden ist keine Schätzung mehr, sondern
+		// ein Ausreißer (liegengebliebene Positionen ziehen den Mittelwert hoch) --
+		// real gesehen: "dauert normalerweise ~13796734 Min" (2026-11-19).
+		if (sekunden != null && sekunden > 2 * 3600) return null;
+		return formatPrepMinutes(sekunden);
 	}
 
 	/**
@@ -431,43 +465,18 @@
 	</div>
 {/if}
 
-<div class="status-filter">
-	<!-- Beschriftung nennt den AKTUELLEN ZUSTAND, nicht die Wirkung des
-	     nächsten Taps (hands-on gemeldet, 2026-08-17, präzisiert nach
-	     Rückfrage: "ich meinte eingeblendet und ausgeblendet - der aktuelle
-	     zustand soll beschrieben sein"). "Fertige ausgeblendet" heißt: sie
-	     sind gerade nicht zu sehen. Die bisherige feste Beschriftung + nur
-	     ein Farbwechsel machte das nicht klar genug. -->
-	<button class="hide-finished" class:active={hideFinished} onclick={() => (hideFinished = !hideFinished)}>
-		<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-			{#if hideFinished}
-				<path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-10-8-10-8a18.6 18.6 0 0 1 4.22-5.66M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-				<path d="M1 1l22 22" />
-			{:else}
-				<path d="M2 12s3-8 10-8 10 8 10 8-3 8-10 8-10-8-10-8Z" />
-				<circle cx="12" cy="12" r="3" />
-			{/if}
-		</svg>
-		{hideFinished ? t('tischstatus.fertigeAusgeblendet') : t('tischstatus.fertigeEingeblendet')}
-	</button>
-	<!-- Analog zu "Fertige ausgeblendet" (hands-on entschieden, 2026-08-17,
-	     anstelle des vorherigen "Zuletzt bezahlt"-Banners): beide Filter
-	     stehen standardmäßig an, siehe hidePaid oben für die Begründung. -->
-	<button class="hide-finished" class:active={hidePaid} onclick={() => (hidePaid = !hidePaid)}>
-		<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-			{#if hidePaid}
-				<path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-10-8-10-8a18.6 18.6 0 0 1 4.22-5.66M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-				<path d="M1 1l22 22" />
-			{:else}
-				<path d="M2 12s3-8 10-8 10 8 10 8-3 8-10 8-10-8-10-8Z" />
-				<circle cx="12" cy="12" r="3" />
-			{/if}
-		</svg>
-		{hidePaid ? t('tischstatus.bezahlteAusgeblendet') : t('tischstatus.bezahlteEingeblendet')}
-	</button>
-</div>
+<!-- Bon suchen (2026-11-19): ersetzt die beiden Ein/Aus-Schalter
+     "Fertige/Bezahlte ausgeblendet", siehe isDoneOrder/suche im Script. -->
+<label class="bon-suche">
+	<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+		<circle cx="11" cy="11" r="7" />
+		<path d="M20 20l-4-4" />
+	</svg>
+	<span class="visually-hidden">{t('tischstatus.sucheLabel')}</span>
+	<input type="search" bind:value={suche} placeholder={t('tischstatus.suchePlatzhalter')} autocomplete="off" autocapitalize="characters" spellcheck="false" />
+</label>
 
-{#if filteredOrders.length === 0}
+{#if orders.length === 0 || visibleOrders.length === 0 || gesuchteOrders.length === 0}
 	<p class="empty">
 		{#if orders.length === 0}
 			{emptyMessage ?? t('tischstatus.nichtsBestellt')}
@@ -478,17 +487,8 @@
 			{/if}
 		{:else if visibleOrders.length === 0}
 			{t('tischstatus.keineEigenen')}
-		{:else if hideFinished && hidePaid}
-			<!-- "und" ist jetzt korrekt (siehe matchesFilters oben, 2026-08-18 auf
-			     UND-Semantik umgestellt): eine Position verschwindet nur noch,
-			     wenn BEIDE Filter gleichzeitig zutreffen -- ist hier nichts mehr
-			     zu sehen, war jede verbliebene Position also sowohl fertig als
-			     auch bezahlt. -->
-			{t('tischstatus.allesFertigBezahlt')}
-		{:else if hidePaid}
-			{t('tischstatus.allesBezahlt')}
 		{:else}
-			{t('tischstatus.allesFertig')}
+			{t('tischstatus.keinTreffer', { kennung: sucheNorm })}
 		{/if}
 	</p>
 {:else}
@@ -654,12 +654,19 @@
 		</div>
 	{/snippet}
 
-	<div class="orders">
-		{#each filteredOrders as order (order.id)}
-			{@const overall = overallStatus(order.lines)}
-			{@const groups = groupLines(sortedLines(order))}
-			<section class="order">
-				<header class="order-head">
+	<!-- Eine Zeile pro Bestellung (hands-on entschieden, 2026-11-19: "die
+	     bedienung will einfach schnell wissen, was los ist. details sollen
+	     aber dennoch immer abgerufen werden können"): Uhrzeit, Tisch, Inhalt
+	     kurz, Stand je Ausgabestelle, Geld. Alles Weitere -- Kennungen,
+	     Wartezeit, Bearbeiten, Stornieren -- erst nach dem Aufklappen. -->
+	{#snippet orderCard(order: ServerOrder)}
+		{@const groups = groupLines(sortedLines(order))}
+		{@const offen = offenerBetrag(order)}
+		{@const hatAktive = order.lines.some((l) => l.status !== 'storniert')}
+		{@const auf = isOrderExpanded(order.id)}
+		<section class="order" class:auf>
+			<button class="order-summary" onclick={() => toggleOrder(order.id)} aria-expanded={auf}>
+				<span class="summary-top">
 					<span class="time">
 						{orderTime(order)}
 						{#if showTable}
@@ -668,69 +675,29 @@
 							· {order.waiterName}
 						{/if}
 					</span>
-					<!-- Bei mehreren Gruppen bleibt ein reiner Zusammenfassungs-Chip
-					     sinnvoll (kein einzelnes Stornieren möglich, zu viele
-					     verschiedene Positionen). Bei GENAU einer Gruppe/Position
-					     wandern Status UND Stornieren stattdessen ganz hoch in diese
-					     Kopfzeile (hands-on gewünscht, 2026-09-03: "Den Status ggfs.
-					     in die Leiste vom Besteller rein? Storno auch mit einem
-					     kleinen Tonnen Button, rot eingerahmt daneben auch in die
-					     Leiste?") -- darunter dann nicht noch einmal wiederholt
-					     (`hoisted`-Parameter an lineRow/group-row, siehe dort). -->
-					{#if groups.length > 1}
-						<StatusChip variant={statusVariant[overall]} label={statusLabel[overall]} />
-					{:else if groups.length === 1}
-						{@const solo = groups[0]}
-						{@const soloStatus = solo.lines[0].status}
-						<span class="order-head-actions">
-							<StatusChip variant={statusVariant[soloStatus]} label={statusLabel[soloStatus]} />
-							{#if solo.lines.length === 1}
-								{@const soloLine = solo.lines[0]}
-								{#if soloLine.status !== 'serviert' && soloLine.status !== 'storniert'}
-									<button
-										class="storno-icon-btn"
-										class:is-slow={pending.isSlow(soloLine.lineId)}
-										onclick={() => confirmCancel(soloLine)}
-										disabled={pending.has(soloLine.lineId)}
-										aria-label={t('tischstatus.stornieren')}
-										title={pending.isSlow(soloLine.lineId) ? t('tischstatus.langsam') : t('tischstatus.stornieren')}
-									>
-										{#if pending.has(soloLine.lineId)}
-											<Spinner size={13} />
-										{:else}
-											<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-												<path d="M3 6h18" />
-												<path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-												<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-												<line x1="10" y1="11" x2="10" y2="17" />
-												<line x1="14" y1="11" x2="14" y2="17" />
-											</svg>
-										{/if}
-									</button>
-								{/if}
-							{:else if stornierbare(solo.lines).length > 0}
-								<button
-									class="storno-icon-btn"
-									onclick={() => (cancelGroup = { name: solo.lines[0].name, lines: stornierbare(solo.lines) })}
-									aria-label={t('tischstatus.stornieren')}
-									title={t('tischstatus.stornieren')}
-								>
-									<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										<path d="M3 6h18" />
-										<path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-										<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-										<line x1="10" y1="11" x2="10" y2="17" />
-										<line x1="14" y1="11" x2="14" y2="17" />
-									</svg>
-								</button>
-							{/if}
+					{#if hatAktive}
+						<span class="summary-money" class:open={offen > 0}>
+							{offen > 0 ? t('tischstatus.offenBetrag', { betrag: betrag(offen) }) : t('tischstatus.bezahltKurz')}
 						</span>
 					{/if}
-				</header>
+				</span>
+				<span class="summary-items" class:storniert={!hatAktive}>{inhaltKurz(order)}</span>
+				<span class="summary-stations">
+					{#each stationsStand(order) as stand (stand.label)}
+						<StatusChip variant={stand.variant} label={stand.label} />
+					{/each}
+					<svg class="chevron" class:auf viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M6 9l6 6 6-6" />
+					</svg>
+				</span>
+			</button>
+			{#if auf}
+				<div class="order-details">
+					<p class="order-kennung">{t('tischstatus.bestellungKennung', { kennung: shortLineId(order.id) })}</p>
 
 				{#each groups as group (group.key)}
 					{#if group.lines.length === 1}
-						{@render lineRow(group.lines[0], groups.length === 1)}
+						{@render lineRow(group.lines[0], false)}
 					{:else}
 						{@const first = group.lines[0]}
 						{@const expanded = isGroupExpanded(group.key)}
@@ -753,7 +720,7 @@
 						     statt verschachtelter Buttons -- ungültiges HTML, auf dem
 						     Handy nicht sauber treffbar), nur jetzt untereinander statt
 						     nebeneinander. -->
-						{@const hoisted = groups.length === 1}
+						{@const hoisted = false}
 						<div class="group-wrap">
 							<button
 								class="line group-row"
@@ -820,9 +787,33 @@
 						{/if}
 					{/if}
 				{/each}
-			</section>
+				</div>
+			{/if}
+		</section>
+	{/snippet}
+
+	<div class="orders">
+		{#each laufendeOrders as order (order.id)}
+			{@render orderCard(order)}
 		{/each}
 	</div>
+	{#if laufendeOrders.length === 0}
+		<p class="empty">{t('tischstatus.allesFertigBezahlt')}</p>
+	{/if}
+	{#if erledigteOrders.length > 0}
+		<button class="done-toggle" onclick={() => (showDone = !showDone)} aria-expanded={showDone}>
+			{showDone
+				? t('tischstatus.erledigteVerbergen', { anzahl: erledigteOrders.length })
+				: t('tischstatus.erledigteAnzeigen', { anzahl: erledigteOrders.length })}
+		</button>
+		{#if showDone}
+			<div class="orders erledigt">
+				{#each erledigteOrders as order (order.id)}
+					{@render orderCard(order)}
+				{/each}
+			</div>
+		{/if}
+	{/if}
 {/if}
 
 {#if cancelGroup}
@@ -852,6 +843,7 @@
 	     ServerLineEditor (46/47) direkt darüber, falls doch mal beide
 	     offen wären. -->
 	{@const prompt = refundPrompt}
+	<div class="modal-root" use:modal={{ onClose: () => (refundPrompt = null) }}>
 	<div class="refund-backdrop" use:scrollLock onclick={() => (refundPrompt = null)} role="presentation"></div>
 	<div class="refund-popup" role="alertdialog" aria-modal="true" aria-labelledby="refund-prompt-text">
 		<p id="refund-prompt-text">{t('tischstatus.wirklichStornieren', { anzahl: prompt.qty, name: prompt.name })}</p>
@@ -867,6 +859,7 @@
 			</button>
 			<button class="refund-cancel" onclick={() => (refundPrompt = null)}>{t('allgemein.abbrechen')}</button>
 		</div>
+	</div>
 	</div>
 {/if}
 
@@ -895,38 +888,149 @@
 		border-color: transparent;
 	}
 
-	/* Ersetzte die vorherige Dreiteilung (Jeder Status/In Arbeit/Fertig) durch
-	   einen einzelnen Ein/Aus-Schalter (hands-on gemeldet, 2026-08-07); seit
-	   2026-08-17 zwei gleichartige Schalter nebeneinander (Status + Zahlung,
-	   siehe hidePaid oben) -- beide inhaltsbreit statt `flex:1` wie
-	   `.filter-switch button`, da es hier um unabhängige Ein/Aus-Schalter
-	   geht, keinen Vollbreiten-Umschalter zwischen Alternativen. */
-	.status-filter {
+	/* Bon suchen (2026-11-19) -- ersetzt die beiden Schalter "Fertige/Bezahlte
+	   ausgeblendet". 44px hoch, Kurzkennungen in Großbuchstaben wie auf dem Bon. */
+	.bon-suche {
 		display: flex;
-		flex-wrap: wrap;
+		align-items: center;
 		gap: var(--space-2);
+		min-height: 2.75rem;
+		padding: 0 var(--space-3);
 		margin-bottom: var(--space-3);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		background: var(--color-surface);
+		color: var(--color-text-muted);
 	}
 
-	.hide-finished {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4em;
-		min-height: 2.4em;
-		padding: 0 var(--space-3);
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-border);
-		background: var(--color-surface);
-		font-weight: 600;
-		font-size: 0.85rem;
+	.bon-suche input {
+		flex: 1;
+		min-width: 0;
+		border: none;
+		background: transparent;
+		padding: var(--space-2) 0;
+		text-transform: uppercase;
+		color: var(--color-text);
+	}
+
+	.bon-suche input::placeholder {
+		text-transform: none;
 		color: var(--color-text-muted);
+	}
+
+	.bon-suche input:focus-visible {
+		outline: none;
+	}
+
+	.bon-suche:focus-within {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 1px;
+	}
+
+	.visually-hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+
+	/* Eingeklappte Zeile je Bestellung (2026-11-19): oben Zeit/Tisch und Geld,
+	   darunter der Inhalt kurz, darunter der Stand je Ausgabestelle. Die ganze
+	   Fläche ist EIN Knopf -- Antippen klappt die Einzelheiten auf. */
+	.order-summary {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		width: 100%;
+		min-height: 2.75rem;
+		padding: var(--space-3);
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
 		cursor: pointer;
 	}
 
-	.hide-finished.active {
-		background: var(--color-accent);
-		color: var(--color-accent-contrast);
-		border-color: transparent;
+	.summary-top {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-2);
+	}
+
+	.summary-money {
+		flex-shrink: 0;
+		font-size: 0.9rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+	}
+
+	.summary-money.open {
+		color: var(--color-text);
+		font-weight: 700;
+	}
+
+	.summary-items {
+		font-size: 1.05rem;
+		font-weight: 700;
+		line-height: 1.3;
+	}
+
+	.summary-items.storniert {
+		text-decoration: line-through;
+		color: var(--color-text-muted);
+	}
+
+	.summary-stations {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1) var(--space-2);
+	}
+
+	.chevron {
+		margin-left: auto;
+		color: var(--color-text-muted);
+		transition: transform 0.15s ease;
+	}
+
+	.chevron.auf {
+		transform: rotate(180deg);
+	}
+
+	.order.auf .order-summary {
+		border-bottom: 1px solid var(--color-border);
+		background: var(--color-bg);
+	}
+
+	.order-kennung {
+		margin: 0;
+		padding: var(--space-2) var(--space-3) 0;
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.done-toggle {
+		display: block;
+		width: 100%;
+		min-height: 2.75rem;
+		margin-top: var(--space-3);
+		border: 1px dashed var(--color-border);
+		border-radius: var(--radius);
+		background: none;
+		color: var(--color-text-muted);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.orders.erledigt {
+		margin-top: var(--space-3);
 	}
 
 	.empty {
@@ -955,27 +1059,10 @@
 		overflow: hidden;
 	}
 
-	.order-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2);
-		padding: var(--space-2) var(--space-3);
-		background: var(--color-bg);
-		border-bottom: 1px solid var(--color-border);
-	}
-
 	.time {
 		font-size: 0.85rem;
 		color: var(--color-text-muted);
 		font-weight: 600;
-	}
-
-	.order-head-actions {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		flex-shrink: 0;
 	}
 
 	/* Kompakter Tonnen-Knopf statt der vollen "stornieren"-Pille -- nur für

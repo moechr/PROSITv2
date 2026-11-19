@@ -142,6 +142,9 @@ export function waitMinutes(line: ServerLine, now = Date.now()): number {
 /** Unter einer Stunde in Minuten ("42 Min"), darüber als Stunden:Minuten ("1:05 h") — eine dreistellige Minutenzahl liest sich sonst schwerer ab. */
 export function formatWaitTime(minutes: number): string {
 	if (minutes < 60) return t('zeit.minuten', { minuten: minutes });
+	// Ab drei Stunden ist die genaue Zahl nur noch Rauschen ("1087:17 h",
+	// real gesehen 2026-11-19) -- wichtig ist allein: das hängt schon lange.
+	if (minutes >= 180) return t('zeit.ueberStunden', { stunden: 3 });
 	const hours = Math.floor(minutes / 60);
 	const rest = minutes % 60;
 	return `${hours}:${String(rest).padStart(2, '0')} h`;

@@ -212,12 +212,17 @@ export const de = {
 	'allgemein.ungueltigerPreis': 'Ungültiger Preis',
 
 	// --------------------------------------------- Status und Zeit
-	'status.offen': 'wartet auf Bearbeitung',
-	'status.inArbeit': 'wird zubereitet',
-	'status.fertig': 'abgeschlossen',
+	// Einheitlich für die Bedienung (hands-on entschieden, 2026-11-19): zur
+	// Ausgabestelle gesendet = "in Arbeit", abgehakt = "fertig". Den Unterschied
+	// offen/in_arbeit gibt es im echten Ablauf nicht (die Ausgabe hakt direkt
+	// ab), "wartet auf Bearbeitung" war für die Bedienung nur verwirrend.
+	'status.offen': 'in Arbeit',
+	'status.inArbeit': 'in Arbeit',
+	'status.fertig': 'fertig',
 	'status.serviert': 'serviert',
 	'status.storniert': 'storniert',
 	'zeit.minuten': (p: { minuten: number }) => `${p.minuten} Min`,
+	'zeit.ueberStunden': (p: { stunden: number }) => `über ${p.stunden} Std.`,
 
 	// ---------------------------------------------------- Produkte
 	'produkt.aus': 'Aus',
@@ -282,13 +287,21 @@ export const de = {
 	'tischstatus.fertig': 'fertig',
 	'tischstatus.alle': 'Alle',
 	'tischstatus.nurMeine': 'Nur meine',
+	'tischstatus.sucheLabel': 'Bon-Nummer suchen',
+	'tischstatus.suchePlatzhalter': 'Bon-Nr. suchen, z. B. C2D5',
+	'tischstatus.keinTreffer': (p: { kennung: string }) => `Kein Bon #${p.kennung} gefunden.`,
+	'tischstatus.offenBetrag': (p: { betrag: string }) => `${p.betrag} offen`,
+	'tischstatus.bezahltKurz': 'bezahlt',
+	'tischstatus.erledigteAnzeigen': (p: { anzahl: number }) => `${p.anzahl} erledigt anzeigen`,
+	'tischstatus.erledigteVerbergen': (p: { anzahl: number }) => `${p.anzahl} erledigt verbergen`,
+	'tischstatus.bestellungKennung': (p: { kennung: string }) => `Bestellung #${p.kennung}`,
 	'tischstatus.fertigeAusgeblendet': 'Fertige ausgeblendet',
 	'tischstatus.fertigeEingeblendet': 'Fertige eingeblendet',
 	'tischstatus.bezahlteAusgeblendet': 'Bezahlte ausgeblendet',
 	'tischstatus.bezahlteEingeblendet': 'Bezahlte eingeblendet',
 	'tischstatus.verbindungInstabil': 'Verbindung gerade instabil — dieser leere Stand ist evtl. nicht aktuell.',
 	'tischstatus.keineEigenen': 'Keine eigenen Bestellungen an diesem Tisch.',
-	'tischstatus.allesFertigBezahlt': 'Alles hier ist schon fertig und bezahlt.',
+	'tischstatus.allesFertigBezahlt': 'Hier läuft nichts mehr – alles fertig und bezahlt.',
 	'tischstatus.allesBezahlt': 'Alles hier ist schon bezahlt.',
 	'tischstatus.allesFertig': 'Alles hier ist schon fertig.',
 	'tischstatus.stornieren': 'stornieren',
@@ -423,7 +436,7 @@ export const de = {
 	'meine.zurueckgegeben': 'zurückgegeben',
 	'meine.nochOffen': 'Noch offen — direkt abrechnen',
 	'meine.abrechnen': 'Abrechnen',
-	'meine.allesGesendet': '✓ Alles gesendet — keine offenen Bestellungen.',
+	'meine.allesGesendet': '✓ Alles angekommen, nichts offen.',
 	'meine.offlineUnsicher': 'Keine bekannten offenen Bestellungen — aber die Verbindung ist gerade unterbrochen, das ist also nicht sicher aktuell.',
 	'meine.ueberarbeiten': (p: { anzahl: number }) => `⚠ Diese Bestellung muss überarbeitet werden — ${p.anzahl} ${p.anzahl === 1 ? 'Position ist' : 'Positionen sind'} ausverkauft. Der Gast wartet auf eine Entscheidung.`,
 	'meine.ohneErsatzTitel': 'Ohne Ersatz erledigen -- der Gast bekommt diese Position nicht',

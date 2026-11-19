@@ -257,7 +257,9 @@ test('Rundgang: folgt einem Fehltipp, statt asynchron zu werden', async ({ page 
 
 	// Vertippt: Warenkorb wieder zu. Der Rundgang geht mit zurück, statt auf
 	// eine Schublade zu zeigen, die nicht mehr offen ist.
-	await page.getByRole('button', { name: 'Warenkorb schließen' }).click();
+	// Seit 2026-11-19 ist die Kopfzeile bei offenem Warenkorb gesperrt
+	// (lib/modal.ts) -- geschlossen wird über Escape bzw. den Hintergrund.
+	await page.keyboard.press('Escape');
 	await expect(blase.getByText('Öffne den Warenkorb')).toBeVisible();
 
 	// Und wieder auf: er zieht erneut nach.
@@ -265,6 +267,7 @@ test('Rundgang: folgt einem Fehltipp, statt asynchron zu werden', async ({ page 
 	await expect(blase.getByText('Prüfen und ändern')).toBeVisible();
 
 	// Ganz zurück zur Tischliste -- auch das holt den passenden Schritt.
+	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Zurück zu den Tischen' }).click();
 	await page.waitForURL(/\/tables$/);
 	await expect(blase.getByText('Tipp einen Tisch an')).toBeVisible();

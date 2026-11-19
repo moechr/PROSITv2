@@ -4,6 +4,7 @@
 	import { catalog } from '$lib/catalog.svelte';
 	import { persistStaffPreferences } from '$lib/auth';
 	import { scrollLock } from '$lib/scrollLock';
+	import { modal } from '$lib/modal';
 	import { SPRACHEN, SPRACHNAMEN, i18n, t, type Sprache } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import {
@@ -139,6 +140,7 @@
 	}
 </script>
 
+<div class="modal-root" use:modal={{ onClose: onClose }}>
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet scroll-shadows">
 	<h2>{t('einstellungen.titel')}</h2>
@@ -271,6 +273,7 @@
 	</div>
 
 	<button class="close" onclick={onClose}>{t('allgemein.schliessen')}</button>
+</div>
 </div>
 
 <style>

@@ -5,6 +5,7 @@
 	import type { Ansicht } from '$lib/admin/api';
 	import { catalog } from '$lib/catalog.svelte';
 	import { scrollLock } from '$lib/scrollLock';
+	import { modal } from '$lib/modal';
 	import { session } from '$lib/session.svelte';
 	import { broadcast } from '$lib/broadcast.svelte';
 	import { rundgang } from '$lib/rundgang/rundgang.svelte';
@@ -141,6 +142,7 @@
 	// geräte-lokaler bzw. tischweiser Umschalter hier.
 </script>
 
+<div class="modal-root" use:modal={{ onClose: onClose }}>
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet scroll-shadows">
 	<h2>{t('allgemein.menue')}</h2>
@@ -321,6 +323,7 @@
 {#if prefsOpen}
 	<PreferencesSheet onClose={() => (prefsOpen = false)} />
 {/if}
+</div>
 
 <style>
 	.backdrop {

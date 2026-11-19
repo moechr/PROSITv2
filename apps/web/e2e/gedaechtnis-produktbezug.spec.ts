@@ -33,9 +33,10 @@ test('Sonderwunsch-Gedächtnis schlägt eigene Einträge zuerst vor, danach die 
 	await page.getByLabel('Sonderwunsch').fill('extra kalt');
 	await page.getByRole('button', { name: 'Übernehmen' }).click();
 
-	// Warenkorb schließen (Backdrop-Klick über denselben Umschalt-Button),
-	// um wieder an die Produktliste zu kommen.
-	await page.getByRole('button', { name: 'Warenkorb' }).click();
+	// Warenkorb schließen, um wieder an die Produktliste zu kommen. Seit
+	// 2026-11-19 ist die Kopfzeile bei offenem Warenkorb gesperrt (lib/modal.ts),
+	// geschlossen wird wie bei jedem Fenster über Escape bzw. den Hintergrund.
+	await page.keyboard.press('Escape');
 
 	// PRODUCT_B ebenfalls in den Warenkorb, mit einem ANDEREN Sonderwunsch.
 	await page.getByRole('button', { name: PRODUCT_B, exact: true }).click();

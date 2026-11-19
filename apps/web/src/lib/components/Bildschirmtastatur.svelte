@@ -167,6 +167,7 @@
 {#if sichtbar}
 	<div
 		class="bildschirmtastatur"
+		data-modal-ausnahme
 		role="group"
 		aria-label={t('tastatur.bezeichnung')}
 		bind:this={flaeche}

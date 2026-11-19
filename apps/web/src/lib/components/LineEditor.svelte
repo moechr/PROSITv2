@@ -3,6 +3,7 @@
 	import type { CartLine } from '$lib/cart';
 	import { noteMemory } from '$lib/noteMemory.svelte';
 	import { scrollLock } from '$lib/scrollLock';
+	import { modal } from '$lib/modal';
 
 	let {
 		line,
@@ -98,6 +99,7 @@
 	}
 </script>
 
+<div class="modal-root" use:modal={{ onClose: onClose }}>
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet scroll-shadows">
 	<div class="header">
@@ -204,6 +206,7 @@
 		<button class="remove" onclick={onRemove}>{t('allgemein.entfernen')}</button>
 		<button class="apply" onclick={apply}>{showSplitUi ? t('position.fuerEinenUebernehmen') : t('allgemein.uebernehmen')}</button>
 	</div>
+</div>
 </div>
 
 <style>

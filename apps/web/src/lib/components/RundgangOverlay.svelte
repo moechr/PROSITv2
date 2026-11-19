@@ -305,12 +305,13 @@
 	{#if rahmen}
 		<div
 			class="loch"
+			data-modal-ausnahme
 			class:pulsiert
 			style="top: {rahmen.top}px; left: {rahmen.left}px; width: {rahmen.width}px; height: {rahmen.height}px"
 			aria-hidden="true"
 		></div>
 	{:else if !schritt.anker}
-		<div class="schleier" aria-hidden="true"></div>
+		<div class="schleier" aria-hidden="true" data-modal-ausnahme></div>
 	{/if}
 
 	<!-- `aria-live`: Beim Weiterschalten von allein (die Bedienung hat die
@@ -318,6 +319,7 @@
 	     den Wechsel bemerken würde. -->
 	<div
 		class="blase"
+		data-modal-ausnahme
 		class:oben
 		class:eingeklappt
 		class:mit-demo={Boolean(schritt.demo) && !eingeklappt}

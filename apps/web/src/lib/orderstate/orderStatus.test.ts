@@ -122,6 +122,12 @@ describe('Bestellstatus', () => {
 			expect(formatWaitTime(60)).toBe('1:00 h');
 			expect(formatWaitTime(65)).toBe('1:05 h');
 			expect(formatWaitTime(125)).toBe('2:05 h');
+			expect(formatWaitTime(179)).toBe('2:59 h');
+		});
+
+		it('fasst ab drei Stunden zusammen, statt Rauschen wie "1087:17 h" zu zeigen', () => {
+			expect(formatWaitTime(180)).toBe('über 3 Std.');
+			expect(formatWaitTime(65237)).toBe('über 3 Std.');
 		});
 	});
 

@@ -2,6 +2,7 @@
 	import { t } from '$lib/i18n/index.svelte';
 	import { catalog, isLowStock, type Product } from '$lib/catalog.svelte';
 	import { scrollLock } from '$lib/scrollLock';
+	import { modal } from '$lib/modal';
 
 	/**
 	 * Restmengen auf einen Blick (Ebene 3, hands-on gewünscht seit 2026-07-30:
@@ -37,6 +38,7 @@
 	let ausverkauft = $derived(tracked.filter((p) => p.stock <= 0).length);
 </script>
 
+<div class="modal-root" use:modal={{ onClose: onClose }}>
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <section class="sheet" aria-label={t('restmengen.titel')}>
 	<header>
@@ -64,6 +66,7 @@
 
 	<button class="close" onclick={onClose}>{t('allgemein.schliessen')}</button>
 </section>
+</div>
 
 <style>
 	.backdrop {

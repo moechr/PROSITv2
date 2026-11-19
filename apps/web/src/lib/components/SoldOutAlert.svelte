@@ -5,6 +5,7 @@
 	import { bucheErsatz } from '$lib/ersatz';
 	import { friendlyError } from '$lib/friendlyError';
 	import { scrollLock } from '$lib/scrollLock';
+	import { modal } from '$lib/modal';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import type { OrderLine } from '$lib/outbox/types';
 
@@ -72,6 +73,7 @@
      Meldung kommt von selbst zurück, wenn die Auswahl abgebrochen wird --
      erledigt ist sie erst mit einer Entscheidung. -->
 {#if current && !ersatzFuer}
+	<div class="modal-root" use:modal={{ onClose: acknowledge }}>
 	<div class="backdrop" use:scrollLock onclick={acknowledge} role="presentation"></div>
 	<div class="alert" role="alertdialog" aria-labelledby="sold-out-title">
 		<h2 id="sold-out-title">{t('ausverkauft.titel')}</h2>
@@ -100,6 +102,7 @@
 			<button class="ack" onclick={acknowledge}>{t('ausverkauft.spaeter')}</button>
 		</div>
 		<p class="footnote">{t('ausverkauft.fussnote')}</p>
+	</div>
 	</div>
 {/if}
 

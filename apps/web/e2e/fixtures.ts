@@ -43,7 +43,40 @@ async function holeToken(staffName = 'Christoph'): Promise<string> {
 	}
 }
 
-export const test = base.extend({
+/**
+ * Persönliche Einstellungen der Testperson auf Standard (2026-11-19): Die
+ * Tests teilen sich die Dev-Datenbank mit dem, der die App parallel von Hand
+ * ausprobiert. Stellte der z. B. als "Christoph" auf dem iPhone die
+ * Produktauswahl auf "Suche" um, fehlten in jedem Test die Kategorie-Reiter
+ * -- über die Hälfte der Bedienungs-Specs fiel dann aus, ohne dass am Code
+ * etwas falsch war. Jeder Test beginnt deshalb mit denselben Einstellungen,
+ * statt sich auf den Zustand der Datenbank zu verlassen.
+ */
+async function einstellungenZuruecksetzen(token: string) {
+	const ctx = await playwrightRequest.newContext({ extraHTTPHeaders: { Authorization: `Bearer ${token}` } });
+	try {
+		await ctx.patch(`${API_BASE}/staff/me/preferences`, {
+			data: {
+				fontScale: 'normal',
+				confirmBeforePayment: null,
+				tableEntryMode: null,
+				productPickerMode: null,
+				keyboardLayout: 'qwertz'
+			}
+		});
+	} finally {
+		await ctx.dispose();
+	}
+}
+
+export const test = base.extend<{ standardEinstellungen: void }>({
+	standardEinstellungen: [
+		async ({}, use) => {
+			await einstellungenZuruecksetzen(await holeToken());
+			await use();
+		},
+		{ auto: true }
+	],
 	request: async ({ playwright }, use) => {
 		const token = await holeToken();
 		const ctx = await playwright.request.newContext({

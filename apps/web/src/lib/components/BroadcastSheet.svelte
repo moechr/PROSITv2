@@ -2,6 +2,7 @@
 	import { t } from '$lib/i18n/index.svelte';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { scrollLock } from '$lib/scrollLock';
+	import { modal } from '$lib/modal';
 	import { session } from '$lib/session.svelte';
 	import { broadcast, formatBroadcastTime } from '$lib/broadcast.svelte';
 
@@ -53,6 +54,7 @@
 
 </script>
 
+<div class="modal-root" use:modal={{ onClose: onClose }}>
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet">
 	<header>
@@ -87,6 +89,7 @@
 	{#if sendError}
 		<p class="error">{sendError}</p>
 	{/if}
+</div>
 </div>
 
 <style>

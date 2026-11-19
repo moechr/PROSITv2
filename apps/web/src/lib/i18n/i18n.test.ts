@@ -92,9 +92,9 @@ describe('Formate', () => {
 
 describe('Texte aus Modulkonstanten', () => {
 	it('Statusnamen folgen einem Sprachwechsel, ohne neu gebaut zu werden', () => {
-		expect(statusLabel.offen).toBe('wartet auf Bearbeitung');
+		expect(statusLabel.offen).toBe('in Arbeit');
 		i18n.geraetWahl = 'en';
-		expect(statusLabel.offen).toBe('waiting to be prepared');
+		expect(statusLabel.offen).toBe('in progress');
 		expect(formatWaitTime(42)).toBe('42 min');
 	});
 });

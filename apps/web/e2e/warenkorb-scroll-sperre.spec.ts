@@ -61,7 +61,12 @@ test('Der offene Warenkorb sperrt das Scrollen dahinter -- und gibt es danach wi
 
 	// Warenkorb zu -- die Sperre muss mit ihm verschwinden, sonst wäre die
 	// Ansicht danach dauerhaft festgefroren (der schlimmere Folgefehler).
-	await page.getByRole('button', { name: 'Warenkorb' }).click();
+	// Seit 2026-11-19 ist die Kopfzeile bei offenem Warenkorb gesperrt
+	// (lib/modal.ts). Ein echter Tipp auf das × des Warenkorb-Knopfs fällt auf
+	// den Backdrop durch und schließt den Warenkorb trotzdem -- genau das
+	// prüft der Klick auf die Bildschirmposition statt auf den Knopf.
+	const knopf = (await page.locator('[data-rundgang="warenkorb-knopf"]').boundingBox())!;
+	await page.mouse.click(knopf.x + knopf.width / 2, knopf.y + knopf.height / 2);
 	await expect(page.locator('.cart-drawer')).toHaveCount(0);
 
 	await page.mouse.wheel(0, 1500);

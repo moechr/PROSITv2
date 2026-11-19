@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/index.svelte';
 	import { scrollLock } from '$lib/scrollLock';
+	import { modal } from '$lib/modal';
 	import type { AdminProduct, ProductInput } from '$lib/admin/api';
 	import type { Category, Station } from '$lib/catalog.svelte';
 
@@ -165,6 +166,7 @@
 	}
 </script>
 
+<div class="modal-root" use:modal={{ onClose: onClose }}>
 <div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
 <div class="sheet scroll-shadows">
 	{#if showTypeStep}
@@ -293,6 +295,7 @@
 			<button class="apply" onclick={save} disabled={saving}>{saving ? t('produktEditor.speichert') : t('speichern.speichern')}</button>
 		</div>
 	{/if}
+</div>
 </div>
 
 <style>
