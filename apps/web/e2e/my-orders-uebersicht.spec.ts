@@ -1,14 +1,13 @@
 import { expect, test } from './fixtures';
 
 /**
- * Legende auf der geöffneten "Meine Bestellungen"-Seite (hands-on gewünscht,
- * 2026-08-27: "im geöffneten Meine bestellungen sollen die einzelnen icons
- * auch nochmals mit erklärendem kurztext und den anzahlen abgebildet
- * werden").
- *
- * Der Bottom-Nav-Knopf zeigt dieselben Marker nur als blankes Symbol -- genug
- * um "hier steht was an" zu signalisieren, zu wenig für einen Laien ohne
- * Erklärung.
+ * Übersicht in "Meine Bestellungen" (umgebaut 2026-11-19, hands-on: "die
+ * 'meine bestellungen' ansicht ist auch noch unübersichtlich. die bedienung
+ * will einfach schnell wissen, was los ist"). Die frühere Zähler-Legende
+ * (2026-08-27) ist entfallen -- sie wiederholte nur die Abschnitte darunter.
+ * Eine frische Bestellung steht jetzt als eine Zeile im Verlauf, mit dem
+ * Stand je Ausgabestelle ("· in Arbeit") und dem offenen Betrag; weil noch
+ * etwas offen ist, erscheint KEIN "Alles angekommen, nichts offen".
  *
  * Eigene Person statt einer bestehenden (Anna/Christoph): Der Verlauf ist auf
  * 50 Bestellungen gedeckelt (`GET /waiters/:name/orders`), und über viele
@@ -19,7 +18,7 @@ import { expect, test } from './fixtures';
  * Eine frische Person hat keine Vorgeschichte, der Zähler startet bei 0.
  */
 
-test('Eine frische Bestellung erscheint in der Legende als "in Zubereitung"', async ({ page, request }) => {
+test('Eine frische Bestellung steht als eine Zeile im Verlauf, ohne Legende', async ({ page, request }) => {
 	const name = `E2E-Legende-${Date.now()}`;
 	const { id: staffId } = await request
 		.post('http://localhost:3000/staff', {
@@ -46,13 +45,12 @@ test('Eine frische Bestellung erscheint in der Legende als "in Zubereitung"', as
 	await page.getByRole('link', { name: 'Alle Bestellungen ansehen' }).click();
 	await page.waitForURL(/\/my-orders/);
 
-	// Die Legende steht VOR der Verlaufsliste -- kein `.history`-Scope, sonst
-	// träfe der Locator versehentlich die (identisch beschrifteten) Zeilen
-	// dort statt der Legende selbst.
-	const zubereitungsZeile = page.locator('.legende li').filter({ hasText: 'Zubereitung' });
-	await expect(zubereitungsZeile).toBeVisible({ timeout: 10000 });
-	// Kurztext UND Anzahl -- ein bloßes Icon wäre genau das gemeldete Problem.
-	await expect(zubereitungsZeile).toContainText('1 Position noch in Zubereitung');
+	const zeile = page.locator('.history section.order').first().locator('.order-summary');
+	await expect(zeile).toContainText('1× Bier 0,5l', { timeout: 10000 });
+	await expect(zeile).toContainText(/· in Arbeit/);
+	await expect(zeile).toContainText(/offen/);
+	await expect(page.locator('.legende')).toHaveCount(0);
+	await expect(page.getByText('Alles angekommen, nichts offen')).toHaveCount(0);
 
 	await request.delete(`http://localhost:3000/staff/${staffId}`);
 });

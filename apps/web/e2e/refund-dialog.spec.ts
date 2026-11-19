@@ -85,6 +85,9 @@ async function oeffneStatusUndFindeBestellung(page: import('@playwright/test').P
 
 	const bestellung = page.locator('.order', { hasText: produktName });
 	await expect(bestellung, 'die eigene Testbestellung wurde nicht gefunden').toBeVisible({ timeout: 15000 });
+	// Seit 2026-11-19 eine Zeile pro Bestellung -- Stornieren steht erst in den
+	// aufgeklappten Einzelheiten.
+	await bestellung.locator('.order-summary').click();
 	return bestellung;
 }
 
@@ -121,9 +124,8 @@ test('"Betrag zurückgegeben" storniert und taucht NICHT in der Rückgaben-Über
 	await bestellung.getByRole('button', { name: 'stornieren' }).click();
 	await page.getByRole('button', { name: 'Storno, Betrag zurückgegeben' }).click();
 
-	// Bezahlt UND storniert erfüllt beide Standardfilter ("Fertige
-	// ausgeblendet"/"Bezahlte ausgeblendet", UND-verknüpft) -- die ganze
-	// Bestellkarte verschwindet deshalb erwartungsgemäß aus der Statusansicht.
+	// Bezahlt UND storniert heißt erledigt -- die Bestellung wandert deshalb
+	// erwartungsgemäß in die eingeklappte Gruppe "N erledigt anzeigen".
 	// Das ist hier der Beleg für den erfolgreichen Storno, kein Nebeneffekt.
 	await expect(bestellung).not.toBeVisible({ timeout: 15000 });
 

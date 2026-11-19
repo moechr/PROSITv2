@@ -44,6 +44,9 @@ test('Stornieren zeigt einen Wartezustand und sperrt den Knopf, solange der Serv
 	await expect(page.getByRole('button', { name: 'Warenkorb' })).not.toHaveText(/[1-9]/, { timeout: 10000 });
 
 	await page.getByRole('button', { name: 'Status öffnen' }).click();
+	// Seit 2026-11-19 eine Zeile pro Bestellung, die neueste oben --
+	// aufklappen, dann steht der Storno-Knopf an der Position.
+	await page.locator('section.order').first().locator('.order-summary').click();
 
 	// Langsame Verbindung nachstellen -- nur für den Storno-Aufruf.
 	await page.route('**/order-lines/*/cancel', async (route) => {
@@ -72,5 +75,8 @@ test('Stornieren zeigt einen Wartezustand und sperrt den Knopf, solange der Serv
 	await expect(busyButton).toBeDisabled();
 
 	// Danach ist die Position storniert -- der Wartezustand war kein Selbstzweck.
-	await expect(page.getByText('storniert').first()).toBeVisible({ timeout: 15000 });
+	// Eine ganz stornierte Bestellung ist erledigt und wandert seit 2026-11-19
+	// in die eingeklappte Gruppe "N erledigt anzeigen".
+	await page.getByRole('button', { name: /erledigt anzeigen/ }).click({ timeout: 15000 });
+	await expect(page.locator('.order-summary').getByText('storniert').first()).toBeVisible({ timeout: 15000 });
 });

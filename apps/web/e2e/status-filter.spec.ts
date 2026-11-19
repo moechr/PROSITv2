@@ -1,28 +1,16 @@
 import { expect, test, type APIRequestContext, type Page } from './fixtures';
 
 /**
- * Statusansicht-Filter (hands-on entschieden, 2026-08-17), ersetzt den
- * vorherigen "Zuletzt bezahlt"-Banner samt Rückgängig-Knopf: "anstelle dem
- * zuletzt bezahlt was du heute eingebaut hast, würde es mir auch reichen,
- * wenn es eine absicherung bei der bezahlung selbst gibt ... bei den
- * einzelnen artikeln reicht es dann mit der checkbox zu sehen, wenn bezahlt
- * ist ... default soll die bedienung 'noch in bearbeitung' und 'nicht
- * bezahlt' ... gefiltert haben."
+ * Was in der Statusansicht oben steht und was als "erledigt" eingeklappt wird.
  *
- * Zwei unabhängige Ein/Aus-Filter ("Fertige"/"Bezahlte ausblenden"), beide
- * standardmäßig AN -- die Bestätigung vor dem Kassieren
- * (`confirmBeforePayment`) bleibt die eigentliche Absicherung, die
- * "✓ bezahlt"-Kennzeichnung pro Zeile die Auskunft.
+ * Ursprünglich zwei Ein/Aus-Filter ("Fertige/Bezahlte ausgeblendet",
+ * hands-on 2026-08-17), UND-verknüpft (2026-08-18). Seit 2026-11-19 gruppiert
+ * statt gefiltert (hands-on: die Schalter verwirrten) -- die UND-Regel bleibt:
+ * Eine Bestellung ist erst erledigt, wenn alles fertig UND bezahlt ist; dann
+ * wandert sie in die eingeklappte Gruppe "N erledigt anzeigen".
  *
- * Kombiniert als UND, nicht ODER (hands-on korrigiert, 2026-08-18: "die
- * Filter ... sollten wie ein UND wirken und nicht wie ein ODER") -- eine
- * Position verschwindet erst, wenn BEIDE aktiven Filter gleichzeitig
- * zutreffen (fertig UND bezahlt), siehe `matchesFilters` in
- * `TableOrderStatus.svelte`.
- *
- * Jeder Testlauf bekommt einen EIGENEN, frisch angelegten Tisch -- dieselbe
- * Begründung wie beim vorherigen Rückgängig-Test: die Prüfung "verschwindet
- * standardmäßig" stimmt nur, wenn der Tisch vorher nichts Fremdes trägt.
+ * Jeder Testlauf bekommt einen EIGENEN, frisch angelegten Tisch, damit
+ * "läuft nichts mehr" nicht an Fremdbestellungen scheitert.
  */
 
 const API_BASE = 'http://localhost:3000';
@@ -63,25 +51,24 @@ async function bestellenUndBezahlen(page: Page, tableNumber: number) {
 	await page.getByRole('button', { name: 'Status öffnen' }).click();
 }
 
-test('Standardmäßig bleibt eine bezahlte, aber noch nicht fertige Position sichtbar (UND, nicht ODER)', async ({ page, request }) => {
+test('Bezahlt, aber noch nicht fertig: die Bestellung bleibt oben (UND, nicht ODER)', async ({ page, request }) => {
 	const tisch = await frischerTisch(request);
 	try {
 		await bestellenUndBezahlen(page, tisch.number);
 
-		// Default: BEIDE Filter sind aktiv ("Fertige"/"Bezahlte ausgeblendet"),
-		// wirken aber als UND -- die Position ist zwar bezahlt, aber noch
-		// nicht fertig (bleibt status 'offen', muss also noch zubereitet und
-		// gebracht werden). Sie darf deshalb NICHT verschwinden, nur weil
-		// EINER der beiden Gründe zutrifft.
-		const zeile = page.locator('.line', { hasText: PRODUCT });
+		const zeile = page.locator('.order-summary', { hasText: PRODUCT });
 		await expect(zeile).toHaveCount(1, { timeout: 10000 });
-		await expect(zeile.getByText('✓ bezahlt')).toBeVisible();
+		await expect(zeile).toContainText('bezahlt');
+		await expect(zeile).toContainText(/· in Arbeit/);
+
+		await zeile.click();
+		await expect(page.locator('.line', { hasText: PRODUCT }).getByText('✓ bezahlt')).toBeVisible();
 	} finally {
 		await request.delete(`${API_BASE}/tables/${tisch.id}`).catch(() => {});
 	}
 });
 
-test('Erst wenn eine Position sowohl fertig als auch bezahlt ist, verschwindet sie', async ({ page, request }) => {
+test('Fertig UND bezahlt: die Bestellung wandert in "erledigt" und lässt sich dort aufrufen', async ({ page, request }) => {
 	const tisch = await frischerTisch(request);
 	try {
 		await bestellenUndBezahlen(page, tisch.number);
@@ -93,56 +80,16 @@ test('Erst wenn eine Position sowohl fertig als auch bezahlt ist, verschwindet s
 		await page.reload();
 		await page.getByRole('button', { name: 'Status öffnen' }).click();
 
-		await expect(page.getByText('Alles hier ist schon fertig und bezahlt.')).toBeVisible({ timeout: 10000 });
-		await expect(page.locator('.line', { hasText: PRODUCT })).toHaveCount(0);
-	} finally {
-		await request.delete(`${API_BASE}/tables/${tisch.id}`).catch(() => {});
-	}
-});
+		await expect(page.getByText('Hier läuft nichts mehr – alles fertig und bezahlt.')).toBeVisible({ timeout: 10000 });
+		await expect(page.locator('.order-summary', { hasText: PRODUCT })).toHaveCount(0);
 
-test('"Fertige einblenden" isoliert -- versteckt jetzt eine nur-bezahlte Position, "Bezahlte einblenden" zeigt sie wieder', async ({
-	page,
-	request
-}) => {
-	const tisch = await frischerTisch(request);
-	try {
-		await bestellenUndBezahlen(page, tisch.number);
-
-		// Standardmäßig sichtbar (siehe voriger Test, UND-Semantik). Um
-		// `hidePaid` isoliert zu prüfen, erst `hideFinished` ausschalten --
-		// sonst wäre die Position (nicht fertig) ohnehin nie wegen
-		// `hideFinished` betroffen, aber der Test soll gezielt nur EINEN
-		// aktiven Filter zeigen.
-		await page.getByRole('button', { name: 'Fertige ausgeblendet' }).click();
-		await expect(page.getByRole('button', { name: 'Fertige eingeblendet' })).toBeVisible();
-
-		// Jetzt ist `hidePaid` der einzige aktive Filter -- die bezahlte
-		// Position verschwindet dadurch allein.
-		await expect(page.locator('.line', { hasText: PRODUCT })).toHaveCount(0);
-
-		const toggle = page.getByRole('button', { name: 'Bezahlte ausgeblendet' });
-		await toggle.click();
-		await expect(page.getByRole('button', { name: 'Bezahlte eingeblendet' })).toBeVisible();
-
-		const status = page.locator('.line', { hasText: PRODUCT }).last();
-		await expect(status.getByText('✓ bezahlt')).toBeVisible();
-	} finally {
-		await request.delete(`${API_BASE}/tables/${tisch.id}`).catch(() => {});
-	}
-});
-
-test('"Fertige ausgeblendet"/"eingeblendet" beschriftet den Status-Filter mit dem aktuellen Zustand, statt nur die Farbe zu wechseln', async ({
-	page,
-	request
-}) => {
-	const tisch = await frischerTisch(request);
-	try {
-		await bestellenUndBezahlen(page, tisch.number);
-
-		const statusToggle = page.getByRole('button', { name: 'Fertige ausgeblendet' });
-		await expect(statusToggle).toBeVisible();
-		await statusToggle.click();
-		await expect(page.getByRole('button', { name: 'Fertige eingeblendet' })).toBeVisible();
+		// Die Beschriftung nennt den Zustand UND die Anzahl -- nicht nur eine Farbe.
+		const umschalter = page.getByRole('button', { name: '1 erledigt anzeigen' });
+		await umschalter.click();
+		await expect(page.getByRole('button', { name: '1 erledigt verbergen' })).toHaveAttribute('aria-expanded', 'true');
+		const zeile = page.locator('.order-summary', { hasText: PRODUCT });
+		await expect(zeile).toContainText(/· fertig/);
+		await expect(zeile).toContainText('bezahlt');
 	} finally {
 		await request.delete(`${API_BASE}/tables/${tisch.id}`).catch(() => {});
 	}

@@ -64,6 +64,16 @@ async function einstellungenZuruecksetzen(token: string) {
 				keyboardLayout: 'qwertz'
 			}
 		});
+		// Event-Schalter, die seit Migration 0036 für NEU angelegte Feste an
+		// sind (siehe Technik-Handbuch, Fallstrick 3/4): Ein frisch geseedetes
+		// Dev-Fest hätte sie an, die Suite ist gegen "aus" geschrieben -- mit
+		// Sofortabrechnung geht nach dem Senden sofort der Zahldialog auf und
+		// sperrt (lib/modal.ts) alles dahinter. Specs, die einen davon
+		// brauchen, schalten ihn wie bisher selbst ein.
+		const event = await ctx.get(`${API_BASE}/event`).then((r) => r.json());
+		await ctx.patch(`${API_BASE}/event`, {
+			data: { ...event, sofortabrechnungEnabled: false, confirmBeforePayment: false, graceHoldEnabled: false }
+		});
 	} finally {
 		await ctx.dispose();
 	}

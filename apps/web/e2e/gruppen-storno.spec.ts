@@ -70,21 +70,18 @@ test('Aus einer zusammengefassten Position gezielt einzelne Einheiten stornieren
 	await page.getByRole('button', { name: /Bestellung senden/ }).click();
 
 	await page.getByRole('button', { name: 'Status öffnen' }).click();
+	// Seit 2026-11-19 eine Zeile pro Bestellung -- aufklappen, dann steht die
+	// zusammengefasste Gruppe samt Storno-Knopf darin.
+	await page.locator('.order', { hasText: produkt }).first().locator('.order-summary').click();
 
 	const gruppe = page.locator('.group-wrap', { hasText: produkt }).first();
 	await expect(gruppe).toBeVisible({ timeout: 15000 });
 	await expect(gruppe, 'die drei Einheiten wurden nicht zusammengefasst').toContainText('3×');
 
-	// Der eigentliche Punkt: Stornieren direkt an der Gruppe, ohne sie erst
-	// aufklappen zu müssen. Diese Bestellung hat nur EINE Gruppe -- der
-	// Storno-Knopf sitzt deshalb hochgezogen als kleiner Tonnen-Knopf oben in
-	// der Kopfzeile (`.order-head`, hands-on gewünscht 2026-09-03: "Storno
-	// auch mit einem kleinen Tonnen Button ... in die Leiste?"), nicht mehr
-	// als `.storno-btn` neben der Gruppe selbst -- die Zeile darunter zeigt
-	// bei genau einer Gruppe keinen eigenen Storno-Knopf mehr (siehe
-	// TableOrderStatus.svelte, `hoisted`). Auf `.order` statt `.group-wrap`
-	// gescoped, sonst träfe ein `page.getByRole`-Zugriff auch Tonnen-Knöpfe
-	// älterer Bestellungen auf demselben (wiederverwendeten) Tisch.
+	// Der eigentliche Punkt: Stornieren direkt an der Gruppe, ohne die
+	// Einzelpositionen erst aufklappen zu müssen. Auf `.order` gescoped, sonst
+	// träfe ein `page.getByRole`-Zugriff auch Knöpfe älterer Bestellungen auf
+	// demselben (wiederverwendeten) Tisch.
 	const bestellung = page.locator('.order', { hasText: produkt }).first();
 	await bestellung.getByRole('button', { name: 'stornieren' }).click();
 

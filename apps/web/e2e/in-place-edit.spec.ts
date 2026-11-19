@@ -38,6 +38,9 @@ test('Eine noch nicht freigegebene Position lässt sich in-place bearbeiten (Son
 
 	// Status-Einblendzeile im Header öffnen, um an die gerade gesendete Position zu kommen.
 	await page.getByRole('button', { name: /Status öffnen/ }).click();
+	// Seit 2026-11-19 eine Zeile pro Bestellung, die neueste oben -- aufklappen,
+	// um an die Einzelposition samt "bearbeiten" zu kommen.
+	await page.locator('section.order').first().locator('.order-summary').click();
 
 	// .last(): der Dev-Fest-Seed sammelt über wiederholte Testläufe mehrere
 	// "Portion Pommes"-Positionen an diesem Tisch an, ältere davon sind

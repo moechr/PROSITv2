@@ -64,7 +64,7 @@ test('Bestellung bleibt während eines WLAN-Abbruchs sendbar (Outbox) und wird n
 	await page.getByRole('button', { name: 'Warenkorb' }).click();
 	await page.getByRole('button', { name: 'Bestellung senden' }).click();
 
-	await expect(page.getByText('wird gesendet')).toBeVisible();
+	await expect(page.getByText('wird gesendet', { exact: true })).toBeVisible();
 
 	await context.setOffline(false);
 
