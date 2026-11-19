@@ -71,6 +71,14 @@ export interface StationLinesResult {
 	 * `null` unter denselben Bedingungen wie `finishedHistoryHours`.
 	 */
 	finishedHistoryLimit: number | null;
+	/**
+	 * Wie viele offene/in Arbeit befindliche Positionen es insgesamt gibt --
+	 * der Server liefert je Station nur die ältesten `openLinesLimit`
+	 * (`OPEN_LINES_LIMIT` in orderStatus.ts, Lasttest 2026-10-29). `null`
+	 * bei einer älteren Serverversion ohne Deckel.
+	 */
+	openLinesTotal: number | null;
+	openLinesLimit: number | null;
 }
 
 /** Supervisions-Kennung "alle" (Ebene 11) -- kein echter Stations-Datensatz, sondern der Sonderwert, mit dem `fetchStationLines` auf die Alle-Stationen-Route umleitet. */
@@ -91,8 +99,10 @@ export async function fetchStationLines(stationId: string): Promise<StationLines
 	if (!res.ok) throw new Error(`${t('fehler.stationsdatenLaden')} (${res.status})`);
 	const finishedHistoryHours = parseIntHeader(res, 'X-Finished-History-Hours');
 	const finishedHistoryLimit = parseIntHeader(res, 'X-Finished-History-Limit');
+	const openLinesTotal = parseIntHeader(res, 'X-Open-Lines-Total');
+	const openLinesLimit = parseIntHeader(res, 'X-Open-Lines-Limit');
 	const lines: StationLine[] = await res.json();
-	return { lines, finishedHistoryHours, finishedHistoryLimit };
+	return { lines, finishedHistoryHours, finishedHistoryLimit, openLinesTotal, openLinesLimit };
 }
 
 /**
@@ -268,17 +278,23 @@ export interface PaymentResult {
  * Positionen/Mengen (Ebene 1): Teilbeträge sind möglich,
  * nicht nur die ganze Rechnung auf einmal. Trinkgeld gehört zu diesem einen
  * Kassiervorgang.
+ *
+ * `paymentId` erzeugt der Aufrufer EINMAL je Kassiervorgang und schickt sie
+ * bei einem erneuten Versuch unverändert wieder mit: Kam die erste Anfrage
+ * an und nur die Antwort nicht zurück (Zeitüberschreitung), bucht der Server
+ * dann nicht ein zweites Mal. Wer kassiert hat, nimmt der Server aus dem
+ * Token -- deshalb kein Name mehr im Body.
  */
 export async function payTable(
+	paymentId: string,
 	tableId: string,
 	lines: PaymentSelection[],
-	tipAmount: number,
-	waiterName: string | null
+	tipAmount: number
 ): Promise<PaymentResult> {
 	const res = await fetchWithTimeout(`${apiBase}/tables/${tableId}/pay`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ lines, tipAmount, waiterName })
+		body: JSON.stringify({ id: paymentId, lines, tipAmount })
 	});
 	if (!res.ok) {
 		const body = await res.json().catch(() => null);

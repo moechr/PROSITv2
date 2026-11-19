@@ -70,6 +70,12 @@ export const de = {
 	'ha.ohneReserve.aktion': 'bitte den Admin holen.',
 	'ha.ohneReserve.folge': 'Bestellen, Kassieren und Drucken laufen ganz normal weiter.',
 
+	// ------------------------------------------- Zertifikat (Verwaltung)
+	'zertifikat.laeuftAb': (p: { tage: number; datum: string }) =>
+		`⚠ Das HTTPS-Zertifikat dieses Servers läuft in ${p.tage} Tagen ab (${p.datum}). Vor dem Fest erneuern — dafür braucht der Server Internet. Ohne gültiges Zertifikat erreicht kein Gerät mehr den Server.`,
+	'zertifikat.abgelaufen': (p: { datum: string }) =>
+		`⚠ Das HTTPS-Zertifikat dieses Servers ist abgelaufen (${p.datum}). Geräte, die es prüfen, erreichen den Server nicht mehr — sofort erneuern (Server braucht dafür Internet).`,
+
 	// -------------------------------------------------- Verbindung
 	'verbindung.haengtSeit': (p: { minuten: number }) => `⚠ Eine Bestellung hängt seit ${p.minuten} Min. fest und ist noch nicht raus — Verbindung prüfen.`,
 	'verbindung.gestoertSeit': (p: { minuten: number }) => `⚠ Verbindung seit ${p.minuten} Min. gestört — Verbindung prüfen.`,
@@ -523,6 +529,8 @@ export const de = {
 	'station.erneutDrucken': (p: { anzahl: number }) => `${p.anzahl} Bon(s) erneut drucken`,
 	'station.nieGedruckt': (p: { anzahl: number }) => `${p.anzahl} Bon(s) wurden nie gedruckt.`,
 	'station.nieGedrucktErklaerung': 'Sie waren zu lange unterwegs und kommen nicht mehr von allein — die Positionen gelten hier trotzdem als abgearbeitet.',
+	'station.weitereOffene': (p: { anzahl: number; gezeigt: number }) =>
+		`${p.anzahl} weitere offene Position(en) warten dahinter. Angezeigt werden die ältesten ${p.gezeigt}; die übrigen rücken nach, sobald diese erledigt sind.`,
 	'station.wartenAufDrucker': (p: { anzahl: number }) => `${p.anzahl} Bon(s) warten noch auf den Drucker.`,
 	'station.sichtbareListe': 'Sichtbare Liste',
 	'station.nachTisch': 'Nach Tisch',

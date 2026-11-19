@@ -6,6 +6,7 @@
 	import Spinner from '$lib/components/Spinner.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
+	import { newId } from '$lib/id';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import { fetchTableBill, payTable, type TableBill } from '$lib/orderstate/api';
 	import { createSlowFlag } from '$lib/pendingActions.svelte';
@@ -338,17 +339,32 @@
 	 */
 	let confirmingPayment = $state(false);
 
+	/**
+	 * Die Zahlungs-ID des zuletzt gescheiterten Versuchs, zusammen mit dem,
+	 * was damals kassiert werden sollte. Tippt die Bedienung nach einer
+	 * Fehlermeldung mit UNVERÄNDERTER Auswahl erneut, geht dieselbe ID raus --
+	 * war die erste Anfrage doch angekommen (nur die Antwort nicht), bucht der
+	 * Server sie nicht ein zweites Mal. Ändert sich die Auswahl, ist es ein
+	 * neuer Vorgang mit neuer ID.
+	 */
+	let offenerVersuch: { schluessel: string; id: string } | null = null;
+
 	/** Der eigentliche Buchungsvorgang -- ausgelagert, weil er jetzt von zwei Stellen aus startet: direkt (Rückfrage aus) oder erst nach Bestätigung im Popup (Rückfrage an). */
 	async function bookPayment() {
 		if (!bill) return;
 		const lines = bill.lines
 			.filter((l) => (selected[l.lineId] ?? 0) > 0)
 			.map((l) => ({ lineId: l.lineId, qty: selected[l.lineId] }));
+		const tip = keepAsTip ? difference : 0;
+		const schluessel = JSON.stringify({ tableId, lines, tip });
+		const paymentId = offenerVersuch?.schluessel === schluessel ? offenerVersuch.id : newId();
+		offenerVersuch = { schluessel, id: paymentId };
 		paying = true;
 		error = '';
 		slow.start();
 		try {
-			await payTable(tableId, lines, keepAsTip ? difference : 0, session.currentUser);
+			await payTable(paymentId, tableId, lines, tip);
+			offenerVersuch = null;
 			onPaid();
 			// Bewusster Reset für die "nächste Runde" (siehe load()-Kommentar --
 			// dort wird die Auswahl seit 2026-08-25 sonst über jeden Nachladevorgang

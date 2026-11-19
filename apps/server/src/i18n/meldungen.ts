@@ -19,6 +19,8 @@ const de = {
 	'auth.personUnbekannt': 'Diese Person ist nicht (mehr) angelegt.',
 	'auth.pinNoetig': 'Für diese Person ist ein PIN hinterlegt.',
 	'auth.pinFalsch': 'PIN stimmt nicht.',
+	'auth.zuVieleVersuche': (p: { minuten: number }) =>
+		`Zu viele falsche PIN-Eingaben für diese Person -- bitte in ${p.minuten} Minuten erneut versuchen.`,
 	'personal.letzterAdmin': 'Das ist die letzte Person mit Zugang zur Verwaltung. Erst jemand anderem Verwaltung geben.',
 
 	'import.hatBestellungen':
@@ -67,6 +69,7 @@ const de = {
 	'auswahl.fremdePosition': (p: { position: string }) => `Position ${p.position} gehört nicht zu diesem Tisch.`,
 	'auswahl.ungueltigeMenge': (p: { position: string; offen: number }) =>
 		`Ungültige Menge für Position ${p.position} (noch offen: ${p.offen}).`,
+	'auswahl.zahlungsIdVergeben': 'Diese Zahlungs-ID gehört schon zu einem anderen Tisch -- bitte den Zahldialog neu öffnen.',
 
 	'druck.keinDrucker': 'Für diese Ausgabestelle ist kein Drucker zuständig — in der Verwaltung zuordnen.',
 	'druck.schonInWarteschlange': 'Der Bon steht schon in der Warteschlange — er kommt, sobald der Drucker wieder da ist.',
@@ -86,6 +89,7 @@ const en: Meldungen = {
 	'auth.personUnbekannt': 'This person does not exist (any more).',
 	'auth.pinNoetig': 'A PIN is set for this person.',
 	'auth.pinFalsch': 'Wrong PIN.',
+	'auth.zuVieleVersuche': (p) => `Too many wrong PIN attempts for this person -- please try again in ${p.minuten} minutes.`,
 	'personal.letzterAdmin': 'This is the last person with admin access. Give someone else admin access first.',
 
 	'import.hatBestellungen':
@@ -126,6 +130,7 @@ const en: Meldungen = {
 	'auswahl.leer': 'No items selected.',
 	'auswahl.fremdePosition': (p) => `Item ${p.position} does not belong to this table.`,
 	'auswahl.ungueltigeMenge': (p) => `Invalid quantity for item ${p.position} (still open: ${p.offen}).`,
+	'auswahl.zahlungsIdVergeben': 'This payment ID already belongs to another table -- please reopen the payment dialog.',
 
 	'druck.keinDrucker': 'No printer is responsible for this station — assign one in the admin area.',
 	'druck.schonInWarteschlange': 'The ticket is already in the queue — it will come out as soon as the printer is back.',

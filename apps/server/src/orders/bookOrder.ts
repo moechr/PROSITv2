@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { publishAfterCommit } from '../events/bus.js';
-import { computeStationWaitData, estimateProductWaitSeconds, type StationWaitData } from '../menu/waitEstimate.js';
+import { freigabeNachCommit, publishAfterCommit } from '../events/bus.js';
+import { computeStationLoad, estimateProductWaitSeconds, type StationLoad } from '../menu/waitEstimate.js';
 import { enqueueEntryTickets } from '../printing/enqueuePrintJob.js';
 import { m, UebersetzbarerFehler } from '../i18n/meldungen.js';
 
@@ -70,6 +70,48 @@ export async function resolveLeafIngredientIds(client: PoolClient, productId: st
 }
 
 /**
+ * Sperrt den Bestand ALLER Positionen einer Bestellung auf einmal und in
+ * fester Reihenfolge (nach ID), bevor bookLine Position für Position bucht.
+ *
+ * Ohne das sperrt jede Position ihre Blätter erst, wenn sie dran ist, also in
+ * der Reihenfolge, in der die Bedienung getippt hat. Bestellung 1 mit Bier und
+ * Pizza, gleichzeitig Bestellung 2 mit Pizza und Bier: Jede hält eine Zeile
+ * und wartet auf die andere, Postgres bricht eine davon mit "deadlock
+ * detected" ab und die Bedienung sieht einen Fehler. Im Lasttest (30
+ * Bedienungen, Spitzenlast, 2026-10-29) passierte das mehrmals pro Minute.
+ * Wer die Sperren immer in derselben Reihenfolge nimmt, kann nicht über Kreuz
+ * warten; die Sperren in bookLine selbst finden die Zeilen danach schon
+ * gesperrt vor und warten nicht mehr.
+ *
+ * Gibt zurück, ob überhaupt ein gezählter Bestand dabei ist. Ohne den ändert
+ * die Bestellung an der Speisekarte nichts, und das `menu`-Ereignis, das
+ * alle Geräte die Speisekarte neu laden lässt, kann entfallen.
+ *
+ * Gesperrt wird nur, was einen gezählten Bestand hat (`stock is not null`):
+ * Bei Fassbier ohne Zählung gibt es nichts zu schützen, und die Sperre ließ
+ * jede Bierbestellung auf die vorige warten. Dieselbe Reihenfolge (nach ID)
+ * halten alle ein, die mehrere Produktzeilen sperren -- auch das Abschließen
+ * an der Station (printLine.ts), das die Zubereitungszeit am Produkt
+ * fortschreibt. Im Langlauf (2026-10-29) liefen genau diese beiden über Kreuz.
+ * Gesperrt wird mit `for no key update`, damit die Sperre nicht auf die
+ * `key share`-Sperren wartet, die neue Bestellzeilen über ihren Fremdschlüssel
+ * aufs Produkt nehmen (Begründung in printLine.ts).
+ */
+async function bestandVorabSperren(client: PoolClient, lines: IncomingOrderLine[]): Promise<boolean> {
+	const ids = new Set<string>();
+	for (const line of lines) {
+		const quellen = line.components && line.components.length > 0 ? line.components.map((k) => k.ingredientId) : [line.productId];
+		for (const quelle of quellen) for (const id of await resolveLeafIngredientIds(client, quelle)) ids.add(id);
+	}
+	if (ids.size === 0) return false;
+	const { rows } = await client.query<{ stock: number | null }>(
+		'select stock from products where id = any($1::uuid[]) and stock is not null order by id for no key update',
+		[[...ids]]
+	);
+	return rows.some((r) => r.stock !== null);
+}
+
+/**
  * Bucht eine Zeile atomar: SELECT ... FOR UPDATE sperrt alle betroffenen
  * Blatt-Zutaten, bevor entschieden wird — das ist der eigentliche
  * Check-and-Decrement aus Ebene 3. Zwei gleichzeitige Transaktionen auf
@@ -112,7 +154,7 @@ async function bookLine(
 	 * wenn der Aufrufer (der Idempotenz-Kurzschluss oben, oder
 	 * appendOrderLines) keine mitgibt.
 	 */
-	waitData: StationWaitData | null = null
+	waitData: StationLoad | null = null
 ): Promise<'gebucht' | 'ausverkauft'> {
 	const savepoint = `line_${savepointIndex}`;
 	await client.query(`savepoint ${savepoint}`);
@@ -146,7 +188,7 @@ async function bookLine(
 	}
 	const leafIds = [...mengeJeBlatt.keys()];
 	const locked = await client.query<{ id: string; stock: number | null }>(
-		'select id, stock from products where id = any($1::uuid[]) for update',
+		'select id, stock from products where id = any($1::uuid[]) and stock is not null order by id for no key update',
 		[leafIds]
 	);
 	// Der Bestand läuft dabei bewusst ins Negative statt bei null zu klemmen:
@@ -289,7 +331,10 @@ export async function appendOrderLines(
 		)
 	);
 
-	const waitData = await computeStationWaitData(client, order.rows[0].event_id);
+	// Erst schätzen, dann sperren: Die Schätzung liest viele Positionen und
+	// soll nicht laufen, während andere Bestellungen auf den Bestand warten.
+	const waitData = await computeStationLoad(client, order.rows[0].event_id);
+	const bestandGefuehrt = await bestandVorabSperren(client, lines);
 
 	const results: BookedLineResult[] = [];
 	for (const [index, line] of lines.entries()) {
@@ -305,9 +350,27 @@ export async function appendOrderLines(
 	await enqueueEntryTickets(client, orderId, neueIds);
 
 	publishAfterCommit(client, { type: 'orders' });
-	if (results.some((r) => r.result === 'gebucht')) publishAfterCommit(client, { type: 'menu' });
+	await freigabenAnkuendigen(client, orderId);
+	if (bestandGefuehrt && results.some((r) => r.result === 'gebucht')) publishAfterCommit(client, { type: 'menu' });
 
 	return results;
+}
+
+/**
+ * Für jede Station dieser Bestellung mit Änderungsfenster ein `orders`, wenn
+ * das Fenster abläuft -- sonst sieht die Station die Position erst beim
+ * nächsten Polling (siehe freigabeNachCommit in events/bus.ts).
+ */
+async function freigabenAnkuendigen(client: PoolClient, orderId: string): Promise<void> {
+	const { rows } = await client.query<{ sekunden: number }>(
+		`select distinct st.release_delay_seconds as sekunden
+		from order_lines ol
+		join product_stations ps on ps.product_id = ol.product_id
+		join stations st on st.id = ps.station_id
+		where ol.order_id = $1 and st.release_delay_seconds > 0`,
+		[orderId]
+	);
+	if (rows.length > 0) freigabeNachCommit(client, rows.map((r) => r.sekunden));
 }
 
 /**
@@ -321,6 +384,13 @@ export async function appendOrderLines(
  * verlorener Server-Antwort dupliziert nichts.
  */
 export async function bookOrder(client: PoolClient, order: IncomingOrder): Promise<BookedLineResult[]> {
+	// Zwei gleichzeitige Anfragen mit derselben ID (die Outbox wiederholt,
+	// während der erste Versuch noch läuft) sahen beide noch keine Bestellung
+	// und fügten beide ein -- eine scheiterte am Primärschlüssel mit 500
+	// (Lasttest auf echter Hardware, 2026-10-29). Wie beim Kassieren
+	// (payTable.ts): Die zweite wartet hier, bis die erste committet hat, und
+	// findet sie dann unten.
+	await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [order.id]);
 	const existing = await client.query('select id from orders where id = $1', [order.id]);
 	if (existing.rowCount) {
 		// Nur nach den ursprünglichen Warenkorb-Zeilen-IDs suchen, nicht nach
@@ -362,7 +432,9 @@ export async function bookOrder(client: PoolClient, order: IncomingOrder): Promi
 	// Einmal je Bestellung, nicht je Position (siehe `waitData`-Parameter bei
 	// bookLine) -- derselbe Warteschlangen-/Tempo-Schnappschuss gilt für alle
 	// Positionen dieser einen Bestellung.
-	const waitData = await computeStationWaitData(client, eventId);
+	const waitData = await computeStationLoad(client, eventId);
+	// Nach der Schätzung, siehe appendOrderLines.
+	const bestandGefuehrt = await bestandVorabSperren(client, order.lines);
 
 	const results: BookedLineResult[] = [];
 	for (const [index, line] of order.lines.entries()) {
@@ -380,7 +452,8 @@ export async function bookOrder(client: PoolClient, order: IncomingOrder): Promi
 	// etwas passiert ist, das andere Clients interessiert.
 	// Erst nach dem Commit verschicken -- siehe events/bus.ts.
 	publishAfterCommit(client, { type: 'orders' });
-	if (results.some((r) => r.result === 'gebucht')) publishAfterCommit(client, { type: 'menu' });
+	await freigabenAnkuendigen(client, order.id);
+	if (bestandGefuehrt && results.some((r) => r.result === 'gebucht')) publishAfterCommit(client, { type: 'menu' });
 
 	return results;
 }

@@ -3,7 +3,14 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bookOrder, type IncomingOrder } from './bookOrder.js';
 import { cancelLine } from './cancelLine.js';
-import { getTableBill, getTableOverview, InvalidSelectionError, payTableLines, TableNotFoundError } from './payTable.js';
+import {
+	getTableBill,
+	getTableOverview,
+	InvalidSelectionError,
+	PaymentIdConflictError,
+	payTableLines,
+	TableNotFoundError
+} from './payTable.js';
 
 describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 	const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -210,6 +217,93 @@ describe.skipIf(!process.env.DATABASE_URL)('payTable', () => {
 			[lineIds[0]]
 		);
 		expect(rows[0].paid_at).not.toBeNull(); // diese eine Zeile ist voll bezahlt (qty=1)
+	});
+
+	/**
+	 * Die verlorene Antwort (Code-Review 2026-10-29): Die erste Anfrage kam
+	 * an, nur die Antwort nicht -- die Bedienung tippt erneut. Bei einer
+	 * Teilzahlung (Rest noch offen) wurde bisher still ein zweites Mal kassiert.
+	 */
+	it('bucht dieselbe Zahlungs-ID nur einmal -- die Wiederholung liefert das erste Ergebnis', async () => {
+		const tableId = await createTable();
+		const productId = await createProduct(3);
+		const lineIds = await orderUnits(tableId, productId, 3, 3);
+		const paymentId = randomUUID();
+
+		async function zahlen(tip: number) {
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				const result = await payTableLines(client, tableId, [{ lineId: lineIds[0], qty: 1 }], tip, 'Anna', paymentId);
+				await client.query('commit');
+				return result;
+			} finally {
+				client.release();
+			}
+		}
+
+		const erste = await zahlen(1);
+		expect(erste).toEqual({ amount: 3, tipAmount: 1 });
+		const zweite = await zahlen(1);
+		expect(zweite).toEqual({ amount: 3, tipAmount: 1, wiederholt: true });
+
+		const { rows } = await pool.query<{ anzahl: string }>('select count(*) as anzahl from payments where table_id = $1', [tableId]);
+		expect(Number(rows[0].anzahl)).toBe(1);
+		const verifyClient = await pool.connect();
+		try {
+			expect((await getTableBill(verifyClient, tableId)).total).toBe(6);
+		} finally {
+			verifyClient.release();
+		}
+	});
+
+	it('zwei gleichzeitige Anfragen mit derselben Zahlungs-ID buchen ebenfalls nur einmal', async () => {
+		const tableId = await createTable();
+		const productId = await createProduct(2);
+		const lineIds = await orderUnits(tableId, productId, 3, 2);
+		const paymentId = randomUUID();
+
+		const zahlen = async () => {
+			const client = await pool.connect();
+			try {
+				await client.query('begin');
+				const result = await payTableLines(client, tableId, [{ lineId: lineIds[0], qty: 1 }], 0, null, paymentId);
+				await client.query('commit');
+				return result;
+			} catch (err) {
+				await client.query('rollback');
+				throw err;
+			} finally {
+				client.release();
+			}
+		};
+		const ergebnisse = await Promise.all([zahlen(), zahlen()]);
+		expect(ergebnisse.filter((e) => e.wiederholt)).toHaveLength(1);
+		const { rows } = await pool.query<{ anzahl: string }>('select count(*) as anzahl from payments where table_id = $1', [tableId]);
+		expect(Number(rows[0].anzahl)).toBe(1);
+	});
+
+	it('lehnt eine Zahlungs-ID ab, die schon zu einem anderen Tisch gehört', async () => {
+		const tableA = await createTable();
+		const tableB = await createTable();
+		const productId = await createProduct(2);
+		const [lineA] = await orderUnits(tableA, productId, 1, 2);
+		const [lineB] = await orderUnits(tableB, productId, 1, 2);
+		const paymentId = randomUUID();
+
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await payTableLines(client, tableA, [{ lineId: lineA, qty: 1 }], 0, null, paymentId);
+			await client.query('commit');
+			await client.query('begin');
+			await expect(payTableLines(client, tableB, [{ lineId: lineB, qty: 1 }], 0, null, paymentId)).rejects.toThrow(
+				PaymentIdConflictError
+			);
+			await client.query('rollback');
+		} finally {
+			client.release();
+		}
 	});
 
 	it('lehnt eine Auswahl ab, die zu einem anderen Tisch gehört, ohne etwas zu ändern', async () => {

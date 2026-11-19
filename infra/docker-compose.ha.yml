@@ -112,6 +112,12 @@ services:
       # mit dem alten Knoten stumm auszufallen. Ohne HA_DOMAIN (Einzelrechner-
       # Übung) fällt das auf die VIP selbst zurück.
       WEB_BASE_URL: https://${HA_DOMAIN:-$HA_VIP}
+      # Ablaufdatum des Zertifikats für /health und die Verwaltung (siehe
+      # apps/server/src/zertifikat.ts). Bewusst gegen den EIGENEN Caddy statt
+      # über die VIP: Jeder Knoten hat sein eigenes Zertifikat
+      # (ha-cert-setup.sh läuft je Knoten), und genau das des Knotens, der
+      # gerade bedient, soll auffallen, bevor es abläuft.
+      CERT_CHECK_CONNECT: caddy-a:443
       # Nur zur Auskunft: /health nennt den Stand, damit die Zentrale auf dem
       # Notebook zeigen kann, welcher Knoten worauf läuft. Als Umgebungs-
       # variable statt als Build-Argument -- ein neuer Stand bedeutet ohnehin
@@ -270,6 +276,7 @@ services:
       BACKUP_KEEP: ${HA_BACKUP_KEEP:-48}
       # Siehe server-a oben, gleiche Begründung.
       WEB_BASE_URL: https://${HA_DOMAIN:-$HA_VIP}
+      CERT_CHECK_CONNECT: caddy-b:443
       GIT_SHA: ${GIT_SHA:-}
     ports:
       - '${HA_B_API_PORT:-3002}:3000'

@@ -35,7 +35,12 @@ export interface PaymentSelection {
 export interface PaymentResult {
 	amount: number;
 	tipAmount: number;
+	/** Diese Zahlungs-ID war schon gebucht -- nichts wurde verändert, das Ergebnis ist das der ersten Buchung. */
+	wiederholt?: true;
 }
+
+/** Eine Zahlungs-ID, die schon zu einem anderen Tisch gehört -- kein Wiederholungsfall, sondern ein Fehler des Geräts. */
+export class PaymentIdConflictError extends UebersetzbarerFehler {}
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
@@ -93,15 +98,48 @@ export async function getTableBill(client: PoolClient, tableId: string): Promise
  * geschrieben wird -- zwei gleichzeitige Kassiervorgänge auf dieselbe Zeile
  * (zwei Geräte, ein hastiger Doppel-Tap) können sich so nie gegenseitig
  * überbuchen. Trinkgeld hängt am gesamten Vorgang, nicht an einer Zeile.
+ *
+ * `paymentId` (vom Gerät erzeugt) macht den Vorgang wiederholbar: Geht die
+ * Antwort verloren (Zeitüberschreitung im Zelt-WLAN) und tippt die Bedienung
+ * erneut, kommt dieselbe ID an -- dann wird nichts ein zweites Mal gebucht,
+ * sondern das Ergebnis der ersten Buchung zurückgegeben. Ohne das wurde bei
+ * einer Teilzahlung (noch Restmenge offen) still doppelt kassiert. Ältere
+ * Geräte schicken keine ID; für sie bleibt alles wie bisher.
  */
 export async function payTableLines(
 	client: PoolClient,
 	tableId: string,
 	selections: PaymentSelection[],
 	tipAmount: number,
-	waiterName: string | null
+	waiterName: string | null,
+	paymentId: string | null = null
 ): Promise<PaymentResult> {
 	if (selections.length === 0) throw new InvalidSelectionError(m('auswahl.leer'));
+
+	if (paymentId) {
+		// Zwei gleichzeitige Anfragen mit derselben ID (Doppel-Tap während die
+		// erste noch läuft): Die zweite wartet hier, bis die erste committet
+		// hat, und findet sie dann unten -- statt erst beim Insert an der
+		// Primärschlüssel-Verletzung zu scheitern.
+		await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [paymentId]);
+		const { rows } = await client.query<{ table_id: string; amount: string; tip_amount: string }>(
+			'select table_id, amount, tip_amount from payments where id = $1',
+			[paymentId]
+		);
+		const bisher = rows[0];
+		if (bisher) {
+			if (bisher.table_id !== tableId) throw new PaymentIdConflictError(m('auswahl.zahlungsIdVergeben'));
+			return { amount: Number(bisher.amount), tipAmount: Number(bisher.tip_amount), wiederholt: true };
+		}
+	}
+
+	// Alle Zeilen vorab in fester Reihenfolge sperren. Die Schleife unten
+	// sperrt in Auswahlreihenfolge; zwei Kassiervorgänge am selben Tisch (zwei
+	// Geräte, oder Outboxen, die nach einem Server-Neustart gleichzeitig
+	// nachliefern) warteten so über Kreuz aufeinander (Kontrolllauf 2026-10-29).
+	await client.query('select id from order_lines where id = any($1::uuid[]) order by id for update', [
+		selections.map((s) => s.lineId)
+	]);
 
 	let amount = 0;
 	const paidLines: { lineId: string; qty: number }[] = [];
@@ -137,13 +175,14 @@ export async function payTableLines(
 	const roundedTip = round2(Math.max(0, tipAmount));
 
 	const { rows: paymentRows } = await client.query<{ id: string }>(
-		`insert into payments (table_id, amount, tip_amount, waiter_name) values ($1, $2, $3, $4) returning id`,
-		[tableId, amount, roundedTip, waiterName]
+		`insert into payments (id, table_id, amount, tip_amount, waiter_name)
+		 values (coalesce($5::uuid, gen_random_uuid()), $1, $2, $3, $4) returning id`,
+		[tableId, amount, roundedTip, waiterName, paymentId]
 	);
-	const paymentId = paymentRows[0].id;
+	const gebuchteId = paymentRows[0].id;
 	for (const line of paidLines) {
 		await client.query('insert into payment_lines (payment_id, order_line_id, qty) values ($1, $2, $3)', [
-			paymentId,
+			gebuchteId,
 			line.lineId,
 			line.qty
 		]);

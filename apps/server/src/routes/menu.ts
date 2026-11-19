@@ -2,8 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
+import { geteilt, GETEILT_MAX_ALTER_MS } from '../events/geteilteAntwort.js';
 import { computeRemainingStock } from '../menu/availability.js';
-import { computeStationWaitData, estimateProductWaitSeconds } from '../menu/waitEstimate.js';
+import { computeStationLoad, estimateProductWaitSeconds } from '../menu/waitEstimate.js';
 import { meldung } from '../i18n/meldungen.js';
 
 /**
@@ -49,120 +50,130 @@ export function effectiveStock(stock: number | null, ingredientIds: string[]): n
 	return ingredientIds.length > 0 ? null : stock;
 }
 
+/**
+ * Die Speisekarte, wie jedes Gerät sie lädt -- für alle gleich, deshalb einmal
+ * gerechnet und geteilt (events/geteilteAntwort.ts). `null` ohne Fest.
+ */
+async function speisekarte() {
+	const pool = getPool();
+	const eventId = await currentEventId(pool);
+	if (!eventId) return null;
+
+	const [products, edges, stations, waitData] = await Promise.all([
+		pool.query<{
+			id: string;
+			name: string;
+			category_id: string | null;
+			price: string;
+			stock: number | null;
+			is_pseudo: boolean;
+			is_mixable: boolean;
+			avg_prep_seconds: string | null;
+		}>(
+			'select id, name, category_id, price, stock, is_pseudo, is_mixable, avg_prep_seconds from products where event_id = $1 order by sort_order, name',
+			[eventId]
+		),
+		pool.query<{ product_id: string; ingredient_id: string }>(
+			`select pi.product_id, pi.ingredient_id from product_ingredients pi
+			 join products p on p.id = pi.product_id where p.event_id = $1`,
+			[eventId]
+		),
+		pool.query<{ product_id: string; station_id: string }>(
+			`select ps.product_id, ps.station_id from product_stations ps
+			 join products p on p.id = ps.product_id where p.event_id = $1`,
+			[eventId]
+		),
+		// Nur für die Kachel gebraucht (`showPrepTimeOnMenu`), aber billig genug
+		// (zwei kleine Abfragen, siehe waitEstimate.ts), um sie nicht extra per
+		// Schalter abzuschalten -- ein Event ohne Fertigmeldungen liefert einfach
+		// leere Maps, estimateProductWaitSeconds() fällt dann für jedes Produkt
+		// auf `avgPrepSeconds` zurück.
+		computeStationLoad(pool, eventId)
+	]);
+
+	// Rohe Stückzahl statt nur eines booleschen "verfügbar" — der Kellner soll
+	// beim Bestellen schon sehen, wie knapp es wird, nicht erst wenn es 0 ist.
+	const remaining = computeRemainingStock(
+		products.rows.map((p) => ({ id: p.id, stock: p.stock })),
+		edges.rows.map((e) => ({ productId: e.product_id, ingredientId: e.ingredient_id }))
+	);
+	// Auswahlliste je zusammenstellbarem Produkt (Migration 0037) -- dieselbe
+	// `product_ingredients`-Kantenliste, die bei normalen Produkten das feste
+	// Rezept ist, nur anders ausgelegt (siehe Migration).
+	const auswahlJeProdukt = new Map<string, string[]>();
+	for (const kante of edges.rows) {
+		const bisher = auswahlJeProdukt.get(kante.product_id);
+		if (bisher) bisher.push(kante.ingredient_id);
+		else auswahlJeProdukt.set(kante.product_id, [kante.ingredient_id]);
+	}
+	const produktJeId = new Map(products.rows.map((p) => [p.id, p]));
+
+	const stationByProduct = new Map<string, string>();
+	for (const row of stations.rows) {
+		if (!stationByProduct.has(row.product_id)) stationByProduct.set(row.product_id, row.station_id);
+	}
+
+	const visible = products.rows
+		.filter((p) => !p.is_pseudo)
+		.map((p) => {
+			// Achtung: `?? null` statt `?? 0` — ein echtes `null` (unbegrenzt) ist
+			// hier ein legitimer Wert, kein "fehlt", und darf nicht zu 0
+			// (ausverkauft) verfälscht werden. `??` behandelt beide gleich, deshalb
+			// nicht `?? 0`. `undefined` (Map hat gar keinen Eintrag) kommt in der
+			// Praxis nie vor, da computeRemainingStock für jedes Eingabeprodukt
+			// einen Eintrag setzt.
+			const stock = remaining.get(p.id) ?? null;
+			const stationId = stationByProduct.get(p.id) ?? null;
+			return {
+				id: p.id,
+				name: p.name,
+				categoryId: p.category_id,
+				price: Number(p.price),
+				available: stock === null || stock > 0,
+				stock,
+				stationId,
+				// Ebene 7 "geschätzte Wartezeit pro Gericht" -- null, solange noch
+				// nie eine Position dieses Produkts abgeschlossen wurde. Bleibt für
+				// den Auswertungsbericht (buildReportSummary.ts) unverändert.
+				avgPrepSeconds: p.avg_prep_seconds === null ? null : Number(p.avg_prep_seconds),
+				// Vorausschauend, siehe waitEstimate.ts -- null ohne Station oder
+				// ohne verlässliches aktuelles Tempo dieser Station.
+				estimatedWaitSeconds: estimateProductWaitSeconds(waitData, stationId),
+				/**
+				 * Zusammenstellbares Getränk (Migration 0037): Die Bedienung
+				 * wählt beim Bestellen aus `choices` aus, statt ein festes
+				 * Rezept zu bekommen.
+				 *
+				 * `choices` steht NUR bei solchen Produkten -- bei einem
+				 * normalen Kombiprodukt wäre dieselbe Kantenliste das interne
+				 * Rezept und geht die Bedienung nichts an. Restmenge je Zutat
+				 * kommt mit, damit eine leere Flasche schon in der Auswahl zu
+				 * sehen ist statt erst als Ablehnung nach dem Absenden.
+				 */
+				isMixable: p.is_mixable,
+				choices: p.is_mixable
+					? (auswahlJeProdukt.get(p.id) ?? []).map((zutatId) => {
+							const zutat = produktJeId.get(zutatId);
+							const zutatBestand = remaining.get(zutatId) ?? null;
+							return {
+								id: zutatId,
+								name: zutat?.name ?? zutatId,
+								available: zutatBestand === null || zutatBestand > 0,
+								stock: zutatBestand
+							};
+						})
+					: undefined
+			};
+		});
+
+	return { products: visible };
+}
+
 export function registerMenuRoutes(app: FastifyInstance) {
 	app.get('/menu', async (_request, reply) => {
-		const pool = getPool();
-		const eventId = await currentEventId(pool);
-		if (!eventId) return reply.code(404).send({ error: 'no_event' });
-
-		const [products, edges, stations, waitData] = await Promise.all([
-			pool.query<{
-				id: string;
-				name: string;
-				category_id: string | null;
-				price: string;
-				stock: number | null;
-				is_pseudo: boolean;
-				is_mixable: boolean;
-				avg_prep_seconds: string | null;
-			}>(
-				'select id, name, category_id, price, stock, is_pseudo, is_mixable, avg_prep_seconds from products where event_id = $1 order by sort_order, name',
-				[eventId]
-			),
-			pool.query<{ product_id: string; ingredient_id: string }>(
-				`select pi.product_id, pi.ingredient_id from product_ingredients pi
-				 join products p on p.id = pi.product_id where p.event_id = $1`,
-				[eventId]
-			),
-			pool.query<{ product_id: string; station_id: string }>(
-				`select ps.product_id, ps.station_id from product_stations ps
-				 join products p on p.id = ps.product_id where p.event_id = $1`,
-				[eventId]
-			),
-			// Nur für die Kachel gebraucht (`showPrepTimeOnMenu`), aber billig genug
-			// (zwei kleine Abfragen, siehe waitEstimate.ts), um sie nicht extra per
-			// Schalter abzuschalten -- ein Event ohne Fertigmeldungen liefert einfach
-			// leere Maps, estimateProductWaitSeconds() fällt dann für jedes Produkt
-			// auf `avgPrepSeconds` zurück.
-			computeStationWaitData(pool, eventId)
-		]);
-
-		// Rohe Stückzahl statt nur eines booleschen "verfügbar" — der Kellner soll
-		// beim Bestellen schon sehen, wie knapp es wird, nicht erst wenn es 0 ist.
-		const remaining = computeRemainingStock(
-			products.rows.map((p) => ({ id: p.id, stock: p.stock })),
-			edges.rows.map((e) => ({ productId: e.product_id, ingredientId: e.ingredient_id }))
-		);
-		// Auswahlliste je zusammenstellbarem Produkt (Migration 0037) -- dieselbe
-		// `product_ingredients`-Kantenliste, die bei normalen Produkten das feste
-		// Rezept ist, nur anders ausgelegt (siehe Migration).
-		const auswahlJeProdukt = new Map<string, string[]>();
-		for (const kante of edges.rows) {
-			const bisher = auswahlJeProdukt.get(kante.product_id);
-			if (bisher) bisher.push(kante.ingredient_id);
-			else auswahlJeProdukt.set(kante.product_id, [kante.ingredient_id]);
-		}
-		const produktJeId = new Map(products.rows.map((p) => [p.id, p]));
-
-		const stationByProduct = new Map<string, string>();
-		for (const row of stations.rows) {
-			if (!stationByProduct.has(row.product_id)) stationByProduct.set(row.product_id, row.station_id);
-		}
-
-		const visible = products.rows
-			.filter((p) => !p.is_pseudo)
-			.map((p) => {
-				// Achtung: `?? null` statt `?? 0` — ein echtes `null` (unbegrenzt) ist
-				// hier ein legitimer Wert, kein "fehlt", und darf nicht zu 0
-				// (ausverkauft) verfälscht werden. `??` behandelt beide gleich, deshalb
-				// nicht `?? 0`. `undefined` (Map hat gar keinen Eintrag) kommt in der
-				// Praxis nie vor, da computeRemainingStock für jedes Eingabeprodukt
-				// einen Eintrag setzt.
-				const stock = remaining.get(p.id) ?? null;
-				const stationId = stationByProduct.get(p.id) ?? null;
-				return {
-					id: p.id,
-					name: p.name,
-					categoryId: p.category_id,
-					price: Number(p.price),
-					available: stock === null || stock > 0,
-					stock,
-					stationId,
-					// Ebene 7 "geschätzte Wartezeit pro Gericht" -- null, solange noch
-					// nie eine Position dieses Produkts abgeschlossen wurde. Bleibt für
-					// den Auswertungsbericht (buildReportSummary.ts) unverändert.
-					avgPrepSeconds: p.avg_prep_seconds === null ? null : Number(p.avg_prep_seconds),
-					// Vorausschauend, siehe waitEstimate.ts -- null ohne Station oder
-					// ohne verlässliches aktuelles Tempo dieser Station.
-					estimatedWaitSeconds: estimateProductWaitSeconds(waitData, stationId),
-					/**
-					 * Zusammenstellbares Getränk (Migration 0037): Die Bedienung
-					 * wählt beim Bestellen aus `choices` aus, statt ein festes
-					 * Rezept zu bekommen.
-					 *
-					 * `choices` steht NUR bei solchen Produkten -- bei einem
-					 * normalen Kombiprodukt wäre dieselbe Kantenliste das interne
-					 * Rezept und geht die Bedienung nichts an. Restmenge je Zutat
-					 * kommt mit, damit eine leere Flasche schon in der Auswahl zu
-					 * sehen ist statt erst als Ablehnung nach dem Absenden.
-					 */
-					isMixable: p.is_mixable,
-					choices: p.is_mixable
-						? (auswahlJeProdukt.get(p.id) ?? []).map((zutatId) => {
-								const zutat = produktJeId.get(zutatId);
-								const zutatBestand = remaining.get(zutatId) ?? null;
-								return {
-									id: zutatId,
-									name: zutat?.name ?? zutatId,
-									available: zutatBestand === null || zutatBestand > 0,
-									stock: zutatBestand
-								};
-							})
-						: undefined
-				};
-			});
-
-		return reply.send({ products: visible });
+		const antwort = await geteilt('menu', GETEILT_MAX_ALTER_MS, speisekarte);
+		if (!antwort) return reply.code(404).send({ error: 'no_event' });
+		return reply.send(antwort);
 	});
 
 	/**

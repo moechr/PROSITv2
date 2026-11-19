@@ -65,6 +65,12 @@ export async function login(staffId: string, pin?: string): Promise<LoginResult>
 		if (body?.error === 'pin_required') throw new PinRequiredError();
 		throw new Error(body?.message ?? t('anmeldung.fehlgeschlagenPunkt'));
 	}
+	// Zu viele falsche PINs (auth/pinSperre.ts am Server) -- dessen Text nennt
+	// die Wartezeit, ein bloßes "fehlgeschlagen (429)" ließe raten.
+	if (res.status === 429) {
+		const body = await res.json().catch(() => null);
+		throw new Error(body?.message ?? t('anmeldung.fehlgeschlagenStatus', { status: res.status }));
+	}
 	if (res.status === 403) throw new InvalidPinError();
 	if (!res.ok) throw new Error(t('anmeldung.fehlgeschlagenStatus', { status: res.status }));
 

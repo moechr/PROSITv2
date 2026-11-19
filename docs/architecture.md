@@ -230,6 +230,8 @@ Stock-Events gehen an **alle** verbundenen Geräte, nicht nur an das auslösende
 
 Bricht SSE dauerhaft ab: kurzes Polling als Fallback, bei Reconnect einmaliger kompletter Refetch (`GET /products`) statt einzelnen verpassten Events hinterherzulaufen.
 
+**Lasttest (2026-10-29), der Preis der groben Ereignisse:** Weil jedes Ereignis nur „hat sich geändert" sagt, lädt jedes Gerät daraufhin seine ganze Ansicht neu. Mit 30 Bedienungen löst eine einzige Bestellung rund 60 Abrufe aus (`orders` → Tischübersicht, `menu` → Speisekarte), dazu einen je Station. `GET /menu` kostet schon ohne Last rund 100 ms, das sind 3 s Serverarbeit pro Bestellung. Bei 110 Bestellungen pro Minute liefen die Abrufe in Zeitüberschreitungen, bei 235 Bestellungen in drei Minuten zählte der Generator 8.700 Abrufe der Tischübersicht und 6.500 der Speisekarte. Der Ansatz „lieber ein unnötiger Refetch" (`events/bus.ts`) trug also nicht bis 30 Geräte. **Entschärft am selben Tag**, ohne das Prinzip aufzugeben: Speisekarte, Tischübersicht und Stationsliste sind für alle Geräte gleich und werden deshalb einmal gerechnet und geteilt, bis das nächste Ereignis kommt (`events/geteilteAntwort.ts`, höchstens 5 s, die Stationsliste 1 s wegen des Änderungsfensters). Das `menu`-Ereignis kommt nur noch, wenn sich ein gezählter Bestand ändert. Ergebnis bei 30 Bedienungen und rund 110 Bestellungen pro Minute: Bestellung bis zur Station p95 von 74 s auf 4 s, Zahlen in `apps/server/load/README.md`.
+
 ## Ebene 5 · Datenhaltung
 
 **Postgres**, wegen der Streaming-Replikation aus Ebene 10 gesetzt, nicht wegen der Last (SQLite wäre für die reine Bestellmenge ausreichend gewesen).
@@ -454,6 +456,8 @@ Der UUID-Teil ist im Code umschifft. Der Service Worker lässt sich **nicht** um
 
 **Entschieden und lokal umgesetzt (2026-07-30):** echte Domain (`prosit.moehome.de`, Zone bei Hetzner registriert/verwaltet) + Let's-Encrypt-Zertifikat per DNS-01-Challenge. Ein DNS-`TXT`-Eintrag beweist die Domain-Kontrolle, keine öffentlich erreichbare HTTP-Route am Vereinsheim nötig — passt zur "kein eingehender Zugriff"-Linie aus Ebene 10. Statt acme.sh/certbot: **Caddy** (`infra/Caddyfile`) als Reverse-Proxy vor `apps/web` und `apps/server`, mit dem `caddy-dns/hetzner`-Plugin (v2, spricht die neue Hetzner Cloud DNS API — die alte `dns.hetzner.com`-API wurde im Mai 2026 abgeschaltet, alte DNS-Console-Tokens funktionieren nicht mehr, es braucht einen neuen Cloud-API-Token aus `console.hetzner.com`). Caddy holt/erneuert das Zertifikat vollautomatisch, kein eigener Cronjob/Kopier-Schritt nötig — löst damit auch gleich den zweiten offenen Punkt (Erneuerung bei offline Server) für den lokalen Fall, bei echtem Produktivbetrieb aber weiterhin zu bedenken, falls der Server am Renewal-Tag kein Internet hat.
 
+**Nachgezogen (Code-Review 2026-10-29) — der offene Punkt zu Ende gedacht:** Ein Festserver steht zwischen zwei Festen meist aus und erneuert dann nie; am Festtag im Zelt ohne Internet ist es zu spät. Dagegen hilft keine Automatik, nur rechtzeitiges Bemerken: `/health` meldet jetzt das Ablaufdatum (`apps/server/src/zertifikat.ts`, TLS-Handshake von außen wie ein Gerät), die Verwaltung warnt ab 30 Tagen Rest. Dazu zwei Lücken, die offline genauso zum Totalausfall führen: Ohne Internet löst niemand den öffentlichen Namen auf (lokales DNS nötig), und Stationen ohne Pufferbatterie haben eine falsche Uhr (Zertifikat "noch nicht gültig" — `setup-station.sh` holt die Zeit jetzt vom Server). Außerdem lud der acme.sh-Hook Caddy ohne `--force` neu, was bei unveränderter Konfiguration nichts tut — ein erneuertes Zertifikat lag dann ungenutzt auf der Platte. Betriebsanleitung: `handbuch-technik.md`, Abschnitt „Komplett offline".
+
 Ein Origin für beide Server statt zwei Subdomains: `/api/*` geht an Fastify (inkl. SSE unter `/api/events`, `flush_interval -1` gegen Pufferung), alles andere an SvelteKit — macht Requests same-origin, die bestehende CORS-Konfiguration am Server bleibt für den weiterhin möglichen Direkt-LAN-IP-Modus ohne Caddy bestehen. Domain zeigt per A-Record (über die Hetzner Cloud API gesetzt) auf die lokale LAN-IP — von außen nicht auflösbar erreichbar, das ist gewollt.
 
 Verifiziert: `https://prosit.moehome.de` lädt die App, `/api/health` und `/api/events` (SSE) funktionieren, ein kompletter Bestellvorgang (Login → Tisch → Bestellen → Senden) über die echte Domain wurde per Playwright durchgespielt.
@@ -546,6 +550,8 @@ Zwei Details, die im Ernstfall zählen:
 Ergänzt die Redundanz aus Ebene 10, ersetzt sie nicht: Die deckt einen laufenden Ausfall *während* des Fests ab, ist aber kein Backup — ein zerstörter Primärknoten repliziert seinen Datenverlust ungebremst auf den Standby.
 
 ## Ebene 10 · Redundanz
+
+> **Nachfolger in Planung (2026-10-29):** Inzwischen ist genug Hardware da, dass jede Station auch Server sein kann. Das Konzept für einen Verbund mit drei Kandidaten und Mehrheitsentscheid (Patroni, etcd, vip-manager) samt Lasttest-Plan steht in [konzept-cluster.md](konzept-cluster.md). Bis es gebaut ist, gilt der Stand unten.
 
 Aktiv/Passiv-Paar statt Multi-Node-Cluster (unangemessener Aufwand für ein ehrenamtlich betriebenes Zeltfest). Ein Touchpanel-PC kann der aktive Server sein, ein zweiter (Touchpanel oder dediziert) steht als heißer Standby.
 

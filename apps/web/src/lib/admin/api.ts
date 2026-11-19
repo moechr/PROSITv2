@@ -780,6 +780,10 @@ export async function verifyStaffPin(staffId: string, pin: string): Promise<bool
 		body: JSON.stringify({ pin })
 	});
 	if (res.status === 403) return false;
+	if (res.status === 429) {
+		const body = await res.json().catch(() => null);
+		throw new Error(body?.message ?? `${t('admin.pinPruefen')} (${res.status})`);
+	}
 	if (!res.ok) throw new Error(`${t('admin.pinPruefen')} (${res.status})`);
 	return true;
 }

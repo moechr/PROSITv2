@@ -129,6 +129,8 @@ export interface Station {
 	bonMode: 'kein' | 'fertigstellung' | 'eingang';
 	/** Ebene 8: welcher Drucker-Instanz diese Station zugeordnet ist -- null = noch kein Drucker konfiguriert. */
 	printInstanceId: string | null;
+	/** Änderungsfenster: so lange nach dem Bestellen erscheint eine Position hier noch nicht. */
+	releaseDelaySeconds?: number;
 }
 
 /**

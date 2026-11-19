@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getPool } from '../db.js';
 import { eventBus } from '../events/bus.js';
 import { hashPin, verifyPin } from '../auth/pin.js';
+import { fehlversuchMerken, fehlversucheVergessen, gesperrtFuer } from '../auth/pinSperre.js';
 import { meldung } from '../i18n/meldungen.js';
 
 /** Dieselbe "das aktuelle Event"-Konvention wie in menu.ts/orderStatus.ts/printing.ts -- siehe dortige Begründung. */
@@ -162,12 +163,23 @@ export function registerAdminRoutes(app: FastifyInstance) {
 		const body = z.object({ pin: z.string() }).safeParse(request.body);
 		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
 
+		// Dieselbe Bremse wie bei POST /login (siehe auth/pinSperre.ts) -- sonst
+		// wäre diese Route der Umweg, um einen PIN doch ungebremst durchzuprobieren.
+		const minuten = gesperrtFuer(params.data.id);
+		if (minuten !== null) {
+			return reply.code(429).send({ ok: false, error: 'pin_locked', message: meldung(request, 'auth.zuVieleVersuche', { minuten }) });
+		}
+
 		const pool = getPool();
 		const { rows } = await pool.query<{ pin_hash: string | null }>('select pin_hash from staff where id = $1', [
 			params.data.id
 		]);
 		const ok = await verifyPin(body.data.pin, rows[0]?.pin_hash ?? null);
-		if (!ok) return reply.code(403).send({ ok: false });
+		if (!ok) {
+			fehlversuchMerken(params.data.id);
+			return reply.code(403).send({ ok: false });
+		}
+		fehlversucheVergessen(params.data.id);
 		return reply.send({ ok: true });
 	});
 

@@ -27,6 +27,10 @@ infra/caddy.exe
 # einer einzelnen Sitzung, kein Quellcode.
 apps/web/stress/logs/
 
+# Berichte des Lasttests (apps/server/load/) -- die aussagekräftigen von Hand
+# nach docs/lasttest/ übernehmen, mit Hardware und Aufbau ergänzt.
+apps/server/load/ergebnisse/
+
 # Automatische Datensicherungen (Ebene 11, siehe
 # apps/server/src/backup/scheduledBackup.ts). Der Standardpfad des HA-Stacks
 # liegt in infra/ -- echte pg_dump-Stände mit vollständigem Datenbestand

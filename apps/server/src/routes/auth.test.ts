@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hashPin } from '../auth/pin.js';
+import { MAX_FEHLVERSUCHE, pinSperreLeeren } from '../auth/pinSperre.js';
 import { buildApp } from '../app.js';
 
 /**
@@ -162,6 +163,42 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 		expect(rows[0].waiter_name).toBe('Anna');
 	});
 
+	it('kassiert unter dem Namen aus dem Token, nicht dem aus dem Body -- und eine Wiederholung bucht nicht doppelt', async () => {
+		const { token } = (await app.inject({ method: 'POST', url: '/login', payload: { staffId: staffOhnePin } })).json();
+		const headers = { authorization: `Bearer ${token}` };
+		const order = orderPayload();
+		expect((await app.inject({ method: 'POST', url: '/orders', headers, payload: order })).statusCode).toBe(201);
+
+		const zahlung = { id: randomUUID(), lines: [{ lineId: order.lines[0].id, qty: 1 }], tipAmount: 0, waiterName: 'Mallory' };
+		const erste = await app.inject({ method: 'POST', url: `/tables/${tableId}/pay`, headers, payload: zahlung });
+		expect(erste.statusCode).toBe(200);
+		const zweite = await app.inject({ method: 'POST', url: `/tables/${tableId}/pay`, headers, payload: zahlung });
+		expect(zweite.statusCode).toBe(200);
+		expect(zweite.json()).toEqual(erste.json());
+
+		const { rows } = await pool.query<{ waiter_name: string }>('select waiter_name from payments where id = $1', [zahlung.id]);
+		expect(rows).toHaveLength(1);
+		expect(rows[0].waiter_name).toBe('Anna');
+	});
+
+	it('sperrt eine Person nach zu vielen falschen PINs -- auch der richtige PIN kommt dann nicht durch', async () => {
+		try {
+			for (let i = 0; i < MAX_FEHLVERSUCHE; i++) {
+				const falsch = await app.inject({ method: 'POST', url: '/login', payload: { staffId: staffMitPin, pin: '0000' } });
+				expect(falsch.statusCode).toBe(403);
+			}
+			const gesperrt = await app.inject({ method: 'POST', url: '/login', payload: { staffId: staffMitPin, pin: PIN } });
+			expect(gesperrt.statusCode).toBe(429);
+			expect(gesperrt.json().error).toBe('pin_locked');
+
+			// Andere Personen bleiben unberührt.
+			expect((await app.inject({ method: 'POST', url: '/login', payload: { staffId: staffOhnePin } })).statusCode).toBe(200);
+		} finally {
+			// Die Tests weiter unten melden Berta mit PIN an.
+			pinSperreLeeren();
+		}
+	});
+
 	it('Widerruf (revoke-sessions) macht ein zuvor ausgestelltes Token beim nächsten Request ungültig', async () => {
 		const login = await app.inject({ method: 'POST', url: '/login', payload: { staffId: staffOhnePin } });
 		const { token } = login.json();
@@ -240,6 +277,18 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 				expect(res.statusCode, `GET ${url} war ohne Anmeldung erreichbar`).toBe(401);
 			});
 		}
+
+		/**
+		 * Der Router dekodiert `%xx` vor dem Routing -- die Sperre muss
+		 * dieselbe Route auch in kodierter Schreibweise erkennen (Fund
+		 * 2026-10-29: `/databas%65-backup` lieferte den Dump ohne Anmeldung).
+		 */
+		for (const url of ['/databas%65-backup', '/%65xport', '/server-l%6Fg']) {
+			it(`GET ${url} (kodiert) ohne Token -> 401`, async () => {
+				const res = await app.inject({ method: 'GET', url });
+				expect(res.statusCode, `GET ${url} war ohne Anmeldung erreichbar`).toBe(401);
+			});
+		}
 	});
 
 	/**
@@ -294,6 +343,17 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 				payload: {}
 			});
 			// 403 statt 401: Angemeldet ist sie ja -- ihr fehlt die Freigabe.
+			expect(res.statusCode).toBe(403);
+			expect(res.json().error).toBe('forbidden');
+		});
+
+		it('auch nicht über eine kodierte Schreibweise der Route', async () => {
+			const res = await app.inject({
+				method: 'POST',
+				url: '/pr%6Fducts',
+				headers: { authorization: `Bearer ${await tokenFuer(staffOhnePin)}` },
+				payload: {}
+			});
 			expect(res.statusCode).toBe(403);
 			expect(res.json().error).toBe('forbidden');
 		});

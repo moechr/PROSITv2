@@ -11,6 +11,7 @@
 	import { catalog } from '$lib/catalog.svelte';
 	import { clockSync } from '$lib/clockSync.svelte';
 	import { friendlyError } from '$lib/friendlyError';
+	import { stationsZeilenGesehen } from '$lib/messwerte';
 	import {
 		fetchStationLines,
 		LineActionError,
@@ -116,6 +117,9 @@
 	let finishedHistoryHours = $state<number | null>(null);
 	/** Ergänzende Zeilenobergrenze desselben Verlaufs, siehe fetchStationLines. */
 	let finishedHistoryLimit = $state<number | null>(null);
+	/** Offene Positionen, die der Server wegen seines Deckels nicht mitgeschickt hat, siehe fetchStationLines. */
+	let openLinesHidden = $state(0);
+	let openLinesLimit = $state<number | null>(null);
 
 	/**
 	 * Fehler direkt an der betroffenen Position statt nur im allgemeinen
@@ -201,8 +205,19 @@
 			const result = await fetchStationLines(stationId);
 			if (seq !== reloadSeq) return; // inzwischen von einem neueren Abruf überholt
 			lines = result.lines;
+			stationsZeilenGesehen(
+				result.lines.map((l) => ({
+					lineId: l.line.lineId,
+					sichtbarAb:
+						l.line.orderedAt + (catalog.stations.find((s) => s.id === l.line.stationId)?.releaseDelaySeconds ?? 0) * 1000
+				})),
+				clockSync.now()
+			);
 			finishedHistoryHours = result.finishedHistoryHours;
 			finishedHistoryLimit = result.finishedHistoryLimit;
+			const geliefert = result.lines.filter((l) => l.line.status === 'offen' || l.line.status === 'in_arbeit').length;
+			openLinesHidden = Math.max(0, (result.openLinesTotal ?? geliefert) - geliefert);
+			openLinesLimit = result.openLinesLimit;
 			loadError = null;
 			void loadPrinterStatus();
 		} catch (err) {
@@ -520,6 +535,14 @@
 			{#if ungedruckt.wartet > 0}
 				{t('station.wartenAufDrucker', { anzahl: ungedruckt.wartet })}
 			{/if}
+		</p>
+	{/if}
+
+	<!-- Der Server schickt je Station nur die ältesten Positionen (Lasttest
+	     2026-10-29) -- ohne diesen Hinweis sähe ein Rückstand kleiner aus, als er ist. -->
+	{#if openLinesHidden > 0}
+		<p class="unprinted-banner">
+			{t('station.weitereOffene', { anzahl: openLinesHidden, gezeigt: openLinesLimit ?? 0 })}
 		</p>
 	{/if}
 

@@ -30,26 +30,73 @@ function wakeAll(): void {
 
 async function connect(pool: pg.Pool): Promise<void> {
 	const client = await pool.connect();
-	listenClient = client;
+	let verloren = false;
 	client.on('notification', () => wakeAll());
 	client.on('error', (err) => {
-		console.error('[jobSignal] LISTEN-Verbindung verloren, verbinde neu:', err);
-		listenClient = null;
-		client.release();
+		if (verloren) return;
+		verloren = true;
+		console.error('[jobSignal] LISTEN-Verbindung verloren, verbinde neu:', err.message);
+		if (listenClient === client) listenClient = null;
+		// Mit Fehler zurückgeben: Der Pool verwirft die Verbindung, statt sie
+		// kaputt an die nächste Anfrage weiterzureichen.
+		client.release(err);
 		// Alle Wartenden wecken: lieber einmal umsonst nachschauen, als bis zum
 		// Ablauf ihrer Frist auf ein Signal zu warten, das nicht mehr kommt.
 		wakeAll();
-		setTimeout(() => {
-			if (poolRef) void connect(poolRef).catch(() => {});
-		}, 1_000).unref?.();
+		void verbinden();
 	});
-	await client.query(`listen ${CHANNEL}`);
+	try {
+		await client.query(`listen ${CHANNEL}`);
+	} catch (err) {
+		if (!verloren) {
+			verloren = true;
+			client.release(err as Error);
+		}
+		throw err;
+	}
+	listenClient = client;
+}
+
+let verbindetGerade = false;
+
+/**
+ * Baut die LISTEN-Verbindung auf und versucht es weiter, bis es klappt.
+ *
+ * Früher gab es genau einen neuen Versuch nach einer Sekunde. War die
+ * Datenbank dann noch nicht zurück (Lasttest 2026-10-29: 20 s Ausfall), blieb
+ * das Signal für immer weg: Bons kamen nur noch über die Sicherheitsabfrage
+ * des Spoolers (15 s) und das Ende des Long-Polls der Agenten (25 s).
+ */
+async function verbinden(): Promise<void> {
+	if (verbindetGerade) return;
+	verbindetGerade = true;
+	try {
+		for (let versuch = 0; poolRef && !listenClient; versuch++) {
+			try {
+				await connect(poolRef);
+				if (versuch > 0) console.error('[jobSignal] LISTEN-Verbindung wieder da.');
+				wakeAll();
+			} catch (err) {
+				if (versuch === 0) console.error('[jobSignal] LISTEN fehlgeschlagen, versuche weiter:', (err as Error).message);
+				await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** versuch, 15_000)).unref?.());
+			}
+		}
+	} finally {
+		verbindetGerade = false;
+	}
 }
 
 export function startJobSignal(pool: pg.Pool): void {
 	poolRef = pool;
 	if (listenClient) return;
-	void connect(pool).catch((err) => console.error('[jobSignal] LISTEN fehlgeschlagen:', err));
+	void verbinden();
+}
+
+/** Nur für Tests/Diagnose: die Backend-PID der LISTEN-Verbindung, `null` ohne Verbindung. */
+export async function listenBackendPid(): Promise<number | null> {
+	if (!listenClient) return null;
+	const { rows } = await listenClient.query<{ pid: number }>('select pg_backend_pid() as pid');
+	return rows[0]?.pid ?? null;
 }
 
 export function stopJobSignal(): void {

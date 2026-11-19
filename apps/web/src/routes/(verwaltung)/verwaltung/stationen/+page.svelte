@@ -115,8 +115,9 @@
 		if (editBonMode === station.bonMode) return true;
 		let offene: number | null = null;
 		try {
-			const { lines } = await fetchStationLines(station.id);
-			offene = lines.filter((l) => l.line.status === 'offen' || l.line.status === 'in_arbeit').length;
+			const { lines, openLinesTotal } = await fetchStationLines(station.id);
+			// Die Liste ist gedeckelt, die Gesamtzahl nicht.
+			offene = openLinesTotal ?? lines.filter((l) => l.line.status === 'offen' || l.line.status === 'in_arbeit').length;
 		} catch {
 			offene = null; // Nicht prüfbar -- im Zweifel warnen, nicht stillschweigend durchlassen.
 		}
