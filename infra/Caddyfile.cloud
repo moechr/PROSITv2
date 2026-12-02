@@ -31,14 +31,26 @@
 	encode @compressible zstd gzip
 
 	handle_path /api/* {
-		reverse_proxy server:3000 {
+		reverse_proxy {args[0]}:3000 {
 			flush_interval -1
 		}
 	}
 
-	reverse_proxy web:5183
+	reverse_proxy {args[1]}:5183
 }
 
 {$CLOUD_DOMAIN} {
-	import common
+	import common server web
+}
+
+# Test-Demo mit einem Entwicklungsbranch (hands-on gewünscht 2026-12-03:
+# "entwicklungsbranch ... unter einer subdomain"), eigener Stack aus
+# docker-compose.cloud-test.yml, erreichbar über das gemeinsame Netz
+# `prosit-cloud`. Ohne CLOUD_TEST_DOMAIN fällt die Adresse auf `localhost`
+# zurück: Caddy stellt dafür nur ein internes Zertifikat aus und ruft
+# Let's Encrypt nicht an -- der Haupt-Stack läuft also auch ohne Test-Demo.
+# Die Ziele `test-server`/`test-web` werden erst bei einer Anfrage
+# aufgelöst, ein nicht laufender Test-Stack stört den Start nicht.
+{$CLOUD_TEST_DOMAIN:localhost} {
+	import common test-server test-web
 }

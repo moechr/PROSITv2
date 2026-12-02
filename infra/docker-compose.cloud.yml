@@ -93,6 +93,7 @@ services:
     restart: unless-stopped
     environment:
       CLOUD_DOMAIN: ${CLOUD_DOMAIN:?CLOUD_DOMAIN muss gesetzt sein -- Let's Encrypt braucht einen echten Domainnamen}
+      CLOUD_TEST_DOMAIN: ${CLOUD_TEST_DOMAIN:-localhost}
     ports:
       # Beide Standardports frei -- anders als bei der NAS (dort belegt DSMs
       # eigener Dienst 443, siehe DEMO_HTTPS_PORT in docker-compose.demo.yml).
@@ -113,3 +114,11 @@ volumes:
   prosit-cloud-postgres-data:
   prosit-cloud-caddy-data:
   prosit-cloud-caddy-config:
+
+# Fester Netzname statt des abgeleiteten `infra_default`: der Test-Stack
+# (docker-compose.cloud-test.yml) hängt sich an dieses Netz, damit Caddy
+# hier dessen Container erreicht. Ein abgeleiteter Name hinge am
+# Verzeichnisnamen und bräche still, sobald sich der ändert.
+networks:
+  default:
+    name: prosit-cloud

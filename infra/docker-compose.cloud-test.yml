@@ -1,0 +1,76 @@
+# Test-Demo neben der Cloud-Demo (hands-on gewünscht 2026-12-03: "kann der
+# entwicklungsbranch auf dem vps ... auch deployen lassen? zb unter einer
+# subdomain?"). Läuft auf derselben VM wie docker-compose.cloud.yml, aber
+# aus einem EIGENEN Klon des Repos (der Haupt-Klon bleibt auf master, dieser
+# hier steht auf einem Entwicklungsbranch -- zwei Branches in einem
+# Arbeitsverzeichnis würden sich bei jedem `git reset --hard` gegenseitig
+# überschreiben).
+#
+# Eigene Datenbank: ein Versuchs-Branch darf Migrationen mitbringen, ohne
+# die Vorführ-Demo anzufassen. Kein eigener Caddy: Ports 80/443 gehören dem
+# Haupt-Stack, dessen Caddy die Test-Domain mitbedient
+# (Caddyfile.cloud, CLOUD_TEST_DOMAIN). Dafür hängen alle Dienste hier im
+# Netz `prosit-cloud` des Haupt-Stacks -- und tragen deshalb eindeutige
+# Namen (`test-…`), sonst wäre `server`/`postgres` dort doppelt vergeben.
+#
+# Ausrollen (Cronjob, siehe infra/demo-deploy.sh):
+#   REPO_DIR=/home/ubuntu/prosit-test DEPLOY_BRANCH=<branch> \
+#   COMPOSE_FILE=infra/docker-compose.cloud-test.yml ENV_FILE=infra/.env.cloud-test \
+#   POSTGRES_SERVICE=test-postgres SERVER_SERVICE=test-server \
+#   sh /home/ubuntu/prosit-test/infra/demo-deploy.sh
+#
+# Voraussetzung: der Haupt-Stack läuft (er legt das Netz `prosit-cloud` an).
+name: prosit-test
+
+services:
+  test-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    command: postgres -c synchronous_commit=off
+    environment:
+      POSTGRES_USER: prosit
+      POSTGRES_PASSWORD: ${DEMO_POSTGRES_PASSWORD}
+      POSTGRES_DB: prosit
+    volumes:
+      - prosit-test-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U prosit -d prosit']
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  test-server:
+    build:
+      context: ../apps/server
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://prosit:${DEMO_POSTGRES_PASSWORD}@test-postgres:5432/prosit
+      PORT: 3000
+      AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?AUTH_TOKEN_SECRET muss gesetzt sein}
+      DEMO_MODE: 'true'
+      PUBLIC_DEMO: ${PUBLIC_DEMO:-true}
+      PUBLIC_DEMO_RESET_INTERVAL_MINUTES: ${PUBLIC_DEMO_RESET_INTERVAL_MINUTES:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+    volumes:
+      - ../apps/print-agent:/print-agent-source:ro
+    depends_on:
+      test-postgres:
+        condition: service_healthy
+
+  test-web:
+    build:
+      context: ../apps/web
+      args:
+        VITE_API_BASE_URL: https://${CLOUD_TEST_DOMAIN:?CLOUD_TEST_DOMAIN muss gesetzt sein}/api
+        GIT_SHA: ${GIT_SHA:-}
+    restart: unless-stopped
+    environment:
+      PORT: 5183
+
+volumes:
+  prosit-test-postgres-data:
+
+networks:
+  default:
+    name: prosit-cloud
+    external: true
