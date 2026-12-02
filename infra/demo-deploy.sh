@@ -12,6 +12,15 @@
 #   COMPOSE_FILE=infra/docker-compose.cloud.yml ENV_FILE=infra/.env.cloud \
 #     sh infra/demo-deploy.sh
 #
+# Welcher Branch ausgerollt wird, steuert DEPLOY_BRANCH (Standard: master).
+# Für einen Versuchsstand auf der Demo (hands-on gewünscht 2026-12-03:
+# Daumenzone "auf eigenem branch ... auf dem demo server auch ausrollen"):
+#   DEPLOY_BRANCH=experiment/daumenzone COMPOSE_FILE=... sh infra/demo-deploy.sh
+# Der Wert muss im Cronjob selbst stehen, sonst holt der nächste Lauf
+# 15 Minuten später wieder master. Zurück: DEPLOY_BRANCH aus dem Cronjob
+# nehmen. Die Datenbank bleibt dabei dieselbe -- ein Versuchs-Branch darf
+# deshalb keine Migration mitbringen, die master nicht kennt.
+#
 # Fasst den Demo-Datensatz NICHT MEHR an (bis 2026-08-24 lief hier zusätzlich
 # `npm run seed`, jede Nacht um 03:00 Uhr) -- ein echter Vorfall zeigte, dass
 # das einer zu diesem Zeitpunkt noch lokal in der Outbox wartenden Bestellung
@@ -34,12 +43,13 @@ set -e
 REPO_DIR="${REPO_DIR:-/volume1/docker/prosit}"
 COMPOSE_FILE="${COMPOSE_FILE:-infra/docker-compose.demo.yml}"
 ENV_FILE="${ENV_FILE:-infra/.env.demo}"
+BRANCH="${DEPLOY_BRANCH:-master}"
 
 cd "$REPO_DIR"
 
-echo "[demo-deploy] $(date -Iseconds) -- hole aktuellen master-Stand"
-git fetch origin master
-NACHHER="$(git rev-parse origin/master)"
+echo "[demo-deploy] $(date -Iseconds) -- hole aktuellen Stand von ${BRANCH}"
+git fetch origin "$BRANCH"
+NACHHER="$(git rev-parse "origin/${BRANCH}")"
 
 # Ohne diese Prüfung baute/rekreierte JEDER Cron-Lauf die Container neu,
 # selbst wenn es gar keinen neuen Commit gab (real aufgefallen 2026-09-01,
@@ -70,7 +80,7 @@ if [ "$VORHER" = "$NACHHER" ]; then
 	exit 0
 fi
 
-git reset --hard origin/master
+git reset --hard "origin/${BRANCH}"
 
 # Für die sichtbare Build-Kennung in der App (apps/web/vite.config.ts,
 # hands-on hinterfragt 2026-08-24: "warum wird beim stand der app nicht der
