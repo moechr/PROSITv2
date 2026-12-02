@@ -929,6 +929,27 @@
 	{/if}
 
 	</div>
+
+	<!-- Daumenzone, erster kleiner Schritt (hands-on gewünscht, 2026-12-03,
+	     nach dem Prototyp "Bedienung neu": "auf eigenem branch klein
+	     anfangen"). Der Weg zum Senden liegt unten, wo der Daumen ist, statt
+	     oben rechts am Warenkorb-Icon. Bewusst KEIN direktes "Senden" hier:
+	     die Leiste öffnet den Bon zur Kontrolle, gesendet wird erst dort
+	     (Rückmeldung zum Prototyp: "keine kontrolle vor dem senden ... das
+	     ist schlecht"). Nur sichtbar, solange etwas im Warenkorb liegt. -->
+	{#if cartCount > 0}
+		<div class="daumenleiste">
+			<button class="bon-pruefen" onclick={() => (cartOpen = true)} aria-haspopup="dialog">
+				<span class="bon-pruefen-text">
+					<strong>{t('tisch.bonPruefen')}</strong>
+					<span>{t('tisch.bonPruefenZusammenfassung', { anzahl: cartCount, betrag: betrag(cartTotal) })}</span>
+				</span>
+				<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M6 15l6-6 6 6" />
+				</svg>
+			</button>
+		</div>
+	{/if}
 	</div>
 
 	<!-- Ab hier bewusst AUSSERHALB der Scroll-Box: Sheets und Dialoge sollen
@@ -1811,6 +1832,67 @@
 	   etwas kaputtzumachen. */
 	.scroll-region {
 		--scroll-shadow-bg: var(--color-bg);
+	}
+
+	/* Daumenzone: im Browser-Tab klebt die Leiste unten am Bildschirm
+	   (Dokument-Scroll), im Startbildschirm-Modus steht sie als normales
+	   Flex-Kind unter der scrollenden Box. Die Schnellsuche-Tastatur klebt
+	   im Browser-Tab ebenfalls unten (`.dock`, bottom über
+	   --bottom-nav-total-height) -- deshalb rückt sie per derselben Variable
+	   über die Leiste, statt darunter zu verschwinden. */
+	.page-shell:has(.daumenleiste) {
+		--bottom-nav-total-height: calc(var(--daumenleiste-hoehe) + var(--safe-bottom));
+	}
+
+	.daumenleiste {
+		/* Feste Höhe statt "was der Inhalt ergibt": die Schnellsuche-Tastatur
+		   rechnet mit genau diesem Wert (s. o.), sonst überlappen sich beide
+		   um ein paar Pixel (real nachgemessen). In rem, damit die Leiste mit
+		   der persönlichen Schriftgröße mitwächst. */
+		box-sizing: border-box;
+		height: calc(var(--daumenleiste-hoehe) + var(--safe-bottom));
+		position: sticky;
+		bottom: 0;
+		z-index: 2;
+		flex-shrink: 0;
+		padding: var(--space-2) var(--space-3) calc(var(--space-2) + var(--safe-bottom));
+		background: var(--color-bg);
+		border-top: 1px solid var(--color-border);
+	}
+
+	.page-shell {
+		--daumenleiste-hoehe: 4.75rem;
+	}
+
+	.bon-pruefen {
+		width: 100%;
+		height: 100%;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+		padding: var(--space-2) var(--space-4);
+		border: none;
+		border-radius: var(--radius);
+		background: var(--color-accent);
+		color: var(--color-accent-contrast, #fff);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.bon-pruefen-text {
+		display: flex;
+		flex-direction: column;
+		line-height: 1.2;
+	}
+
+	.bon-pruefen-text strong {
+		font-size: 1.15rem;
+	}
+
+	:global(html[data-standalone]) .daumenleiste {
+		position: relative;
 	}
 
 	:global(html[data-standalone]) .scroll-region {

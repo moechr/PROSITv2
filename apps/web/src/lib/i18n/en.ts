@@ -419,6 +419,8 @@ export const en: Texte = {
 	'tisch.gesamt': 'Total',
 	'tisch.wirdGesendet': 'Sending …',
 	'tisch.bestellungSenden': 'Send order',
+	'tisch.bonPruefen': 'Check order',
+	'tisch.bonPruefenZusammenfassung': (p: { anzahl: number; betrag: string }) => `${p.anzahl} ${p.anzahl === 1 ? 'item' : 'items'} · ${p.betrag}`,
 
 	// ------------------------------- Versandstand einer Bestellung
 	'versand.entwurf': 'Draft',
