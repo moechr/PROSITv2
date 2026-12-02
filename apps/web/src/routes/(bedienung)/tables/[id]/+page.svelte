@@ -1834,9 +1834,12 @@
 		--scroll-shadow-bg: var(--color-bg);
 	}
 
-	/* Daumenzone: im Browser-Tab klebt die Leiste unten am Bildschirm
-	   (Dokument-Scroll), im Startbildschirm-Modus steht sie als normales
-	   Flex-Kind unter der scrollenden Box. Die Schnellsuche-Tastatur klebt
+	/* Daumenzone: im Browser-Tab fest am unteren Bildschirmrand (`fixed`,
+	   nicht `sticky` -- sticky klebt nur, solange die Seite länger als der
+	   Bildschirm ist; bei einer kurzen Artikelliste stand die Leiste sonst
+	   mitten im Bild, real im Test gefunden), die Seite hält unten Platz
+	   dafür frei. Im Startbildschirm-Modus steht sie als normales Flex-Kind
+	   unter der scrollenden Box. Die Schnellsuche-Tastatur klebt
 	   im Browser-Tab ebenfalls unten (`.dock`, bottom über
 	   --bottom-nav-total-height) -- deshalb rückt sie per derselben Variable
 	   über die Leiste, statt darunter zu verschwinden. */
@@ -1851,7 +1854,9 @@
 		   der persönlichen Schriftgröße mitwächst. */
 		box-sizing: border-box;
 		height: calc(var(--daumenleiste-hoehe) + var(--safe-bottom));
-		position: sticky;
+		position: fixed;
+		left: 0;
+		right: 0;
 		bottom: 0;
 		z-index: 2;
 		flex-shrink: 0;
@@ -1889,6 +1894,10 @@
 
 	.bon-pruefen-text strong {
 		font-size: 1.15rem;
+	}
+
+	:global(html:not([data-standalone])) .page-shell:has(.daumenleiste) {
+		padding-bottom: calc(var(--daumenleiste-hoehe) + var(--safe-bottom));
 	}
 
 	:global(html[data-standalone]) .daumenleiste {
