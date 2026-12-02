@@ -9,6 +9,7 @@ build-e2e/
 !.env.demo.example
 !.env.ha.example
 !.env.cloud.example
+!.env.cloud-test.example
 *.log
 *.log.*
 .DS_Store

@@ -44,6 +44,11 @@ REPO_DIR="${REPO_DIR:-/volume1/docker/prosit}"
 COMPOSE_FILE="${COMPOSE_FILE:-infra/docker-compose.demo.yml}"
 ENV_FILE="${ENV_FILE:-infra/.env.demo}"
 BRANCH="${DEPLOY_BRANCH:-master}"
+# Dienstnamen in der Compose-Datei -- der Test-Stack
+# (docker-compose.cloud-test.yml) heißt anders, weil er im selben Netz wie
+# der Haupt-Stack hängt und dort eindeutige Namen braucht.
+POSTGRES_SERVICE="${POSTGRES_SERVICE:-postgres}"
+SERVER_SERVICE="${SERVER_SERVICE:-server}"
 
 cd "$REPO_DIR"
 
@@ -95,11 +100,11 @@ echo "[demo-deploy] $(date -Iseconds) -- baue Images neu und starte Stack"
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d --build --remove-orphans
 
 echo "[demo-deploy] $(date -Iseconds) -- warte auf Postgres"
-docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T postgres \
+docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T "$POSTGRES_SERVICE" \
 	sh -c 'until pg_isready -U prosit -d prosit; do sleep 1; done'
 
 echo "[demo-deploy] $(date -Iseconds) -- Migrationen"
-docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T server \
+docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T "$SERVER_SERVICE" \
 	npm run migrate
 
 echo "$NACHHER" > "$MARKER"
