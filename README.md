@@ -62,9 +62,40 @@ Neue Bestellungen erscheinen ohne Neuladen an Theke, Küche oder Pizza-Ofen, je 
 | 🛡️ **Ausfallsicher** | Auf Wunsch ein Server-Paar mit Postgres-Replikation und automatischem Umschalten (keepalived), samt erprobter Ausfallübung. |
 | 🌍 **Zweisprachig** | Deutsch und Englisch, wählbar pro Person. |
 
-## Ausprobieren
+## Schnellstart: Festserver in einer Viertelstunde
 
-Für ein echtes Fest: [Installation und Ausrollen](docs/handbuch-installation.md), ein Skript richtet den Server ein. Zum Ausprobieren auf dem eigenen Rechner:
+Du brauchst einen Rechner mit **Ubuntu 24.04 oder Debian 12** (NUC o. Ä., 4 GB RAM) im Fest-WLAN, am besten mit fester IP, und für die Einrichtung einmal Internet.
+
+**1. Server einrichten.** Das Skript fragt nach der Adresse (z. B. `192.168.178.50`) und dem Zertifikat, die Vorgabe `1 = eigenes` passt zum Loslegen. Docker, Zeitserver, Geheimnisse, Bauen und Starten erledigt es selbst.
+
+```sh
+sudo apt-get install -y git
+sudo git clone https://github.com/moechr/PROSITv2.git /opt/prosit
+sudo sh /opt/prosit/infra/server-setup.sh
+```
+
+**2. Demodaten einspielen**, damit es gleich etwas zu bestellen gibt:
+
+```sh
+cd /opt/prosit
+sudo docker compose -f infra/docker-compose.fest.yml --env-file infra/.env.fest exec server npm run seed
+```
+
+**3. Loslegen.** Am Handy im Fest-WLAN `https://<server-adresse>` öffnen, die Zertifikatswarnung einmal bestätigen und als **Christoph** anmelden (darf alles, auch die Verwaltung). Dann *Zum Startbildschirm hinzufügen*, und die App läuft auch offline.
+
+**4. Stationen mit USB-Drucker** (optional): In der Verwaltung → Geräte das Aufbaufenster öffnen, dann auf jeder Linux-Station:
+
+```sh
+curl -fsSL http://<server-adresse>:3000/setup-station.sh | sudo bash
+```
+
+**Aktualisieren** später mit `sudo sh /opt/prosit/infra/update.sh`.
+
+Für das echte Fest mit eigener Speisekarte, echtem Zertifikat für private Handys und Generalprobe-Checkliste: **[Installation und Ausrollen](docs/handbuch-installation.md)**.
+
+## Ausprobieren auf dem eigenen Rechner
+
+Zum Entwickeln oder Reinschnuppern ohne eigenen Server:
 
 Du brauchst Node.js ≥ 18 und Docker (für Postgres).
 
