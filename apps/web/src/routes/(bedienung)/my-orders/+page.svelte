@@ -385,6 +385,9 @@
 					<span class="table-label">{tischName(order.tableLabel)}</span>
 					<span class="wait">~{wartezeit(order)}</span>
 					<StatusChip variant={stateVariant[order.state]} label={t(stateLabel[order.state])} />
+					{#if order.state === 'auth_erforderlich'}
+						<button class="ersatz" onclick={() => goto('/')}>{t('versand.jetztAnmelden')}</button>
+					{/if}
 				</div>
 
 				{#if order.state === 'abgelehnt'}

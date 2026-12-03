@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { afterNavigate, preloadCode } from '$app/navigation';
+	import { afterNavigate, goto, preloadCode } from '$app/navigation';
 	import { meldeAnsichtswechsel } from '$lib/sse';
 	import '$lib/styles/tokens.css';
 	import ConnectionBanner from '$lib/components/ConnectionBanner.svelte';
@@ -175,6 +175,27 @@
 	// Navigation -- ohne diesen Anstoß stünde ein Gerät für immer in der
 	// Rolle, in der es gestartet ist.
 	afterNavigate(() => meldeAnsichtswechsel());
+
+	/**
+	 * Ohne Anmeldung keine Ansicht (hands-on gemeldet 2026-12-03): Auf dem
+	 * iPhone startet die zum Startbildschirm hinzugefügte App mit LEEREM
+	 * Speicher, aber an der Adresse, die beim Hinzufügen offen war (iOS nimmt
+	 * die aktuelle Seite, nicht `start_url`) -- also mitten im Tisch. Die
+	 * Seite lud, man konnte bestellen, und erst der Server lehnte ab: die
+	 * Bestellung hing als "wartet auf Anmeldung", ohne dass vorher irgendwas
+	 * nach Anmeldung gefragt hätte.
+	 *
+	 * Geprüft wird nur, ob überhaupt jemand angemeldet ist bzw. eine echte
+	 * Person (staffId) ohne Token dasteht -- ob das Token noch GÜLTIG ist,
+	 * weiß nur der Server, und offline muss ein vorhandenes Token reichen.
+	 * Die Freitext-Anmeldung ohne Personalliste (kein staffId) bleibt offen.
+	 */
+	afterNavigate(({ to }) => {
+		if (!to || to.url.pathname === '/') return;
+		if (!session.currentUser || (session.staffId && !session.token)) {
+			goto('/', { replaceState: true });
+		}
+	});
 </script>
 
 <!-- Über dem Verbindungs-Streifen: Der hier meldet einen Zustand, der NICHT

@@ -426,6 +426,7 @@ export const de = {
 	'versand.abgelehnt': 'gerade ausverkauft',
 	'versand.fehlgeschlagen': 'fehlgeschlagen',
 	'versand.wartetAufAnmeldung': 'wartet auf Anmeldung',
+	'versand.jetztAnmelden': 'Jetzt anmelden',
 
 	// ------------------------------------------ Allgemein (Fehler)
 	'allgemein.unbekannterFehler': 'unbekannter Fehler',

@@ -430,6 +430,7 @@ export const en: Texte = {
 	'versand.abgelehnt': 'just sold out',
 	'versand.fehlgeschlagen': 'failed',
 	'versand.wartetAufAnmeldung': 'waiting for login',
+	'versand.jetztAnmelden': 'Log in now',
 
 	// ------------------------------------------ Allgemein (Fehler)
 	'allgemein.unbekannterFehler': 'unknown error',

@@ -269,3 +269,44 @@ test('Startbildschirm: die Tastatur der Schnellsuche steht sofort unten im Bild'
 		'Die Trefferliste scrollt nicht selbst'
 	).toBe(true);
 });
+
+/**
+ * Regression 2026-12-03 (hands-on gemeldet per iPhone-Screenshot: Tastatur
+ * "hängt unten drin", darüber eine Bestellung mit "wartet auf Anmeldung"):
+ * Die Suche war im Startbildschirm-Modus genau 100% so hoch wie der
+ * Scrollbereich -- stand "Gerade abgeschickt" darüber, ragte die Tastatur um
+ * genau diese Höhe unten aus dem Bild.
+ *
+ * Nebenbei geprüft: eine vom Server als "nicht angemeldet" abgelehnte
+ * Bestellung zeigt jetzt einen Weg zur Anmeldung statt nur den Status.
+ */
+test('Startbildschirm: Tastatur bleibt im Bild, auch wenn "Gerade abgeschickt" darüber steht', async ({ page }) => {
+	await anmelden(page, true);
+	await page.getByRole('button', { name: /Stammtisch(?!\d)/ }).click();
+	await page.waitForURL(/\/tables\/.+/);
+
+	// Server lehnt die Bestellung als "nicht angemeldet" ab -> sie bleibt
+	// sichtbar in "Gerade abgeschickt" stehen (wie auf dem iPhone).
+	await page.route('**/orders', (route) =>
+		route.request().method() === 'POST'
+			? route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthorized"}' })
+			: route.continue()
+	);
+
+	const suche = page.getByRole('button', { name: 'Buchstaben-Suche anzeigen' });
+	const kacheln = page.getByRole('button', { name: 'Kategorie-Kacheln anzeigen' });
+	if (await kacheln.isVisible()) await kacheln.click();
+	await page.locator('.product-row').first().click();
+	await page.getByRole('button', { name: /Bon prüfen/ }).click();
+	await page.getByRole('dialog', { name: 'Warenkorb' }).getByRole('button', { name: 'Bestellung senden' }).click();
+
+	await expect(page.getByText('wartet auf Anmeldung')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Jetzt anmelden' })).toBeVisible();
+
+	await suche.click();
+	const dock = page.locator('.dock');
+	await expect(dock).toBeVisible();
+	const box = (await dock.boundingBox())!;
+	expect(Math.round(box.y + box.height), 'Tastatur ragt unten heraus').toBeLessThanOrEqual(700);
+	await expect(page.getByText('wartet auf Anmeldung')).toBeVisible();
+});

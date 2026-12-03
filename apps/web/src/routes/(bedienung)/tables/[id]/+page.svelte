@@ -787,6 +787,11 @@
 								<button class="ersatz-inline" onclick={() => outbox.retryFailed(order.id)}>{t('allgemein.erneutVersuchen')}</button>
 								<button class="dismiss" onclick={() => outbox.dismiss(order.id)}>{t('tisch.verwerfen')}</button>
 							</span>
+						{:else if order.state === 'auth_erforderlich'}
+							<!-- Statt nur "wartet auf Anmeldung" ohne Ausweg (2026-12-03): Die
+							     Bestellung bleibt in der Outbox und geht nach dem Anmelden von
+							     selbst raus (retryAuthRequired). -->
+							<button class="ersatz-inline" onclick={() => goto('/')}>{t('versand.jetztAnmelden')}</button>
 						{/if}
 					</div>
 					{#if order.state === 'fehlgeschlagen' && order.lastError}
@@ -1522,6 +1527,24 @@
 	:global(html[data-standalone]) .list.suche-modus {
 		height: 100%;
 		min-height: 0;
+	}
+
+	/* 100% galt aber dem GANZEN Scrollbereich -- steht darüber noch
+	   "Gerade abgeschickt", ragte die Tastatur um genau dessen Höhe unten aus
+	   dem Bild (hands-on gemeldet 2026-12-03 per iPhone-Screenshot, Bestellung
+	   hing auf "wartet auf Anmeldung"). Deshalb im Suche-Modus Flex-Spalte:
+	   die Suche bekommt den REST nach dem Abgeschickt-Block, nicht 100%. Eine
+	   Flex-Höhe gilt fürs Prozent darunter ebenfalls als bestimmt. */
+	:global(html[data-standalone]) .scroll-region:has(> .list.suche-modus) {
+		display: flex;
+		flex-direction: column;
+	}
+	:global(html[data-standalone]) .scroll-region:has(> .list.suche-modus) > :not(.list) {
+		flex-shrink: 0;
+	}
+	:global(html[data-standalone]) .scroll-region > .list.suche-modus {
+		height: auto;
+		flex: 1;
 	}
 
 	/* Der Rahmen um die Schnellsuche (seit dem Rundgang, 3a67bbd, nur da,
