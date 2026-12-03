@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pruefZielAus, restTageAus } from './zertifikat.js';
+import { erneuertSichSelbst, pruefZielAus, restTageAus } from './zertifikat.js';
 
 describe('pruefZielAus', () => {
 	it('ohne Adresse oder mit http keine Prüfung -- lieber keine Auskunft als eine falsche', () => {
@@ -34,6 +34,13 @@ describe('pruefZielAus', () => {
 
 describe('restTageAus', () => {
 	const now = Date.UTC(2026, 9, 29, 12);
+	it('Caddys eigene Zertifizierungsstelle erneuert sich selbst -- keine Ablaufwarnung', () => {
+		expect(erneuertSichSelbst('Caddy Local Authority - ECC Intermediate')).toBe(true);
+		expect(erneuertSichSelbst(["Let's Encrypt", 'R11'])).toBe(false);
+		expect(erneuertSichSelbst('R11')).toBe(false);
+		expect(erneuertSichSelbst(undefined)).toBe(false);
+	});
+
 	it('rundet ab und wird nach Ablauf negativ', () => {
 		expect(restTageAus(new Date(now + 30.9 * 86_400_000), now)).toBe(30);
 		expect(restTageAus(new Date(now + 1000), now)).toBe(0);

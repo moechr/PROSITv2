@@ -874,6 +874,10 @@ Sicherung abzulehnen.
 
 ## 14. Betrieb
 
+Einen echten Festserver einrichten, Stationen ausrollen, aktualisieren: siehe
+[Installation und Ausrollen](handbuch-installation.md). Dieser Abschnitt beschreibt den Betrieb
+aus Entwicklersicht.
+
 ### Voraussetzungen
 
 Node 20+, Postgres 16, ein Netz, in dem sich alle Geräte und Drucker sehen.

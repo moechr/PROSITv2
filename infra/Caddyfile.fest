@@ -1,0 +1,41 @@
+# Reverse-Proxy des Festservers (docker-compose.fest.yml).
+#
+# Ein Origin für beide Container: /api/* an Fastify, alles andere an
+# SvelteKit -- dasselbe Muster wie Caddyfile.ha und Caddyfile.demo.
+#
+# Welches Zertifikat, steuert FEST_TLS aus infra/.env.fest, ohne diese Datei
+# anzufassen. Caddy ersetzt {$...} VOR dem Einlesen, ein Wert mit Leerzeichen
+# wird also zu zwei Argumenten:
+#
+#   FEST_TLS=internal
+#       Caddys eigene Zertifizierungsstelle. Geht ganz ohne Internet und
+#       Domain, auch mit einer nackten IP als FEST_ADRESSE. Preis: Jedes Gerät
+#       zeigt einmal eine Zertifikatswarnung (oder bekommt die Root-CA
+#       installiert, siehe docs/handbuch-installation.md).
+#
+#   FEST_TLS=/certs/fullchain.pem /certs/privkey.pem
+#       Echtes Zertifikat für eine Domain (FEST_ADRESSE = der Name), z. B. per
+#       infra/ha-cert-setup.sh geholt oder vom NAS kopiert. Keine Warnung auf
+#       keinem Gerät -- der empfohlene Weg, wenn private Handys mitbedienen.
+{$FEST_ADRESSE} {
+	tls {$FEST_TLS}
+
+	header {
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	# /api/events ausgenommen -- SSE ist ein offener Dauerstream, Kompression
+	# würde dort nur puffern.
+	@compressible not path /api/events
+	encode @compressible zstd gzip
+
+	handle_path /api/* {
+		reverse_proxy server:3000 {
+			flush_interval -1
+		}
+	}
+
+	reverse_proxy web:5183
+}

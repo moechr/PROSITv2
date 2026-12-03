@@ -11,6 +11,7 @@
 		"seed": "tsx --env-file-if-exists=.env db/seed.ts",
 		"test": "vitest run",
 		"test:watch": "vitest",
+		"test:rueckwaerts": "tsx --env-file-if-exists=.env tools/rueckwaerts.ts",
 		"typecheck": "tsc -p tsconfig.json --noEmit && tsc -p load/tsconfig.json",
 		"lasttest": "tsx load/lasttest.ts"
 	},

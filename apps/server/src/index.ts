@@ -2,7 +2,36 @@ import { buildApp } from './app.js';
 import { startScheduledDemoReset } from './admin/scheduledDemoReset.js';
 import { startScheduledBackup } from './backup/scheduledBackup.js';
 import { getPool } from './db.js';
+import { runMigrations } from './migrations.js';
 import { startSpooler } from './printing/spooler.js';
+
+// Schema zuerst, dann die App (siehe src/migrations.ts: der vergessene
+// Migrationsschritt bei 0048). Scheitert eine Migration, startet der Server
+// bewusst NICHT: Neuer Code gegen ein halbes Schema sähe von außen aus wie ein
+// laufendes System und scheiterte erst beim ersten Buchen -- ein Absturz mit
+// klarer Meldung im Log ist ehrlicher. Abschaltbar mit MIGRATE_ON_START=false.
+//
+// Nur eine NICHT erreichbare Datenbank wird abgewartet (bis zu 2 Minuten):
+// Nach einem Stromausfall fahren Server und Postgres gleichzeitig hoch, und
+// Postgres braucht beim Wiederanlauf länger. Eine fehlgeschlagene Migration
+// dagegen wird nicht wiederholt -- sie scheitert beim zweiten Mal genauso.
+if (process.env.MIGRATE_ON_START !== 'false' && process.env.DATABASE_URL) {
+	const bis = Date.now() + 120_000;
+	for (;;) {
+		try {
+			await runMigrations(process.env.DATABASE_URL, (msg) => console.log(`[migrate] ${msg}`));
+			break;
+		} catch (err) {
+			const migrationsFehler = (err as Error).message.startsWith('Migration ');
+			if (migrationsFehler || Date.now() > bis) {
+				console.error('[migrate] Server startet nicht:', err);
+				process.exit(1);
+			}
+			console.log(`[migrate] Datenbank noch nicht erreichbar (${(err as Error).message}), neuer Versuch in 2 s`);
+			await new Promise((r) => setTimeout(r, 2000));
+		}
+	}
+}
 
 const app = await buildApp();
 const port = Number(process.env.PORT ?? 3000);

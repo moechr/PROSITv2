@@ -70,7 +70,40 @@ Mehrere Bedienungen, mehrere Ausgabestellen, jede mit eigenem Drucker. Jede Best
 | 🛡️ **Ausfallsicher** | Auf Wunsch ein Server-Paar mit Postgres-Replikation und automatischem Umschalten (keepalived), samt erprobter Ausfallübung. |
 | 🌍 **Zweisprachig** | Deutsch und Englisch, wählbar pro Person. |
 
-## Ausprobieren
+## Schnellstart: Festserver in einer Viertelstunde
+
+Du brauchst einen Rechner mit **Ubuntu 24.04 oder Debian 12** (NUC o. Ä., 4 GB RAM) im Fest-WLAN, am besten mit fester IP, und für die Einrichtung einmal Internet.
+
+**1. Server einrichten.** Das Skript fragt nach der Adresse (z. B. `192.168.178.50`) und dem Zertifikat, die Vorgabe `1 = eigenes` passt zum Loslegen. Docker, Zeitserver, Geheimnisse, Bauen und Starten erledigt es selbst.
+
+```sh
+sudo apt-get install -y git
+sudo git clone https://github.com/moechr/PROSITv2.git /opt/prosit
+sudo sh /opt/prosit/infra/server-setup.sh
+```
+
+**2. Demodaten einspielen**, damit es gleich etwas zu bestellen gibt:
+
+```sh
+cd /opt/prosit
+sudo docker compose -f infra/docker-compose.fest.yml --env-file infra/.env.fest exec server npm run seed
+```
+
+**3. Loslegen.** Am Handy im Fest-WLAN `https://<server-adresse>` öffnen, die Zertifikatswarnung einmal bestätigen und als **Christoph** anmelden (darf alles, auch die Verwaltung). Dann *Zum Startbildschirm hinzufügen*, und die App läuft auch offline.
+
+**4. Stationen mit USB-Drucker** (optional): In der Verwaltung → Geräte das Aufbaufenster öffnen, dann auf jeder Linux-Station:
+
+```sh
+curl -fsSL http://<server-adresse>:3000/setup-station.sh | sudo bash
+```
+
+**Aktualisieren** später mit `sudo sh /opt/prosit/infra/update.sh`.
+
+Für das echte Fest mit eigener Speisekarte, echtem Zertifikat für private Handys und Generalprobe-Checkliste: **[Installation und Ausrollen](docs/handbuch-installation.md)**.
+
+## Ausprobieren auf dem eigenen Rechner
+
+Zum Entwickeln oder Reinschnuppern ohne eigenen Server:
 
 Du brauchst Node.js ≥ 18 und Docker (für Postgres).
 
@@ -98,6 +131,7 @@ cd apps/web && npm run build && node tools/start-prod.mts    # eigener Port, Vor
 ## Dokumentation
 
 - 📘 **[Benutzerhandbuch](docs/handbuch-benutzer.md)**: Bedienung, Ausgabe, Kasse und Verwaltung, mit Bildern.
+- 🚀 **[Installation und Ausrollen](docs/handbuch-installation.md)**: vom leeren Rechner bis zum laufenden Fest, Checkliste für die Generalprobe, Updates.
 - 🔧 **[Technisches Handbuch](docs/handbuch-technik.md)**: wie das System funktioniert, also Abläufe, Datenwege und Betrieb.
 - 🧭 **[Architektur](docs/architecture.md)**: das Entscheidungs-Logbuch, also *warum* es so gebaut ist und was bewusst weggelassen wurde.
 

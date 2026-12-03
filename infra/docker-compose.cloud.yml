@@ -1,8 +1,8 @@
 # Cloud-Deployment (Ebene 12, siehe docs/architecture.md) -- eigenständiger
 # Stack für eine echte öffentliche VM (hands-on gewünscht 2026-08-31: "lass
 # uns das nun in die oracle cloud bringen"), getrennt von der NAS-Variante
-# (docker-compose.demo.yml) und vom echten Produktivsystem (läuft nativ auf
-# der Vereinsheim-Hardware, nicht containerisiert).
+# (docker-compose.demo.yml) und vom echten Festserver (docker-compose.fest.yml,
+# bzw. docker-compose.ha.yml als Paar; siehe docs/handbuch-installation.md).
 #
 # Eigenständige Datei statt eine Variable in docker-compose.demo.yml, weil
 # TLS grundverschieden funktioniert (siehe Caddyfile.cloud) und weil dieses

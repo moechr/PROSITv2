@@ -71,11 +71,25 @@ export function pruefZielAus(env: Record<string, string | undefined>): PruefZiel
 	return { host, port, servername: net.isIP(name) ? undefined : name };
 }
 
+/**
+ * Ein Zertifikat aus Caddys eigener Zertifizierungsstelle (`tls internal`,
+ * Standard des Festservers ohne Domain, siehe infra/Caddyfile.fest) gilt nur
+ * 12 Stunden -- und erneuert sich ebenso oft von selbst, ganz ohne Internet.
+ * Genau die Gefahr, vor der diese Prüfung warnt (Erneuerung braucht Internet),
+ * besteht dort nicht. Ohne diese Ausnahme stünde in der Verwaltung dauerhaft
+ * "Zertifikat läuft ab" (gefunden beim ersten Durchstich des Fest-Stacks,
+ * 2026-12-04) -- und eine Warnung, die immer da ist, liest niemand mehr.
+ */
+export function erneuertSichSelbst(ausstellerCN: string | string[] | undefined): boolean {
+	const cn = Array.isArray(ausstellerCN) ? ausstellerCN.join(' ') : (ausstellerCN ?? '');
+	return cn.startsWith('Caddy Local Authority');
+}
+
 export function restTageAus(gueltigBis: Date, now = Date.now()): number {
 	return Math.floor((gueltigBis.getTime() - now) / 86_400_000);
 }
 
-function handshake(ziel: PruefZiel): Promise<Date> {
+function handshake(ziel: PruefZiel): Promise<Date | null> {
 	return new Promise((resolve, reject) => {
 		const socket = tls.connect({
 			host: ziel.host,
@@ -87,6 +101,7 @@ function handshake(ziel: PruefZiel): Promise<Date> {
 		socket.once('secureConnect', () => {
 			const zert = socket.getPeerCertificate();
 			socket.end();
+			if (erneuertSichSelbst(zert?.issuer?.CN)) return resolve(null);
 			const bis = zert?.valid_to ? new Date(zert.valid_to) : null;
 			if (!bis || Number.isNaN(bis.getTime())) reject(new Error('Zertifikat ohne lesbares Ablaufdatum'));
 			else resolve(bis);

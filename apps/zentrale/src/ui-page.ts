@@ -256,7 +256,7 @@ export const PAGE_HTML = String.raw`<!doctype html>
 
 		html += '<dl class="zeilen">';
 		if (u.fehler) html += '<dt>Fehler</dt><dd class="fehler">' + esc(u.fehler) + '</dd>';
-		if (u.gitSha) html += '<dt>Stand</dt><dd><code>' + esc(u.gitSha.slice(0, 10)) + '</code></dd>';
+		if (u.gitSha) html += '<dt>Stand</dt><dd><code>' + esc(u.gitSha.slice(0, 24)) + '</code></dd>';
 		if (u.gestartetAm) html += '<dt>Läuft seit</dt><dd>' + zeit(u.gestartetAm) + '</dd>';
 		if (s.personName) html += '<dt>Zugang</dt><dd>' + esc(s.personName) + '</dd>';
 		if (u.rechteFehler) html += '<dt>Zugang</dt><dd class="fehler">' + esc(u.rechteFehler) + '</dd>';
