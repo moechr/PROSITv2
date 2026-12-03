@@ -26,7 +26,7 @@ async function cmdStatus(): Promise<void> {
 		const kopf = stand.erreichbar ? 'läuft' : `NICHT ERREICHBAR (${stand.fehler ?? 'unbekannt'})`;
 		console.log(`\n${system.name} — ${system.url}`);
 		console.log(`  Zustand:   ${kopf}${stand.standby ? ' [Standby]' : ''}`);
-		if (stand.gitSha) console.log(`  Stand:     ${stand.gitSha.slice(0, 10)}`);
+		if (stand.gitSha) console.log(`  Stand:     ${stand.gitSha.slice(0, 24)}`);
 		if (stand.rechteFehler) console.log(`  Zugang:    ${stand.rechteFehler}`);
 		if (stand.geraete) {
 			const fehlend = stand.geraete.zugeordnetOffline > 0 ? `, ${stand.geraete.zugeordnetOffline} zugeordnet aber nicht da` : '';

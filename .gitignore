@@ -10,6 +10,7 @@ build-e2e/
 !.env.ha.example
 !.env.cloud.example
 !.env.cloud-test.example
+!.env.fest.example
 *.log
 *.log.*
 .DS_Store
@@ -37,6 +38,7 @@ apps/server/load/ergebnisse/
 # liegt in infra/ -- echte pg_dump-Stände mit vollständigem Datenbestand
 # (Namen, Bestellungen, Zahlungen) gehören unter keinen Umständen ins Repo.
 infra/backups-*/
+infra/certs/
 *.sql.part
 
 # Handbuch als PDF (docs/build-pdf.sh) -- reine Ausgabeform aus dem

@@ -64,6 +64,8 @@ Neue Bestellungen erscheinen ohne Neuladen an Theke, Küche oder Pizza-Ofen, je 
 
 ## Ausprobieren
 
+Für ein echtes Fest: [Installation und Ausrollen](docs/handbuch-installation.md), ein Skript richtet den Server ein. Zum Ausprobieren auf dem eigenen Rechner:
+
 Du brauchst Node.js ≥ 18 und Docker (für Postgres).
 
 ```sh
@@ -90,6 +92,7 @@ cd apps/web && npm run build && node tools/start-prod.mts    # eigener Port, Vor
 ## Dokumentation
 
 - 📘 **[Benutzerhandbuch](docs/handbuch-benutzer.md)**: Bedienung, Ausgabe, Kasse und Verwaltung, mit Bildern.
+- 🚀 **[Installation und Ausrollen](docs/handbuch-installation.md)**: vom leeren Rechner bis zum laufenden Fest, Checkliste für die Generalprobe, Updates.
 - 🔧 **[Technisches Handbuch](docs/handbuch-technik.md)**: wie das System funktioniert, also Abläufe, Datenwege und Betrieb.
 - 🧭 **[Architektur](docs/architecture.md)**: das Entscheidungs-Logbuch, also *warum* es so gebaut ist und was bewusst weggelassen wurde.
 

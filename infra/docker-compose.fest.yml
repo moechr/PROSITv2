@@ -1,0 +1,99 @@
+# Festserver -- EIN Rechner (Standardfall, entschieden 2026-12-04).
+#
+# Das ist der Stack für ein echtes Fest auf einem einzelnen Server (NUC o. Ä.)
+# im Vereins-WLAN. Wer Ausfallsicherheit mit zwei Rechnern braucht, nimmt
+# stattdessen docker-compose.ha.yml (Ausbaustufe, siehe
+# docs/handbuch-installation.md, Abschnitt "Ausbaustufe: zwei Server").
+#
+# Eine Datei pro Ziel, wie bei allen anderen Stacks hier (demo, cloud, ha,
+# werkbank): diese Datei ist die ganze Wahrheit für einen Festserver.
+#
+# Unterschiede zum Demo-Stack: kein DEMO_MODE, KEIN `synchronous_commit=off`
+# (auf dem Produktivsystem zählt jede bestätigte Buchung, siehe Begründung in
+# docker-compose.demo.yml), automatische Sicherung an.
+#
+# Einrichten: `sh infra/server-setup.sh` (fragt die Werte ab, legt
+# infra/.env.fest an und startet). Aktualisieren: `sh infra/update.sh`.
+# Von Hand: `docker compose -f infra/docker-compose.fest.yml --env-file infra/.env.fest up -d --build`
+#
+# Migrationen laufen beim Start des Servers von selbst (apps/server/src/migrations.ts).
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: prosit
+      POSTGRES_PASSWORD: ${FEST_POSTGRES_PASSWORD:?FEST_POSTGRES_PASSWORD muss gesetzt sein}
+      POSTGRES_DB: prosit
+    volumes:
+      - prosit-fest-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U prosit -d prosit']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  server:
+    build:
+      context: ../apps/server
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://prosit:${FEST_POSTGRES_PASSWORD}@postgres:5432/prosit
+      PORT: 3000
+      AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?AUTH_TOKEN_SECRET muss gesetzt sein}
+      BACKUP_DIR: /backups
+      BACKUP_INTERVAL_MINUTES: ${FEST_BACKUP_INTERVAL_MINUTES:-60}
+      BACKUP_KEEP: ${FEST_BACKUP_KEEP:-48}
+      WEB_BASE_URL: https://${FEST_ADRESSE:?FEST_ADRESSE muss gesetzt sein}
+      # Zertifikatsprüfung für /health und den Hinweis in der Verwaltung:
+      # direkt gegen den Caddy-Container, damit sie auch ohne lokalen DNS-
+      # Eintrag auf dem Server selbst funktioniert.
+      CERT_CHECK_CONNECT: caddy:443
+      GIT_SHA: ${GIT_SHA:-}
+    # Direkt im LAN erreichbar: Stationen holen hierüber setup-station.sh, und
+    # gekoppelte Druck-Agenten sprechen den Server unter dieser Adresse an
+    # (siehe apps/print-agent/README.md).
+    ports:
+      - '${FEST_API_PORT:-3000}:3000'
+    volumes:
+      - ${FEST_BACKUP_DIR:-./backups-fest}:/backups
+      - ../apps/print-agent:/print-agent-source:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ../apps/web
+      args:
+        VITE_API_BASE_URL: https://${FEST_ADRESSE}:${FEST_HTTPS_PORT:-443}/api
+        GIT_SHA: ${GIT_SHA:-}
+    restart: unless-stopped
+    environment:
+      PORT: 5183
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      FEST_ADRESSE: ${FEST_ADRESSE}
+      # "internal" (Caddys eigene Zertifizierungsstelle, geht ohne Internet)
+      # oder "/certs/fullchain.pem /certs/privkey.pem" (echtes Zertifikat,
+      # siehe Caddyfile.fest).
+      FEST_TLS: ${FEST_TLS:-internal}
+    ports:
+      - '${FEST_HTTPS_PORT:-443}:443'
+      - '${FEST_HTTP_PORT:-80}:80'
+    volumes:
+      - ./Caddyfile.fest:/etc/caddy/Caddyfile:ro
+      - prosit-fest-caddy-data:/data
+      - prosit-fest-caddy-config:/config
+      - ${FEST_CERT_DIR:-./certs}:/certs:ro
+    depends_on:
+      - server
+      - web
+
+volumes:
+  prosit-fest-postgres-data:
+  prosit-fest-caddy-data:
+  prosit-fest-caddy-config:
