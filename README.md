@@ -1,77 +1,115 @@
-# PROSIT
+<div align="center">
 
-Robustes Bestellsystem für Vereinsfeste – Neuentwicklung als Ersatz für das bisherige OrderSprinter-System.
+# 🍻 PROSIT
 
-Kein Kassenmodul, keine TSE-Anbindung, kein NFC-Login. Der Fokus liegt ausschließlich auf einem verlässlichen Bestell-, Küchen- und Thekensystem, das WLAN-Aussetzer, Serverausfälle und gleichzeitige Bestellungen auf die letzte verfügbare Einheit ohne Datenverlust und ohne Duplikate übersteht.
+**Das Bestellsystem für Vereinsfeste, das auch dann weiterläuft, wenn das WLAN im Festzelt aufgibt.**
 
-## Handbücher
+Bedienung am Handy · Ausgabe an Theke und Küche · Bons auf dem Drucker · ganz ohne Zettelwirtschaft
 
-- **[Benutzerhandbuch](docs/handbuch-benutzer.md)** — Bedienung für Bedienung, Ausgabe, Kasse und Verwaltung, mit Bildern.
-- **[Technisches Handbuch](docs/handbuch-technik.md)** — wie das System funktioniert: Abläufe, Datenwege, Betrieb.
-- **[Architektur](docs/architecture.md)** — das Entscheidungs-Logbuch: *warum* es so gebaut ist.
+<br>
 
-## Status
+<img src="docs/film/zusammenspiel.gif" alt="Anna bestellt am Handy für Tisch 4, die Bestellung erscheint sofort an der Theke, Anna kassiert, Peter hakt an der Theke ab und Anna sieht am Tisch: Getränke fertig, Küche in Arbeit" width="860">
 
-**Das System ist betriebsfähig** — alle Abläufe laufen durch, vom Aufnehmen der Bestellung bis zum gedruckten Bon. Fertig und getestet:
+<sub>Ein echter Durchlauf, keine Attrappe: Bestellen → sofort an der Theke → kassieren → abhaken → Status am Tisch.</sub>
 
-- **Bestellen** über die Outbox — jede Bestellung wird auf dem Gerät festgeschrieben, bevor sie das Netz sieht; idempotent, mit atomarem Bestands-Check (siehe [apps/server/README.md](apps/server/README.md)).
-- **Offline** — die PWA startet ohne Netz auf jeder Unterseite, erklärt an jeder Stelle, was der Zustand bedeutet, und sendet von allein nach.
-- **Ausverkauft** — Einzelstorno, Ersatzartikel in derselben Bestellung, Anzeige des Rückerstattungsbetrags.
-- **Echtzeit per SSE** — kein Polling mehr.
-- **Bezahlen** — Zahldialog samt Teilzahlung, Sofortabrechnung, Trinkgeld-Option; POS-Kasse und Direktverkauf.
-- **Ausgabestellen** — tischweise und gruppierte Ansicht, auf dem Handy umschaltbar.
-- **Drucken** — Warteschlange in der Datenbank, Server-Spooler für Netzwerkdrucker, Print-Agent für USB, Verfallsgrenze, Nachdruck, Storno-Bon, sichtbarer Druckerzustand.
-- **Bon-Baukasten** — Layout aus Bausteinen mit allen gängigen ESC/POS-Auszeichnungen samt QR- und Strichcode, mit Vorschau aus demselben Renderer wie der echte Druck.
-- **Verwaltung** — Speisekarte, Zuordnung, Räume/Tische, Stationen, Personal, Event-Schalter, PIN, Auswertung, Geräteübersicht, Sicherung.
-- **Zweisprachig** — Deutsch und Englisch, wählbar pro Person; die Sprache der gedruckten Bons gilt fürs ganze Event.
+</div>
 
-Testabdeckung: 188 Server-Tests, 185 Web-Unit-Tests, 78 e2e gegen den Dev-Stack, 13 e2e gegen den Produktionsbau (PWA/Offline).
+---
 
-**Noch offen:** Server-Redundanz (Ebene 10: Replikation, virtuelle IP, Umschalten) — bisher nur geplant, im Code nicht vorhanden. Sicherungen laufen noch nicht automatisch von der Maschine herunter. Keine echte Authentifizierung (bewusster, dokumentierter Fork — die Verwaltung ist per PIN geschützt, mehr nicht). Details und die vollständige Liste: [docs/architecture.md](docs/architecture.md).
+## Worum es geht
 
-**Lokal starten:**
+Auf einem Vereinsfest muss eine Bestellung genau einmal ankommen: nicht verloren gehen, wenn das WLAN wegbricht, und nicht doppelt, wenn jemand zweimal tippt. Genau darauf ist PROSIT gebaut.
 
-```
-docker compose up -d                                  # Postgres, siehe docker-compose.yml
+**Jede Bestellung wird zuerst auf dem Gerät festgeschrieben und erst danach verschickt.** Das Gerät räumt erst auf, wenn der Server bestätigt hat. Geht das Netz zwischendurch verloren, arbeitet die Bedienung einfach weiter, und PROSIT schickt nach, sobald wieder Verbindung da ist.
+
+PROSIT ist als Nachfolger des bisherigen OrderSprinter-Systems entstanden und ist bewusst schlank: kein Kassenbuch, keine TSE, kein NFC. Es ist ein verlässliches System für Bestellen, Küche, Theke und Bons.
+
+## So fühlt es sich an
+
+<table>
+<tr>
+<td width="38%" valign="top">
+
+### 📱 Bedienung
+
+Tisch wählen, Artikel antippen, Bon prüfen, senden, auf Wunsch sofort kassieren. Alles mit dem Daumen erreichbar, als App auf dem Startbildschirm, auch ohne Netz.
+
+<img src="docs/film/bedienung.gif" alt="Bestellablauf am Handy: Tisch wählen, Artikel antippen, Bon prüfen und senden, kassieren, Status am Tisch" width="100%">
+
+</td>
+<td width="62%" valign="top">
+
+### 🍺 Ausgabe
+
+Neue Bestellungen erscheinen ohne Neuladen an Theke, Küche oder Pizza-Ofen, je Tisch oder zusammengefasst („4× Bier“). Ein Tipp hakt ab und druckt den Bon.
+
+<img src="docs/film/ausgabe.gif" alt="Ausgabe an der Theke: eine neue Bestellung für Tisch 4 erscheint live und wird mit einem Tipp abgehakt" width="100%">
+
+</td>
+</tr>
+</table>
+
+## Was PROSIT kann
+
+| | |
+|---|---|
+| 📶 **Offline-fest** | Die App startet ohne Netz, erklärt jeden Zustand verständlich und sendet von selbst nach. Keine Bestellung geht verloren, keine kommt doppelt an. |
+| ⚡ **Echtzeit** | Theke, Küche und Bedienung sehen Änderungen sofort, per Server-Sent Events statt Dauerabfrage. |
+| 🧾 **Drucken** | Arbeitsbons, Abholscheine und Storno-Bons auf Netzwerk- oder USB-Druckern. Die Bons stellst du im Baukasten mit Vorschau selbst zusammen, inklusive QR- und Strichcode. |
+| 💶 **Kassieren** | Zahldialog mit Teilzahlung, Sofortabrechnung, Trinkgeld, eigener POS-Kasse und Direktverkauf. |
+| 🥨 **Ausverkauft im Griff** | Bestand wird beim Buchen atomar geprüft, auch wenn zwei Leute gleichzeitig die letzte Brezel bestellen. Ersatzartikel und Rückerstattung gehen direkt in der Bestellung. |
+| 🛠️ **Verwaltung** | Speisekarte, Tische, Stationen, Personal und Rechte, Geräte, Auswertung und Datensicherung, alles im Browser. |
+| 🛡️ **Ausfallsicher** | Auf Wunsch ein Server-Paar mit Postgres-Replikation und automatischem Umschalten (keepalived), samt erprobter Ausfallübung. |
+| 🌍 **Zweisprachig** | Deutsch und Englisch, wählbar pro Person. |
+
+## Ausprobieren
+
+Du brauchst Node.js ≥ 18 und Docker (für Postgres).
+
+```sh
+docker compose up -d                       # Postgres
 cd apps/server && cp .env.example .env && npm install && npm run migrate && npm run seed && npm run dev
-cd apps/web && cp .env.example .env && npm install && npm run dev -- --host
+cd apps/web    && cp .env.example .env && npm install && npm run dev -- --host
 ```
 
-Für alles, was mit **Offline** zu tun hat, reicht `npm run dev` nicht: Den Service Worker gibt es
-nur im gebauten Stand.
+Danach im Browser `http://localhost:5183` öffnen. Die Demodaten bringen ein komplettes kleines Fest mit: Festzelt und Biergarten, Getränke, Gerichte, Pizzen, eine Cocktail-Karte sowie die Stationen Theke, Küche und Pizza-Ofen.
 
-```
+<details>
+<summary><b>Offline testen, am Handy testen</b></summary>
+
+Für alles rund um **Offline** reicht `npm run dev` nicht, denn den Service Worker gibt es nur im gebauten Stand:
+
+```sh
 cd apps/web && npm run build && node tools/start-prod.mts    # eigener Port, Vorgabe 4180
 ```
 
-`--host` ist nötig, um vom Handy im selben Netz zuzugreifen — dafür in `apps/web/.env` die LAN-IP dieses Rechners statt `localhost` in `VITE_API_BASE_URL` eintragen (vom Handy aus meint `localhost` sonst das Handy selbst, nicht diesen Rechner). Wichtig: `http://<lan-ip>:<port>` ist kein "secure context" — Service Worker bleiben dort aus (siehe Ebene 9 in der Architekturdoku), UUID-Erzeugung hat dafür einen Fallback (`src/lib/id.ts`).
+`--host` ist nötig, um vom Handy im selben Netz zuzugreifen. Trag dafür in `apps/web/.env` die LAN-IP dieses Rechners statt `localhost` in `VITE_API_BASE_URL` ein. Wichtig: `http://<lan-ip>:<port>` ist kein „secure context“. Service Worker bleiben dort aus (siehe Ebene 9 in der Architekturdoku), für die UUID-Erzeugung gibt es einen Fallback (`src/lib/id.ts`).
 
-## Kernprinzip
+</details>
 
-Jede Bestellung wird auf dem Gerät festgeschrieben, bevor sie das Netz überhaupt sieht. Der Server bestätigt, das Gerät räumt erst danach auf. Details: [docs/architecture.md](docs/architecture.md).
+## Dokumentation
 
-## Tech-Stack
+- 📘 **[Benutzerhandbuch](docs/handbuch-benutzer.md)**: Bedienung, Ausgabe, Kasse und Verwaltung, mit Bildern.
+- 🔧 **[Technisches Handbuch](docs/handbuch-technik.md)**: wie das System funktioniert, also Abläufe, Datenwege und Betrieb.
+- 🧭 **[Architektur](docs/architecture.md)**: das Entscheidungs-Logbuch, also *warum* es so gebaut ist und was bewusst weggelassen wurde.
 
-- **Frontend**: SvelteKit 5 (Runes) + Vite, Workbox + IndexedDB (`idb`) für die Offline-Outbox
-- **Backend**: Node.js + TypeScript + Fastify 5 + Zod
-- **Datenbank**: Postgres, Migrationen als nummerierte SQL-Dateien
-- **Druck**: eigener ESC/POS-Renderer; Prüfung gegen einen ESC/POS-Emulator statt gegen Hardware
-- **Geplant, noch nicht gebaut**: Streaming-Replikation und `keepalived` für Server-Redundanz (Ebene 10)
+## Unter der Haube
 
-## Struktur
+- **Frontend:** SvelteKit 5 (Runes) + Vite, als PWA mit Workbox und IndexedDB (`idb`) für die Offline-Outbox
+- **Backend:** Node.js + TypeScript + Fastify 5 + Zod, mit signierten Tokens, die auch offline gültig sind
+- **Datenbank:** Postgres, Migrationen als nummerierte SQL-Dateien, Streaming-Replikation für das Server-Paar
+- **Druck:** eigener ESC/POS-Renderer, geprüft gegen einen ESC/POS-Emulator statt gegen Hardware
 
 ```
 apps/
-  web/          SvelteKit-Frontend (Bedien-PWA, Stationsansichten, POS-Kasse, Verwaltung)
+  web/          SvelteKit-Frontend (Bedien-PWA, Ausgabestellen, POS-Kasse, Verwaltung)
   server/       Fastify-Backend (API, SSE, Idempotenz, Bestand, Druckwarteschlange)
   print-agent/  Node-Prozess am Rechner mit dem Drucker (USB/lokal)
-docs/           Handbücher, Architektur, Entscheidungen
-docs/bilder/    Bilder des Benutzerhandbuchs (erzeugt, siehe apps/web/handbuch/)
+  zentrale/     Einrichtung und Geräte-Zuordnung vom Notebook aus
+docs/           Handbücher, Architektur, Bilder und Animationen
+infra/          Docker-Compose, Caddy, Server-Paar (ha-*.sh)
 ```
 
-Die drei Projekte unter `apps/` haben bewusst **keine** npm-Workspaces — jedes hat eigene
-Abhängigkeiten und wird für sich gebaut.
+Die Projekte unter `apps/` haben bewusst **keine** npm-Workspaces. Jedes hat eigene Abhängigkeiten und wird für sich gebaut.
 
-## Scope
-
-Siehe [docs/architecture.md](docs/architecture.md#bewusst-weggelassen) für die bewusst ausgeschlossenen Bereiche.
+<sub>Die Animationen oben sind nicht von Hand aufgenommen. Sie werden aus der laufenden App gedreht und lassen sich nach jedem Umbau neu erzeugen, siehe [apps/web/film/README.md](apps/web/film/README.md).</sub>
