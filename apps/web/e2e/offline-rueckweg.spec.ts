@@ -28,6 +28,14 @@ test('Die Ausgabestellen-Auswahl bietet ohne Katalog einen Ausweg statt eines en
 }) => {
 	// Frischer Tab, nie geladener Katalog, kein Netz -- der härteste Fall:
 	// ein Gerät, das im Zelt zum ersten Mal in diese Ansicht kommt.
+	// Angemeldet sein muss es trotzdem (seit 2026-12-03 führt jede Ansicht
+	// ohne Anmeldung zur Anmeldeseite). Bewusst NICHT über die Anmeldeseite:
+	// die lädt den Katalog, und dann wäre er nicht mehr "nie geladen".
+	// Gültig muss das Token hier nicht sein -- gelesen wird ohne.
+	await page.addInitScript(() => {
+		localStorage.setItem('prosit-session-user', 'Christoph');
+		localStorage.setItem('prosit-session-token', 'e2e-nur-fuer-die-ansichtssperre');
+	});
 	await page.route('**/menu**', (route) => route.abort());
 	await page.route('**/stations**', (route) => route.abort());
 	await page.route('**/sitzplan**', (route) => route.abort());
