@@ -8,9 +8,9 @@ Bedienung am Handy · Ausgabe an Theke und Küche · Bons auf dem Drucker · gan
 
 <br>
 
-<img src="docs/film/zusammenspiel.gif" alt="Anna bestellt am Handy für Tisch 4, die Bestellung erscheint sofort an der Theke, Anna kassiert, Peter hakt an der Theke ab und Anna sieht am Tisch: Getränke fertig, Küche in Arbeit" width="860">
+<img src="docs/film/zusammenspiel.gif" alt="Anna bestellt am Handy für Tisch 4, die Bestellung erscheint sofort an der Theke, Anna kassiert, Peter hakt an der Theke ab, der Thekendrucker druckt die Bons und Anna sieht am Tisch: Getränke fertig, Küche in Arbeit" width="900">
 
-<sub>Ein echter Durchlauf, keine Attrappe: Bestellen → sofort an der Theke → kassieren → abhaken → Status am Tisch.</sub>
+<sub>Ein echter Durchlauf, keine Attrappe: Bestellen → sofort an der Theke → kassieren → abhaken und Bon drucken → Status am Tisch.</sub>
 
 </div>
 
@@ -43,11 +43,19 @@ Tisch wählen, Artikel antippen, Bon prüfen, senden, auf Wunsch sofort kassiere
 
 Neue Bestellungen erscheinen ohne Neuladen an Theke, Küche oder Pizza-Ofen, je Tisch oder zusammengefasst („4× Bier“). Ein Tipp hakt ab und druckt den Bon.
 
-<img src="docs/film/ausgabe.gif" alt="Ausgabe an der Theke: eine neue Bestellung für Tisch 4 erscheint live und wird mit einem Tipp abgehakt" width="100%">
+<img src="docs/film/ausgabe.gif" alt="Ausgabe an der Theke: eine neue Bestellung für Tisch 4 erscheint live, wird mit einem Tipp abgehakt und der Thekendrucker druckt die Bons" width="100%">
 
 </td>
 </tr>
 </table>
+
+### 🎪 Ein ganzes Fest auf einmal
+
+Mehrere Bedienungen, mehrere Ausgabestellen, jede mit eigenem Drucker. Jede Bestellung wird automatisch aufgeteilt: Getränke gehen an die Theke, das Schnitzel an die Küche, die Pizza an den Pizza-Ofen. Jede Station sieht nur ihren Teil, druckt ihre Bons am eigenen Drucker, und die Bedienung sieht am Tisch, was schon fertig ist.
+
+<div align="center">
+<img src="docs/film/festbetrieb.gif" alt="Anna im Festzelt und Hermine im Biergarten bestellen gleichzeitig. Theke, Küche und Pizza-Ofen bekommen jeweils nur ihre Positionen, haken sie ab, und Thekendrucker, Küchendrucker und Pizzadrucker drucken die passenden Bons. Am Ende zeigt jedes Handy pro Station fertig oder in Arbeit." width="820">
+</div>
 
 ## Was PROSIT kann
 
