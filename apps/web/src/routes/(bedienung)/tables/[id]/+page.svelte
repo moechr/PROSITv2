@@ -20,6 +20,7 @@
 	import {
 		addMixedUnit,
 		addUnit,
+		removeUnit,
 		applyLineChanges,
 		cartCount as countUnits,
 		cartTotal as sumCart,
@@ -890,6 +891,12 @@
 					     eine Kachel, nicht die halbe Speisekarte -- und seine
 					     Sprechblase liegt dann nicht auf dem, was sie anzutippen
 					     auffordert. -->
+					<!-- Hülle für Kachel + Minus-Knopf (Daumenzone, hands-on gewünscht
+					     2026-12-03: "mach mit den kacheln weiter"): Menge direkt an der
+					     Kachel korrigieren, ohne erst den Bon zu öffnen. Zwei Knöpfe
+					     nebeneinander statt verschachtelt -- ein Knopf im Knopf ist
+					     ungültiges HTML. -->
+					<div class="product-zeile" class:im-bon={inCartQty > 0}>
 					<button
 						class="product-row"
 						data-rundgang={i === 0 ? 'produktliste' : undefined}
@@ -923,6 +930,18 @@
 						{/if}
 						<span class="price">{betrag(product.price)}</span>
 					</button>
+					{#if inCartQty > 0}
+						<button
+							class="eins-weniger"
+							onclick={() => (cart = removeUnit(cart, product.id))}
+							aria-label={t('tisch.einsWeniger', { name: product.name })}
+						>
+							<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+								<path d="M6 12h12" />
+							</svg>
+						</button>
+					{/if}
+					</div>
 				{/each}
 			{/if}
 		</div>
@@ -1521,11 +1540,40 @@
 		min-height: var(--tap-min);
 		padding: var(--space-2) var(--space-4);
 		border: none;
-		border-bottom: 1px solid var(--color-border);
 		background: none;
 		text-align: left;
 		font: inherit;
 		color: inherit;
+		cursor: pointer;
+	}
+
+	.product-zeile {
+		display: flex;
+		align-items: stretch;
+		border-bottom: 1px solid var(--color-border);
+	}
+
+	.product-zeile .product-row {
+		flex: 1;
+		min-width: 0;
+	}
+
+	/* Was schon im Bon liegt, ist auf einen Blick zu sehen -- nicht nur an
+	   der kleinen Mengenblase. */
+	.product-zeile.im-bon {
+		background: var(--color-accent-soft);
+	}
+
+	.eins-weniger {
+		flex-shrink: 0;
+		width: 56px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border: none;
+		border-left: 1px solid var(--color-border);
+		background: none;
+		color: var(--color-accent);
 		cursor: pointer;
 	}
 

@@ -127,6 +127,25 @@ export function addMixedUnit(
 	return [...cart, { ...line, components }];
 }
 
+/**
+ * Nimmt eine Einheit eines Produkts wieder heraus -- das Gegenstück zum Tipp
+ * auf die Kachel (Minus-Knopf an der Kachel, Daumenzone 2026-12-03).
+ *
+ * Bevorzugt die Standard-Variante (ohne Sonderwunsch, Listenpreis, nicht
+ * gemischt), also genau das, was ein Tipp auf die Kachel hinzufügt. Erst
+ * wenn es davon nichts gibt, trifft es die zuletzt angelegte Zeile des
+ * Produkts -- ein Sonderwunsch soll nicht als Erstes verschwinden, nur weil
+ * jemand eine schlichte Einheit zu viel getippt hat.
+ */
+export function removeUnit(cart: CartLine[], productId: string): CartLine[] {
+	const ziel =
+		cart.find((l) => sameVariant(l, productId, '', null)) ??
+		[...cart].reverse().find((l) => l.productId === productId);
+	if (!ziel) return cart;
+	if (ziel.qty <= 1) return removeLine(cart, ziel.lineId);
+	return cart.map((l) => (l.lineId === ziel.lineId ? { ...l, qty: l.qty - 1 } : l));
+}
+
 export function removeLine(cart: CartLine[], lineId: string): CartLine[] {
 	return cart.filter((l) => l.lineId !== lineId);
 }

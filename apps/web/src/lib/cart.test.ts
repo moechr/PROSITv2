@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMixedUnit, addUnit, applyLineChanges, cartCount, cartTotal, removeLine, type CartLine } from './cart';
+import { addMixedUnit, addUnit, applyLineChanges, cartCount, cartTotal, removeLine, removeUnit, type CartLine } from './cart';
 
 const bier = { id: 'p-bier', name: 'Bier', price: 3.8 };
 const radler = { id: 'p-radler', name: 'Radler', price: 3.5 };
@@ -232,5 +232,37 @@ describe('zusammengestellte Getränke', () => {
 		cart = applyLineChanges(cart, gesplittet.lineId, { qty: 1, note: '', priceOverride: null }, 'all');
 		expect(cart, 'identische Zeilen blieben getrennt').toHaveLength(1);
 		expect(cart[0].qty).toBe(2);
+	});
+});
+
+describe('Einheit abziehen (Minus an der Kachel)', () => {
+	const bier = { id: 'bier', name: 'Bier', price: 4 };
+
+	it('zieht eine Einheit ab und entfernt die Zeile bei der letzten', () => {
+		let cart = addUnit(addUnit([], bier), bier);
+		cart = removeUnit(cart, 'bier');
+		expect(cartCount(cart)).toBe(1);
+		cart = removeUnit(cart, 'bier');
+		expect(cart).toEqual([]);
+	});
+
+	it('lässt einen Sonderwunsch stehen, solange es eine schlichte Einheit gibt', () => {
+		let cart = addUnit(addUnit([], bier), bier);
+		cart = applyLineChanges(cart, cart[0].lineId, { qty: 2, note: 'ohne Schaum', priceOverride: null }, 'one');
+		cart = removeUnit(cart, 'bier');
+		expect(cart).toHaveLength(1);
+		expect(cart[0].note).toBe('ohne Schaum');
+	});
+
+	it('trifft die Sonderwunsch-Zeile erst, wenn nur sie übrig ist', () => {
+		let cart = addUnit([], bier);
+		cart = applyLineChanges(cart, cart[0].lineId, { qty: 1, note: 'ohne Schaum', priceOverride: null }, 'all');
+		cart = removeUnit(cart, 'bier');
+		expect(cart).toEqual([]);
+	});
+
+	it('ändert nichts bei einem Produkt, das gar nicht im Warenkorb liegt', () => {
+		const cart = addUnit([], bier);
+		expect(removeUnit(cart, 'wein')).toBe(cart);
 	});
 });
