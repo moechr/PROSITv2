@@ -42,6 +42,12 @@ test('Bestellung erscheint per SSE fast live an der Station, nicht erst nach dem
 
 	const stationCtx = await browser.newContext();
 	const station = await stationCtx.newPage();
+	// Eigenes Fenster = eigene Anmeldung (seit 2026-12-03 Pflicht für jede Ansicht).
+	await station.goto('/');
+	await station.getByLabel('Personal').selectOption({ label: 'Christoph' });
+	await station.getByLabel('Ansicht').selectOption({ label: 'Ausgabestelle' });
+	await station.getByRole('button', { name: 'Einloggen' }).click();
+	await station.waitForURL(/\/station/);
 	await station.goto('/station');
 	// Auf die ECHTE Netzwerkantwort warten statt auf eine Zähl-Heuristik zu
 	// vertrauen (hands-on gemeldet, 2026-08-06, per wiederholtem Testlauf

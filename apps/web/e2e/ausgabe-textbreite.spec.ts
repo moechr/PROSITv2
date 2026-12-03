@@ -74,6 +74,12 @@ async function bestellungAnlegen(page: Page) {
 
 async function zurTheke(page: Page) {
 	// "Weizen 0,5l" hängt an der Theke, nicht an der Küche.
+	// Ohne Anmeldung führt die Ausgabestelle seit 2026-12-03 zur Anmeldeseite.
+	await page.goto('/');
+	await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
+	await page.getByLabel('Ansicht').selectOption({ label: 'Ausgabestelle' });
+	await page.getByRole('button', { name: 'Einloggen' }).click();
+	await page.waitForURL(/\/station/);
 	await page.goto('/station');
 	await page.getByRole('button', { name: 'Theke', exact: true }).click();
 	await page.waitForURL(/\/station\/.+/);
