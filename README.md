@@ -113,3 +113,7 @@ infra/          Docker-Compose, Caddy, Server-Paar (ha-*.sh)
 Die Projekte unter `apps/` haben bewusst **keine** npm-Workspaces. Jedes hat eigene Abhängigkeiten und wird für sich gebaut.
 
 <sub>Die Animationen oben sind nicht von Hand aufgenommen. Sie werden aus der laufenden App gedreht und lassen sich nach jedem Umbau neu erzeugen, siehe [apps/web/film/README.md](apps/web/film/README.md).</sub>
+
+## Lizenz
+
+PROSIT steht unter der [MIT-Lizenz](LICENSE): Du darfst es frei nutzen, verändern und weitergeben, auch für dein eigenes Vereinsfest.
