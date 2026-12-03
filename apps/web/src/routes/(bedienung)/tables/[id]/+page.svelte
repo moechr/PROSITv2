@@ -1040,6 +1040,10 @@
 								<span class="line-title">{line.qty}× {line.name}</span>
 								<span class="price">{betrag(lineTotal(line))}</span>
 							</span>
+							<!-- Einzelpreis klein unter dem Namen (gewünscht 2026-12-03): bei
+							     "3× Bier" steht rechts nur die Summe, ohne den Stückpreis
+							     musste man nachrechnen. Bei geändertem Preis gilt der neue. -->
+							<span class="einzelpreis">{t('bezahlen.einzelpreis', { preis: betrag(unitPrice(line)) })}</span>
 						{#if line.components && line.components.length > 0}
 							<!-- Ohne die Zutaten sind zwei verschieden gemischte Cocktails
 							     im Warenkorb nicht auseinanderzuhalten -- beide hießen nur
@@ -1773,6 +1777,12 @@
 		font-size: 0.82rem;
 		font-weight: 600;
 		color: var(--color-text-muted);
+	}
+
+	.einzelpreis {
+		font-size: 0.82rem;
+		color: var(--color-text-muted);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.cart-line-info {

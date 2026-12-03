@@ -44,6 +44,8 @@ test('Bon prüfen unten: erst sichtbar mit Inhalt, öffnet den Bon, verschwindet
 	await expect(bon).toBeVisible();
 	await expect(bon).toContainText('Spezi 0,5l');
 	await expect(bon).toContainText('Bier 0,5l');
+	// Einzelpreis klein beim Artikel (2026-12-03), nicht nur die Zeilensumme.
+	await expect(bon.getByText(/^à \d/)).toHaveCount(2);
 
 	await bon.getByRole('button', { name: 'Bestellung senden' }).click();
 	await expect(page.getByRole('button', { name: 'Warenkorb' })).not.toHaveText(/[1-9]/, { timeout: 10000 });
