@@ -357,18 +357,37 @@ höchsten Tag.
 Freigeben:
 
 ```sh
-# Tests grün (Server, Web, e2e), auf master
+# Tests grün (Server, Web, e2e), auf master, dann:
+cd apps/server && npm run test:rueckwaerts    # verträgt der alte Code das neue Schema?
 git tag -a v2027.1 -m "Frühjahrsfest 2027"
 git push origin v2027.1
 ```
+
+`test:rueckwaerts` lässt die Server-Tests der **vorigen** Version zweimal laufen, einmal auf ihrem
+eigenen Schema und einmal auf dem neuesten. Ohne Angabe gilt der höchste Tag als vorige Version,
+sonst `master`. Eine andere Version: `npm run test:rueckwaerts -- v2026.3`.
+
+Was nur auf dem neuesten Schema scheitert, verträgt der alte Code nicht. Dann ist eine Migration
+nicht additiv, und weder das Update im HA-Paar noch das Zurückgehen auf die Vorversion wären sicher.
+Was schon auf dem eigenen Schema scheitert, liegt an der Umgebung und zählt nicht. Der Lauf dauert
+knapp zwei Minuten.
 
 Den Stand zeigen die App (Menü → Stand dieser App), `/health` (`gitSha`) und die Zentrale an,
 jeweils als `git describe`. Zum Beispiel `v2027.1`, oder `v2027.1-3-gabc1234` für drei Commits
 danach.
 
-**Migrationen müssen additiv sein** (neue Tabellen und Spalten, keine umbenannten oder entfernten),
-damit der alte Code während eines Updates im HA-Paar und beim Zurückgehen auf eine Vorversion mit
-dem neuen Schema weiterläuft.
+**Migrationen müssen additiv sein**, damit der alte Code während eines Updates im HA-Paar und beim
+Zurückgehen auf eine Vorversion mit dem neuen Schema weiterläuft:
+
+- **Unbedenklich:** neue Tabellen, neue Spalten **mit** Vorgabewert oder optional, neue Indizes.
+- **Bricht den alten Code:** eine neue Pflichtspalte ohne `DEFAULT`, eine strengere Prüfregel, eine
+  umbenannte oder entfernte Spalte.
+
+Umbenennen geht deshalb in zwei Versionen. In der ersten kommt die neue Spalte dazu, und der Code
+befüllt beide. Erst eine spätere Version entfernt die alte Spalte.
+
+Zurückgegangen wird ohne Rück-Migration. Was mit neuen Funktionen erfasst wurde, bleibt gespeichert.
+Der alte Code sieht es nur nicht.
 
 Die Demo-Instanzen bleiben davon unberührt und rollen weiter laufend `master` bzw. einen
 Entwicklungszweig aus (`infra/demo-deploy.sh`).
