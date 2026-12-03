@@ -50,6 +50,12 @@ test('Verwaltung warnt vor Ausgabestellen ohne Drucker -- aber nur, wenn es Druc
 
 	try {
 		await assign(request, station.id, null);
+		// Ohne Anmeldung führt jede Ansicht seit 2026-12-03 zur Anmeldeseite.
+		await page.goto('/');
+		await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
+		await page.getByLabel('Ansicht').selectOption({ label: 'Verwaltung' });
+		await page.getByRole('button', { name: 'Einloggen' }).click();
+		await page.waitForURL('**/verwaltung**');
 		await page.goto('/verwaltung');
 		await expect(page.getByText(WARNUNG)).toBeVisible({ timeout: 10000 });
 		await expect(page.getByText(WARNUNG)).toContainText(station.name);
