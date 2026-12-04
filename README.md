@@ -70,11 +70,76 @@ Mehrere Bedienungen, mehrere Ausgabestellen, jede mit eigenem Drucker. Jede Best
 | 🛡️ **Ausfallsicher** | Auf Wunsch ein Server-Paar mit Postgres-Replikation und automatischem Umschalten (keepalived), samt erprobter Ausfallübung. |
 | 🌍 **Zweisprachig** | Deutsch und Englisch, wählbar pro Person. |
 
+## So hängt alles zusammen
+
+Ein Server im eigenen Fest-WLAN, drumherum so viele Geräte, wie das Fest braucht. Internet ist am Festtag nicht nötig. Gestrichelt ist, was du nur bei Bedarf dazunimmst.
+
+```mermaid
+flowchart LR
+    subgraph handys["📱 Bedienung"]
+        H1["Handy<br/>bestellen · kassieren<br/><i>auch offline</i>"]
+        H2["Handy<br/>Status am Tisch"]
+    end
+
+    subgraph kasse["💶 Kasse"]
+        K["Tablet / PC<br/>POS-Kasse · Direktverkauf"]
+    end
+
+    S(("🖥️ Festserver<br/>Datenbank · App<br/>Bon-Druck · Sicherung"))
+
+    subgraph stationen["🍺 Ausgabestellen"]
+        T["Theke<br/>Kiosk-Bildschirm"]
+        KU["Küche<br/>Kiosk-Bildschirm"]
+        P["Pizza-Ofen<br/>Kiosk-Bildschirm"]
+    end
+
+    subgraph drucker["🧾 Bondrucker"]
+        UD["USB-Drucker<br/>an der Station"]
+        ND["Netzwerkdrucker"]
+    end
+
+    NB["💻 Notebook<br/>Werkbank + Zentrale<br/>Fest vorbereiten"]
+    HA["🛡️ zweiter Server<br/>springt bei Ausfall ein"]
+    USB["💾 USB-Stick<br/>automatische Sicherung"]
+
+    H1 & H2 <-->|"WLAN"| S
+    K <--> S
+    S <-->|"live"| T & KU & P
+    T -->|"Druck-Agent"| UD
+    S -->|"direkt"| ND
+    NB -.->|"Festprofil"| S
+    S -.->|"Replikation"| HA
+    S -.-> USB
+
+    classDef server fill:#ffd166,stroke:#b8860b,stroke-width:3px,color:#000
+    classDef handy fill:#90e0ef,stroke:#0077b6,color:#000
+    classDef kasse fill:#b7e4c7,stroke:#2d6a4f,color:#000
+    classDef station fill:#ffadad,stroke:#c1121f,color:#000
+    classDef druck fill:#e0e0e0,stroke:#555,color:#000
+    classDef extra fill:#e9d5ff,stroke:#7b2cbf,stroke-dasharray:5 5,color:#000
+    class S server
+    class H1,H2 handy
+    class K kasse
+    class T,KU,P station
+    class UD,ND druck
+    class NB,HA,USB extra
+```
+
 ## Schnellstart: Festserver in einer Viertelstunde
 
-Du brauchst einen Rechner mit **Ubuntu 24.04 oder Debian 12** (NUC o. Ä., 4 GB RAM) im Fest-WLAN, am besten mit fester IP, und für die Einrichtung einmal Internet.
+### Was wo installiert wird
 
-**1. Server einrichten.** Das Skript fragt nach der Adresse (z. B. `192.168.178.50`) und dem Zertifikat, die Vorgabe `1 = eigenes` passt zum Loslegen. Docker, Zeitserver, Geheimnisse, Bauen und Starten erledigt es selbst.
+| Gerät | Was du brauchst | Was du installierst |
+|---|---|---|
+| 🖥️ **Festserver** | Ubuntu 24.04 oder Debian 12 (NUC o. Ä., 4 GB RAM), feste IP im Fest-WLAN, zur Einrichtung einmal Internet | nur `git`, den Rest (Docker, Datenbank, Zeitserver) erledigt das Setup-Skript |
+| 📱 **Handys der Bedienungen** | beliebiges Smartphone mit aktuellem Browser | **nichts**: Adresse öffnen, *Zum Startbildschirm hinzufügen* |
+| 🍺 **Stationen** (Theke, Küche, Kasse, USB-Drucker) | Ubuntu 24.04 oder Raspberry Pi OS (Lite genügt), frisch installiert, Hostname = Name des Geräteprofils | **nichts von Hand**: ein Befehl holt Kiosk-Browser, Druck-Agent, Node.js und CUPS vom Server |
+| 🪟 **Windows-Station** | Windows mit Edge, für USB-Drucker Node.js | Edge im Kiosk-Modus, Druck-Agent von Hand, siehe [Handbuch](docs/handbuch-installation.md#windows-station-von-hand) |
+| 🧾 **Netzwerkdrucker** | ESC/POS-Bondrucker (Epson TM-T20 o. Ä.) mit fester IP | nichts, der Server druckt direkt |
+
+### In drei Schritten
+
+**1. Server einrichten.**
 
 ```sh
 sudo apt-get install -y git
@@ -82,20 +147,20 @@ sudo git clone https://github.com/moechr/PROSITv2.git /opt/prosit
 sudo sh /opt/prosit/infra/server-setup.sh
 ```
 
-**2. Demodaten einspielen**, damit es gleich etwas zu bestellen gibt:
+Das Skript fragt nach der Adresse (z. B. `192.168.178.50`), dem Zertifikat (Vorgabe `1 = eigenes` passt zum Loslegen) und womit PROSIT starten soll:
 
-```sh
-cd /opt/prosit
-sudo docker compose -f infra/docker-compose.fest.yml --env-file infra/.env.fest exec server npm run seed
-```
+- **1 = Demodaten:** ein komplettes kleines Fest zum Ausprobieren mit Speisekarte, Tischen, Theke, Küche, Pizza-Ofen und Personal. Anmelden als **Christoph**, der darf alles.
+- **2 = neue Einrichtung:** ein leeres Fest mit einem Verwalter, dessen Namen du angibst. Speisekarte, Tische, Personal und Drucker legst du dann selbst in der Verwaltung an. Als Erstes dort unter *Personal* einen PIN für den Verwalter setzen.
 
-**3. Loslegen.** Am Handy im Fest-WLAN `https://<server-adresse>` öffnen, die Zertifikatswarnung einmal bestätigen und als **Christoph** anmelden (darf alles, auch die Verwaltung). Dann *Zum Startbildschirm hinzufügen*, und die App läuft auch offline.
+**2. Handys verbinden.** Im Fest-WLAN `https://<server-adresse>` öffnen, die Zertifikatswarnung einmal bestätigen, anmelden und *Zum Startbildschirm hinzufügen*. Ab dann läuft die App auch offline.
 
-**4. Stationen mit USB-Drucker** (optional): In der Verwaltung → Geräte das Aufbaufenster öffnen, dann auf jeder Linux-Station:
+**3. Stationen aufstellen** (optional). In der Verwaltung → *Geräte* je Station ein Geräteprofil mit ihrem Hostnamen anlegen und das Aufbaufenster öffnen, dann auf der Station:
 
 ```sh
 curl -fsSL http://<server-adresse>:3000/setup-station.sh | sudo bash
 ```
+
+Nach dem Neustart zeigt die Station im Vollbild ihre Ausgabe, ein USB-Drucker daneben druckt mit.
 
 **Aktualisieren** später mit `sudo sh /opt/prosit/infra/update.sh`.
 

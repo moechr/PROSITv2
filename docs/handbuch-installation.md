@@ -79,10 +79,14 @@ sudo git clone https://github.com/moechr/PROSITv2.git /opt/prosit
 sudo sh /opt/prosit/infra/server-setup.sh
 ```
 
-Das Skript fragt zwei Dinge:
+Das Skript fragt drei Dinge:
 
 1. **Adresse**, unter der alle Geräte den Server erreichen: die feste LAN-IP oder ein Name.
 2. **Zertifikat**: das eigene oder ein echtes, siehe [Abschnitt 4](#4-zertifikat-welches).
+3. **Startdaten**, nur solange die Datenbank leer ist, siehe [Abschnitt 5](#5-das-fest-einspielen):
+   - **Demodaten**: ein komplettes kleines Fest zum Ausprobieren, Anmeldung als „Christoph“.
+   - **neue Einrichtung**: ein leeres Fest mit einem Verwalter, dessen Namen man angibt. Alles
+     Weitere richtet man in der Verwaltung des Servers ein oder spielt es per Zentrale ein.
 
 Danach erledigt es den Rest selbst:
 
@@ -157,8 +161,20 @@ Ablaufendes Zertifikat: Die Verwaltung warnt ab 30 Tagen Restlaufzeit. Details u
 
 ## 5. Das Fest einspielen
 
-Ein frischer Server ist leer: keine Speisekarte, kein Personal. Zusammengestellt wird ein Fest auf
-der **Werkbank**, einer PROSIT-Instanz auf dem Notebook, und mit der **Zentrale** übertragen.
+Was nach der Einrichtung auf dem Server liegt, hängt von der Startdaten-Frage in `server-setup.sh` ab:
+
+| Wahl | Was angelegt wird | Weiter |
+|---|---|---|
+| **1 = Demodaten** | Fest „Demo-Fest“ mit Speisekarte, Tischen, Theke, Küche, Pizza-Ofen und Personal | als „Christoph“ anmelden und ausprobieren. Der Seed-Befehl unten setzt genau dieses Fest zurück. |
+| **2 = neue Einrichtung** | ein Fest mit dem gewählten Namen und ein Verwalter mit allen Rechten, noch ohne PIN | als Verwalter anmelden, unter Verwaltung → Personal **zuerst einen PIN setzen**, dann Speisekarte, Räume, Stationen und Drucker direkt auf dem Server anlegen. Oder ein Profil wie unten von der Werkbank ausrollen, mit dem Verwalter als Zugang. |
+
+Läuft das Skript erneut und liegt schon ein Fest in der Datenbank, fragt es nicht und legt nichts an.
+Ohne Rückfrage, etwa automatisiert: `PROSIT_START=demo`, `=neu` (dazu `FEST_NAME` und
+`VERWALTER_NAME`) oder `=leer` (nichts anlegen) vor den Aufruf setzen, z. B.
+`sudo PROSIT_START=neu FEST_NAME="Sommerfest" VERWALTER_NAME="Anna" sh infra/server-setup.sh`.
+
+Für mehrere Feste im Jahr lohnt sich der Weg über die **Werkbank**, eine PROSIT-Instanz auf dem
+Notebook: Dort wird ein Fest zusammengestellt und mit der **Zentrale** auf den Festserver übertragen.
 
 **Auf dem Notebook, einmalig:**
 
@@ -182,15 +198,17 @@ cd apps/zentrale && npm install && npm start
    Festserver (`http://<server-ip>:3000`), je mit einem Zugang mit Verwaltungsrecht.
 3. Profil von der Werkbank **ziehen**, auf den Festserver **ausrollen**.
 
-Ein frisch eingerichteter Server nimmt das erste Profil ohne Anmeldung an, weil es dort noch kein
-Personal gibt, mit dem man sich anmelden könnte. Ein Server mit Bestellungen lehnt ab. Der Weg dahin
+Ein Server ohne Personal (Startdaten `leer`) nimmt das erste Profil ohne Anmeldung an, weil es dort
+noch niemanden gibt, mit dem man sich anmelden könnte. Bei „neue Einrichtung“ meldet sich die
+Zentrale mit dem Verwalter an. Ein Server mit Bestellungen lehnt ab. Der Weg dahin
 ist „Nächstes Fest vorbereiten", siehe [Abschnitt 11](#11-nach-dem-fest). Mehr:
 [apps/zentrale/README.md](../apps/zentrale/README.md).
 
-**Nur ausprobieren?** Demodaten statt Profil:
+**Demodaten nachträglich oder zurücksetzen?** Auf dem Server (nur auf einem Probeaufbau: das jüngste
+Fest ist das aktive, ein neu angelegtes „Demo-Fest“ verdrängt also ein echtes):
 
 ```sh
-docker compose -f infra/docker-compose.fest.yml --env-file infra/.env.fest exec server npm run seed
+docker compose -f infra/docker-compose.fest.yml --env-file infra/.env.fest exec -e SEED_EVENT_NAME=Demo-Fest server npm run seed
 ```
 
 ## 6. Stationen und Drucker
