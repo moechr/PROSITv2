@@ -24,6 +24,19 @@ Auf einem Vereinsfest muss eine Bestellung genau einmal ankommen: nicht verloren
 
 PROSIT ist als Nachfolger des bisherigen OrderSprinter-Systems entstanden und ist bewusst schlank: kein Kassenbuch, keine TSE, kein NFC. Es ist ein verlässliches System für Bestellen, Küche, Theke und Bons.
 
+## Was PROSIT kann
+
+| | |
+|---|---|
+| 📶 **Offline-fest** | Die App startet ohne Netz, erklärt jeden Zustand verständlich und sendet von selbst nach. Keine Bestellung geht verloren, keine kommt doppelt an. |
+| ⚡ **Echtzeit** | Theke, Küche und Bedienung sehen Änderungen sofort, per Server-Sent Events statt Dauerabfrage. |
+| 🧾 **Drucken** | Arbeitsbons, Abholscheine und Storno-Bons auf Netzwerk- oder USB-Druckern. Die Bons stellst du im Baukasten mit Vorschau selbst zusammen, inklusive QR- und Strichcode. |
+| 💶 **Kassieren** | Zahldialog mit Teilzahlung, Sofortabrechnung, Trinkgeld, eigener POS-Kasse und Direktverkauf. |
+| 🥨 **Ausverkauft im Griff** | Bestand wird beim Buchen atomar geprüft, auch wenn zwei Leute gleichzeitig die letzte Brezel bestellen. Ersatzartikel und Rückerstattung gehen direkt in der Bestellung. |
+| 🛠️ **Verwaltung** | Speisekarte, Tische, Stationen, Personal und Rechte, Geräte, Auswertung und Datensicherung, alles im Browser. |
+| 🛡️ **Ausfallsicher** | Auf Wunsch ein Server-Paar mit Postgres-Replikation und automatischem Umschalten (keepalived), samt erprobter Ausfallübung. |
+| 🌍 **Zweisprachig** | Deutsch und Englisch, wählbar pro Person. |
+
 ## So fühlt es sich an
 
 <table>
@@ -56,19 +69,6 @@ Mehrere Bedienungen, mehrere Ausgabestellen, jede mit eigenem Drucker. Jede Best
 <div align="center">
 <img src="docs/film/festbetrieb.gif" alt="Anna im Festzelt und Hermine im Biergarten bestellen gleichzeitig. Theke, Küche und Pizza-Ofen bekommen jeweils nur ihre Positionen, haken sie ab, und Thekendrucker, Küchendrucker und Pizzadrucker drucken die passenden Bons. Am Ende zeigt jedes Handy pro Station fertig oder in Arbeit." width="820">
 </div>
-
-## Was PROSIT kann
-
-| | |
-|---|---|
-| 📶 **Offline-fest** | Die App startet ohne Netz, erklärt jeden Zustand verständlich und sendet von selbst nach. Keine Bestellung geht verloren, keine kommt doppelt an. |
-| ⚡ **Echtzeit** | Theke, Küche und Bedienung sehen Änderungen sofort, per Server-Sent Events statt Dauerabfrage. |
-| 🧾 **Drucken** | Arbeitsbons, Abholscheine und Storno-Bons auf Netzwerk- oder USB-Druckern. Die Bons stellst du im Baukasten mit Vorschau selbst zusammen, inklusive QR- und Strichcode. |
-| 💶 **Kassieren** | Zahldialog mit Teilzahlung, Sofortabrechnung, Trinkgeld, eigener POS-Kasse und Direktverkauf. |
-| 🥨 **Ausverkauft im Griff** | Bestand wird beim Buchen atomar geprüft, auch wenn zwei Leute gleichzeitig die letzte Brezel bestellen. Ersatzartikel und Rückerstattung gehen direkt in der Bestellung. |
-| 🛠️ **Verwaltung** | Speisekarte, Tische, Stationen, Personal und Rechte, Geräte, Auswertung und Datensicherung, alles im Browser. |
-| 🛡️ **Ausfallsicher** | Auf Wunsch ein Server-Paar mit Postgres-Replikation und automatischem Umschalten (keepalived), samt erprobter Ausfallübung. |
-| 🌍 **Zweisprachig** | Deutsch und Englisch, wählbar pro Person. |
 
 ## So hängt alles zusammen
 
