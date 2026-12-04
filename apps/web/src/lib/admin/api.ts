@@ -295,6 +295,12 @@ export interface BonSettings {
 	dvTicketMode: 'je_position' | 'sammel';
 	/** Sprache der festen Bon-Texte (Migration 0050) -- ein Wert fürs ganze Event, unabhängig von der Sprache der App. */
 	language: 'de' | 'en';
+	/** Tischbons je Teil oder als Sammelzettel je Bestellung und Station (Migration 0053). */
+	tableTicketMode: 'je_position' | 'sammel';
+	/** Abriss per GS V 66 0 statt drei Zeilen Vorschub (Migration 0053). */
+	knapperAbriss: boolean;
+	/** Nur lesend: Vorlage nie bearbeiteter Layouts -- bestehende Feste 'klassisch', neue 'kompakt'. */
+	vorgabe?: 'klassisch' | 'kompakt';
 }
 
 /** Welches der drei Layouts im Editor gerade bearbeitet wird. */
@@ -319,7 +325,9 @@ export type BonBlockTyp =
 	| 'station'
 	| 'positionen_preis'
 	| 'summe'
-	| 'anzahl';
+	| 'anzahl'
+	// Migration 0053: "#A3F2 · Anna · 19:42" -- Fuß der Kompakt-Vorlage.
+	| 'kurzinfo';
 
 export interface BonBlock {
 	typ: BonBlockTyp;
@@ -337,6 +345,8 @@ export interface BonBlock {
 	doppelt?: boolean;
 	/** Schriftart nur für diesen Baustein; ohne Angabe die des Bons. */
 	schrift?: 'a' | 'b';
+	/** Nur die Höhe wächst mit `groesse`, die Breite bleibt (Migration 0053). */
+	hoch?: boolean;
 }
 
 async function ok(res: Response, fallback: string): Promise<Response> {
@@ -387,6 +397,12 @@ export async function fetchBonSettings(): Promise<BonSettings> {
 	return res.json();
 }
 
+/** Die Kompakt-Vorlage eines Arbeitsbons (Migration 0053) -- für den Knopf "Kompakt-Vorlage laden". */
+export async function fetchBonVorlage(profil: 'tisch' | 'dv'): Promise<BonBlock[]> {
+	const res = await ok(await authFetch(`${apiBase}/bon-settings/vorlage/${profil}`), t('admin.bonLaden'));
+	return ((await res.json()) as { blocks: BonBlock[] }).blocks;
+}
+
 export async function saveBonSettings(settings: BonSettings): Promise<void> {
 	await ok(
 		await authFetch(`${apiBase}/bon-settings`, {
@@ -410,6 +426,8 @@ export interface VorschauZeile {
 	invers: boolean;
 	doppelt: boolean;
 	schrift: 'a' | 'b';
+	/** Nur höher, nicht breiter (Bausteinoption "hoch"). Fehlt bei älteren Servern. */
+	nurHoch?: boolean;
 }
 
 export interface BonVorschau {

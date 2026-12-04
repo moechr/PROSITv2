@@ -44,7 +44,11 @@ export type BonBlockTyp =
 	| 'station'
 	| 'positionen_preis'
 	| 'summe'
-	| 'anzahl';
+	| 'anzahl'
+	// Kennung, Bedienung und Uhrzeit in EINER Zeile ("#A3F2 · Anna · 19:42"),
+	// das Datum nur, wenn der Bon nicht vom selben Tag ist -- der Fuß der
+	// Kompakt-Vorlage (hands-on 2026-12-04: "die arbeitsbons papiersparend").
+	| 'kurzinfo';
 
 export interface BonBlock {
 	typ: BonBlockTyp;
@@ -68,6 +72,12 @@ export interface BonBlock {
 	doppelt?: boolean;
 	/** Schriftart nur für diesen Baustein; ohne Angabe gilt die des Bons. */
 	schrift?: Schriftart;
+	/**
+	 * Nur die Höhe wächst mit `groesse`, die Breite bleibt (hands-on
+	 * 2026-12-04: "wichtiges groß"). Ein Artikel in doppelter Höhe ist auf
+	 * Armlänge lesbar, bricht auf 58 mm aber erst nach 32 statt 16 Zeichen um.
+	 */
+	hoch?: boolean;
 }
 
 /** Anzeigename und Kurzerklärung -- der Editor zeigt beides, der Server kennt die Wahrheit. */
@@ -88,7 +98,8 @@ export const BLOCK_LABELS: Record<BonBlockTyp, string> = {
 	station: 'Abholstelle (Abholung: Küche)',
 	positionen_preis: 'Positionen mit Preis',
 	summe: 'Summe',
-	anzahl: 'Anzahl Teile'
+	anzahl: 'Anzahl Teile',
+	kurzinfo: 'Kurzinfo (#A3F2 · Bedienung · Uhrzeit)'
 };
 
 /** Bausteine, die keinen eigenen Text und keine Schriftauszeichnung haben. */
@@ -105,6 +116,7 @@ export function blockAnlegen(typ: BonBlockTyp): BonBlock {
 	if (typ === 'qr' || typ === 'barcode') return { typ, text: '', groesse: 1, fett: false, ausrichtung: 'center' };
 	if (typ === 'station') return { typ, groesse: 1, fett: true, ausrichtung: 'center' };
 	if (typ === 'summe') return { typ, groesse: 1, fett: true, ausrichtung: 'left' };
+	if (typ === 'kurzinfo') return { typ, groesse: 1, fett: false, ausrichtung: 'left', schrift: 'b' };
 	return { typ, groesse: 1, fett: false, ausrichtung: 'left' };
 }
 
@@ -136,6 +148,37 @@ export function standardBloecke(kopfText: string, fussText: string): BonBlock[] 
 }
 
 /**
+ * Welche Vorlage ein Fest bekommt, solange niemand das Layout bearbeitet hat
+ * (Migration 0053, `events.bon_vorgabe`). Bestehende Feste bleiben
+ * 'klassisch' -- ein Update darf ihr Papier nicht verändern --, neu angelegte
+ * bekommen 'kompakt'.
+ */
+export type BonVorgabe = 'klassisch' | 'kompakt';
+
+/**
+ * Der Arbeitsbon "Küche kompakt" (hands-on 2026-12-04: "die arbeitsbons
+ * papiersparend und wichtiges groß"). Gegenüber dem klassischen Bon fällt
+ * weg, was in der Küche niemand liest: Preis, Fußtext ("Danke für den
+ * Besuch!" sieht kein Gast), zweiter Zeitstempel, Trennlinien. Dafür groß,
+ * was über den Teller entscheidet: der Tisch, der Artikel und vor allem die
+ * Anmerkung -- invers, weil "ohne Zwiebeln" sonst als kleine Zeile untergeht.
+ *
+ * Die Kopfzeile des Festes bleibt, wenn eine eingetragen ist -- wer sie
+ * gesetzt hat, wollte sie auf dem Papier.
+ */
+export function kompaktBloecke(kopfText = ''): BonBlock[] {
+	const bloecke: BonBlock[] = [];
+	if (kopfText) bloecke.push({ typ: 'text', text: kopfText, groesse: 1, fett: true, ausrichtung: 'center' });
+	bloecke.push(
+		{ typ: 'tisch', groesse: 3, fett: true, ausrichtung: 'center' },
+		{ typ: 'artikel', groesse: 2, hoch: true, fett: true, ausrichtung: 'left' },
+		{ typ: 'anmerkung', groesse: 2, hoch: true, fett: true, invers: true, ausrichtung: 'left' },
+		{ typ: 'kurzinfo', groesse: 1, fett: false, ausrichtung: 'left', schrift: 'b' }
+	);
+	return bloecke;
+}
+
+/**
  * Arbeitsbon des Direktverkaufs (Migration 0048). Entworfen für BEIDE
  * Aufteilungen: "Artikel" und "Anmerkung" passen sich an (siehe
  * `blockDaten()` in renderTicket.ts) -- auf einem Zettel je Teil steht der
@@ -149,7 +192,8 @@ export function standardBloecke(kopfText: string, fussText: string): BonBlock[] 
  * "Danke für den Besuch" -- der Zettel ist für die Küche, bezahlt ist ein
  * Direktverkauf ohnehin immer.
  */
-export function standardDvBloecke(sprache: Sprache = 'de'): BonBlock[] {
+export function standardDvBloecke(sprache: Sprache = 'de', vorgabe: BonVorgabe = 'klassisch'): BonBlock[] {
+	if (vorgabe === 'kompakt') return kompaktDvBloecke(sprache);
 	return [
 		{ typ: 'text', text: bonText(sprache, 'direktverkauf'), groesse: 1, fett: true, ausrichtung: 'center', invers: true },
 		{ typ: 'text', text: bonText(sprache, 'gastWartet'), groesse: 1, fett: false, ausrichtung: 'center' },
@@ -162,6 +206,23 @@ export function standardDvBloecke(sprache: Sprache = 'de'): BonBlock[] {
 		{ typ: 'linie', groesse: 1, fett: false, ausrichtung: 'left' },
 		{ typ: 'kennung', groesse: 1, fett: false, ausrichtung: 'left' },
 		{ typ: 'bestellzeit', groesse: 1, fett: false, ausrichtung: 'left' }
+	];
+}
+
+/**
+ * DV-Arbeitsbon in der Kompakt-Vorlage: dieselben Grundsätze wie
+ * `kompaktBloecke()`, aber mit dem, was einen Direktverkauf ausmacht -- die
+ * Kennzeichnung (er hängt neben Tischbons) und die große Abholnummer, nach
+ * der die Station aufruft. "Gast wartet vor Ort" sagt "DIREKTVERKAUF" schon.
+ */
+export function kompaktDvBloecke(sprache: Sprache = 'de'): BonBlock[] {
+	return [
+		{ typ: 'text', text: bonText(sprache, 'direktverkauf'), groesse: 1, fett: true, ausrichtung: 'center', invers: true },
+		{ typ: 'tisch', groesse: 3, fett: true, ausrichtung: 'center' },
+		{ typ: 'artikel', groesse: 2, hoch: true, fett: true, ausrichtung: 'left' },
+		{ typ: 'anmerkung', groesse: 2, hoch: true, fett: true, invers: true, ausrichtung: 'left' },
+		{ typ: 'anzahl', groesse: 1, fett: false, ausrichtung: 'left' },
+		{ typ: 'kurzinfo', groesse: 1, fett: false, ausrichtung: 'left', schrift: 'b' }
 	];
 }
 
@@ -231,6 +292,8 @@ export interface BlockDaten {
 	station: string | null;
 	summe: string | null;
 	anzahl: string | null;
+	/** "#A3F2 · Anna · 19:42" -- siehe Baustein 'kurzinfo'. */
+	kurzinfo: string;
 	/** Für "Positionen mit Preis" -- dessen Zeilen hängen von der Papierbreite ab, deshalb erst in `bloeckeZuOps` gesetzt. */
 	posten: BonPosten[];
 }
@@ -330,7 +393,7 @@ export function bloeckeZuOps(
 		// Jede Auszeichnung wird nach der Zeile wieder abgeschaltet: ein
 		// Baustein darf nie auf den nächsten abfärben. Ein vergessenes
 		// Zurücksetzen fällt sonst erst am Papier auf -- und dann invers.
-		if (block.groesse !== 1) ops.push({ type: 'size', value: block.groesse });
+		if (block.groesse !== 1) ops.push(block.hoch ? { type: 'size', value: block.groesse, nurHoehe: true } : { type: 'size', value: block.groesse });
 		if (block.fett) ops.push({ type: 'bold', on: true });
 		if (block.unterstrichen) ops.push({ type: 'underline', value: block.unterstrichen });
 		if (block.invers) ops.push({ type: 'invert', on: true });
@@ -368,6 +431,7 @@ export function bloeckeLesen(wert: unknown): BonBlock[] {
 			unterstrichen: b.unterstrichen === 2 ? 2 : b.unterstrichen === 1 ? 1 : 0,
 			invers: b.invers === true,
 			doppelt: b.doppelt === true,
-			schrift: b.schrift === 'b' ? 'b' : b.schrift === 'a' ? 'a' : undefined
+			schrift: b.schrift === 'b' ? 'b' : b.schrift === 'a' ? 'a' : undefined,
+			hoch: b.hoch === true
 		}));
 }

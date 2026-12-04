@@ -30,6 +30,8 @@ export interface VorschauZeile {
 	invers: boolean;
 	doppelt: boolean;
 	schrift: Schriftart;
+	/** Nur die Höhe ist vergrößert, die Breite nicht (Bausteinoption "hoch"). */
+	nurHoch: boolean;
 }
 
 /**
@@ -52,6 +54,7 @@ export function renderPreviewLines(ops: EscPosOp[], zeilenbreite = STANDARD_BREI
 	let invers = false;
 	let doppelt = false;
 	let schrift: Schriftart = 'a';
+	let nurHoch = false;
 
 	/** Eine Zeile mit dem gerade gültigen Zustand -- Abweichungen als Argument. */
 	function zeile(text: string, art: VorschauZeile['art'], abweichung: Partial<VorschauZeile> = {}): VorschauZeile {
@@ -65,6 +68,7 @@ export function renderPreviewLines(ops: EscPosOp[], zeilenbreite = STANDARD_BREI
 			invers,
 			doppelt,
 			schrift,
+			nurHoch,
 			...abweichung
 		};
 	}
@@ -81,6 +85,7 @@ export function renderPreviewLines(ops: EscPosOp[], zeilenbreite = STANDARD_BREI
 				invers = false;
 				doppelt = false;
 				schrift = 'a';
+				nurHoch = false;
 				break;
 			case 'align':
 				align = op.value;
@@ -90,9 +95,11 @@ export function renderPreviewLines(ops: EscPosOp[], zeilenbreite = STANDARD_BREI
 				break;
 			case 'doubleSize':
 				groesse = op.on ? 2 : 1;
+				nurHoch = false;
 				break;
 			case 'size':
 				groesse = op.value;
+				nurHoch = op.value > 1 && op.nurHoehe === true;
 				break;
 			case 'font':
 				schrift = op.value;
@@ -163,6 +170,9 @@ export function renderPreviewText(ops: EscPosOp[], zeilenbreite = STANDARD_BREIT
 	let groesse: Groesse = 1;
 	let unterstrichen: Unterstrichen = 0;
 	let invers = false;
+	// "hoch" macht die Zeile nicht breiter -- in der Klartext-Skizze bleibt sie
+	// deshalb wie in Grundgröße, nur fett/invers zeigen sich.
+	let nurHoch = false;
 	const LINE_WIDTH = zeilenbreite;
 
 	function pushLine(raw: string) {
@@ -174,8 +184,8 @@ export function renderPreviewText(ops: EscPosOp[], zeilenbreite = STANDARD_BREIT
 		// Die Vorschau zeigt das, indem sie den Text in Großbuchstaben und mit
 		// Sperrung darstellt -- kein pixelgenaues Abbild, aber die Zeile wird
 		// sichtbar breiter, und genau darum geht es beim Einstellen.
-		if (groesse === 2) text = text.toUpperCase();
-		if (groesse >= 3) text = text.toUpperCase().split('').join(' ');
+		if (groesse === 2 && !nurHoch) text = text.toUpperCase();
+		if (groesse >= 3 && !nurHoch) text = text.toUpperCase().split('').join(' ');
 		if (bold) text = `**${text}**`;
 		// Auszeichnungen, die es im Klartext nicht gibt, als Marker -- wie schon
 		// bei fett. Diese Vorschau bleibt eine Skizze; die tatsächliche
@@ -202,9 +212,11 @@ export function renderPreviewText(ops: EscPosOp[], zeilenbreite = STANDARD_BREIT
 				break;
 			case 'doubleSize':
 				groesse = op.on ? 2 : 1;
+				nurHoch = false;
 				break;
 			case 'size':
 				groesse = op.value;
+				nurHoch = op.value > 1 && op.nurHoehe === true;
 				break;
 			case 'font':
 				// Für die Klartext-Vorschau ohne Belang -- die Breite steckt in

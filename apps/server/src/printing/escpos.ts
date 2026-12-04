@@ -78,7 +78,12 @@ export type EscPosOp =
 	 * weiterlaufen.
 	 */
 	| { type: 'doubleSize'; on: boolean }
-	| { type: 'size'; value: Groesse }
+	/**
+	 * `nurHoehe`: nur die Höhe wächst, die Breite bleibt (Bausteinoption
+	 * "hoch", hands-on 2026-12-04: "wichtiges groß"). So bleibt ein Artikel
+	 * gut lesbar, ohne dass auf 58 mm schon nach 16 Zeichen umgebrochen wird.
+	 */
+	| { type: 'size'; value: Groesse; nurHoehe?: boolean }
 	| { type: 'font'; value: Schriftart }
 	| { type: 'underline'; value: Unterstrichen }
 	/** Weiß auf Schwarz (`GS B`) -- auf Thermopapier die kräftigste Hervorhebung überhaupt. */
@@ -92,7 +97,12 @@ export type EscPosOp =
 	| { type: 'qr'; data: string; modul: number }
 	/** Strichcode CODE39 (`GS k`). `hoehe` in Punkten. */
 	| { type: 'barcode'; data: string; hoehe: number }
-	| { type: 'cut' };
+	/**
+	 * `knapp`: `GS V 66 0` -- der Drucker schiebt selbst genau so weit vor,
+	 * dass die letzte Zeile hinter dem Messer liegt, statt pauschal drei
+	 * Zeilen Vorschub vor dem Schnitt (hands-on 2026-12-04: "papiersparend").
+	 */
+	| { type: 'cut'; knapp?: boolean };
 
 /**
  * CODE39 kann nur Großbuchstaben, Ziffern und ein paar Sonderzeichen. Alles
@@ -165,7 +175,8 @@ export function buildEscPosBytes(ops: EscPosOp[], asciiOnly = true): Buffer {
 			case 'size': {
 				// Dieselbe GS !-Anweisung, nur mit frei gewähltem Faktor: der Wert
 				// ist (Faktor-1) in beiden Nibbles, 1 heißt also 0x00 (Grundgröße).
-				const n = ((op.value - 1) << 4) | (op.value - 1);
+				// Mit `nurHoehe` bleibt das Breiten-Nibble auf 0.
+				const n = op.nurHoehe ? (op.value - 1) << 4 : ((op.value - 1) << 4) | (op.value - 1);
 				chunks.push(Buffer.from([GS, 0x21, n]));
 				break;
 			}
@@ -220,7 +231,9 @@ export function buildEscPosBytes(ops: EscPosOp[], asciiOnly = true): Buffer {
 				break;
 			case 'cut':
 				// GS V 1 -- Partial Cut, gängigster Wert bei Epson-TM-Geräten.
-				chunks.push(Buffer.from([GS, 0x56, 1]));
+				// GS V 66 n -- vorschieben bis zur Schnittkante (+ n Punkte), dann
+				// Partial Cut. Der Vorschub davor entfällt dann (siehe renderBon).
+				chunks.push(op.knapp ? Buffer.from([GS, 0x56, 66, 0]) : Buffer.from([GS, 0x56, 1]));
 				break;
 		}
 	}

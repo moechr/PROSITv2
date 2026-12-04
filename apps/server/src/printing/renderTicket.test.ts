@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BON_SETTINGS, renderTicket, type TicketData } from './renderTicket.js';
+import { KLASSISCHE_BON_SETTINGS, renderTicket, type TicketData } from './renderTicket.js';
 import { renderPreviewText } from './escposPreview.js';
 import { buildEscPosBytes } from './escpos.js';
 
@@ -16,7 +16,7 @@ const baseData: TicketData = {
 
 describe('renderTicket', () => {
 	it('enthält Tisch, Produktname, Kurzkennung', () => {
-		const ops = renderTicket(baseData, DEFAULT_BON_SETTINGS);
+		const ops = renderTicket(baseData, KLASSISCHE_BON_SETTINGS);
 		const preview = renderPreviewText(ops);
 		expect(preview).toContain('TISCH 4');
 		expect(preview).toContain('Currywurst mit Pommes');
@@ -24,49 +24,49 @@ describe('renderTicket', () => {
 	});
 
 	it('zeigt eine Anmerkung, wenn vorhanden', () => {
-		const ops = renderTicket({ ...baseData, note: 'ohne Zwiebeln' }, DEFAULT_BON_SETTINGS);
+		const ops = renderTicket({ ...baseData, note: 'ohne Zwiebeln' }, KLASSISCHE_BON_SETTINGS);
 		expect(renderPreviewText(ops)).toContain('ohne Zwiebeln');
 	});
 
 	it('zeigt keine Anmerkungszeile, wenn keine gesetzt ist', () => {
-		const ops = renderTicket(baseData, DEFAULT_BON_SETTINGS);
+		const ops = renderTicket(baseData, KLASSISCHE_BON_SETTINGS);
 		expect(renderPreviewText(ops)).not.toContain('Anmerkung');
 	});
 
 	it('showPrices=false lässt den Preis weg', () => {
-		const withPrice = renderPreviewText(renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, showPrices: true }));
-		const withoutPrice = renderPreviewText(renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, showPrices: false }));
+		const withPrice = renderPreviewText(renderTicket(baseData, { ...KLASSISCHE_BON_SETTINGS, showPrices: true }));
+		const withoutPrice = renderPreviewText(renderTicket(baseData, { ...KLASSISCHE_BON_SETTINGS, showPrices: false }));
 		expect(withPrice).toContain('6.50');
 		expect(withoutPrice).not.toContain('6.50');
 	});
 
 	it('showWaiter=false lässt den Kellnernamen in der Metazeile weg', () => {
-		const withWaiter = renderPreviewText(renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, showWaiter: true }));
-		const withoutWaiter = renderPreviewText(renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, showWaiter: false }));
+		const withWaiter = renderPreviewText(renderTicket(baseData, { ...KLASSISCHE_BON_SETTINGS, showWaiter: true }));
+		const withoutWaiter = renderPreviewText(renderTicket(baseData, { ...KLASSISCHE_BON_SETTINGS, showWaiter: false }));
 		expect(withWaiter).toContain('Christoph');
 		expect(withoutWaiter).not.toContain('Christoph');
 	});
 
 	it('Kopf-/Fußtext aus den Einstellungen erscheinen, wenn gesetzt', () => {
-		const ops = renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, headerText: 'Vereinsfest 2026', footerText: 'Bis bald!' });
+		const ops = renderTicket(baseData, { ...KLASSISCHE_BON_SETTINGS, headerText: 'Vereinsfest 2026', footerText: 'Bis bald!' });
 		const preview = renderPreviewText(ops);
 		expect(preview).toContain('Vereinsfest 2026');
 		expect(preview).toContain('Bis bald!');
 	});
 
 	it('endet mit Vorschub und Schnitt', () => {
-		const ops = renderTicket(baseData, DEFAULT_BON_SETTINGS);
+		const ops = renderTicket(baseData, KLASSISCHE_BON_SETTINGS);
 		expect(ops.at(-1)).toEqual({ type: 'cut' });
 	});
 
 	it('zeigt Bestell- und Druckzeitstempel getrennt', () => {
-		const preview = renderPreviewText(renderTicket(baseData, DEFAULT_BON_SETTINGS));
+		const preview = renderPreviewText(renderTicket(baseData, KLASSISCHE_BON_SETTINGS));
 		expect(preview).toContain('bestellt 05.08., 20:02');
 		expect(preview).toContain('gedruckt 05.08., 20:15');
 	});
 
 	it('zeigt "gedruckt" ohne Zeit, wenn printedAt fehlt (z. B. noch nicht abgeschlossen)', () => {
-		const preview = renderPreviewText(renderTicket({ ...baseData, printedAt: null }, DEFAULT_BON_SETTINGS));
+		const preview = renderPreviewText(renderTicket({ ...baseData, printedAt: null }, KLASSISCHE_BON_SETTINGS));
 		expect(preview).toContain('gedruckt');
 		expect(preview).not.toContain('gedruckt 05.08.');
 	});
@@ -74,14 +74,14 @@ describe('renderTicket', () => {
 		it('setzt die Zeichengröße der Kopfzeile auf den eingestellten Faktor', () => {
 			// GS ! n -- der Faktor steckt als (Faktor-1) in beiden Nibbles.
 			const bytes = buildEscPosBytes(
-				renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, titleSize: 3 }),
+				renderTicket(baseData, { ...KLASSISCHE_BON_SETTINGS, titleSize: 3 }),
 				true
 			);
 			expect([...bytes]).toContain(0x22); // 3-fach: ((3-1)<<4)|(3-1)
 		});
 
 		it('lässt den Artikelnamen groß setzen -- das ist die eigentliche Bitte', () => {
-			const gross = renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, productSize: 3 });
+			const gross = renderTicket(baseData, { ...KLASSISCHE_BON_SETTINGS, productSize: 3 });
 			// Die Vorschau macht Größe sichtbar (Großbuchstaben/Sperrung), damit
 			// man beim Einstellen sieht, wie breit die Zeile wird.
 			// Das Beispielprodukt heisst "Currywurst mit Pommes" -- bei Faktor 3
@@ -91,7 +91,7 @@ describe('renderTicket', () => {
 		});
 
 		it('wählt die Schriftart am Gerät (ESC M)', () => {
-			const schmal = buildEscPosBytes(renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, font: 'b' }), true);
+			const schmal = buildEscPosBytes(renderTicket(baseData, { ...KLASSISCHE_BON_SETTINGS, font: 'b' }), true);
 			const folge = [...schmal];
 			const i = folge.findIndex((b, k) => b === 0x1b && folge[k + 1] === 0x4d);
 			expect(i, 'ESC M fehlt').toBeGreaterThanOrEqual(0);
@@ -102,11 +102,11 @@ describe('renderTicket', () => {
 			// Fest verdrahtete 32 Zeichen waren auf einem 80-mm-Drucker eine
 			// halbe Linie.
 			const schmal = renderPreviewText(
-				renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, paperWidthMm: 58 }),
+				renderTicket(baseData, { ...KLASSISCHE_BON_SETTINGS, paperWidthMm: 58 }),
 				32
 			);
 			const breit = renderPreviewText(
-				renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, paperWidthMm: 80 }),
+				renderTicket(baseData, { ...KLASSISCHE_BON_SETTINGS, paperWidthMm: 80 }),
 				48
 			);
 			expect(schmal).toContain('-'.repeat(32));
@@ -118,13 +118,13 @@ describe('renderTicket', () => {
 			// Auf einem Arbeitsbon, der sofort in die Küche geht, sind zwei
 			// Zeitstempel Ballast.
 			const ohne = renderPreviewText(
-				renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, showOrderedAt: false, showPrintedAt: false })
+				renderTicket(baseData, { ...KLASSISCHE_BON_SETTINGS, showOrderedAt: false, showPrintedAt: false })
 			);
 			expect(ohne).not.toContain('bestellt');
 			expect(ohne).not.toContain('gedruckt');
 
 			const nurBestellt = renderPreviewText(
-				renderTicket(baseData, { ...DEFAULT_BON_SETTINGS, showOrderedAt: true, showPrintedAt: false })
+				renderTicket(baseData, { ...KLASSISCHE_BON_SETTINGS, showOrderedAt: true, showPrintedAt: false })
 			);
 			expect(nurBestellt).toContain('bestellt');
 			expect(nurBestellt).not.toContain('gedruckt');
@@ -133,19 +133,19 @@ describe('renderTicket', () => {
 		it('bleibt beim bisherigen Aussehen, solange niemand etwas umstellt', () => {
 			// Die Vorgabewerte bilden exakt den Bon nach, wie er vor dem Editor
 			// fest verdrahtet war -- ein Update darf keinen Betrieb überraschen.
-			expect(DEFAULT_BON_SETTINGS.titleSize).toBe(2);
-			expect(DEFAULT_BON_SETTINGS.productSize).toBe(1);
-			expect(DEFAULT_BON_SETTINGS.paperWidthMm).toBe(58);
-			expect(DEFAULT_BON_SETTINGS.font).toBe('a');
+			expect(KLASSISCHE_BON_SETTINGS.titleSize).toBe(2);
+			expect(KLASSISCHE_BON_SETTINGS.productSize).toBe(1);
+			expect(KLASSISCHE_BON_SETTINGS.paperWidthMm).toBe(58);
+			expect(KLASSISCHE_BON_SETTINGS.font).toBe('a');
 		});
 	});
 });
 
 describe('Bon-Sprache (Migration 0050)', () => {
-	const englisch = { ...DEFAULT_BON_SETTINGS, language: 'en' as const };
+	const englisch = { ...KLASSISCHE_BON_SETTINGS, language: 'en' as const };
 
 	it('bleibt ohne Einstellung beim bisherigen deutschen Zettel', () => {
-		const preview = renderPreviewText(renderTicket({ ...baseData, note: 'ohne Zwiebeln' }, DEFAULT_BON_SETTINGS));
+		const preview = renderPreviewText(renderTicket({ ...baseData, note: 'ohne Zwiebeln' }, KLASSISCHE_BON_SETTINGS));
 		expect(preview).toContain('TISCH 4');
 		expect(preview).toContain('Anmerkung: ohne Zwiebeln');
 		expect(preview).toContain('bestellt 05.08., 20:02');

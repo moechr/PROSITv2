@@ -135,7 +135,13 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			dvBlocks: [],
 			receiptBlocks: [],
 			dvTicketMode: 'je_position',
-			language: 'de'
+			language: 'de',
+			// Migration 0053: das Testfest ist frisch angelegt, also 'kompakt'
+			// mit knappem Abriss -- und die Vorlage gehört ins Profil, sonst
+			// bekäme ein eingespieltes Fest mit leeren Listen einen anderen Bon.
+			tableTicketMode: 'je_position',
+			knapperAbriss: true,
+			vorgabe: 'kompakt'
 		});
 
 		const dish = p.products.find((x) => x.name === 'Currywurst mit Pommes');

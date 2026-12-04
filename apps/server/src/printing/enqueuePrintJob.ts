@@ -15,13 +15,16 @@ async function wakeSpooler(client: PoolClient): Promise<void> {
 
 /**
  * Bekommt diese Bestellung Sammelzettel statt eines Zettels je Teil?
- * (Migration 0048, hands-on: "konfigurierbar beide Optionen".) Nur ein
- * Direktverkauf kann das -- eine Tischbestellung wird weiter je Teil
- * gedruckt, dort trägt der Helfer jeden Zettel einzeln an den Tisch.
+ * (Migration 0048, hands-on: "konfigurierbar beide Optionen".) Ein
+ * Direktverkauf folgt `dv_ticket_mode`, eine Tischbestellung seit Migration
+ * 0053 `table_ticket_mode` (hands-on 2026-12-04: "5 konfigurierbar machen")
+ * -- Vorgabe dort weiter je Teil, weil der Helfer jeden Zettel einzeln mit
+ * dem Teller an den Tisch trägt.
  */
-async function dvSammelModus(client: PoolClient, orderId: string): Promise<boolean> {
+async function sammelModus(client: PoolClient, orderId: string): Promise<boolean> {
 	const { rows } = await client.query<{ sammel: boolean }>(
-		`select r.is_direktverkauf and coalesce(bs.dv_ticket_mode, 'je_position') = 'sammel' as sammel
+		`select case when r.is_direktverkauf then coalesce(bs.dv_ticket_mode, 'je_position')
+		             else coalesce(bs.table_ticket_mode, 'je_position') end = 'sammel' as sammel
 		from orders o
 		join tables t on t.id = o.table_id
 		join rooms r on r.id = t.room_id
@@ -59,7 +62,7 @@ async function bestellungDerZeile(client: PoolClient, orderLineId: string): Prom
  *   meist ein Versehen -- die Verwaltung warnt deshalb davor, allerdings nur
  *   für Stationen, die überhaupt drucken sollen.
  *
- * Sammelzettel beim Direktverkauf (Migration 0048): statt eines Zettels je
+ * Sammelzettel (Migration 0048, für Tische seit 0053): statt eines Zettels je
  * fertigem Teil EIN Zettel, sobald an dieser Station nichts mehr von der
  * Bestellung offen ist -- dann ist sie abholbereit, und genau dann braucht
  * die Ausgabe den Zettel. Vorher entsteht nichts; wer die Teile einzeln
@@ -67,7 +70,7 @@ async function bestellungDerZeile(client: PoolClient, orderLineId: string): Prom
  */
 export async function enqueuePrintJob(client: PoolClient, orderLineId: string, productId: string): Promise<void> {
 	const orderId = await bestellungDerZeile(client, orderLineId);
-	if (orderId && (await dvSammelModus(client, orderId))) {
+	if (orderId && (await sammelModus(client, orderId))) {
 		await client.query(
 			`insert into print_jobs (print_instance_id, order_id, station_id, order_line_ids, kind)
 			select s.print_instance_id, $1::uuid, s.id, array_agg(ol.id order by ol.id), 'sammel'
@@ -181,7 +184,7 @@ export async function enqueueReprint(
 	// heraus, siehe ladePosten).
 	const orderId = await bestellungDerZeile(client, orderLineId);
 	const eingereiht =
-		orderId && (await dvSammelModus(client, orderId))
+		orderId && (await sammelModus(client, orderId))
 			? await client.query(
 					`insert into print_jobs (print_instance_id, order_id, station_id, order_line_ids, kind)
 					select s.print_instance_id, $1::uuid, s.id, array_agg(ol.id order by ol.id), 'sammel'
@@ -247,7 +250,7 @@ export async function enqueueEntryTickets(client: PoolClient, orderId: string, o
 	// `onlyLineIds` für nachträglich hinzugefügte Positionen (Ersatzartikel,
 	// siehe appendOrderLines): ohne diese Einschränkung bekämen die bereits
 	// vorhandenen Zeilen derselben Bestellung ein zweites Mal einen Bon.
-	if (await dvSammelModus(client, orderId)) {
+	if (await sammelModus(client, orderId)) {
 		// Sammelzettel (Migration 0048): EIN Zettel je Station mit allen Teilen
 		// dieser Bestellung. Das Änderungsfenster zählt ab der jüngsten Zeile --
 		// sonst käme ein Ersatzartikel gedruckt heraus, solange er noch

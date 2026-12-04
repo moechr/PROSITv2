@@ -68,7 +68,20 @@ def bon_bild(bon, s):
     # Der Renderer hängt Leerzeilen für den Abriss an -- auf dem Bild reicht eine.
     while len(zeilen) > 1 and zeilen[-1]["art"] == "leer" and zeilen[-2]["art"] == "leer":
         zeilen.pop()
-    hoehen = [round(f * 1.25 * (z.get("groesse", 1) if z["art"] == "text" else 1)) for z in zeilen]
+    # Ein Baustein kann mehrere Zeilen tragen (Artikel mit Zutaten, Liste auf
+    # dem Sammelzettel) -- jede Teilzeile bekommt ihre eigene Höhe. "hoch"
+    # (nurHoch) wächst nur in der Höhe: in Grundbreite gesetzt und gestreckt,
+    # genau wie der Drucker es tut. Schrift B ist schmaler und kleiner.
+    def teilzeilen(z):
+        return z["text"].split("\n") if z["art"] == "text" else [z["text"]]
+
+    def zeilenhoehe(z):
+        if z["art"] != "text":
+            return round(f * 1.25)
+        basis = f * 0.8 if z.get("schrift") == "b" else f
+        return round(basis * 1.25 * z.get("groesse", 1))
+
+    hoehen = [zeilenhoehe(z) * len(teilzeilen(z)) for z in zeilen]
     hoehe = sum(hoehen) + 2 * rand + round(10 * s)
     b = Image.new("RGB", (breite, hoehe), PAPIER)
     zeichnen = ImageDraw.Draw(b)
@@ -79,16 +92,37 @@ def bon_bild(bon, s):
             zeichnen.line([rand, mitte, breite - rand, mitte], fill=(150, 150, 150), width=1)
         elif z["art"] in ("text", "qr", "barcode"):
             g = z.get("groesse", 1)
-            fs = schrift(f * g, "mono_fett" if z.get("fett") else "mono")
-            text = z["text"]
-            w = fs.getlength(text)
-            if z.get("ausrichtung") == "center":
-                x = (breite - w) / 2
-            elif z.get("ausrichtung") == "right":
-                x = breite - rand - w
-            else:
-                x = rand
-            zeichnen.text((x, y), text, font=fs, fill=DRUCK)
+            hoch = bool(z.get("nurHoch"))
+            basis = f * 0.8 if z.get("schrift") == "b" else f
+            fs = schrift(round(basis * (1 if hoch else g)), "mono_fett" if z.get("fett") else "mono")
+            zh = zeilenhoehe(z)
+            invers = bool(z.get("invers"))
+            for i, text in enumerate(teilzeilen(z)):
+                ty = y + i * zh
+                w = fs.getlength(text)
+                if z.get("ausrichtung") == "center":
+                    x = (breite - w) / 2
+                elif z.get("ausrichtung") == "right":
+                    x = breite - rand - w
+                else:
+                    x = rand
+                if invers:
+                    zeichnen.rectangle([rand, ty, breite - rand, ty + zh - 1], fill=DRUCK)
+                farbe = PAPIER if invers else DRUCK
+                if hoch and g > 1:
+                    # In voller Größe zeichnen und in der Breite auf Grundbreite
+                    # stauchen -- mit Glättung, damit die Schrift auch klein im
+                    # Film lesbar bleibt (gestreckt sah sie pixelig aus).
+                    gross = schrift(round(basis * g), "mono_fett" if z.get("fett") else "mono")
+                    stueck = Image.new("RGB", (breite * g, zh), DRUCK if invers else PAPIER)
+                    ImageDraw.Draw(stueck).text((x * g, 0), text, font=gross, fill=farbe)
+                    stueck = stueck.resize((breite, zh), Image.LANCZOS)
+                    if invers:
+                        b.paste(stueck.crop((rand, 0, breite - rand, zh)), (rand, ty))
+                    else:
+                        b.paste(stueck.crop((0, 0, breite, zh)), (0, ty))
+                else:
+                    zeichnen.text((x, ty), text, font=fs, fill=farbe)
         y += h
     # Abrisskante: gezackt, damit man zwei Bons auseinanderhält.
     zacke = max(3, round(4 * s))
@@ -195,7 +229,10 @@ def drucker_zeichnen(c, szene, druckername, s, t, x, y_boden, max_papier, unters
         stueck = streifen.crop((0, laenge - sichtbar, papier_breite, laenge))
         px = gx + (gehaeuse_b - papier_breite) // 2
         py = schlitz_y - sichtbar
-        z.rectangle([px + 3, py + 3, px + papier_breite + 3, schlitz_y], fill=(205, 210, 224))
+        # Der Schatten erst, wenn mehr als sein Versatz heraussteht -- bei den
+        # ersten Pixeln Papier wäre das Rechteck sonst verkehrt herum.
+        if sichtbar > 3:
+            z.rectangle([px + 3, py + 3, px + papier_breite + 3, schlitz_y], fill=(205, 210, 224))
         c.paste(stueck, (px, py))
         if laenge > max_papier:
             # Läuft oben aus dem Bild: weich ausblenden statt hart abschneiden.

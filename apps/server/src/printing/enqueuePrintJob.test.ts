@@ -497,6 +497,41 @@ describe.skipIf(!process.env.DATABASE_URL)('enqueuePrintJob', () => {
 			expect(rows.map((r) => r.kind)).toEqual(['ticket']);
 		});
 
+		it('Tische mit table_ticket_mode = sammel (Migration 0053): EIN Zettel je Station, unabhängig vom DV-Schalter', async () => {
+			await pool.query(
+				"update bon_settings set table_ticket_mode = 'sammel', dv_ticket_mode = 'je_position' where event_id = $1",
+				[eventId]
+			);
+			try {
+				const bier = await setup('eingang');
+				const tischId = (await pool.query<{ table_id: string }>('select table_id from orders where id = $1', [orderId]))
+					.rows[0].table_id;
+				const order = randomUUID();
+				await pool.query('insert into orders (id, event_id, table_id) values ($1, $2, $3)', [order, eventId, tischId]);
+				angelegt.push(order);
+				const zeilen = [await dvZeile(order, bier), await dvZeile(order, bier), await dvZeile(order, bier)];
+
+				await inTransaktion((c) => enqueueEntryTickets(c, order));
+
+				const jobs = await auftraege(order);
+				expect(jobs).toHaveLength(1);
+				expect(jobs[0].kind).toBe('sammel');
+				expect([...jobs[0].order_line_ids!].sort()).toEqual([...zeilen].sort());
+
+				// Der DV steht jetzt auf "je Teil" -- seine Bestellung bekommt drei Zettel.
+				const dv = await neueDvBestellung();
+				await dvZeile(dv, bier);
+				await dvZeile(dv, bier);
+				await inTransaktion((c) => enqueueEntryTickets(c, dv));
+				expect((await auftraege(dv)).map((j) => j.kind)).toEqual(['ticket', 'ticket']);
+			} finally {
+				await pool.query(
+					"update bon_settings set table_ticket_mode = 'je_position', dv_ticket_mode = 'sammel' where event_id = $1",
+					[eventId]
+				);
+			}
+		});
+
 		it('Fertigstellung: kein Zettel, solange an der Station noch etwas offen ist -- dann einer mit allem', async () => {
 			const bratwurst = await setup('fertigstellung');
 			const pommes = await weiteresProduktGleicheStation(bratwurst);

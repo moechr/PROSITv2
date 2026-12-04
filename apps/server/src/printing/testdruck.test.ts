@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildEscPosBytes, zeichenProZeile, type EscPosOp } from './escpos.js';
 import { renderPreviewText } from './escposPreview.js';
-import { DEFAULT_BON_SETTINGS, renderTicket, type TicketData } from './renderTicket.js';
+import { KLASSISCHE_BON_SETTINGS, renderTicket, type TicketData } from './renderTicket.js';
 import { alsTestdruck } from './testdruck.js';
 
 /**
@@ -27,10 +27,10 @@ const angaben = {
 	druckerName: 'PRT-Theke',
 	adresse: '10.10.10.168:9100',
 	zeitpunkt: new Date('2026-09-12T20:00:00'),
-	breite: zeichenProZeile(DEFAULT_BON_SETTINGS.paperWidthMm, DEFAULT_BON_SETTINGS.font)
+	breite: zeichenProZeile(KLASSISCHE_BON_SETTINGS.paperWidthMm, KLASSISCHE_BON_SETTINGS.font)
 };
 
-const bon = () => renderTicket(beispiel, DEFAULT_BON_SETTINGS);
+const bon = () => renderTicket(beispiel, KLASSISCHE_BON_SETTINGS);
 
 /** Die Abrisslinie der Vorschau ("✂ - - -") ist kein Druckinhalt. */
 const istAbriss = (zeile: string) => zeile.includes('✂');

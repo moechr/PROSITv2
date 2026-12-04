@@ -28,6 +28,9 @@
 		'preis',
 		'kennung',
 		'bedienung',
+		'kurzinfo',
+		// Ab Migration 0053 kann auch ein Tischbon ein Sammelzettel sein.
+		'anzahl',
 		'bestellzeit',
 		'druckzeit',
 		'qr',
@@ -68,8 +71,27 @@
 		station: 'bon.baustein.station',
 		positionen_preis: 'bon.baustein.positionen_preis',
 		summe: 'bon.baustein.summe',
-		anzahl: 'bon.baustein.anzahl'
+		anzahl: 'bon.baustein.anzahl',
+		kurzinfo: 'bon.baustein.kurzinfo'
 	};
+
+	/**
+	 * Größe und "nur hoch" in EINER Auswahl (Migration 0053, hands-on
+	 * 2026-12-04: "wichtiges groß"). Zwei getrennte Felder hießen: eine
+	 * Checkbox, die bei "Normal" nichts bewirkt -- das versteht am Touchpanel
+	 * niemand. So gibt es fünf Stufen, die man alle in der Vorschau sieht.
+	 */
+	const GROESSEN: { wert: string; groesse: 1 | 2 | 3; hoch: boolean; label: TextSchluessel }[] = [
+		{ wert: '1', groesse: 1, hoch: false, label: 'bon.normal' },
+		{ wert: '2h', groesse: 2, hoch: true, label: 'bon.hoch' },
+		{ wert: '2', groesse: 2, hoch: false, label: 'bon.gross' },
+		{ wert: '3h', groesse: 3, hoch: true, label: 'bon.sehrHoch' },
+		{ wert: '3', groesse: 3, hoch: false, label: 'bon.sehrGross' }
+	];
+
+	function groessenWert(b: BonBlock): string {
+		return b.groesse === 1 ? '1' : `${b.groesse}${b.hoch ? 'h' : ''}`;
+	}
 
 	/** Bausteine ohne eigenen Text -- für sie sind Größe/Fett/Ausrichtung ohne Wirkung. */
 	const ohneDarstellung = new Set<BonBlockTyp>(['linie', 'leerzeile']);
@@ -90,6 +112,7 @@
 		if (codes.has(typ)) return { typ, text: '', groesse: 1, fett: false, ausrichtung: 'center' };
 		if (typ === 'station') return { typ, groesse: 1, fett: true, ausrichtung: 'center' };
 		if (typ === 'summe') return { typ, groesse: 1, fett: true, ausrichtung: 'left' };
+		if (typ === 'kurzinfo') return { typ, groesse: 1, fett: false, ausrichtung: 'left', schrift: 'b' };
 		return { typ, groesse: 1, fett: false, ausrichtung: 'left' };
 	}
 
@@ -166,12 +189,15 @@
 							<span class="sr-only">{t('bon.groesse')}</span>
 							<select
 								aria-label={t('bon.groesse')}
-								value={block.groesse}
-								onchange={(e) => aendern(index, { groesse: Number(e.currentTarget.value) as 1 | 2 | 3 })}
+								value={groessenWert(block)}
+								onchange={(e) => {
+									const g = GROESSEN.find((x) => x.wert === e.currentTarget.value) ?? GROESSEN[0];
+									aendern(index, { groesse: g.groesse, hoch: g.hoch });
+								}}
 							>
-								<option value={1}>{t('bon.normal')}</option>
-								<option value={2}>{t('bon.gross')}</option>
-								<option value={3}>{t('bon.sehrGross')}</option>
+								{#each GROESSEN as g (g.wert)}
+									<option value={g.wert}>{t(g.label)}</option>
+								{/each}
 							</select>
 						</label>
 						<label>

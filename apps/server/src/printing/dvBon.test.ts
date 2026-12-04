@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderPreviewLines } from './escposPreview.js';
 import type { EscPosOp } from './escpos.js';
 import {
-	DEFAULT_BON_SETTINGS,
+	KLASSISCHE_BON_SETTINGS,
 	postenZusammenfassen,
 	renderSammel,
 	renderTicket,
@@ -51,7 +51,7 @@ const sammel: SammelData = {
 
 describe('Arbeitsbon eines Direktverkaufs', () => {
 	it('bekommt das DV-Layout statt des Tischbons', () => {
-		const t = text(renderTicket(dvBon, DEFAULT_BON_SETTINGS));
+		const t = text(renderTicket(dvBon, KLASSISCHE_BON_SETTINGS));
 		expect(t).toContain('DIREKTVERKAUF');
 		expect(t).toContain('Abholung: Küche');
 		expect(t).toContain('Anmerkung: ohne Senf');
@@ -61,19 +61,19 @@ describe('Arbeitsbon eines Direktverkaufs', () => {
 	});
 
 	it('lässt den Tischbon unverändert', () => {
-		const t = text(renderTicket(tischbon, DEFAULT_BON_SETTINGS));
+		const t = text(renderTicket(tischbon, KLASSISCHE_BON_SETTINGS));
 		expect(t).not.toContain('DIREKTVERKAUF');
 		expect(t).toContain('3.50 EUR');
 		expect(t).toContain('Danke für den Besuch!');
 	});
 
 	it('zeigt die Abholnummer sehr groß', () => {
-		const zeile = renderPreviewLines(renderTicket(dvBon, DEFAULT_BON_SETTINGS), 32).find((z) => z.text === 'DV-9013');
+		const zeile = renderPreviewLines(renderTicket(dvBon, KLASSISCHE_BON_SETTINGS), 32).find((z) => z.text === 'DV-9013');
 		expect(zeile?.groesse).toBe(3);
 	});
 
 	it('kennzeichnet auch den Storno-Bon im DV-Layout', () => {
-		const t = text(renderTicket(dvBon, DEFAULT_BON_SETTINGS, true));
+		const t = text(renderTicket(dvBon, KLASSISCHE_BON_SETTINGS, true));
 		expect(t).toContain('*** STORNO ***');
 		expect(t).toContain('DIREKTVERKAUF');
 	});
@@ -81,7 +81,7 @@ describe('Arbeitsbon eines Direktverkaufs', () => {
 	it('nimmt ein im Editor bearbeitetes DV-Layout', () => {
 		const t = text(
 			renderTicket(dvBon, {
-				...DEFAULT_BON_SETTINGS,
+				...KLASSISCHE_BON_SETTINGS,
 				dvBlocks: [{ typ: 'text', text: 'SOFORT', groesse: 2, fett: true, ausrichtung: 'center' }]
 			})
 		);
@@ -92,7 +92,7 @@ describe('Arbeitsbon eines Direktverkaufs', () => {
 
 describe('Sammelzettel', () => {
 	it('listet alle Teile mit Menge, gleiche zusammengefasst, Anmerkung eingerückt', () => {
-		const t = text(renderSammel(sammel, DEFAULT_BON_SETTINGS));
+		const t = text(renderSammel(sammel, KLASSISCHE_BON_SETTINGS));
 		expect(t).toContain('2x Bratwurst');
 		expect(t).toContain('  Anmerkung: ohne Senf');
 		expect(t).toContain('1x Pommes');
@@ -106,7 +106,7 @@ describe('Sammelzettel', () => {
 		const t = text(
 			renderSammel(
 				{ ...sammel, posten: postenZusammenfassen([{ name: 'Pommes', note: null, preis: 3, menge: 1, zutaten: [] }]) },
-				DEFAULT_BON_SETTINGS
+				KLASSISCHE_BON_SETTINGS
 			)
 		);
 		expect(t).toContain('Pommes');
@@ -115,7 +115,7 @@ describe('Sammelzettel', () => {
 	});
 
 	it('trägt die Kennung der Bestellung, nicht die einer Position', () => {
-		expect(text(renderSammel(sammel, DEFAULT_BON_SETTINGS))).toContain('#7C1E');
+		expect(text(renderSammel(sammel, KLASSISCHE_BON_SETTINGS))).toContain('#7C1E');
 	});
 });
 

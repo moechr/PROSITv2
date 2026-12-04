@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bloeckeLesen, bloeckeZuOps, standardBloecke, type BlockDaten, type BonBlock } from './bonBlocks.js';
 import { renderPreviewText } from './escposPreview.js';
-import { DEFAULT_BON_SETTINGS, renderTicket, type TicketData } from './renderTicket.js';
+import { KLASSISCHE_BON_SETTINGS, renderTicket, type TicketData } from './renderTicket.js';
 
 /**
  * Der Bon als Bausteinliste (Migration 0029, hands-on gewünscht 2026-08-13:
@@ -25,6 +25,7 @@ const daten: BlockDaten = {
 	station: null,
 	summe: 'Summe: 6.50 EUR',
 	anzahl: null,
+	kurzinfo: '#A3F2 · Anna · 19:42',
 	posten: [{ name: 'Currywurst', zutaten: [], anmerkung: 'extra scharf', menge: 1, betrag: 6.5 }]
 };
 
@@ -149,7 +150,7 @@ describe('Bon-Bausteine', () => {
 		it('bildet den Bon nach, wie er vor dem Baukasten aussah', () => {
 			// Ein Update darf das Papier nicht verändern: dieselbe Reihenfolge,
 			// dieselben Zeilen.
-			const vorgabe = renderPreviewText(renderTicket(ticket, DEFAULT_BON_SETTINGS), 32);
+			const vorgabe = renderPreviewText(renderTicket(ticket, KLASSISCHE_BON_SETTINGS), 32);
 			const zeilen = vorgabe
 				.split('\n')
 				.map((z) => z.trim())
@@ -177,7 +178,7 @@ describe('Bon-Bausteine', () => {
 	it('behält den Storno-Hinweis, egal was in der Liste steht', () => {
 		// Nicht als Baustein gebaut, damit ihn niemand versehentlich entfernt:
 		// ein Widerruf ohne Kennzeichnung sieht aus wie ein Arbeitsauftrag.
-		const leer = renderPreviewText(renderTicket(ticket, { ...DEFAULT_BON_SETTINGS, blocks: [] }, true), 32);
+		const leer = renderPreviewText(renderTicket(ticket, { ...KLASSISCHE_BON_SETTINGS, blocks: [] }, true), 32);
 		expect(leer).toContain('STORNO');
 		expect(leer).toContain('STORNIERT');
 	});

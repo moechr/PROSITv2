@@ -85,3 +85,17 @@ export function bonDatum(sprache: Sprache, ts: Date | null): string {
 export function bonTisch(sprache: Sprache, label: string): string {
 	return sprache === 'en' ? label.replace(/\bTisch (\d+)/g, 'Table $1') : label;
 }
+
+/**
+ * Nur die Uhrzeit, solange der Bon vom selben Tag ist wie `bezug` -- ein
+ * Datum auf einem Arbeitsbon, der in derselben Minute gedruckt wird, ist
+ * Papier ohne Nutzen. Liegt ein Tag dazwischen (Nachdruck am Folgetag eines
+ * mehrtägigen Festes), kommt das Datum dazu, sonst wäre die Zeit mehrdeutig.
+ */
+export function bonUhrzeit(sprache: Sprache, ts: Date, bezug: Date): string {
+	const gebiet = sprache === 'en' ? 'en-GB' : 'de-DE';
+	const selberTag = ts.toDateString() === bezug.toDateString();
+	return selberTag
+		? ts.toLocaleTimeString(gebiet, { hour: '2-digit', minute: '2-digit' })
+		: bonDatum(sprache, ts);
+}

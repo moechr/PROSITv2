@@ -8,6 +8,7 @@
 	import { friendlyError } from '$lib/friendlyError';
 	import {
 		fetchBonSettings,
+		fetchBonVorlage,
 		previewBonSettings,
 		saveBonSettings,
 		type BonBlock,
@@ -48,7 +49,9 @@
 		dvBlocks: [],
 		receiptBlocks: [],
 		dvTicketMode: 'je_position',
-		language: 'de'
+		language: 'de',
+		tableTicketMode: 'je_position',
+		knapperAbriss: false
 	});
 
 	/**
@@ -103,6 +106,21 @@
 		'linie',
 		'leerzeile'
 	];
+
+	/**
+	 * Kompakt-Vorlage in den gerade gewählten Arbeitsbon laden (Migration
+	 * 0053). Nur in den Editor, nicht gespeichert: Die Vorschau zeigt sofort,
+	 * wie der Zettel würde, und "Speichern" bleibt die bewusste Entscheidung --
+	 * die Speicherleiste meldet die ungespeicherte Änderung wie jede andere.
+	 */
+	async function vorlageLaden() {
+		if (profil === 'abholschein') return;
+		try {
+			bloeckeSetzen(await fetchBonVorlage(profil));
+		} catch (err) {
+			error = friendlyError(err, t('bon.ladenFehler'));
+		}
+	}
 
 	function profilWaehlen(neu: BonProfil) {
 		if (neu === profil) return;
@@ -237,6 +255,27 @@
 				{/if}
 			</div>
 
+			{#if profil === 'tisch'}
+				<!-- Migration 0053, hands-on 2026-12-04: Sammelzettel auch für
+				     Tische, "konfigurierbar". Vorgabe bleibt je Teil. -->
+				<div class="field">
+					<span>{t('bon.aufteilung')}</span>
+					<div class="radio-row radio-spalte">
+						<label>
+							<input type="radio" value="je_position" bind:group={settings.tableTicketMode} onchange={refreshPreview} />
+							{t('bon.jeTeil')}
+						</label>
+						<label>
+							<input type="radio" value="sammel" bind:group={settings.tableTicketMode} onchange={refreshPreview} />
+							{t('bon.tischSammelzettel')}
+						</label>
+					</div>
+					<p class="hint">
+						{t('bon.tischSammelHinweis')}
+					</p>
+				</div>
+			{/if}
+
 			{#if profil === 'dv'}
 				<div class="field">
 					<span>{t('bon.aufteilung')}</span>
@@ -264,6 +303,12 @@
 				<!-- Neu aufgebaut je Zettel: sonst bliebe die Auswahl im
 				     Hinzufügen-Menü vom vorigen Zettel stehen, auch wenn es den
 				     Baustein dort gar nicht gibt. -->
+				{#if profil !== 'abholschein'}
+					<div class="vorlage">
+						<button type="button" class="sekundaer" onclick={vorlageLaden}>{t('bon.vorlageKompakt')}</button>
+						<p class="hint">{t('bon.vorlageHinweis')}</p>
+					</div>
+				{/if}
 				{#key profil}
 					<BonBlockEditor
 						blocks={aktuelleBloecke}
@@ -307,6 +352,17 @@
 				</div>
 				<p class="hint">
 					{t('bon.spracheHinweis')}
+				</p>
+			</div>
+
+			<div class="field">
+				<span>{t('bon.abriss')}</span>
+				<label class="checkbox">
+					<input type="checkbox" bind:checked={settings.knapperAbriss} onchange={onFieldChange} />
+					{t('bon.knapperAbriss')}
+				</label>
+				<p class="hint">
+					{t('bon.abrissHinweis')}
 				</p>
 			</div>
 
@@ -364,8 +420,10 @@
 							class="zeile"
 							class:linie={zeile.art === 'linie'}
 							class:fett={zeile.fett}
-							class:gross={zeile.groesse === 2}
-							class:sehr-gross={zeile.groesse === 3}
+							class:gross={zeile.groesse === 2 && !zeile.nurHoch}
+							class:sehr-gross={zeile.groesse === 3 && !zeile.nurHoch}
+							class:hoch={zeile.groesse === 2 && zeile.nurHoch}
+							class:sehr-hoch={zeile.groesse === 3 && zeile.nurHoch}
 							class:unterstrichen={zeile.unterstrichen === 1}
 							class:dick-unterstrichen={zeile.unterstrichen === 2}
 							class:invers={zeile.invers}
@@ -373,7 +431,7 @@
 							class:schmal={zeile.schrift === 'b'}
 							style="text-align: {zeile.ausrichtung}"
 						>
-							{zeile.text}
+							{#if zeile.nurHoch}{#each zeile.text.split('\n') as teil, k (k)}<span class="streck">{teil}</span>{/each}{:else}{zeile.text}{/if}
 						</div>
 					{/if}
 				{/each}
@@ -523,6 +581,10 @@
 		overflow-wrap: anywhere;
 	}
 
+	.vorlage {
+		margin-bottom: var(--space-3);
+	}
+
 	.zeile.fett {
 		font-weight: 700;
 	}
@@ -537,6 +599,37 @@
 	.zeile.sehr-gross {
 		font-size: 2.4rem;
 		line-height: 1.1;
+	}
+
+	/*
+	 * "Hoch" (Migration 0053): nur die Höhe wächst. Gestreckt statt größer
+	 * gesetzt -- sonst passten in der Vorschau weniger Zeichen in die Zeile
+	 * als auf dem Papier, und der Umbruch stimmte nicht. Die Zeilenhöhe wächst
+	 * mit, damit nichts in die Nachbarzeile ragt.
+	 */
+	.zeile.hoch,
+	.zeile.sehr-hoch {
+		/* Eigener Formatierungskontext: der Abstand unter der gestreckten
+		   Zeile zählt zur Zeile, statt aus ihr herauszufallen. */
+		display: flow-root;
+	}
+
+	.zeile.hoch {
+		--streckung: 2;
+	}
+
+	.zeile.sehr-hoch {
+		--streckung: 3;
+	}
+
+	/* Je Zeile gestreckt: ein Artikel mit Zutaten sind mehrere Zeilen, und
+	   jede braucht ihren eigenen Platz darunter. */
+	.streck {
+		display: block;
+		line-height: 1.25em;
+		transform: scaleY(var(--streckung));
+		transform-origin: top left;
+		margin-bottom: calc((var(--streckung) - 1) * 1.25em);
 	}
 
 	.zeile.unterstrichen {
@@ -555,6 +648,16 @@
 	.zeile.invers {
 		background: #111;
 		color: #fff;
+	}
+
+	/* Gestreckte Zeilen: der Balken muss mitwachsen -- auf der Zeile selbst
+	   bliebe er einzeilig, und der gestreckte Text ragte darüber hinaus. */
+	.zeile.invers:has(.streck) {
+		background: none;
+	}
+
+	.zeile.invers .streck {
+		background: #111;
 	}
 
 	/* Doppelanschlag ist kräftiger als fett, aber nicht breiter. */

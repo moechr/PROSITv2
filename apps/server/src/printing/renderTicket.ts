@@ -3,15 +3,17 @@ import { zeichenProZeile, type EscPosOp, type Groesse, type Schriftart } from '.
 import {
 	bloeckeLesen,
 	bloeckeZuOps,
+	kompaktBloecke,
 	standardAbholscheinBloecke,
 	standardBloecke,
 	standardDvBloecke,
 	type BlockDaten,
 	type BonBlock,
-	type BonPosten
+	type BonPosten,
+	type BonVorgabe
 } from './bonBlocks.js';
 import type { Sprache } from '../i18n/meldungen.js';
-import { bonDatum, bonText, bonTisch } from './bonTexte.js';
+import { bonDatum, bonText, bonTisch, bonUhrzeit } from './bonTexte.js';
 
 /**
  * Reine Lesezugriffe hier brauchen keine Transaktion -- `Pool` selbst (jede
@@ -46,6 +48,8 @@ export interface TicketData {
 
 /** Wie der DV-Arbeitsbon aufgeteilt wird (Migration 0048): wie bei Tischen je Teil, oder ein Zettel je Bestellung und Station. */
 export type DvTicketMode = 'je_position' | 'sammel';
+/** Dasselbe für Tischbestellungen (Migration 0053) -- "6x Bier" auf einem Zettel statt sechs. */
+export type TableTicketMode = DvTicketMode;
 
 export interface BonSettings {
 	headerText: string;
@@ -82,6 +86,19 @@ export interface BonSettings {
 	dvTicketMode: DvTicketMode;
 	/** Sprache der festen Bon-Texte (Migration 0050) -- unabhängig von der Sprache der App. */
 	language: Sprache;
+	/**
+	 * Aufteilung der Tischbons (Migration 0053, hands-on 2026-12-04:
+	 * konfigurierbar). 'je_position' ist die bisherige Arbeitsweise: ein
+	 * Zettel je Teller/Glas, den der Helfer mit an den Tisch nimmt.
+	 */
+	tableTicketMode: TableTicketMode;
+	/** `GS V 66 0` statt drei Zeilen Vorschub + Schnitt (Migration 0053). */
+	knapperAbriss: boolean;
+	/**
+	 * Welche Vorlage gilt, solange ein Layout nie bearbeitet wurde (Migration
+	 * 0053, `events.bon_vorgabe`) -- bestehende Feste 'klassisch', neue 'kompakt'.
+	 */
+	vorgabe: BonVorgabe;
 }
 
 export const DEFAULT_BON_SETTINGS: BonSettings = {
@@ -104,7 +121,18 @@ export const DEFAULT_BON_SETTINGS: BonSettings = {
 	dvBlocks: [],
 	receiptBlocks: [],
 	dvTicketMode: 'je_position',
-	language: 'de'
+	language: 'de',
+	tableTicketMode: 'je_position',
+	// Ein Fest, das es noch gar nicht gibt, ist ein neues Fest: Kompakt-Vorlage.
+	knapperAbriss: true,
+	vorgabe: 'kompakt'
+};
+
+/** Die Einstellungen von vor Migration 0053 -- für Tests und alles, was den alten Bon nachbilden soll. */
+export const KLASSISCHE_BON_SETTINGS: BonSettings = {
+	...DEFAULT_BON_SETTINGS,
+	knapperAbriss: false,
+	vorgabe: 'klassisch'
 };
 
 /**
@@ -114,6 +142,7 @@ export const DEFAULT_BON_SETTINGS: BonSettings = {
  */
 export function bonBloecke(settings: BonSettings): BonBlock[] {
 	if (settings.blocks.length > 0) return settings.blocks;
+	if (settings.vorgabe === 'kompakt') return kompaktBloecke(settings.headerText);
 
 	const bloecke = standardBloecke(settings.headerText, settings.footerText);
 	// Die alten Schalter wirken weiter, solange die Liste nicht bearbeitet
@@ -134,7 +163,7 @@ export function bonBloecke(settings: BonSettings): BonBlock[] {
 
 /** Wirksame Bausteinliste des DV-Arbeitsbons -- die bearbeitete oder der Standard. */
 export function dvBonBloecke(settings: BonSettings): BonBlock[] {
-	return settings.dvBlocks.length > 0 ? settings.dvBlocks : standardDvBloecke(settings.language);
+	return settings.dvBlocks.length > 0 ? settings.dvBlocks : standardDvBloecke(settings.language, settings.vorgabe);
 }
 
 /**
@@ -249,15 +278,33 @@ export async function loadBonSettings(client: Queryable, eventId: string): Promi
 		receipt_blocks: unknown;
 		dv_ticket_mode: string;
 		language: string;
+		table_ticket_mode: string;
+		knapper_abriss: boolean | null;
+		bon_vorgabe: string;
+		hat_zeile: boolean;
 	}>(
-		`select header_text, footer_text, show_prices, show_waiter, ascii_only,
-		        paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, blocks,
-		        dv_blocks, receipt_blocks, dv_ticket_mode, language
-		 from bon_settings where event_id = $1`,
+		// Vom Event aus, nicht von bon_settings: Ein Fest, an dessen Bon nie
+		// jemand etwas gespeichert hat, hat dort keine Zeile -- seine Vorgabe
+		// (klassisch/kompakt, Migration 0053) steht trotzdem fest.
+		`select bs.header_text, bs.footer_text, bs.show_prices, bs.show_waiter, bs.ascii_only,
+		        bs.paper_width_mm, bs.font, bs.title_size, bs.product_size, bs.show_ordered_at, bs.show_printed_at,
+		        bs.blocks, bs.dv_blocks, bs.receipt_blocks, bs.dv_ticket_mode, bs.language,
+		        bs.table_ticket_mode, bs.knapper_abriss, e.bon_vorgabe, bs.event_id is not null as hat_zeile
+		 from events e left join bon_settings bs on bs.event_id = e.id
+		 where e.id = $1`,
 		[eventId]
 	);
 	const row = rows[0];
 	if (!row) return DEFAULT_BON_SETTINGS;
+	const vorgabe: BonVorgabe = row.bon_vorgabe === 'klassisch' ? 'klassisch' : 'kompakt';
+	// Ohne gespeicherte Angabe folgt der Abriss der Vorlage: neue Feste knapp,
+	// bestehende wie bisher.
+	const knapperAbriss = row.knapper_abriss ?? vorgabe === 'kompakt';
+	if (!row.hat_zeile) {
+		// Der Fußtext bleibt auch bei 'kompakt' gesetzt: Die Kompakt-Vorlage des
+		// Arbeitsbons nimmt ihn nicht auf, der Abholschein für den Gast schon.
+		return { ...DEFAULT_BON_SETTINGS, vorgabe, knapperAbriss };
+	}
 	return {
 		headerText: row.header_text,
 		footerText: row.footer_text,
@@ -277,7 +324,10 @@ export async function loadBonSettings(client: Queryable, eventId: string): Promi
 		dvBlocks: bloeckeLesen(row.dv_blocks),
 		receiptBlocks: bloeckeLesen(row.receipt_blocks),
 		dvTicketMode: row.dv_ticket_mode === 'sammel' ? 'sammel' : 'je_position',
-		language: row.language === 'en' ? 'en' : 'de'
+		language: row.language === 'en' ? 'en' : 'de',
+		tableTicketMode: row.table_ticket_mode === 'sammel' ? 'sammel' : 'je_position',
+		knapperAbriss,
+		vorgabe
 	};
 }
 
@@ -360,6 +410,14 @@ function blockDaten(inhalt: BonInhalt, settings: BonSettings): BlockDaten {
 		summe: bonText(sprache, 'summe', { betrag: summe.toFixed(2) }),
 		// Erst ab zwei Teilen: "1 Teil" auf einem Einzelzettel ist nur Papier.
 		anzahl: teile > 1 ? bonText(sprache, 'teile', { anzahl: teile }) : null,
+		kurzinfo: [
+			`#${inhalt.kennungId}`,
+			settings.showWaiter && inhalt.waiterName ? inhalt.waiterName : null,
+			// Bezug ist der Druck: ein Nachdruck am nächsten Festtag nennt das Datum.
+			bonUhrzeit(sprache, inhalt.orderedAt, inhalt.printedAt ?? new Date())
+		]
+			.filter(Boolean)
+			.join(' · '),
 		posten: inhalt.posten
 	};
 }
@@ -451,9 +509,14 @@ export async function ladePosten(
 	);
 }
 
-/** Ein DV-Sammelzettel: mehrere Positionen einer Bestellung für eine Station (Migration 0048). */
+/**
+ * Ein Sammelzettel: mehrere Positionen einer Bestellung für eine Station
+ * (Migration 0048 für den Direktverkauf, seit 0053 wahlweise auch für Tische).
+ */
 export interface SammelData {
 	tableLabel: string;
+	/** Bestimmt das Layout: DV-Arbeitsbon oder Tischbon. Ohne Angabe DV (so war es vor 0053). */
+	isDirektverkauf?: boolean;
 	stationName: string | null;
 	posten: BonPosten[];
 	waiterName: string | null;
@@ -476,14 +539,16 @@ export async function loadSammelData(
 		station_name: string | null;
 		zuletzt_fertig: Date | null;
 		alle_fertig: boolean;
+		is_direktverkauf: boolean;
 	}>(
-		`select t.display_name as table_label, o.waiter_name, o.created_at,
+		`select t.display_name as table_label, o.waiter_name, o.created_at, r.is_direktverkauf,
 			(select s.name from stations s where s.id = $2) as station_name,
 			(select max(ol.finished_at) from order_lines ol where ol.id = any($3::uuid[])) as zuletzt_fertig,
 			(select bool_and(ol.finished_at is not null) from order_lines ol
 			 where ol.id = any($3::uuid[]) and ol.status <> 'storniert') as alle_fertig
 		from orders o
 		join tables t on t.id = o.table_id
+		join rooms r on r.id = t.room_id
 		where o.id = $1`,
 		[orderId, stationId, lineIds]
 	);
@@ -495,6 +560,7 @@ export async function loadSammelData(
 	if (posten.length === 0) return null;
 	return {
 		tableLabel: row.table_label,
+		isDirektverkauf: row.is_direktverkauf,
 		stationName: row.station_name,
 		posten,
 		waiterName: row.waiter_name,
@@ -533,7 +599,12 @@ export function renderTicket(data: TicketData, settings: BonSettings, storno = f
 	return renderBon(ticketInhalt(data), bloecke, settings, storno);
 }
 
-/** Sammelzettel eines Direktverkaufs: alle Teile einer Bestellung für eine Station auf einem Zettel (Migration 0048). */
+/**
+ * Sammelzettel: alle Teile einer Bestellung für eine Station auf einem Zettel
+ * (Migration 0048). Ein Tisch-Sammelzettel (0053) nimmt das Tischbon-Layout
+ * -- dort wird "Artikel" zur Liste "2x Bier", Preis und eigene
+ * Anmerkungszeile entfallen (siehe `BonInhalt.einzel`).
+ */
 export function renderSammel(data: SammelData, settings: BonSettings): EscPosOp[] {
 	return renderBon(
 		{
@@ -546,7 +617,7 @@ export function renderSammel(data: SammelData, settings: BonSettings): EscPosOp[
 			orderedAt: data.orderedAt,
 			printedAt: data.printedAt
 		},
-		dvBonBloecke(settings),
+		data.isDirektverkauf === false ? bonBloecke(settings) : dvBonBloecke(settings),
 		settings,
 		false
 	);
@@ -601,7 +672,11 @@ export function renderBon(inhalt: BonInhalt, bloecke: BonBlock[], settings: BonS
 		);
 	}
 
-	ops.push({ type: 'feed', lines: 3 }, { type: 'cut' });
+	// Knapp: der Drucker schiebt selbst bis zum Messer vor (GS V 66 0). Sonst
+	// drei Zeilen Vorschub, damit die letzte Zeile sicher hinter der
+	// Schnittkante liegt -- der Abstand Druckkopf/Messer ist je Gerät anders.
+	if (settings.knapperAbriss) ops.push({ type: 'cut', knapp: true });
+	else ops.push({ type: 'feed', lines: 3 }, { type: 'cut' });
 	return ops;
 }
 

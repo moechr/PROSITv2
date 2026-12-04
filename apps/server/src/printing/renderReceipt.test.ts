@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderReceipt, type ReceiptData } from './renderReceipt.js';
-import { DEFAULT_BON_SETTINGS } from './renderTicket.js';
+import { KLASSISCHE_BON_SETTINGS } from './renderTicket.js';
 import { renderPreviewLines } from './escposPreview.js';
 import type { EscPosOp } from './escpos.js';
 
@@ -37,7 +37,7 @@ function text(ops: EscPosOp[]): string {
 
 describe('renderReceipt', () => {
 	it('zeigt die Abholnummer sehr groß und alle Positionen mit Menge', () => {
-		const ops = renderReceipt(baseData, DEFAULT_BON_SETTINGS);
+		const ops = renderReceipt(baseData, KLASSISCHE_BON_SETTINGS);
 		const nummer = zeilen(ops).find((z) => z.text === 'DV-9013');
 		expect(nummer?.groesse).toBe(3);
 		expect(text(ops)).toContain('2x Bier 0,5l');
@@ -45,22 +45,22 @@ describe('renderReceipt', () => {
 	});
 
 	it('zeigt eine Anmerkung zur passenden Position', () => {
-		expect(text(renderReceipt(baseData, DEFAULT_BON_SETTINGS))).toContain('Anmerkung: ohne Zwiebeln');
+		expect(text(renderReceipt(baseData, KLASSISCHE_BON_SETTINGS))).toContain('Anmerkung: ohne Zwiebeln');
 	});
 
 	it('ohne Stationsname (Einzelbon-Modus): Hinweis "alle Positionen"', () => {
-		expect(text(renderReceipt(baseData, DEFAULT_BON_SETTINGS))).toContain('alle Positionen');
+		expect(text(renderReceipt(baseData, KLASSISCHE_BON_SETTINGS))).toContain('alle Positionen');
 	});
 
 	it('mit Stationsname (Modus "pro Ausgabestelle"): zeigt den Stationsnamen statt "alle Positionen"', () => {
-		const t = text(renderReceipt({ ...baseData, stationName: 'Theke' }, DEFAULT_BON_SETTINGS));
+		const t = text(renderReceipt({ ...baseData, stationName: 'Theke' }, KLASSISCHE_BON_SETTINGS));
 		expect(t).toContain('Abholung: Theke');
 		expect(t).not.toContain('alle Positionen');
 	});
 
 	it('zeigt Einzelbeträge und Summe, wenn showPrices an ist -- sonst keinen Betrag', () => {
-		const mit = text(renderReceipt(baseData, { ...DEFAULT_BON_SETTINGS, showPrices: true }));
-		const ohne = text(renderReceipt(baseData, { ...DEFAULT_BON_SETTINGS, showPrices: false }));
+		const mit = text(renderReceipt(baseData, { ...KLASSISCHE_BON_SETTINGS, showPrices: true }));
+		const ohne = text(renderReceipt(baseData, { ...KLASSISCHE_BON_SETTINGS, showPrices: false }));
 		expect(mit).toContain('Summe: 15.50 EUR');
 		expect(mit).toContain('8.00 EUR');
 		expect(ohne).not.toContain('EUR');
@@ -69,7 +69,7 @@ describe('renderReceipt', () => {
 	});
 
 	it('setzt den Betrag rechtsbündig ans Zeilenende', () => {
-		const zeile = zeilen(renderReceipt(baseData, DEFAULT_BON_SETTINGS))
+		const zeile = zeilen(renderReceipt(baseData, KLASSISCHE_BON_SETTINGS))
 			.flatMap((z) => z.text.split('\n'))
 			.find((z) => z.startsWith('2x Bier'));
 		expect(zeile).toHaveLength(32);
@@ -77,15 +77,15 @@ describe('renderReceipt', () => {
 	});
 
 	it('showWaiter=false lässt den Kellnernamen weg', () => {
-		const mit = text(renderReceipt(baseData, { ...DEFAULT_BON_SETTINGS, showWaiter: true }));
-		const ohne = text(renderReceipt(baseData, { ...DEFAULT_BON_SETTINGS, showWaiter: false }));
+		const mit = text(renderReceipt(baseData, { ...KLASSISCHE_BON_SETTINGS, showWaiter: true }));
+		const ohne = text(renderReceipt(baseData, { ...KLASSISCHE_BON_SETTINGS, showWaiter: false }));
 		expect(mit).toContain('Christoph');
 		expect(ohne).not.toContain('Christoph');
 	});
 
 	it('Kopf-/Fußtext aus den Einstellungen erscheinen, wenn gesetzt', () => {
 		const t = text(
-			renderReceipt(baseData, { ...DEFAULT_BON_SETTINGS, headerText: 'Vereinsfest 2026', footerText: 'Bis bald!' })
+			renderReceipt(baseData, { ...KLASSISCHE_BON_SETTINGS, headerText: 'Vereinsfest 2026', footerText: 'Bis bald!' })
 		);
 		expect(t).toContain('Vereinsfest 2026');
 		expect(t).toContain('Bis bald!');
@@ -94,7 +94,7 @@ describe('renderReceipt', () => {
 	it('nimmt ein im Editor bearbeitetes Layout statt des Standards', () => {
 		const t = text(
 			renderReceipt(baseData, {
-				...DEFAULT_BON_SETTINGS,
+				...KLASSISCHE_BON_SETTINGS,
 				receiptBlocks: [
 					{ typ: 'text', text: 'Bitte aufbewahren', groesse: 1, fett: false, ausrichtung: 'center' },
 					{ typ: 'tisch', groesse: 1, fett: false, ausrichtung: 'left' },
@@ -110,10 +110,10 @@ describe('renderReceipt', () => {
 	});
 
 	it('endet mit Vorschub und Schnitt', () => {
-		expect(renderReceipt(baseData, DEFAULT_BON_SETTINGS).at(-1)).toEqual({ type: 'cut' });
+		expect(renderReceipt(baseData, KLASSISCHE_BON_SETTINGS).at(-1)).toEqual({ type: 'cut' });
 	});
 
 	it('funktioniert auch ohne Positionen (Grenzfall, sollte praktisch nie vorkommen)', () => {
-		expect(text(renderReceipt({ ...baseData, lines: [], total: 0 }, DEFAULT_BON_SETTINGS))).toContain('DV-9013');
+		expect(text(renderReceipt({ ...baseData, lines: [], total: 0 }, KLASSISCHE_BON_SETTINGS))).toContain('DV-9013');
 	});
 });

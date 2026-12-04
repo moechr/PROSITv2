@@ -22,7 +22,9 @@ const bonBlockImport = z.object({
 	unterstrichen: z.number().optional(),
 	invers: z.boolean().optional(),
 	doppelt: z.boolean().optional(),
-	schrift: z.string().optional()
+	schrift: z.string().optional(),
+	/** Migration 0053 -- ohne diese Zeile würfe zod die Option beim Einlesen still weg. */
+	hoch: z.boolean().optional()
 });
 
 export const importEventConfigSchema = z.object({
@@ -147,7 +149,15 @@ export const importEventConfigSchema = z.object({
 		receiptBlocks: z.array(bonBlockImport).default([]),
 		dvTicketMode: z.enum(['je_position', 'sammel']).default('je_position'),
 		/** Bon-Sprache (Migration 0050) -- ein älteres Profil kennt sie nicht und bleibt Deutsch. */
-		language: z.enum(['de', 'en']).default('de')
+		language: z.enum(['de', 'en']).default('de'),
+		/**
+		 * Migration 0053. Ein Profil von vorher beschreibt einen klassischen
+		 * Bon -- leere Bausteinlisten darin hießen damals "klassischer
+		 * Standard" und sollen das beim Einspielen auch bleiben.
+		 */
+		tableTicketMode: z.enum(['je_position', 'sammel']).default('je_position'),
+		knapperAbriss: z.boolean().optional(),
+		vorgabe: z.enum(['klassisch', 'kompakt']).default('klassisch')
 	}),
 
 	/**
@@ -364,8 +374,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 		`insert into bon_settings (
 			event_id, header_text, footer_text, show_prices, show_waiter, ascii_only,
 			paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, blocks,
-			dv_blocks, receipt_blocks, dv_ticket_mode, language, updated_at)
-		 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15::jsonb, $16, $17, now())
+			dv_blocks, receipt_blocks, dv_ticket_mode, language, table_ticket_mode, knapper_abriss, updated_at)
+		 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15::jsonb, $16, $17, $18, $19, now())
 		 on conflict (event_id) do update set
 			header_text = excluded.header_text,
 			footer_text = excluded.footer_text,
@@ -383,6 +393,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 			receipt_blocks = excluded.receipt_blocks,
 			dv_ticket_mode = excluded.dv_ticket_mode,
 			language = excluded.language,
+			table_ticket_mode = excluded.table_ticket_mode,
+			knapper_abriss = excluded.knapper_abriss,
 			updated_at = now()`,
 		[
 			eventId,
@@ -402,9 +414,13 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 			data.bonSettings.dvBlocks.length ? JSON.stringify(data.bonSettings.dvBlocks) : null,
 			data.bonSettings.receiptBlocks.length ? JSON.stringify(data.bonSettings.receiptBlocks) : null,
 			data.bonSettings.dvTicketMode,
-			data.bonSettings.language
+			data.bonSettings.language,
+			data.bonSettings.tableTicketMode,
+			// Fehlt die Angabe (Profil von vor 0053), folgt der Abriss der Vorlage.
+			data.bonSettings.knapperAbriss ?? null
 		]
 	);
+	await client.query('update events set bon_vorgabe = $2 where id = $1', [eventId, data.bonSettings.vorgabe]);
 
 	/**
 	 * Drucker (Profil ab v2, Migration 0039).

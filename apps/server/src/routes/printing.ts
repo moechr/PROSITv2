@@ -24,6 +24,7 @@ import {
 	type TicketData
 } from '../printing/renderTicket.js';
 import { fehlertext, meldung } from '../i18n/meldungen.js';
+import { kompaktBloecke, kompaktDvBloecke } from '../printing/bonBlocks.js';
 
 /**
  * Beispielbon ohne echte Position -- geteilt von der Layout-Vorschau in der
@@ -63,7 +64,29 @@ function sampleDvPosten() {
 function vorschauOps(profil: 'tisch' | 'dv' | 'abholschein', settings: BonSettings, empfangModus: string) {
 	const now = new Date();
 	const vorVierMinuten = new Date(now.getTime() - 4 * 60_000);
-	if (profil === 'tisch') return renderTicket(sampleTicket(), settings);
+	if (profil === 'tisch') {
+		// Mit Sammelzettel (Migration 0053) zeigt die Vorschau den Zettel einer
+		// Runde -- sonst sähe man nicht, wie "Artikel" zur Liste wird.
+		if (settings.tableTicketMode === 'sammel') {
+			return renderSammel(
+				{
+					tableLabel: 'Tisch 7',
+					isDirektverkauf: false,
+					stationName: 'Ausschank',
+					posten: postenZusammenfassen([
+						{ name: 'Helles 0,5 l', note: null, preis: 4.2, menge: 3, zutaten: [] },
+						{ name: 'Radler 0,5 l', note: 'extra kalt', preis: 4.2, menge: 1, zutaten: [] }
+					]),
+					waiterName: 'Christoph',
+					shortOrderId: '7C1E',
+					orderedAt: vorVierMinuten,
+					printedAt: now
+				},
+				settings
+			);
+		}
+		return renderTicket(sampleTicket(), settings);
+	}
 
 	if (profil === 'dv') {
 		if (settings.dvTicketMode === 'sammel') {
@@ -697,6 +720,23 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		});
 	});
 
+	/**
+	 * Die Kompakt-Vorlage (Migration 0053) für den Knopf "Kompakt-Vorlage
+	 * laden" im Editor -- vom Server, damit es die Vorlage genau einmal gibt.
+	 * Nur für die beiden Arbeitsbons; der Abholschein geht an den Gast und hat
+	 * seine eigene Logik. Kopfzeile und Sprache kommen vom Fest.
+	 */
+	app.get<{ Params: { profil: string } }>('/bon-settings/vorlage/:profil', async (request, reply) => {
+		const profil = request.params.profil;
+		if (profil !== 'tisch' && profil !== 'dv') return reply.code(400).send({ error: 'invalid_request' });
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		const settings = eventId ? await loadBonSettings(pool, eventId) : DEFAULT_BON_SETTINGS;
+		return reply.send({
+			blocks: profil === 'tisch' ? kompaktBloecke(settings.headerText) : kompaktDvBloecke(settings.language)
+		});
+	});
+
 	/** Ein Baustein, wie ihn der Editor schickt -- für alle drei Layouts dieselbe Form. */
 	const bonBlockSchema = z.object({
 		typ: z.enum([
@@ -716,7 +756,8 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 			'station',
 			'positionen_preis',
 			'summe',
-			'anzahl'
+			'anzahl',
+			'kurzinfo'
 		]),
 		text: z.string().optional(),
 		groesse: z.union([z.literal(1), z.literal(2), z.literal(3)]),
@@ -727,7 +768,8 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		unterstrichen: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
 		invers: z.boolean().optional(),
 		doppelt: z.boolean().optional(),
-		schrift: z.enum(['a', 'b']).optional()
+		schrift: z.enum(['a', 'b']).optional(),
+		hoch: z.boolean().optional()
 	});
 
 	const bonSettingsBody = z.object({
@@ -760,7 +802,10 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		receiptBlocks: z.array(bonBlockSchema).optional(),
 		dvTicketMode: z.enum(['je_position', 'sammel']).optional(),
 		/** Bon-Sprache (Migration 0050) -- ebenfalls: fehlt sie, bleibt der gespeicherte Wert. */
-		language: z.enum(['de', 'en']).optional()
+		language: z.enum(['de', 'en']).optional(),
+		/** Migration 0053 -- wie oben: fehlt das Feld, bleibt der gespeicherte Wert. */
+		tableTicketMode: z.enum(['je_position', 'sammel']).optional(),
+		knapperAbriss: z.boolean().optional()
 	});
 
 	app.patch('/bon-settings', async (request, reply) => {
@@ -775,9 +820,10 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 			`insert into bon_settings (
 				event_id, header_text, footer_text, show_prices, show_waiter, ascii_only,
 				paper_width_mm, font, title_size, product_size, show_ordered_at, show_printed_at, blocks,
-				dv_blocks, receipt_blocks, dv_ticket_mode, language, updated_at)
+				dv_blocks, receipt_blocks, dv_ticket_mode, language, table_ticket_mode, knapper_abriss, updated_at)
 			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb,
-				$14::jsonb, $15::jsonb, coalesce($16, 'je_position'), coalesce($17, 'de'), now())
+				$14::jsonb, $15::jsonb, coalesce($16, 'je_position'), coalesce($17, 'de'),
+				coalesce($18, 'je_position'), $19, now())
 			on conflict (event_id) do update set
 				header_text = excluded.header_text,
 				footer_text = excluded.footer_text,
@@ -796,6 +842,8 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 				receipt_blocks = coalesce($15::jsonb, bon_settings.receipt_blocks),
 				dv_ticket_mode = coalesce($16, bon_settings.dv_ticket_mode),
 				language = coalesce($17, bon_settings.language),
+				table_ticket_mode = coalesce($18, bon_settings.table_ticket_mode),
+				knapper_abriss = coalesce($19, bon_settings.knapper_abriss),
 				updated_at = now()`,
 			[
 				eventId,
@@ -814,7 +862,9 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 				body.data.dvBlocks ? JSON.stringify(body.data.dvBlocks) : null,
 				body.data.receiptBlocks ? JSON.stringify(body.data.receiptBlocks) : null,
 				body.data.dvTicketMode ?? null,
-				body.data.language ?? null
+				body.data.language ?? null,
+				body.data.tableTicketMode ?? null,
+				body.data.knapperAbriss ?? null
 			]
 		);
 		return reply.send(body.data);
