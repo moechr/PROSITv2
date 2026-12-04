@@ -17,7 +17,13 @@
 #      Geheimnisse erzeugen -- eine schon vorhandene Datei bleibt unangetastet
 #   4. chrony als Zeitquelle fürs LAN einrichten, auf Wunsch dnsmasq für den Namen
 #   5. Stack bauen und starten; der Server legt das Datenbankschema selbst an
-#   6. warten, bis /health antwortet, und die nächsten Schritte ausgeben
+#   6. warten, bis /health antwortet
+#   7. nur bei leerer Datenbank: Demodaten oder neue Einrichtung (Fest +
+#      Verwalter) anlegen, dann die nächsten Schritte ausgeben
+#
+# Ohne Rückfrage (z. B. automatisiert): PROSIT_START=demo, =neu oder =leer
+# (leer = nichts anlegen, das Fest kommt per Zentrale von der Werkbank). Für
+# =neu dazu FEST_NAME und VERWALTER_NAME.
 #
 # Anleitung drumherum: docs/handbuch-installation.md
 set -e
@@ -48,7 +54,7 @@ case "${ID:-}" in
 esac
 
 # ── 1. Pakete ────────────────────────────────────────────────────────────────
-log "1/6 Pakete"
+log "1/7 Pakete"
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends ca-certificates curl git openssl chrony >/dev/null
 if ! docker compose version >/dev/null 2>&1; then
@@ -60,7 +66,7 @@ fi
 systemctl enable --now docker >/dev/null 2>&1 || true
 
 # ── 2. Version ───────────────────────────────────────────────────────────────
-log "2/6 Version"
+log "2/7 Version"
 cd "$REPO_DIR"
 git config --global --add safe.directory "$REPO_DIR" 2>/dev/null || true
 git fetch --tags --quiet origin
@@ -73,7 +79,7 @@ else
 fi
 
 # ── 3. Konfiguration ─────────────────────────────────────────────────────────
-log "3/6 Konfiguration"
+log "3/7 Konfiguration"
 LAN_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
 if [ -f "$ENV_FILE" ]; then
 	log "    $ENV_FILE existiert schon, bleibt wie sie ist"
@@ -113,7 +119,7 @@ case "$FEST_TLS" in
 esac
 
 # ── 4. Uhrzeit und Namensauflösung ──────────────────────────────────────────
-log "4/6 Zeitserver und Namensauflösung"
+log "4/7 Zeitserver und Namensauflösung"
 # Stationen ohne Pufferbatterie (Raspberry Pi) holen ihre Zeit von hier
 # (setup-station.sh stellt sie um). Ohne Internet muss dieser Rechner trotzdem
 # antworten -- "local stratum" erlaubt genau das.
@@ -147,19 +153,68 @@ EOF
 fi
 
 # ── 5. Starten ───────────────────────────────────────────────────────────────
-log "5/6 Bauen und starten (dauert beim ersten Mal einige Minuten)"
+log "5/7 Bauen und starten (dauert beim ersten Mal einige Minuten)"
 GIT_SHA="$(git describe --tags --always)"
 export GIT_SHA
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d --build --remove-orphans
 
 # ── 6. Prüfen ────────────────────────────────────────────────────────────────
-log "6/6 Warte auf den Server"
+log "6/7 Warte auf den Server"
 i=0
 until curl -fsS "http://127.0.0.1:${FEST_API_PORT:-3000}/health" >/dev/null 2>&1; do
 	i=$((i + 1))
 	[ "$i" -lt 90 ] || fehler "Server antwortet nach 3 Minuten nicht. Log: docker compose -f infra/docker-compose.fest.yml --env-file infra/.env.fest logs server"
 	sleep 2
 done
+
+# ── 7. Startdaten ────────────────────────────────────────────────────────────
+# Nur auf einer leeren Datenbank. Bei einem erneuten Lauf (Abbruch, zweite
+# Einrichtung) liegt dort womöglich schon ein echtes Fest: Ein zusätzliches
+# Demo-Event wäre dann das jüngste und würde es verdrängen.
+log "7/7 Startdaten"
+dc() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
+EVENTS="$(dc exec -T postgres psql -U prosit -d prosit -tAc 'select count(*) from events' | tr -d '[:space:]')"
+case "$EVENTS" in '' | *[!0-9]*) fehler "Datenbank nicht abfragbar (Antwort: '$EVENTS')" ;; esac
+START_ART=""
+if [ "$EVENTS" -gt 0 ]; then
+	log "    Datenbank enthält schon $EVENTS Fest(e), es wird nichts angelegt"
+else
+	START_ART="${PROSIT_START:-}"
+	if [ -z "$START_ART" ]; then
+		echo >/dev/tty
+		echo "Womit soll PROSIT starten?" >/dev/tty
+		echo "  1 = Demodaten: ein komplettes kleines Fest zum Ausprobieren (Speisekarte, Tische," >/dev/tty
+		echo "      Theke, Küche, Pizza-Ofen, Personal). Später in der Verwaltung ersetzbar." >/dev/tty
+		echo "  2 = neue Einrichtung: ein leeres Fest mit einem Verwalter, alles Weitere" >/dev/tty
+		echo "      (Speisekarte, Tische, Personal, Drucker) richtest du in der Verwaltung ein." >/dev/tty
+		case "$(frage "Auswahl" "1")" in 2) START_ART=neu ;; *) START_ART=demo ;; esac
+	fi
+	case "$START_ART" in
+		demo)
+			log "    spiele Demodaten ein"
+			# Derselbe Event-Name wie DEMO_EVENT_NAME (src/admin/seedDemo.ts):
+			# Ein späterer Seed mit diesem Namen setzt genau dieses Fest zurück.
+			dc exec -T -e SEED_EVENT_NAME=Demo-Fest server npm run --silent seed >/dev/null ||
+				fehler "Demodaten ließen sich nicht einspielen"
+			;;
+		neu)
+			FEST_NAME="${FEST_NAME:-$(frage "Name des Fests" "Sommerfest $(date +%Y)")}"
+			VERWALTER_NAME="${VERWALTER_NAME:-$(frage "Name des Verwalters (zum Anmelden)" "Verwaltung")}"
+			# Namen als psql-Variablen (:'x' quotet sicher), nicht in den SQL-Text
+			# gebastelt -- ein Apostroph im Festnamen ist kein Sonderfall.
+			dc exec -T postgres psql -U prosit -d prosit -q -v ON_ERROR_STOP=1 \
+				-v fest="$FEST_NAME" -v verwalter="$VERWALTER_NAME" >/dev/null <<'SQL' ||
+with e as (insert into events (name) values (:'fest') returning id)
+insert into staff (event_id, name, role, allowed_views)
+select id, :'verwalter', 'admin', array['bedienung','kasse','station','verwaltung'] from e;
+SQL
+				fehler "Fest und Verwalter ließen sich nicht anlegen"
+			log "    Fest \"$FEST_NAME\" mit Verwalter \"$VERWALTER_NAME\" angelegt"
+			;;
+		leer) log "    nichts angelegt, das Fest kommt per Zentrale von der Werkbank" ;;
+		*) fehler "PROSIT_START=$START_ART unbekannt (demo, neu oder leer)" ;;
+	esac
+fi
 
 PORT_ANHANG=""
 [ "${FEST_HTTPS_PORT:-443}" = "443" ] || PORT_ANHANG=":$FEST_HTTPS_PORT"
@@ -168,12 +223,37 @@ cat <<EOF
 PROSIT läuft: https://$FEST_ADRESSE$PORT_ANHANG   (Stand $GIT_SHA)
 
 Nächste Schritte (docs/handbuch-installation.md):
+EOF
+case "$START_ART" in
+	demo) cat <<EOF
+  - Anmelden als "Christoph" (darf alles, auch die Verwaltung), ohne PIN.
+    Fürs echte Fest: Speisekarte, Tische und Personal in der Verwaltung umstellen
+    (Testbestellungen vorher mit Verwaltung → Sicherung → "Nächstes Fest vorbereiten"
+    löschen), oder ein Profil per Zentrale von der Werkbank ausrollen.
+EOF
+		;;
+	neu) cat <<EOF
+  - Anmelden als "$VERWALTER_NAME", noch ohne PIN: in der Verwaltung → Personal
+    gleich einen PIN setzen, dann Speisekarte, Tische, Stationen und Drucker anlegen.
+    Alternativ ein Profil per Zentrale von der Werkbank ausrollen
+    (Systemadresse http://${LAN_IP:-<lan-ip>}:${FEST_API_PORT:-3000}, Zugang "$VERWALTER_NAME").
+EOF
+		;;
+	*) cat <<EOF
   - Fest einspielen: mit der Zentrale ein Profil von der Werkbank ausrollen
-    (Systemadresse http://${LAN_IP:-<lan-ip>}:${FEST_API_PORT:-3000}),
-    oder zum Ausprobieren Demodaten:
-    docker compose -f infra/docker-compose.fest.yml --env-file infra/.env.fest exec server npm run seed
-  - Stationen: in der Verwaltung → Geräte das Aufbaufenster öffnen, dann je Station
+    (Systemadresse http://${LAN_IP:-<lan-ip>}:${FEST_API_PORT:-3000}).
+EOF
+		;;
+esac
+cat <<EOF
+  - Handys der Bedienungen: nichts installieren. Im Fest-WLAN die Adresse oben öffnen
+    und "Zum Startbildschirm hinzufügen".
+  - Stationen (Theke, Küche, Kasse, USB-Drucker): Ubuntu 24.04 oder Raspberry Pi OS
+    (Lite genügt) frisch installieren, Hostname wie das Geräteprofil in der
+    Verwaltung → Geräte. Dort das Aufbaufenster öffnen, dann auf der Station
     curl -fsSL http://${LAN_IP:-<lan-ip>}:${FEST_API_PORT:-3000}/setup-station.sh | sudo bash
+    (installiert Kiosk-Browser, Druck-Agent, Node.js und CUPS selbst).
+  - Netzwerkdrucker: keine Station nötig, in der Verwaltung → Drucker mit IP anlegen.
 EOF
 if [ "$FEST_TLS" = "internal" ]; then
 	cat <<EOF
