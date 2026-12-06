@@ -28,14 +28,68 @@ PROSIT ist als Nachfolger des bisherigen OrderSprinter-Systems entstanden und is
 
 | | |
 |---|---|
+| 📲 **Keine App nötig** | Die Bedienung braucht nichts zu installieren: PROSIT läuft im Browser jedes Smartphones, Tablets oder Rechners. Kein App-Store, kein App-Store-Konto, keine Updates auf dem Gerät. Auch private Handys der Helfer gehen sofort. Wer will, legt PROSIT mit zwei Tipps auf den Startbildschirm, dann sieht es aus und verhält sich wie eine App. |
 | 📶 **Offline-fest** | Die App startet ohne Netz, erklärt jeden Zustand verständlich und sendet von selbst nach. Keine Bestellung geht verloren, keine kommt doppelt an. |
-| ⚡ **Echtzeit** | Theke, Küche und Bedienung sehen Änderungen sofort, per Server-Sent Events statt Dauerabfrage. |
-| 🧾 **Drucken** | Arbeitsbons, Abholscheine und Storno-Bons auf Netzwerk- oder USB-Druckern. Die Bons stellst du im Baukasten mit Vorschau selbst zusammen, inklusive QR- und Strichcode. |
-| 💶 **Kassieren** | Zahldialog mit Teilzahlung, Sofortabrechnung, Trinkgeld, eigener POS-Kasse und Direktverkauf. |
-| 🥨 **Ausverkauft im Griff** | Bestand wird beim Buchen atomar geprüft, auch wenn zwei Leute gleichzeitig die letzte Brezel bestellen. Ersatzartikel und Rückerstattung gehen direkt in der Bestellung. |
-| 🛠️ **Verwaltung** | Speisekarte, Tische, Stationen, Personal und Rechte, Geräte, Auswertung und Datensicherung, alles im Browser. |
-| 🛡️ **Ausfallsicher** | Auf Wunsch ein Server-Paar mit Postgres-Replikation und automatischem Umschalten (keepalived), samt erprobter Ausfallübung. |
-| 🌍 **Zweisprachig** | Deutsch und Englisch, wählbar pro Person. |
+| ⚡ **Echtzeit** | Theke, Küche und Bedienung sehen Änderungen sofort, ohne Neuladen. |
+| 🧾 **Drucken** | Arbeitsbons, Abholscheine und Storno-Bons auf Netzwerk- oder USB-Druckern, im Baukasten mit Vorschau selbst gestaltet. |
+| 💶 **Kassieren** | Teilzahlung, Rückgeld, Trinkgeld, Sofortabrechnung, eigene POS-Kasse und Direktverkauf. |
+| 🛡️ **Ausfallsicher** | Auf Wunsch ein Server-Paar mit Postgres-Replikation und automatischem Umschalten, samt erprobter Ausfallübung. |
+
+### 📱 Für die Bedienung
+
+- **Bestellen in wenigen Tipps:** Tisch aus der Liste oder per Zahlenfeld wählen, Artikel antippen, im Warenkorb prüfen, senden. Mehrfach tippen erhöht die Menge, alles liegt in Daumenreichweite.
+- **Schnell finden statt lange blättern:** Eine eingeblendete Buchstaben-Tastatur filtert die Speisekarte. Sie bietet nur Buchstaben an, die noch zu einem Treffer führen.
+- **Anmerkungen wie „ohne Zwiebeln“:** Häufige Anmerkungen schlägt das Gerät von selbst vor, je Artikel und allgemein. Gilt eine Anmerkung nur für eine von drei Bratwürsten, teilt PROSIT die Position automatisch.
+- **Zusammenstellbare Produkte:** Cocktails, Mischgetränke oder Baukasten-Snacks werden am Tisch aus Zutaten zusammengestellt („2× Rum, Cola“). Die Zutaten stehen auf dem Bon und gehen vom Bestand ab.
+- **Den Überblick behalten:** Unter „Meine Bestellungen“ zeigen Symbole, was noch unterwegs ist, was offen zu kassieren ist und was an den Ausgabestellen schon fertig ist.
+- **Ändern und stornieren auch nach dem Senden:** Solange die Station die Position noch nicht sieht, lässt sie sich ändern. Danach geht stornieren, auch nur einzelne Einheiten („zwei von drei Bier zurück“), mit Rückgabebetrag, falls schon bezahlt war.
+- **Doppelt tippen schadet nicht:** Der Senden-Knopf sperrt sich, eine Bestellung kommt nie zweimal an.
+- **Einarbeitung ohne Schulung:** Ein geführter Rundgang zeigt neuen Helfern Schritt für Schritt eine echte Bestellung, vom Tisch bis zum Stornieren.
+- **Persönlich einstellbar:** Schriftgröße, Rückfrage vor dem Kassieren und Tischauswahl merkt sich PROSIT je Person, nicht je Gerät.
+- **Auf Wunsch eine Wartezeit-Schätzung** an der Artikel-Kachel („dauert normalerweise ~8 Min“). Sie berücksichtigt, wie viel an der Station gerade wartet.
+
+### 🍺 Für Theke, Küche und Ausgabe
+
+- **Jede Station sieht nur ihren Teil.** Eine Bestellung wird automatisch aufgeteilt: Getränke an die Theke, Essen an die Küche, Pizza an den Ofen.
+- **Zwei Sichten auf dieselbe Arbeit:** „Nach Tisch“ zum Austragen und „Insgesamt herzustellen“ zum Zubereiten („jetzt 7× Currywurst“), sortierbar nach Wartezeit, Anzahl oder Name.
+- **Abhaken mit einem Tipp**, einzeln oder alles auf einmal. Dabei druckt der Bon für den Laufweg zum Tisch.
+- **Arbeitsbon beim Eingang oder Laufzettel bei Fertigstellung**, je Station wählbar. Ein Änderungsfenster hält den Bon kurz zurück, damit eine schnelle Korrektur der Bedienung keinen Zettel kostet.
+- **Nichts geht unter:** Eine Position bleibt sichtbar, bis ihr Bon nachweislich gedruckt ist. Fehlt ein Zettel, druckt ein Tipp ihn nach.
+- **Direktverkäufe auf Wunsch zuerst**, damit der wartende Gast am Tresen nicht hinter großen Tischbestellungen steht.
+
+### 💶 Kassieren und Direktverkauf
+
+- **Kassiert wird am Tisch:** einzelne Positionen oder Teilmengen („zwei von vier Bier“), Rückgeld wird ausgerechnet, auf Wunsch als Trinkgeld verbucht.
+- **Sofortabrechnung:** Nach dem Senden geht der Zahldialog direkt auf, ein Schritt statt zwei.
+- **Sonderpreis oder Kulanz** pro Position, wenn die Verwaltung das erlaubt.
+- **POS-Kasse für den Tresen:** Verkauf ohne Tisch, mit Abholschein und großer Abholnummer, nach der die Ausgabe den Gast aufruft.
+- **Ausverkauft im Griff:** Der Bestand wird beim Buchen geprüft, auch wenn zwei Leute gleichzeitig die letzte Brezel bestellen. Die Bedienung erfährt es sofort, wählt direkt einen Ersatzartikel und sieht bei schon bezahlten Positionen den Betrag zur Rückerstattung.
+
+### 🧾 Bons und Drucker
+
+- **Bon-Baukasten mit Live-Vorschau:** Tisch, Artikel, Anmerkung, Preis, Uhrzeit, freie Texte, QR- und Strichcode zusammenklicken, jeweils mit Größe, Fettdruck, invers, Unterstreichung und Ausrichtung. Die Vorschau nutzt denselben Code wie der echte Druck.
+- **Papiersparender Arbeitsbon:** Tisch, Artikel und Anmerkung groß, alles andere klein in einer Zeile. Auf Wunsch kommt eine ganze Runde als Sammelzettel („6× Bier“).
+- **Eigene Zettel für den Direktverkauf:** Arbeitsbon und Abholschein mit eigenem Layout.
+- **Storno-Bons von selbst:** Wird eine schon gedruckte Position storniert, kommt ein deutlich markierter Storno-Zettel hinterher.
+- **Netzwerk- und USB-Drucker:** Netzwerkdrucker spricht der Server direkt an, USB-Drucker hängen an einem kleinen Druck-Agenten. Ein Testdruck prüft jeden Drucker vorab.
+- **Bon-Sprache Deutsch oder Englisch**, unabhängig von der Sprache der App.
+
+### 🛠️ Verwaltung und Einrichtung
+
+- **Alles im Browser:** Speisekarte mit Kategorien, Preisen und Bestand, Räume und Tische, Stationen, Drucker, Personal und das Bon-Layout.
+- **Personal mit echten Rechten:** Je Person festlegen, welche Ansichten sie öffnen darf, optional mit PIN. Der Server setzt das durch.
+- **Geräte vorbereiten:** Geräte lassen sich festen Rollen und Stationen zuordnen, Druck-Agenten richten sich automatisch ein.
+- **Festprofil:** Die komplette Einrichtung als eine Datei exportieren und beim nächsten Fest oder auf einem anderen System wieder einspielen.
+- **Auswertung** nach Mengen, Erlösen und Kasseneingängen, dazu ein Protokoll, wer was bestellt, storniert oder kassiert hat.
+- **Zentrale fürs Notebook:** behält mehrere Festsysteme im Blick und überträgt Festprofile zwischen ihnen.
+
+### 🛡️ Betrieb und Sicherheit
+
+- **Läuft im eigenen Fest-WLAN**, ein Internetzugang ist am Festtag nicht nötig.
+- **Automatische Datensicherung** im Intervall, mit sichtbarem Status. Eine vollständige Sicherung lässt sich herunterladen und auf einem frischen System wiederherstellen.
+- **Ausfallsicherer Betrieb** mit zwei Servern auf Wunsch: Fällt einer aus, übernimmt der andere mit allen Daten.
+- **Einrichtung in einer Viertelstunde** mit Einrichtungs- und Update-Skript. Updates spielen Datenbank-Änderungen beim Start selbst ein.
+- **Zweisprachig:** Deutsch und Englisch, wählbar pro Person.
 
 ## So fühlt es sich an
 
