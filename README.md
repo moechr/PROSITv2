@@ -2,6 +2,8 @@
 
 # 🍻 PROSIT
 
+**Deutsch** · [English](README.en.md)
+
 **Das Bestellsystem für Vereinsfeste, das auch dann weiterläuft, wenn das WLAN im Festzelt aufgibt.**
 
 Bedienung am Handy · Ausgabe an Theke und Küche · Bons auf dem Drucker · ganz ohne Zettelwirtschaft
