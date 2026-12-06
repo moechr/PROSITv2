@@ -364,13 +364,28 @@
 	 * BLEIBT, ist eine Anzeigeeinstellung -- dass ihr Bon fehlt, ist eine
 	 * Tatsache.
 	 */
+	/**
+	 * "Wartet noch" erst ab dieser Zeit seit dem Abhaken (hands-on gemeldet
+	 * 2026-12-06, "das springen bei insgesamt herzustellen"): Bis ein Bon aus
+	 * dem Drucker kommt, vergeht auch im Normalfall eine Sekunde oder zwei.
+	 * Zeigte sich der Hinweis schon dann, erschien er bei JEDEM Abhaken kurz,
+	 * schob die ganze Ansicht eine Zeile nach unten und gleich wieder zurück --
+	 * mitten in die Liste, auf die gerade jemand tippt. Ein echter Rückstand
+	 * ist nach wenigen Sekunden immer noch einer, und genau den soll der
+	 * Hinweis melden. Gleiche Überlegung wie beim gestaffelten
+	 * Verbindungsstreifen. Verfallene Bons zählen weiter sofort: Die kommen
+	 * nie mehr.
+	 */
+	const DRUCK_WARTET_AB_MS = 8000;
+
 	let ungedruckt = $derived.by(() => {
 		let wartet = 0;
 		let verfallen = 0;
 		for (const { line } of lines) {
 			if (line.status !== 'fertig') continue;
-			if (line.printStatus === 'queued') wartet++;
-			else if (line.printStatus === 'expired') verfallen++;
+			if (line.printStatus === 'queued') {
+				if (now - (line.finishedAt ?? 0) >= DRUCK_WARTET_AB_MS) wartet++;
+			} else if (line.printStatus === 'expired') verfallen++;
 		}
 		return { wartet, verfallen };
 	});

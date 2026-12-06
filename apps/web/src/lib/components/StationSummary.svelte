@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sortiereGruppen, type SortMode } from '$lib/stationSortierung';
 	import { t, tischName, uhrzeit } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import { untrack } from 'svelte';
@@ -372,7 +373,6 @@
 	 * `groupByProduct()`), "1×" trifft also immer die älteste Einheit,
 	 * egal wonach die Liste gerade angezeigt wird.
 	 */
-	type SortMode = 'wait' | 'qty' | 'name';
 	let sortMode = $state<SortMode>('wait');
 	const SORT_MODES: { id: SortMode; label: TextSchluessel }[] = [
 		{ id: 'wait', label: 'uebersicht.wartezeit' },
@@ -469,16 +469,9 @@
 	);
 
 	let summary = $derived.by(() => {
-		const groups = groupByProduct(effectiveOpen);
-		switch (sortMode) {
-			case 'qty':
-				return groups.sort((a, b) => b.qty - a.qty);
-			case 'name':
-				return groups.sort((a, b) => a.name.localeCompare(b.name, 'de'));
-			case 'wait':
-			default:
-				return groups.sort((a, b) => a.oldestOrderedAt - b.oldestOrderedAt);
-		}
+		// Mit fester Regel bei Gleichstand -- sonst tauschten gleich lang
+		// wartende Artikel bei jeder Aktualisierung die Plätze (siehe dort).
+		return sortiereGruppen(groupByProduct(effectiveOpen), sortMode);
 	});
 	let totalItems = $derived(summary.reduce((sum, entry) => sum + entry.qty, 0));
 
