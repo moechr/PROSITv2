@@ -37,6 +37,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
+        # grub.cfg lädt maschinen/<mac>.cfg ohne vorherige Prüfung (GRUB kann
+        # auf Netzpfaden nicht testen, ob es eine Datei gibt). Für jede nicht
+        # eingetragene oder schon installierte MAC daher leer statt 404: Das
+        # Menü bleibt dann ohne Installationseintrag und ohne Fehlermeldung.
+        if self.path.startswith("/maschinen/") and self.path.endswith(".cfg"):
+            mac = self.path[len("/maschinen/"):-len(".cfg")].lower()
+            cfg = os.path.join(WURZEL, "maschinen", mac + ".cfg")
+            if MAC.match(mac) and not os.path.isfile(cfg):
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
         super().do_GET()
 
 
