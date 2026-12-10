@@ -1,6 +1,6 @@
 # Konzept: Stationen als Server-Knoten
 
-**Stand:** Entwurf vom 2026-10-29, noch nichts davon gebaut. Wird es umgesetzt, ersetzt es das
+**Stand:** Entwurf vom 2026-10-29. Umsetzung läuft seit 2026-12-10, siehe Abschnitt 10. Wird es umgesetzt, ersetzt es das
 Aktiv/Passiv-Paar aus `architecture.md`, Ebene 10 (keepalived + eigene Failover-Skripte).
 
 **Anlass:** Es ist inzwischen genug Hardware da, dass jede Station zugleich Server sein kann. Damit
@@ -256,6 +256,12 @@ Auffälligkeiten. Es kommt nach `docs/lasttest/`.
    bevor etwas umgebaut ist.
 2. **Code für wechselnde Rollen** (Abschnitt 4): `PROSIT_STANDBY` ersetzen, `jobSignal` auf Replikaten,
    `haStatus` mit synchronem Replikat. Das funktioniert auch mit dem heutigen Paar.
+   **Erledigt 2026-12-10** (Branch `feature/cluster`): `rolle.ts` fragt `pg_is_in_recovery()` ab,
+   Spooler, Sicherung und Demo-Reset prüfen das vor jedem Durchlauf, Migrationen laufen nur auf dem
+   Primary, `jobSignal` wartet auf einem Replikat ohne Fehlermeldung, `/health` meldet `synchron`.
+   Offen aus diesem Abschnitt: die Mitgliederliste aus Patronis `GET /cluster` (kommt mit Schritt 3).
+   Bekannte Lücke: Wird ein Replikat mit neuerem Code befördert, laufen dessen Migrationen erst beim
+   nächsten Neustart des Servers. Bei einem Update deshalb alle Knoten auf denselben Stand bringen.
 3. **Patroni-Image und Drei-Knoten-Übung auf einem Rechner**, mit neuem Drill: Primary hart beenden,
    Netz eines Containers kappen, gemeinsamer Neustart. Jeder Schritt einzeln belegt, wie heute bei
    `ha-drill.sh`.

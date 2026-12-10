@@ -175,12 +175,13 @@ export async function buildApp() {
 		// "wofür ist dieser Knoten vorgesehen" gegen "was ist er gerade
 		// wirklich". Gehen die auseinander, ist genau das die Störung, die
 		// am 2026-09-05 stundenlang unbemerkt blieb.
-		const { lage, standbys } = await haStatus();
+		const { lage, standbys, synchron } = await haStatus();
 		return {
 			ok: true,
 			standby: process.env.PROSIT_STANDBY === 'true',
 			lage,
 			standbys,
+			synchron,
 			// Ablauf des TLS-Zertifikats (siehe zertifikat.ts) -- öffentlich
 			// ohnehin: Jeder, der die Seite aufruft, bekommt es mitgeliefert.
 			zertifikat: zertifikatStand(),

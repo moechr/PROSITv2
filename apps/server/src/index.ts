@@ -1,9 +1,23 @@
+import pg from 'pg';
 import { buildApp } from './app.js';
 import { startScheduledDemoReset } from './admin/scheduledDemoReset.js';
 import { startScheduledBackup } from './backup/scheduledBackup.js';
 import { getPool } from './db.js';
 import { runMigrations } from './migrations.js';
 import { startSpooler } from './printing/spooler.js';
+import { istPrimary } from './rolle.js';
+
+/** Ist die Datenbank ein Replikat? Eigene Verbindung, der Pool entsteht erst mit der App. */
+async function replikat(url: string): Promise<boolean> {
+	const client = new pg.Client({ connectionString: url });
+	await client.connect();
+	try {
+		const { rows } = await client.query<{ r: boolean }>('select pg_is_in_recovery() as r');
+		return rows[0]?.r === true;
+	} finally {
+		await client.end().catch(() => {});
+	}
+}
 
 // Schema zuerst, dann die App (siehe src/migrations.ts: der vergessene
 // Migrationsschritt bei 0048). Scheitert eine Migration, startet der Server
@@ -19,6 +33,13 @@ if (process.env.MIGRATE_ON_START !== 'false' && process.env.DATABASE_URL) {
 	const bis = Date.now() + 120_000;
 	for (;;) {
 		try {
+			// Auf einem Replikat (Cluster, konzept-cluster.md Abschnitt 4) nicht
+			// migrieren: Es ist schreibgeschützt, die Migration scheiterte, und der
+			// Server startete nie. Das Schema kommt per Replikation vom Primary.
+			if (await replikat(process.env.DATABASE_URL)) {
+				console.log('[migrate] Datenbank ist Replikat, Migrationen laufen nur auf dem Primary.');
+				break;
+			}
 			await runMigrations(process.env.DATABASE_URL, (msg) => console.log(`[migrate] ${msg}`));
 			break;
 		} catch (err) {
@@ -42,50 +63,39 @@ const port = Number(process.env.PORT ?? 3000);
 // dass im Hintergrund gedruckt wird (siehe Kommentar dort). Holt beim Start
 // auch die Jobs nach, die vor einem Neustart liegen geblieben sind.
 //
-// Auf dem Standby-Knoten (Ebene 10, Aktiv/Passiv-Paar) bleibt er aus. Sonst
-// passiert Folgendes: Die Postgres-Replik ist zwar schreibgeschützt, aber der
-// Spooler LIEST seine Jobs nur (das gelingt) und schickt die Bytes dann an den
-// echten Drucker (das gelingt auch -- ein TCP-Socket weiß nichts von
-// Read-only) -- erst das abschließende `update print_jobs` scheitert. Der Bon
-// wäre also längst doppelt gedruckt, alle 15 Sekunden aufs Neue.
+// Spooler, Sicherung und Demo-Reset starten auf JEDEM Knoten und prüfen vor
+// jedem Durchlauf selbst, ob ihre Datenbank gerade Primary ist (rolle.ts).
+// Früher blieben sie per `PROSIT_STANDBY=true` auf dem Standby ganz aus, und
+// `ha-failover.sh` musste den Dienst beim Befördern neu starten. Unter Patroni
+// (konzept-cluster.md, Abschnitt 4) wechselt die Rolle aber ohne Neustart.
+// Auf einem Replikat würde der Spooler sonst Bons drucken, deren
+// abschließendes Update dann scheitert: doppelte Bons alle 15 Sekunden.
 //
-// Der Claim per `for update skip locked` in spooler.ts deckt denselben Fall
-// zusätzlich ab, sobald beide Knoten auf DERSELBEN (beschreibbaren) Datenbank
-// arbeiten; gegen eine Read-only-Replik greift er nicht, weil dort schon das
-// Sperren scheitert -- deshalb beide Schutzmaßnahmen, nicht nur eine.
-//
-// `infra/ha-failover.sh` entfernt diese Variable beim Befördern und startet
-// den Dienst neu. Gleiches Muster wie DEMO_MODE (siehe app.ts/routes/demo.ts).
-if (process.env.PROSIT_STANDBY === 'true') {
-	app.log.info('PROSIT_STANDBY=true -- Druck-Spooler bleibt aus (Standby-Knoten, siehe Ebene 10).');
-} else {
-	startSpooler(getPool());
-	// Automatische Datensicherung (siehe backup/scheduledBackup.ts) -- aus
-	// denselben zwei Gründen hier statt in `buildApp()`: eigener Timer und
-	// echte Schreibvorgänge auf der Platte.
-	//
-	// Ebenfalls nur auf dem aktiven Knoten. Ein `pg_dump` gegen eine
-	// Read-only-Replik funktioniert zwar, aber zwei Knoten, die in dasselbe
-	// Verzeichnis sichern, erzeugen doppelte Stände und rotieren sich
-	// gegenseitig weg. Nach einem Failover übernimmt der neue aktive Knoten
-	// die Sicherung automatisch mit -- `ha-failover.sh` entfernt
-	// PROSIT_STANDBY und startet den Dienst neu.
-	startScheduledBackup(process.env.DATABASE_URL, {
+// Der Claim per `for update skip locked` in spooler.ts schützt zusätzlich,
+// wenn zwei Prozesse auf DERSELBEN beschreibbaren Datenbank arbeiten.
+const primary = () => istPrimary(getPool());
+startSpooler(getPool());
+// Automatische Datensicherung (siehe backup/scheduledBackup.ts), aus
+// denselben zwei Gründen hier statt in `buildApp()`: eigener Timer und
+// echte Schreibvorgänge auf der Platte.
+startScheduledBackup(
+	process.env.DATABASE_URL,
+	{
 		info: (msg) => app.log.info(msg),
 		error: (msg) => app.log.error(msg)
-	});
-
-	// Automatischer Datenreset auf einer öffentlichen Vorführinstanz (siehe
-	// admin/scheduledDemoReset.ts) -- aus denselben zwei Gründen hier statt in
-	// `buildApp()`: eigener Timer und echte Schreibvorgänge in der Datenbank.
-	// Ebenfalls nur auf dem aktiven Knoten, gleiche Begründung wie beim
-	// Backup-Tick oben (eine öffentliche Demo läuft zwar in der Praxis kaum
-	// im HA-Betrieb, aber die Guard-Klausel kostet hier nichts).
-	startScheduledDemoReset(getPool(), {
+	},
+	primary
+);
+// Automatischer Datenreset auf einer öffentlichen Vorführinstanz (siehe
+// admin/scheduledDemoReset.ts), aus denselben Gründen hier.
+startScheduledDemoReset(
+	getPool(),
+	{
 		info: (msg) => app.log.info(msg),
 		error: (msg) => app.log.error(msg)
-	});
-}
+	},
+	primary
+);
 
 // '::' statt '0.0.0.0' -- Dual-Stack (Node/libuv löscht IPV6_V6ONLY beim Binden
 // auf '::' auch unter Windows, sofern nicht explizit `ipv6Only: true` gesetzt

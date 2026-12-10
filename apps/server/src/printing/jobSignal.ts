@@ -71,12 +71,25 @@ async function verbinden(): Promise<void> {
 	if (verbindetGerade) return;
 	verbindetGerade = true;
 	try {
+		let warReplikat = false;
 		for (let versuch = 0; poolRef && !listenClient; versuch++) {
 			try {
 				await connect(poolRef);
-				if (versuch > 0) console.error('[jobSignal] LISTEN-Verbindung wieder da.');
+				if (warReplikat) console.log('[jobSignal] Datenbank ist jetzt Primary, LISTEN steht.');
+				else if (versuch > 0) console.error('[jobSignal] LISTEN-Verbindung wieder da.');
 				wakeAll();
 			} catch (err) {
+				// Auf einem Replikat ist LISTEN verboten ("cannot execute LISTEN
+				// during recovery"). Im Cluster ist das der Normalzustand, kein
+				// Fehler (konzept-cluster.md, Abschnitt 4). Alle 2 s nachsehen, damit
+				// das Signal nach einer Beförderung schnell wieder steht. Gedruckt
+				// wird auf einem Replikat ohnehin nicht (rolle.ts).
+				if (istReplikatFehler(err)) {
+					if (!warReplikat) console.log('[jobSignal] Datenbank ist Replikat, LISTEN wartet auf die Beförderung.');
+					warReplikat = true;
+					await new Promise((r) => setTimeout(r, 2000).unref?.());
+					continue;
+				}
 				if (versuch === 0) console.error('[jobSignal] LISTEN fehlgeschlagen, versuche weiter:', (err as Error).message);
 				await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** versuch, 15_000)).unref?.());
 			}
@@ -84,6 +97,12 @@ async function verbinden(): Promise<void> {
 	} finally {
 		verbindetGerade = false;
 	}
+}
+
+/** 25006 = read_only_sql_transaction, so meldet Postgres LISTEN im Recovery-Modus. */
+export function istReplikatFehler(err: unknown): boolean {
+	const e = err as { code?: string; message?: string };
+	return e?.code === '25006' || /during recovery/i.test(e?.message ?? '');
 }
 
 export function startJobSignal(pool: pg.Pool): void {
