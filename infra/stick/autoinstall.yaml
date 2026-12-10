@@ -10,7 +10,7 @@
 # Passwort fragt der Installer ab (Abschnitt "identity"), statt sie aus
 # maschinen.conf zu nehmen.
 #
-# @SSH_SCHLUESSEL@ ersetzt stick-vorbereiten.ps1 durch die öffentlichen Schlüssel.
+# Den Platzhalter unter authorized-keys ersetzt stick-vorbereiten.ps1 durch die öffentlichen Schlüssel.
 autoinstall:
   version: 1
   interactive-sections:
