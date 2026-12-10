@@ -1008,6 +1008,11 @@ CUPS-Warteschlangen für Netzwerkdrucker (`lpadmin -m raw`) und den Druck-Agente
 ein. Real durchgestochen (2026-08-28): frisches Ubuntu 24.04 in einer VM, ein Skriptaufruf, danach
 kam ein echter Bon im ESC/POS-Emulator an.
 
+Hinter Caddy liegt das Skript unter `https://<domain>/api/setup-station.sh`. Caddy reicht das
+abgeschnittene Präfix als `X-Forwarded-Prefix` mit, damit `SERVER` im Skript auf `/api` zeigt und
+nicht auf die Weboberfläche. Ganz ohne Tippen geht es per Netzboot: [pxe.md](pxe.md) installiert
+Ubuntu und ruft das Skript beim Erststart selbst auf.
+
 Den Agent-Code selbst holt sich das Skript dabei per `GET /print-agent-bundle.tar.gz`
 (`provisioning/printAgentBundle.ts`) vom selben Server -- ein schreibgeschützter Bind-Mount von
 `apps/print-agent` (`infra/docker-compose.*.yml`, außerhalb des auf `apps/server` begrenzten
