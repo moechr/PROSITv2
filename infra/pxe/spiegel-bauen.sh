@@ -61,6 +61,17 @@ echo "$(ls "$HTTP/repo"/*.deb | wc -l) Pakete, $(du -sh "$HTTP/repo" | cut -f1)"
 # -------------------------------------------------------------------- Snaps
 # Aus dem snapd dieses Rechners statt aus dem Store: Die Dateien liegen schon
 # da, und die Zusicherungen auch. Spart gut 1 GB über die Leitung des Notebooks.
+# Auf einem frisch installierten Rechner ist noch kein Snap da (real 2026-12-10,
+# erstes Gerät vom Stick): dann einmal aus dem Store holen. Ohne das bricht die
+# Schleife unten bei readlink still ab (set -e).
+FEHLT=""
+for NAME in $SNAPS; do [ -e "/snap/$NAME/current" ] || FEHLT="$FEHLT $NAME"; done
+if [ -n "$FEHLT" ]; then
+	sagen "Snaps installieren:$FEHLT"
+	# shellcheck disable=SC2086
+	snap install $FEHLT
+fi
+
 sagen "Snaps exportieren"
 : > "$HTTP/snaps/liste"
 for NAME in $SNAPS; do

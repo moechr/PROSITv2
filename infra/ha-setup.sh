@@ -58,7 +58,14 @@ fi
 
 log 'prüfe, dass beide Knoten wirklich antworten'
 for port in "${HA_A_HTTPS_PORT:-8451}" "${HA_B_HTTPS_PORT:-8452}"; do
-	code=$(curl -sk -o /dev/null -w '%{http_code}' "https://localhost:${port}/api/event")
+	# Mit HA_DOMAIN antwortet Caddy nur unter diesem Namen, nicht unter
+	# localhost (TLS-Fehler, curl meldet 000). Deshalb den Namen auf localhost
+	# zeigen lassen statt localhost selbst zu fragen.
+	if [ -n "${HA_DOMAIN:-}" ]; then
+		code=$(curl -sk --resolve "${HA_DOMAIN}:${port}:127.0.0.1" -o /dev/null -w '%{http_code}' "https://${HA_DOMAIN}:${port}/api/event")
+	else
+		code=$(curl -sk -o /dev/null -w '%{http_code}' "https://localhost:${port}/api/event")
+	fi
 	if [ "$code" = "200" ]; then
 		echo "  [OK]     https://localhost:${port} antwortet"
 	else
