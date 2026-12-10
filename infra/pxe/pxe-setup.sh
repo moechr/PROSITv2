@@ -49,6 +49,14 @@ if [ ! -d /usr/lib/grub/i386-pc ]; then
 fi
 if [ -d /usr/lib/grub/i386-pc ]; then
 	grub-mknetdir --net-directory="$BASIS/tftp" --subdir=grub -d /usr/lib/grub/i386-pc >/dev/null
+	# core.0 von grub-mknetdir sucht den TFTP-Server aus der DHCP-Antwort.
+	# Bei Proxy-DHCP steht dort der Router, und GRUB landete nach dem
+	# Timeout in grub rescue (real 2026-12-10, Intel UNDI PXE-2.1). Daher
+	# selbst gebaut: Serveradresse fest im Präfix, die Module für Menü und
+	# Installer gleich eingebaut, damit vor dem Menü nichts nachzuladen ist.
+	grub-mkimage -O i386-pc-pxe -d /usr/lib/grub/i386-pc \
+		-p "(tftp,$PXE_IP)/grub" -o "$BASIS/tftp/grub/i386-pc/core.0" \
+		pxe tftp http net normal configfile linux echo test sleep minicmd gzio chain biosdisk part_gpt part_msdos
 else
 	printf '    Hinweis: grub-pc-bin fehlt, Netzboot nur für UEFI-Geräte.\n'
 fi
