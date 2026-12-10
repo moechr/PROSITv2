@@ -1,0 +1,137 @@
+# PROSIT -- EIN Cluster-Knoten (docs/konzept-cluster.md). Auf jedem Rechner
+# dieselbe Datei; Name, Adresse und Rolle stehen in infra/.env.knoten, die
+# infra/knoten-setup.sh schreibt.
+#
+#   docker compose -f infra/docker-compose.knoten.yml --env-file infra/.env.knoten up -d --build
+#
+# Rollen (COMPOSE_PROFILES in .env.knoten):
+#   kandidat  etcd, Patroni, vip-manager, Server, Web, Caddy
+#   replikat  nur Patroni mit nofailover (zusätzliche Datenkopie)
+#
+# etcd, Patroni und vip-manager laufen im Netz des Rechners: Sie sprechen mit
+# den anderen Knoten über deren echte Adressen, und vip-manager setzt die VIP
+# auf die echte Schnittstelle. Server, Web und Caddy bleiben im eigenen Netz
+# wie bisher; der Server erreicht Postgres über die Adresse des Rechners.
+# DATABASE_URL zeigt immer auf die LOKALE Datenbank: Die VIP liegt auf dem
+# Leader, also bekommt nur dessen Server Anfragen, und dessen Datenbank ist
+# der Primary.
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.21
+    profiles: [kandidat]
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      ETCD_NAME: ${KNOTEN_NAME:?}
+      ETCD_DATA_DIR: /etcd-data
+      ETCD_INITIAL_CLUSTER: ${ETCD_INITIAL_CLUSTER:?}
+      ETCD_INITIAL_CLUSTER_STATE: ${ETCD_CLUSTER_STATE:-new}
+      ETCD_INITIAL_CLUSTER_TOKEN: prosit
+      ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+      ETCD_ADVERTISE_CLIENT_URLS: http://${KNOTEN_IP:?}:2379
+      ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://${KNOTEN_IP:?}:2380
+      # Ein Kandidat mit Kiosk ist kein Rechenzentrum: etwas großzügigere
+      # Zeiten, damit ein kurzer Lastspitzen-Hänger keine Wahl auslöst.
+      ETCD_HEARTBEAT_INTERVAL: 200
+      ETCD_ELECTION_TIMEOUT: 2000
+    volumes:
+      - etcd-data:/etcd-data
+
+  patroni:
+    build:
+      context: ./cluster
+      dockerfile: Dockerfile.patroni
+    image: prosit-patroni:${GIT_SHA:-lokal}
+    profiles: [kandidat, replikat]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    network_mode: host
+    environment:
+      KNOTEN_NAME: ${KNOTEN_NAME:?}
+      KNOTEN_ADRESSE: ${KNOTEN_IP:?}
+      ETCD_HOSTS: ${ETCD_HOSTS:?}
+      PG_SUPER_PASSWORD: ${PG_SUPER_PASSWORD:?}
+      PG_REPL_PASSWORD: ${PG_REPL_PASSWORD:?}
+      PG_APP_PASSWORD: ${PG_APP_PASSWORD:?}
+      NOFAILOVER: ${NOFAILOVER:-false}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    shm_size: 256m
+
+  vip:
+    build:
+      context: ./cluster
+      dockerfile: Dockerfile.vip
+    image: prosit-vip-manager:5.1.0
+    profiles: [kandidat]
+    restart: unless-stopped
+    network_mode: host
+    cap_add: [NET_ADMIN, NET_RAW]
+    command:
+      - --ip=${HA_VIP:?}
+      - --netmask=${VIP_NETZMASKE:-24}
+      - --interface=${VIP_SCHNITTSTELLE:?}
+      - --trigger-key=/service/prosit/leader
+      - --trigger-value=${KNOTEN_NAME:?}
+      - --dcs-type=etcd
+      - --dcs-endpoints=${ETCD_ENDPOINTS:?}
+      - --interval=1000
+
+  server:
+    build:
+      context: ../apps/server
+    image: prosit-server:${GIT_SHA:-lokal}
+    profiles: [kandidat]
+    restart: unless-stopped
+    extra_hosts:
+      - 'knoten:host-gateway'
+    environment:
+      DATABASE_URL: postgres://prosit:${PG_APP_PASSWORD:?}@knoten:5432/prosit
+      PORT: 3000
+      AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?AUTH_TOKEN_SECRET muss gesetzt sein}
+      PROSIT_HA: 'true'
+      BACKUP_DIR: /backups
+      BACKUP_INTERVAL_MINUTES: ${BACKUP_INTERVAL_MINUTES:-60}
+      BACKUP_KEEP: ${BACKUP_KEEP:-48}
+      WEB_BASE_URL: https://${HA_DOMAIN:?}
+      CERT_CHECK_CONNECT: caddy:443
+      GIT_SHA: ${GIT_SHA:-}
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+      - ../apps/print-agent:/print-agent-source:ro
+
+  web:
+    build:
+      context: ../apps/web
+      args:
+        # Die Adresse der VIP, nie die des Knotens: Der gebaute Client kennt
+        # nur eine Adresse, und die überlebt den Failover.
+        VITE_API_BASE_URL: https://${HA_DOMAIN:?}/api
+        GIT_SHA: ${GIT_SHA:-}
+    image: prosit-web:${GIT_SHA:-lokal}
+    profiles: [kandidat]
+    restart: unless-stopped
+    environment:
+      PORT: 5183
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: [kandidat]
+    restart: unless-stopped
+    environment:
+      HA_SITE_ADDRESS: ${HA_DOMAIN:?}
+    ports:
+      - '443:443'
+    volumes:
+      - ./Caddyfile.knoten:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+      - ${HA_CERT_DIR:?}:/certs:ro
+    depends_on: [server, web]
+
+volumes:
+  etcd-data: {}
+  pg-data: {}
+  caddy-data: {}
+  caddy-config: {}

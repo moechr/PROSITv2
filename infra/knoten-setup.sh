@@ -1,0 +1,154 @@
+#!/bin/sh
+# PROSIT -- diesen Rechner als Cluster-Knoten einrichten (docs/konzept-cluster.md,
+# Schritt 4). Auf jedem Knoten gleich, wiederholbar:
+#
+#   sudo sh infra/knoten-setup.sh
+#
+# Voraussetzung: infra/.env.cluster, auf allen Knoten dieselbe Datei
+# (Mitglieder, VIP, Domain, Passwörter). Einmal anlegen, auf dem ersten Knoten:
+#
+#   sudo KANDIDATEN="prosit-a=10.10.10.11 prosit-b=10.10.10.12 prosit-c=10.10.10.13" \
+#        sh infra/knoten-setup.sh --cluster-anlegen
+#
+# und dann auf die anderen Knoten kopieren (scp, nicht ins Git: Passwörter).
+#
+# Was es tut:
+#   - Watchdog: softdog laden (auch nach Neustart), Gerät für Patroni freigeben
+#   - chrony: Kandidaten sind gegenseitig Peers, mit Orphan-Modus für Feste
+#     ohne Internet (Abschnitt 6); ersetzt systemd-timesyncd
+#   - infra/.env.knoten schreiben (Name, Adresse, Schnittstelle, etcd-Listen)
+#   - den Knoten-Stack als normaler Benutzer starten (infra/knoten.sh)
+set -eu
+
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+NUTZER="${SUDO_USER:-prosit}"
+CLUSTER="$REPO/infra/.env.cluster"
+KNOTEN_ENV="$REPO/infra/.env.knoten"
+
+sagen() { printf '\n==> %s\n' "$*"; }
+fehler() { printf '\nAbbruch: %s\n' "$*" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || fehler "Bitte mit sudo starten."
+
+geheimnis() { openssl rand -base64 33 | tr -d '/+=\n' | cut -c1-32; }
+
+# ---------------------------------------------------------- Cluster anlegen
+if [ "${1:-}" = "--cluster-anlegen" ]; then
+	[ -e "$CLUSTER" ] && fehler "$CLUSTER gibt es schon. Löschen nur, wenn der Cluster neu entsteht."
+	: "${KANDIDATEN:?KANDIDATEN=\"name=ip name=ip name=ip\" angeben}"
+	ALT="$REPO/infra/.env.ha"
+	wert() { [ -f "$ALT" ] && sed -n "s/^$1=//p" "$ALT" | tail -n 1; }
+	AUTH="$(wert AUTH_TOKEN_SECRET)"
+	VIP="${HA_VIP:-$(wert HA_VIP)}"
+	DOMAIN="${HA_DOMAIN:-$(wert HA_DOMAIN)}"
+	[ -n "$VIP" ] && [ -n "$DOMAIN" ] || fehler "HA_VIP und HA_DOMAIN angeben (oder infra/.env.ha mit beiden)."
+	umask 077
+	cat > "$CLUSTER" <<KONF
+# PROSIT -- Cluster-weite Einstellungen, auf ALLEN Knoten gleich.
+# Enthält Passwörter: nicht ins Git, nur per scp verteilen.
+KANDIDATEN="$KANDIDATEN"
+REPLIKATE="${REPLIKATE:-}"
+HA_VIP=$VIP
+VIP_NETZMASKE=${VIP_NETZMASKE:-24}
+HA_DOMAIN=$DOMAIN
+# Aus infra/.env.ha übernommen, wenn da: Dann bleiben bestehende Anmeldungen
+# auf den Geräten gültig.
+AUTH_TOKEN_SECRET=${AUTH:-$(geheimnis)}
+PG_SUPER_PASSWORD=$(geheimnis)
+PG_REPL_PASSWORD=$(geheimnis)
+PG_APP_PASSWORD=$(geheimnis)
+HA_CERT_DIR=./certs
+BACKUP_DIR=./backups
+KONF
+	chown "$NUTZER:" "$CLUSTER"
+	sagen "$CLUSTER angelegt. Auf die anderen Knoten kopieren, dann dort: sudo sh infra/knoten-setup.sh"
+	exit 0
+fi
+
+[ -s "$CLUSTER" ] || fehler "$CLUSTER fehlt (siehe Kopf dieses Skripts)."
+# shellcheck disable=SC1090
+. "$CLUSTER"
+
+# ----------------------------------------------------------- dieser Knoten
+NAME="$(hostname)"
+adresse_von() { for e in $1; do [ "${e%%=*}" = "$2" ] && { echo "${e#*=}"; return; }; done; }
+IP="$(adresse_von "$KANDIDATEN" "$NAME")"
+ROLLE=kandidat
+if [ -z "$IP" ]; then
+	IP="$(adresse_von "${REPLIKATE:-}" "$NAME")"
+	ROLLE=replikat
+fi
+[ -n "$IP" ] || fehler "$NAME steht weder in KANDIDATEN noch in REPLIKATE ($CLUSTER)."
+IFACE="$(ip -o -4 addr show | awk -v ip="$IP" '{split($4, a, "/"); if (a[1] == ip) print $2}' | head -n 1)"
+[ -n "$IFACE" ] || fehler "Die Adresse $IP liegt auf keiner Schnittstelle dieses Rechners."
+sagen "$NAME: $ROLLE, $IP auf $IFACE"
+
+ETCD_INITIAL_CLUSTER=""; ETCD_HOSTS=""; ETCD_ENDPOINTS=""; PEERS=""
+for e in $KANDIDATEN; do
+	n="${e%%=*}"; a="${e#*=}"
+	ETCD_INITIAL_CLUSTER="${ETCD_INITIAL_CLUSTER:+$ETCD_INITIAL_CLUSTER,}$n=http://$a:2380"
+	ETCD_HOSTS="${ETCD_HOSTS:+$ETCD_HOSTS,}$a:2379"
+	ETCD_ENDPOINTS="${ETCD_ENDPOINTS:+$ETCD_ENDPOINTS,}http://$a:2379"
+	[ "$a" != "$IP" ] && PEERS="$PEERS $a"
+done
+
+# ---------------------------------------------------------------- Watchdog
+sagen "Watchdog (softdog)"
+echo softdog > /etc/modules-load.d/prosit-softdog.conf
+modprobe softdog
+# UID 999 ist postgres im Patroni-Image (postgres:17). Nur dieser Prozess
+# soll den Watchdog halten.
+cat > /etc/udev/rules.d/60-prosit-watchdog.rules <<'REGEL'
+KERNEL=="watchdog", OWNER="999", MODE="0600"
+REGEL
+udevadm control --reload
+udevadm trigger --subsystem-match=misc --action=change || true
+ls -l /dev/watchdog
+
+# ------------------------------------------------------------------ chrony
+sagen "Uhrzeit: chrony mit den Kandidaten als Peers"
+command -v chronyd >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq chrony >/dev/null
+mkdir -p /etc/chrony/conf.d
+{
+	echo "# PROSIT-Cluster (infra/knoten-setup.sh), docs/konzept-cluster.md Abschnitt 6"
+	if [ "$ROLLE" = kandidat ]; then
+		for p in $PEERS; do echo "peer $p iburst"; done
+		# Ohne Internet einigen sich die Kandidaten auf eine gemeinsame Zeit,
+		# statt dass jeder seiner eigenen Uhr folgt.
+		echo "local stratum 10 orphan"
+		echo "allow ${IP%.*}.0/24"
+	else
+		for e in $KANDIDATEN; do echo "server ${e#*=} iburst"; done
+	fi
+} > /etc/chrony/conf.d/prosit.conf
+systemctl enable --now chrony >/dev/null 2>&1 || true
+systemctl restart chrony
+
+# ----------------------------------------------------------- .env.knoten
+sagen "infra/.env.knoten"
+umask 077
+{
+	cat "$CLUSTER"
+	echo
+	echo "# --- dieser Knoten (knoten-setup.sh, $(date +%F)) ---"
+	echo "KNOTEN_NAME=$NAME"
+	echo "KNOTEN_IP=$IP"
+	echo "COMPOSE_PROFILES=$ROLLE"
+	[ "$ROLLE" = replikat ] && echo "NOFAILOVER=true"
+	echo "VIP_SCHNITTSTELLE=$IFACE"
+	echo "ETCD_INITIAL_CLUSTER=$ETCD_INITIAL_CLUSTER"
+	echo "ETCD_HOSTS=$ETCD_HOSTS"
+	echo "ETCD_ENDPOINTS=$ETCD_ENDPOINTS"
+} > "$KNOTEN_ENV"
+chown "$NUTZER:" "$KNOTEN_ENV"
+mkdir -p "$REPO/infra/certs" "$REPO/infra/backups"
+chown "$NUTZER:" "$REPO/infra/certs" "$REPO/infra/backups"
+chmod 700 "$REPO/infra/certs"
+
+if [ "$ROLLE" = kandidat ] && [ ! -s "$REPO/infra/certs/fullchain.pem" ]; then
+	sagen "Noch kein Zertifikat in infra/certs -- Caddy startet erst danach (infra/cert-verteilen.sh)."
+fi
+
+sagen "Knoten-Stack starten"
+sudo -u "$NUTZER" sh "$REPO/infra/knoten.sh" up -d --build
+
+sagen "Fertig. Stand: sh infra/knoten.sh exec patroni patronictl -c /tmp/patroni.yml list"
