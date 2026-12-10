@@ -49,7 +49,13 @@ Gibt es noch keinen PXE-Server (prosit-a wurde am 2026-12-10 anderweitig gebrauc
 erste Gerät vom USB-Stick. Es wird danach selbst PXE-Server für alle weiteren. Dafür ein Hauptgerät
 nehmen, kein Gerät, das später wieder wegkommt: Mit ihm verschwände der Bootserver.
 
-1. Ubuntu-ISO mit Rufus im **ISO-Modus** (FAT32) auf den Stick schreiben.
+1. Ubuntu-ISO bootfähig auf den Stick bringen: mit Rufus im **ISO-Modus** (FAT32) oder ohne Rufus
+   mit `infra\stick\ubuntu-auf-stick.ps1` als Administrator. Das Skript **löscht den ganzen Stick**
+   und verlangt deshalb Disk-Nummer und Größe in Bytes aus `Get-Disk`:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File infra\stick\ubuntu-auf-stick.ps1 -DiskNummer 2 -Groesse 61524148224 -Iso $HOME\Downloads\ubuntu-24.04.4-live-server-amd64.iso
+   ```
 2. Auf dem Notebook die PROSIT-Teile dazulegen, ohne zu formatieren:
 
    ```powershell
