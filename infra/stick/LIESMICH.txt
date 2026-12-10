@@ -1,0 +1,23 @@
+PROSIT -- Erstinstallation vom Stick
+====================================
+
+Für das ERSTE Gerät, solange es noch keinen PXE-Server gibt. Alle weiteren
+Geräte kommen per Netzboot von diesem Gerät (docs/pxe.md).
+
+ACHTUNG: Die Installation löscht die größte Platte des Geräts.
+
+1. Gerät per Kabel ins Festnetz (10.10.10.0/24), Stick einstecken.
+2. Im Bootmenü (oft F12, F11 oder Esc) den Stick wählen, UEFI-Eintrag.
+3. "Try or Install Ubuntu Server". Der Installer findet autoinstall.yaml
+   und fragt "Continue with autoinstall?" -> mit "yes" bestätigen.
+4. Bei "Profile" eingeben:
+     Name:      PROSIT
+     Hostname:  wie geplant, z. B. prosit-b
+     Benutzer:  prosit        (die Skripte erwarten genau diesen Namen)
+     Passwort:  Konsolen-Passwort, gut aufheben
+5. Nach dem Neustart den Stick abziehen. Anmelden per SSH vom Notebook
+   (Schlüssel ist hinterlegt, Passwort-Anmeldung über SSH ist aus):
+     ssh prosit@<adresse>
+6. sudo sh /opt/prosit-stick/erstgeraet.sh
+   Das Skript zeigt am Ende die nächsten Schritte (Docker, PROSIT-Server,
+   Offline-Spiegel, PXE-Server), die einmal Internet über das Notebook brauchen.

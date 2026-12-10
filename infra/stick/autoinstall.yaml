@@ -1,0 +1,48 @@
+# PROSIT -- Erstinstallation eines Geräts vom USB-Stick (siehe docs/pxe.md, "Erstes Gerät")
+#
+# Liegt als /autoinstall.yaml im Wurzelverzeichnis des Ubuntu-24.04-Sticks.
+# Der Installer findet die Datei selbst und fragt vor dem Löschen der Platte
+# noch einmal nach ("Continue with autoinstall?"). Das ist gewollt: Ein
+# vergessener Stick im Gerät soll nicht ungefragt eine Platte löschen.
+#
+# Gleiche Einstellungen wie die PXE-Installation (infra/pxe/maschinen-erzeugen.sh),
+# damit das erste Gerät wie alle anderen aussieht. Unterschied: Hostname und
+# Passwort fragt der Installer ab (Abschnitt "identity"), statt sie aus
+# maschinen.conf zu nehmen.
+#
+# @SSH_SCHLUESSEL@ ersetzt stick-vorbereiten.ps1 durch die öffentlichen Schlüssel.
+autoinstall:
+  version: 1
+  interactive-sections:
+    - identity
+  refresh-installer:
+    update: false
+  locale: de_DE.UTF-8
+  keyboard:
+    layout: de
+  timezone: Europe/Berlin
+  # Im Festnetz gibt es kein Internet: Der Installer nimmt nur, was auf dem
+  # Stick liegt.
+  apt:
+    geoip: false
+    fallback: offline-install
+  # Kein Abschnitt "identity": Der Installer fragt Name, Hostname, Benutzer
+  # und Passwort ab. Einzugeben: Benutzer prosit, Hostname wie geplant
+  # (z. B. prosit-b). Die Skripte erwarten den Benutzer prosit.
+  ssh:
+    install-server: true
+    allow-pw: false
+    authorized-keys:
+@SSH_SCHLUESSEL@
+  storage:
+    layout:
+      name: lvm
+      sizing-policy: all
+      match:
+        size: largest
+  late-commands:
+    # Repo, Ubuntu-ISO und Einrichtungsskript vom Stick ins neue System.
+    # /cdrom ist der Stick, /target das neue System.
+    - mkdir -p /target/opt/prosit-stick
+    - cp -a /cdrom/prosit/. /target/opt/prosit-stick/
+    - chmod 755 /target/opt/prosit-stick/erstgeraet.sh

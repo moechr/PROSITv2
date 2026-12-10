@@ -43,6 +43,28 @@ Das Konsolen-Passwort steht in `/srv/prosit-pxe/zugang` (nur root).
 
 Quellen im Repo: `infra/pxe/`.
 
+## Erstes Gerät vom Stick
+
+Gibt es noch keinen PXE-Server (prosit-a wurde am 2026-12-10 anderweitig gebraucht), kommt das
+erste Gerät vom USB-Stick. Es wird danach selbst PXE-Server für alle weiteren. Dafür ein Hauptgerät
+nehmen, kein Gerät, das später wieder wegkommt: Mit ihm verschwände der Bootserver.
+
+1. Ubuntu-ISO mit Rufus im **ISO-Modus** (FAT32) auf den Stick schreiben.
+2. Auf dem Notebook die PROSIT-Teile dazulegen, ohne zu formatieren:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File infra\stick\stick-vorbereiten.ps1 -Laufwerk E: -Iso $HOME\Downloads\ubuntu-24.04.4-live-server-amd64.iso
+   ```
+
+   Das legt `autoinstall.yaml` (mit den SSH-Schlüsseln des Notebooks) und den Ordner `prosit\` an:
+   Repo als Bundle, `erstgeraet.sh`, das ISO als Datei für den Spiegel, `LIESMICH.txt`.
+   Nur committete Stände kommen mit.
+3. Am Gerät wie in `infra/stick/LIESMICH.txt`: vom Stick starten, Autoinstall bestätigen, Benutzer
+   `prosit` und Hostname eingeben. Die größte Platte wird gelöscht.
+4. Per SSH anmelden und `sudo sh /opt/prosit-stick/erstgeraet.sh`. Es holt das Repo nach
+   `/opt/prosit` und zeigt die nächsten Schritte, die wie im folgenden Abschnitt einmal Internet
+   über das Notebook brauchen.
+
 ## prosit-a einrichten
 
 Braucht **einmal** Internet, um den Spiegel zu füllen. Im Festnetz hat nur das Notebook welches:
