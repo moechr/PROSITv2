@@ -70,6 +70,23 @@ nehmen, kein Gerät, das später wieder wegkommt: Mit ihm verschwände der Boots
 4. Per SSH anmelden und `sudo sh /opt/prosit-stick/erstgeraet.sh`. Es holt das Repo nach
    `/opt/prosit` und zeigt die nächsten Schritte, die wie im folgenden Abschnitt einmal Internet
    über das Notebook brauchen.
+5. **Adressen:** Die eigene Adresse vergibt der Router fest per DHCP-Reservierung (OpenWrt:
+   Netzwerk → DHCP und DNS → Statische Leases). Die VIP darf nicht im DHCP-Bereich liegen.
+   Solange es keinen zweiten Server-Knoten gibt, entfällt `ha-vrrp-setup.sh` (keepalived braucht
+   einen Partner). Die VIP kommt stattdessen als zweite Adresse in netplan:
+
+   ```yaml
+   network:
+     version: 2
+     ethernets:
+       kabel:
+         match: {name: "en*"}
+         dhcp4: true
+         addresses: [10.10.10.10/24]
+   ```
+
+   `match` statt Schnittstellenname, weil USB-Netzwerkadapter nach ihrer MAC heißen
+   (`enxa845e91086cb`). Mit dem Cluster übernimmt vip-manager die VIP.
 
 ## prosit-a einrichten
 

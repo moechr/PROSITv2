@@ -58,9 +58,10 @@ Abschnitt "prosit-a einrichten"):
        (docs/handbuch-installation.md, Abschnitt 12):
          cp $REPO/infra/.env.ha.example $REPO/infra/.env.ha   und ausfüllen
          sudo -E sh $REPO/infra/ha-setup.sh
-         sudo -E sh $REPO/infra/ha-vrrp-setup.sh
          sudo -E sh $REPO/infra/ha-cert-setup.sh
        NICHT server-setup.sh: Es wechselt auf die letzte Freigabe und verlässt den Branch.
+       Ohne zweiten Server-Knoten kein ha-vrrp-setup.sh: die VIP (10.10.10.10)
+       als zweite Adresse in netplan eintragen (docs/pxe.md, "Erstes Gerät vom Stick").
     3. Offline-Spiegel:  sudo -E sh $REPO/infra/pxe/spiegel-bauen.sh $HEIM/$(basename "$(ls "$STICK"/ubuntu-*.iso | head -n 1)")
     4. PXE-Server:       sudo sh $REPO/infra/pxe/pxe-setup.sh
 
