@@ -1,6 +1,6 @@
 # Konzept: Stationen als Server-Knoten
 
-**Stand:** Entwurf vom 2026-10-29. Umsetzung läuft seit 2026-12-10, siehe Abschnitt 10. Wird es umgesetzt, ersetzt es das
+**Stand:** Entwurf vom 2026-10-29. Umsetzung läuft seit 2026-12-10, Schritte 2 und 3 erledigt, siehe Abschnitt 10. Wird es umgesetzt, ersetzt es das
 Aktiv/Passiv-Paar aus `architecture.md`, Ebene 10 (keepalived + eigene Failover-Skripte).
 
 **Anlass:** Es ist inzwischen genug Hardware da, dass jede Station zugleich Server sein kann. Damit
@@ -265,6 +265,14 @@ Auffälligkeiten. Es kommt nach `docs/lasttest/`.
 3. **Patroni-Image und Drei-Knoten-Übung auf einem Rechner**, mit neuem Drill: Primary hart beenden,
    Netz eines Containers kappen, gemeinsamer Neustart. Jeder Schritt einzeln belegt, wie heute bei
    `ha-drill.sh`.
+   **Erledigt 2026-12-11** auf prosit-b: `infra/cluster/Dockerfile.patroni` (postgres:17 mit Patroni 4.1
+   aus PGDG), `infra/docker-compose.cluster-uebung.yml`, `infra/cluster-drill.sh`. Ergebnis: Primary
+   hart beendet, neuer Leader nach 16 s; Netz des Primary gekappt, Mehrheit wählt nach 20 s neu, der
+   abgeschnittene stuft sich selbst zurück und kommt per `pg_rewind` wieder; gemeinsamer Neustart
+   findet von selbst einen Leader. In keinem Schritt fehlte eine bestätigte Zeile, der Server des
+   neuen Leaders schrieb jeweils ohne Neustart. Gefunden dabei: `python3-etcd` muss ausdrücklich ins
+   Image, die Basissicherung braucht `checkpoint: fast`, und die Anwendungsrolle braucht
+   `pg_monitor`, sonst sieht `/health` die Replikate nicht.
 4. **Echte Knoten:** `knoten-setup.sh`, vip-manager, Watchdog, chrony, Verteilen des Zertifikats.
 5. **L4–L7 auf echter Hardware.**
 6. **Alten Stack abbauen:** keepalived-Skripte, `ha-failover.sh`, `ha-rebuild-standby.sh`. Ebene 10 und

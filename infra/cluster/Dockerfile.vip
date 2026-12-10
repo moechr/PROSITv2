@@ -1,0 +1,15 @@
+# PROSIT -- vip-manager (Cluster, docs/konzept-cluster.md Abschnitt 3)
+#
+# Setzt die virtuelle IP auf genau den Rechner, dessen Patroni laut etcd die
+# Leader-Sperre hält. Ersetzt keepalived samt vrrp-check/vrrp-notify: Es gibt
+# keine zweite Wahl mehr, die VIP folgt dem Leader-Schlüssel.
+FROM debian:trixie-slim
+ARG VIP_MANAGER_VERSION=5.1.0
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends ca-certificates curl \
+	&& curl -fsSL "https://github.com/cybertec-postgresql/vip-manager/releases/download/v${VIP_MANAGER_VERSION}/vip-manager_${VIP_MANAGER_VERSION}_Linux_x86_64.tar.gz" \
+		| tar -xz -C /tmp \
+	&& install -m 755 /tmp/vip-manager_*/vip-manager /usr/local/bin/vip-manager \
+	&& rm -rf /tmp/vip-manager_* /var/lib/apt/lists/* \
+	&& apt-get purge -y curl && apt-get autoremove -y
+ENTRYPOINT ["/usr/local/bin/vip-manager"]

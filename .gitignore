@@ -39,6 +39,7 @@ apps/server/load/ergebnisse/
 # (Namen, Bestellungen, Zahlungen) gehören unter keinen Umständen ins Repo.
 infra/backups-*/
 infra/certs/
+infra/backups/
 *.sql.part
 
 # Handbuch als PDF (docs/build-pdf.sh) -- reine Ausgabeform aus dem

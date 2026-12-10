@@ -1,0 +1,19 @@
+# PROSIT -- Postgres mit Patroni (Cluster, docs/konzept-cluster.md Abschnitt 3)
+#
+# Basis ist postgres:17 (Debian), nicht Alpine: Patroni kommt fertig aus dem
+# PGDG-Paketarchiv, das das offizielle Image schon eingetragen hat. Spilo
+# (Zalando) wäre fertig, bringt aber viel mit, das hier niemand braucht.
+FROM postgres:17
+
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends patroni python3-etcd python3-psycopg2 curl \
+	&& rm -rf /var/lib/apt/lists/*
+# python3-etcd ausdrücklich: Patroni hängt von "python3-consul | python3-etcd"
+# ab, apt nimmt sonst Consul, und Patroni findet dann kein etcd-Modul.
+
+COPY patroni-entrypoint.sh /usr/local/bin/patroni-entrypoint.sh
+COPY post-bootstrap.sh /usr/local/bin/post-bootstrap.sh
+RUN chmod 755 /usr/local/bin/patroni-entrypoint.sh /usr/local/bin/post-bootstrap.sh
+
+USER postgres
+ENTRYPOINT ["/usr/local/bin/patroni-entrypoint.sh"]
