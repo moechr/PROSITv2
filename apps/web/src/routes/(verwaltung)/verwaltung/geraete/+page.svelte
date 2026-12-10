@@ -268,9 +268,25 @@
 			profilFehler = t('geraete.hostnameFehlt');
 			return;
 		}
+		// Ohne Druck-Agent sind die Druckerzeilen ausgeblendet -- sie dürfen dann
+		// nicht unsichtbar mitgehen (eine leere Zeile lehnt der Server mit 400 ab).
+		// Ganz leere Zeilen ("+ Drucker" geklickt, nichts gewählt) fallen still weg,
+		// halb ausgefüllte werden benannt statt stumm verworfen.
+		const printers = bearbeitet.agentEnabled
+			? bearbeitet.printers.filter((d) => d.printInstanceId || d.target.trim())
+			: [];
+		const unvollstaendig = printers.findIndex((d) => !d.printInstanceId || !d.target.trim());
+		if (unvollstaendig >= 0) {
+			profilFehler = t('geraete.druckerUnvollstaendig', { nr: unvollstaendig + 1 });
+			return;
+		}
 		profilSpeichert = true;
 		try {
-			await saveDeviceProfile({ ...bearbeitet, hostname: bearbeitet.hostname.trim().toLowerCase() });
+			await saveDeviceProfile({
+				...bearbeitet,
+				hostname: bearbeitet.hostname.trim().toLowerCase(),
+				printers: printers.map((d) => ({ ...d, target: d.target.trim() }))
+			});
 			bearbeitet = null;
 			await profileLaden();
 			profilFehler = null;

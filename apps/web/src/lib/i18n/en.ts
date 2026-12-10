@@ -788,6 +788,7 @@ export const en: Texte = {
 	'geraete.profileLadenFehler': 'Could not load the device profiles',
 	'geraete.fensterFehler': 'Could not change the setup window',
 	'geraete.hostnameFehlt': 'Please enter a hostname.',
+	'geraete.druckerUnvollstaendig': (p: { nr: number }) => `Printer ${p.nr}: please choose a server printer and enter a target, or remove the row with ×.`,
 	'geraete.profilSpeichernFehler': 'Could not save the device profile',
 	'geraete.profilLoeschenFehler': 'Could not delete the device profile',
 	'geraete.titel': 'Devices',

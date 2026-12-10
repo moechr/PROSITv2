@@ -784,6 +784,7 @@ export const de = {
 	'geraete.profileLadenFehler': 'Geräteprofile konnten nicht geladen werden',
 	'geraete.fensterFehler': 'Aufbaufenster konnte nicht geändert werden',
 	'geraete.hostnameFehlt': 'Bitte einen Hostnamen angeben.',
+	'geraete.druckerUnvollstaendig': (p: { nr: number }) => `Drucker ${p.nr}: bitte Server-Drucker wählen und ein Ziel eintragen, oder die Zeile mit × entfernen.`,
 	'geraete.profilSpeichernFehler': 'Geräteprofil konnte nicht gespeichert werden',
 	'geraete.profilLoeschenFehler': 'Geräteprofil konnte nicht gelöscht werden',
 	'geraete.titel': 'Geräte',
