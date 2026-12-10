@@ -21,7 +21,7 @@ BASIS=/srv/prosit-pxe
 HTTP="$BASIS/http"
 # Was setup-station.sh und erststart.sh per apt installieren. dnsmasq ist
 # für den PXE-Server selbst, damit er sich auch offline neu aufsetzen lässt.
-PAKETE="cage curl python3 cups-client nodejs npm docker-ce docker-ce-cli containerd.io docker-compose-plugin dnsmasq"
+PAKETE="cage curl python3 cups-client nodejs npm docker-ce docker-ce-cli containerd.io docker-compose-plugin dnsmasq chrony"
 # Reihenfolge = Installationsreihenfolge auf der Station.
 SNAPS="snapd bare core22 core24 gtk-common-themes gnome-46-2404 mesa-2404 cups chromium"
 

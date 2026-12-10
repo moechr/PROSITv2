@@ -96,11 +96,14 @@ done
 # netplan (docs/pxe.md). Ab jetzt setzt vip-manager sie, und nur auf dem
 # Leader. Eine feste Adresse daneben hieße: zwei Rechner mit derselben IP.
 for f in /etc/netplan/*.yaml; do
-	[ -f "$f" ] && grep -q "$HA_VIP/" "$f" || continue
+	# Nur echte Einträge zählen, nicht Kommentare (auf prosit-a erklärt ein
+	# Kommentar die VIP, real 2026-12-11).
+	vip_drin() { grep -v '^[[:space:]]*#' "$1" | grep -q "$HA_VIP/"; }
+	[ -f "$f" ] && vip_drin "$f" || continue
 	sagen "VIP $HA_VIP aus $f entfernen (Sicherung: $f.vor-cluster)"
 	cp -p "$f" "$f.vor-cluster"
 	sed -i -e "s#, *$HA_VIP/[0-9]*##" -e "s#$HA_VIP/[0-9]*, *##" -e "\#^[[:space:]]*- *$HA_VIP/[0-9]*[[:space:]]*\$#d" "$f"
-	if grep -q "$HA_VIP/" "$f" || ! netplan generate; then
+	if vip_drin "$f" || ! netplan generate; then
 		cp -p "$f.vor-cluster" "$f"
 		fehler "Konnte die VIP nicht sauber aus $f entfernen -- bitte von Hand, dann erneut starten."
 	fi
@@ -122,7 +125,18 @@ ls -l /dev/watchdog
 
 # ------------------------------------------------------------------ chrony
 sagen "Uhrzeit: chrony mit den Kandidaten als Peers"
-command -v chronyd >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq chrony >/dev/null
+if ! command -v chronyd >/dev/null; then
+	# Geräte, die beim Erststart kein Internet hatten, haben nur den
+	# PXE-Spiegel als Quelle (erststart.sh parkt ubuntu.sources). Dann für
+	# diesen einen Schritt die Ubuntu-Quellen dazunehmen.
+	if ! DEBIAN_FRONTEND=noninteractive apt-get install -y -qq chrony >/dev/null 2>&1; then
+		Q=/etc/apt/sources.list.d/ubuntu.sources
+		[ -f "$Q.offline" ] && [ ! -f "$Q" ] && cp "$Q.offline" "$Q" && GEPARKT=1
+		apt-get update -qq
+		DEBIAN_FRONTEND=noninteractive apt-get install -y -qq chrony >/dev/null
+		[ "${GEPARKT:-}" = 1 ] && rm -f "$Q" && apt-get update -qq
+	fi
+fi
 mkdir -p /etc/chrony/conf.d
 {
 	echo "# PROSIT-Cluster (infra/knoten-setup.sh), docs/konzept-cluster.md Abschnitt 6"

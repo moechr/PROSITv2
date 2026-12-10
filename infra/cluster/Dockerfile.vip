@@ -6,10 +6,13 @@
 FROM debian:trixie-slim
 ARG VIP_MANAGER_VERSION=5.1.0
 RUN apt-get update \
-	&& apt-get install -y --no-install-recommends ca-certificates curl \
+	&& apt-get install -y --no-install-recommends ca-certificates curl iproute2 iputils-arping \
 	&& curl -fsSL "https://github.com/cybertec-postgresql/vip-manager/releases/download/v${VIP_MANAGER_VERSION}/vip-manager_${VIP_MANAGER_VERSION}_Linux_x86_64.tar.gz" \
 		| tar -xz -C /tmp \
 	&& install -m 755 /tmp/vip-manager_*/vip-manager /usr/local/bin/vip-manager \
 	&& rm -rf /tmp/vip-manager_* /var/lib/apt/lists/* \
 	&& apt-get purge -y curl && apt-get autoremove -y
+# vip-manager setzt die Adresse mit `ip address add` und meldet sie per
+# arping im Netz an; ohne iproute2 scheitert er mit "ip: not found"
+# (prosit-b, 2026-12-11).
 ENTRYPOINT ["/usr/local/bin/vip-manager"]
