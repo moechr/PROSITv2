@@ -518,7 +518,7 @@
 					bind:value={bearbeitet.hostname}
 					disabled={!bearbeitetIstNeu}
 					placeholder={t('geraete.hostnameBeispiel')}
-					pattern="[a-z0-9][a-z0-9-]*"
+					pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?"
 				/>
 			</label>
 			{#if bearbeitetIstNeu}
