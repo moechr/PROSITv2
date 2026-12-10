@@ -91,6 +91,22 @@ for e in $KANDIDATEN; do
 	[ "$a" != "$IP" ] && PEERS="$PEERS $a"
 done
 
+# ------------------------------------------------------ VIP nicht mehr fest
+# Bisher stand die VIP auf dem ersten Gerät als zweite feste Adresse in
+# netplan (docs/pxe.md). Ab jetzt setzt vip-manager sie, und nur auf dem
+# Leader. Eine feste Adresse daneben hieße: zwei Rechner mit derselben IP.
+for f in /etc/netplan/*.yaml; do
+	[ -f "$f" ] && grep -q "$HA_VIP/" "$f" || continue
+	sagen "VIP $HA_VIP aus $f entfernen (Sicherung: $f.vor-cluster)"
+	cp -p "$f" "$f.vor-cluster"
+	sed -i -e "s#, *$HA_VIP/[0-9]*##" -e "s#$HA_VIP/[0-9]*, *##" -e "\#^[[:space:]]*- *$HA_VIP/[0-9]*[[:space:]]*\$#d" "$f"
+	if grep -q "$HA_VIP/" "$f" || ! netplan generate; then
+		cp -p "$f.vor-cluster" "$f"
+		fehler "Konnte die VIP nicht sauber aus $f entfernen -- bitte von Hand, dann erneut starten."
+	fi
+	netplan apply
+done
+
 # ---------------------------------------------------------------- Watchdog
 sagen "Watchdog (softdog)"
 echo softdog > /etc/modules-load.d/prosit-softdog.conf
