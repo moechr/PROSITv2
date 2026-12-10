@@ -57,6 +57,8 @@ Abschnitt "prosit-a einrichten"):
     2. PROSIT-Server, bis der Cluster-Stack fertig ist der HA-Stack wie auf prosit-a
        (docs/handbuch-installation.md, Abschnitt 12):
          cp $REPO/infra/.env.ha.example $REPO/infra/.env.ha   und ausfüllen
+         dabei HA_A_HTTPS_PORT=443: Stationen und Netzboot erwarten den Server ohne Port,
+         und die Web-App bekommt den Port beim Bauen fest eingebaut.
          sudo -E sh $REPO/infra/ha-setup.sh
          sudo -E sh $REPO/infra/ha-cert-setup.sh
        NICHT server-setup.sh: Es wechselt auf die letzte Freigabe und verlässt den Branch.

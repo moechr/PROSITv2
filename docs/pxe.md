@@ -85,6 +85,12 @@ nehmen, kein Gerät, das später wieder wegkommt: Mit ihm verschwände der Boots
          addresses: [10.10.10.10/24]
    ```
 
+   In `infra/.env.ha` vor `ha-setup.sh` **`HA_A_HTTPS_PORT=443`** setzen: `setup-station.sh` und die
+   Stationen erwarten `https://<HA_DOMAIN>` ohne Port. Die Web-App bekommt die Adresse beim Bauen
+   fest eingebaut (`VITE_API_BASE_URL`). Wer den Port danach ändert, muss `web-a` neu bauen
+   (`docker compose ... up -d --build web-a`), sonst zeigt die App „Keine Verbindung“ und unten
+   den alten Port (real 2026-12-10).
+
    `match` statt Schnittstellenname, weil USB-Netzwerkadapter nach ihrer MAC heißen
    (`enxa845e91086cb`). Mit dem Cluster übernimmt vip-manager die VIP.
 
