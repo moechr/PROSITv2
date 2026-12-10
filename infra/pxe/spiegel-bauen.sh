@@ -46,7 +46,8 @@ umount "$MNT"; rmdir "$MNT"; trap - EXIT
 # ------------------------------------------------------------------- Pakete
 sagen "Paketlisten auffrischen"
 apt-get update -qq
-apt-get install -y -qq dnsmasq >/dev/null
+# grub-pc-bin: GRUB für den Netzboot alter Geräte ohne UEFI (pxe-setup.sh).
+apt-get install -y -qq dnsmasq grub-pc-bin >/dev/null
 
 sagen "Pakete mit Abhängigkeiten laden"
 mkdir -p "$HTTP/repo/partial"

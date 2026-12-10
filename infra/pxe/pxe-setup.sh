@@ -41,6 +41,17 @@ sagen "Bootloader (signierter shim + GRUB)"
 mkdir -p "$BASIS/tftp/grub"
 cp /usr/lib/shim/shimx64.efi.signed "$BASIS/tftp/shimx64.efi"
 cp /usr/lib/grub/x86_64-efi-signed/grubnetx64.efi.signed "$BASIS/tftp/grubx64.efi"
+# Alte Geräte ohne UEFI (BIOS-PXE, z. B. das Reservegerät, real 2026-12-10):
+# GRUB für i386-pc mit seinen Modulen nach tftp/grub/i386-pc. core.0 lädt
+# dort grub.cfg, und die liest dasselbe Menü wie bei UEFI.
+if [ ! -d /usr/lib/grub/i386-pc ]; then
+	apt-get install -y -qq grub-pc-bin >/dev/null 2>&1 || true
+fi
+if [ -d /usr/lib/grub/i386-pc ]; then
+	grub-mknetdir --net-directory="$BASIS/tftp" --subdir=grub -d /usr/lib/grub/i386-pc >/dev/null
+else
+	printf '    Hinweis: grub-pc-bin fehlt, Netzboot nur für UEFI-Geräte.\n'
+fi
 sed -e "s/@PXE_IP@/$PXE_IP/g" -e "s/@PXE_PORT@/$PXE_PORT/g" "$QUELLE/grub.cfg" > "$BASIS/tftp/grub/grub.cfg"
 
 # --------------------------------------------------------------- Zugang

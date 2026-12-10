@@ -35,7 +35,7 @@ Das Konsolen-Passwort steht in `/srv/prosit-pxe/zugang` (nur root).
 | Teil | Wo | Aufgabe |
 | --- | --- | --- |
 | dnsmasq (Proxy-DHCP + TFTP) | `/etc/dnsmasq.d/prosit-pxe.conf` | Hängt an die DHCP-Antwort des Routers nur den Bootloader an. Der Router bleibt DHCP-Server. |
-| shim + GRUB | `/srv/prosit-pxe/tftp` | Von Ubuntu signiert, deshalb geht es mit Secure Boot. Nur UEFI. |
+| shim + GRUB | `/srv/prosit-pxe/tftp` | Von Ubuntu signiert, deshalb geht es mit Secure Boot. Alte Geräte ohne UEFI bekommen GRUB für BIOS (`tftp/grub/i386-pc`). |
 | HTTP :8088 (`prosit-pxe-http`) | `/srv/prosit-pxe/http` | Kernel, Initrd, ISO, Autoinstall je Host, Paketspiegel, Snaps, `/fertig/<mac>` |
 | Autoinstall | `http/seed/<host>/user-data` | Ubuntu 24.04, LVM auf der größten Platte, Benutzer `prosit`, SSH nur mit Schlüssel |
 | `late.sh` | im Installer | Erststart anlegen, Platte vor Netzboot setzen, Installation als erledigt melden |
@@ -119,7 +119,9 @@ snapd von prosit-a, ohne Download. Zum Auffrischen einfach wiederholen.
 
 ## Grenzen
 
-- **Nur UEFI.** Legacy-BIOS bräuchte pxelinux; bisher hat keine Hardware das verlangt.
+- **BIOS-Geräte** (kein UEFI einstellbar, Meldung `PXE-E76`) starten über GRUB für i386-pc. Sie
+  fragen bei jedem Start erst das Netz: Nach der Installation im BIOS die Platte vor den
+  Netzwerkstart setzen, sonst wartet jeder Start 10 Sekunden im Menü.
 - **Arbeitsspeicher:** Der Ubuntu-Installer lädt das ganze ISO (3,4 GB) in den RAM. Unter etwa 6 GB
   RAM scheitert die Installation.
 - **Nur am Kabel.** PXE über WLAN gibt es nicht.
