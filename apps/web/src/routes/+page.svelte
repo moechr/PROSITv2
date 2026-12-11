@@ -196,25 +196,53 @@
 		else if (zuordnung.role === 'verwaltung') await goto('/verwaltung');
 	});
 
-	onMount(async () => {
-		try {
-			const frisch = await fetchStaff();
-			const vorauswahlBehalten = userId !== '' && frisch.some((p) => p.id === userId);
-			staff = frisch;
-			cacheStaff(frisch);
-			ausSpeicher = false;
-			loadError = null;
-			if (!vorauswahlBehalten && frisch.length > 0) {
-				userId = frisch[0].id;
-				if (!ansichtVomGeraet) view = roleToView[frisch[0].role];
+	/**
+	 * Personal laden und bei Misserfolg selbst erneut versuchen, bis es klappt.
+	 *
+	 * **Warum** (2026-12-11, Cluster nach dem Einschalten): Die Kioske auf den
+	 * Knoten starten schneller als die Datenbank. Bisher wurde nur einmal beim
+	 * Öffnen geladen -- danach stand "Personal konnte nicht geladen werden"
+	 * dauerhaft da, obwohl der Server Minuten später längst antwortete, und
+	 * am Gerät ohne Tastatur kam niemand an ein Neuladen heran. Der Abstand
+	 * wächst bis 15 s, damit ein dauerhaft fehlender Server die Geräte nicht
+	 * mit Anfragen zuschüttet.
+	 */
+	const ERSTER_ABSTAND_MS = 2000;
+	const GROESSTER_ABSTAND_MS = 15000;
+
+	onMount(() => {
+		let beendet = false;
+		let zeitgeber: ReturnType<typeof setTimeout> | undefined;
+
+		async function laden(abstand: number) {
+			try {
+				const frisch = await fetchStaff();
+				if (beendet) return;
+				const vorauswahlBehalten = userId !== '' && frisch.some((p) => p.id === userId);
+				staff = frisch;
+				cacheStaff(frisch);
+				ausSpeicher = false;
+				loadError = null;
+				if (!vorauswahlBehalten && frisch.length > 0) {
+					userId = frisch[0].id;
+					if (!ansichtVomGeraet) view = roleToView[frisch[0].role];
+				}
+			} catch (err) {
+				if (beendet) return;
+				// Mit gespeicherter Liste ist das kein Fehler, sondern Normalbetrieb
+				// ohne Netz: die Namen stehen da, nur eben von vorhin.
+				if (staff.length === 0) loadError = friendlyError(err, t('anmeldung.personalFehler'));
+				zeitgeber = setTimeout(() => laden(Math.min(abstand * 2, GROESSTER_ABSTAND_MS)), abstand);
+			} finally {
+				if (!beendet) loading = false;
 			}
-		} catch (err) {
-			// Mit gespeicherter Liste ist das kein Fehler, sondern Normalbetrieb
-			// ohne Netz: die Namen stehen da, nur eben von vorhin.
-			if (staff.length === 0) loadError = friendlyError(err, t('anmeldung.personalFehler'));
-		} finally {
-			loading = false;
 		}
+
+		void laden(ERSTER_ABSTAND_MS);
+		return () => {
+			beendet = true;
+			clearTimeout(zeitgeber);
+		};
 	});
 
 	function selectPerson(id: string) {

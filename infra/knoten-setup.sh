@@ -112,8 +112,32 @@ done
 
 # ---------------------------------------------------------------- Watchdog
 sagen "Watchdog (softdog)"
-echo softdog > /etc/modules-load.d/prosit-softdog.conf
-modprobe softdog
+# NICHT über /etc/modules-load.d: Ubuntu sperrt softdog in
+# /lib/modprobe.d/blacklist_linux_*.conf, und systemd-modules-load hält sich
+# an diese Sperre ("Module 'softdog' is deny-listed"). Echter Vorfall
+# 2026-12-11: Nach dem Einschalten fehlte /dev/watchdog, Docker verweigerte
+# den Start des Patroni-Containers ("error gathering device information"),
+# und der Verbund lief auf einem Knoten ohne Reserve. Ein ausdrückliches
+# `modprobe softdog` übergeht die Sperre -- deshalb ein eigener Dienst, der
+# das VOR Docker erledigt.
+rm -f /etc/modules-load.d/prosit-softdog.conf
+cat > /etc/systemd/system/prosit-softdog.service <<'DIENST'
+[Unit]
+Description=PROSIT: softdog laden (Watchdog für Patroni)
+DefaultDependencies=no
+After=systemd-modules-load.service
+Before=docker.service sysinit.target
+
+[Service]
+Type=oneshot
+ExecStart=/sbin/modprobe softdog
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target docker.service
+DIENST
+systemctl daemon-reload
+systemctl enable --now prosit-softdog.service
 # UID 999 ist postgres im Patroni-Image (postgres:17). Nur dieser Prozess
 # soll den Watchdog halten.
 cat > /etc/udev/rules.d/60-prosit-watchdog.rules <<'REGEL'
