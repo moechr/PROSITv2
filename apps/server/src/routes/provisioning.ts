@@ -188,6 +188,16 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 					body.data.staffId
 				]
 			);
+			// Ist die Maschine schon eingerichtet, gilt eine geänderte Ansicht
+			// sofort (hands-on 2026-12-12): Der Browser liest beim Einschalten
+			// device_roles, und dorthin kam sie bisher nur beim nächsten
+			// Einrichten. Nur bestehende Zeilen -- angelegt wird die Zuordnung
+			// weiter von der Provisionierung.
+			await client.query('update device_roles set station_ansicht = $3 where event_id = $1 and device_id = $2', [
+				eventId,
+				params.data.hostname,
+				body.data.stationAnsicht
+			]);
 			// Druckerliste vollständig ersetzen statt zu mischen: Die Oberfläche
 			// schickt immer den kompletten Stand, und ein Mischen würde eine
 			// entfernte Zuordnung stillschweigend stehen lassen.

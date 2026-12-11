@@ -154,6 +154,15 @@ describe.skipIf(!process.env.DATABASE_URL)('Auto-Provisionierung', () => {
 		const rolle = await app.inject({ method: 'GET', url: `/devices/${hostname}/role` });
 		expect(rolle.json().role.stationAnsicht).toBe('gesamt');
 
+		// Eine spätere Änderung im Profil gilt sofort, ohne neues Einrichten.
+		await app.inject({
+			method: 'PUT',
+			url: `/device-profiles/${hostname}`,
+			headers: { authorization: `Bearer ${adminToken}` },
+			payload: { role: 'station', stationId, stationAnsicht: 'beide', agentEnabled: false, label: 'Küchen-Display', staffId: null }
+		});
+		expect((await app.inject({ method: 'GET', url: `/devices/${hostname}/role` })).json().role.stationAnsicht).toBe('beide');
+
 		// Ein Profil ohne Angabe (ältere Verwaltung) fällt auf die Vorgabe zurück.
 		await profilAnlegen();
 		await app.inject({ method: 'GET', url: `/provision/${hostname}` });
