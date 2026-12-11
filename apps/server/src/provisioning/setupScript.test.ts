@@ -215,4 +215,46 @@ describe('buildSetupScript', () => {
 		const limit = Number(/TimeoutStartSec=(\d+)/.exec(skript)?.[1]);
 		expect(limit).toBeGreaterThan(300);
 	});
+	it('richtet USB-Bondrucker über den vollen CUPS-Dienst und eine udev-Regel ein', () => {
+		// 2026-12-11 auf prosit-b: Drucker als /dev/usb/lp1 erkannt, aber nur
+		// cups-client installiert -- keine Warteschlange, nichts für den Agenten.
+		expect(script).toContain('--no-install-recommends cups cups-client nodejs npm');
+		expect(script).toContain('ENV{INTERFACE}=="7/1/*"');
+		expect(script).toContain('ENV{SYSTEMD_WANTS}+="prosit-usb-drucker.service"');
+		expect(script).toContain('systemctl enable prosit-usb-drucker.service');
+	});
+
+	it('legt je neuem USB-Drucker genau eine Roh-Warteschlange an, bestehende bleiben', () => {
+		const hilfe = /<<'SKRIPT'\n([\s\S]*?)\nSKRIPT\n/.exec(script)?.[1];
+		expect(hilfe).toBeDefined();
+		const dir = mkdtempSync(join(tmpdir(), 'prosit-usb-'));
+		const log = join(dir, 'lpadmin.log').replace(/\\/g, '/');
+		const fake = (name: string, body: string) =>
+			writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+		fake('sleep', ':');
+		fake('lpstat', [
+			'case "$1" in',
+			'  -r) echo "scheduler is running" ;;',
+			'  -v) echo "device for Alt: usb://EPSON/TM-T20II?serial=111111" ;;',
+			'esac'
+		].join('\n'));
+		fake('lpinfo', [
+			'echo "network socket"',
+			'echo "direct usb://EPSON/TM-T20II?serial=111111"',
+			'echo "direct usb://EPSON/TM-T70II?serial=543438461291890000"',
+			'echo "direct usb://Star%20Micronics/TSP100"'
+		].join('\n'));
+		fake('lpadmin', `echo "$*" >> "${log}"`);
+		writeFileSync(join(dir, 'hilfe.sh'), hilfe!);
+		const lauf = spawnSync('bash', [join(dir, 'hilfe.sh').replace(/\\/g, '/')], {
+			encoding: 'utf8',
+			env: { ...process.env, PATH: `${dir}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH}` }
+		});
+		if (lauf.error && (lauf.error as NodeJS.ErrnoException).code === 'ENOENT') return;
+		expect(lauf.status, lauf.stderr).toBe(0);
+		expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual([
+			'-p EPSON_TM-T70II_890000 -E -v usb://EPSON/TM-T70II?serial=543438461291890000 -m raw',
+			'-p Star_Micronics_TSP100 -E -v usb://Star%20Micronics/TSP100 -m raw'
+		]);
+	});
 });
