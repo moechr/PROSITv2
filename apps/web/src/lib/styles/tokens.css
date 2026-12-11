@@ -304,9 +304,11 @@ button {
    ein fehlender Zeiger dagegen ein Defekt -- deshalb nur unter data-kiosk.
    Das deckt den Zeiger ab, sobald er ueber der Seite ist; den, den der
    Compositor vor dem ersten Bewegen selbst zeichnet, blendet das
-   Einrichtungsskript mit einem leeren Zeiger-Thema aus. */
-:root[data-kiosk],
-:root[data-kiosk] * {
+   Einrichtungsskript mit einem leeren Zeiger-Thema aus.
+   Ausnahme data-maus: Eine echte Maus wurde gerade bewegt (kiosk.svelte.ts,
+   MAUS_RUHE_MS) -- dann gelten wieder die normalen Zeiger. */
+:root[data-kiosk]:not([data-maus]),
+:root[data-kiosk]:not([data-maus]) * {
 	cursor: none !important;
 }
 

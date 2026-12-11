@@ -40,8 +40,47 @@ export function kioskAusAdresse(suche: string): boolean | null {
 	return null;
 }
 
+/**
+ * Wie lange ein Mauszeiger nach der letzten Bewegung sichtbar bleibt.
+ *
+ * Kein Kiosk ist sicher ohne Maus (hands-on gemeldet, 2026-12-11, Küchen-PC
+ * mit Windows: "die maus verschwunden ... das ist schlecht, sollte doch mal
+ * eine maus dran sein"). Deshalb blendet nicht das Gerät den Zeiger aus,
+ * sondern die Art der Eingabe: Bewegt sich eine echte Maus, erscheint er;
+ * nach einer Fingerberührung oder dieser Ruhezeit verschwindet er wieder.
+ * Ein Touch-Display ohne Maus sieht damit nie einen Zeiger, wie bisher.
+ */
+export const MAUS_RUHE_MS = 10_000;
+
 class Kiosk {
 	aktiv = $state(false);
+	/** Gerade mit einer echten Maus bewegt (siehe MAUS_RUHE_MS). */
+	maus = $state(false);
+	private zeitgeber: ReturnType<typeof setTimeout> | undefined;
+	private hoertZu = false;
+
+	/**
+	 * Eine Zeigereingabe auswerten. `pointerType` statt mousemove: Ein Finger
+	 * auf dem Touchscreen erzeugt zusätzlich nachgebildete Mausereignisse,
+	 * aber Zeigerereignisse nur vom Typ "touch".
+	 */
+	zeiger(art: string) {
+		clearTimeout(this.zeitgeber);
+		if (art !== 'mouse') {
+			this.setzeMaus(false);
+			return;
+		}
+		this.setzeMaus(true);
+		this.zeitgeber = setTimeout(() => this.setzeMaus(false), MAUS_RUHE_MS);
+	}
+
+	private setzeMaus(sichtbar: boolean) {
+		if (this.maus === sichtbar) return;
+		this.maus = sichtbar;
+		if (!browser) return;
+		if (sichtbar) document.documentElement.dataset.maus = '';
+		else delete document.documentElement.dataset.maus;
+	}
 
 	init() {
 		if (!browser) return;
@@ -63,6 +102,13 @@ class Kiosk {
 		// Layouts, ohne dass jede Komponente davon wissen muss.
 		if (this.aktiv) document.documentElement.dataset.kiosk = '';
 		else delete document.documentElement.dataset.kiosk;
+
+		if (this.aktiv && !this.hoertZu) {
+			this.hoertZu = true;
+			const auswerten = (e: PointerEvent) => this.zeiger(e.pointerType);
+			window.addEventListener('pointermove', auswerten, { capture: true, passive: true });
+			window.addEventListener('pointerdown', auswerten, { capture: true, passive: true });
+		}
 	}
 }
 
