@@ -182,4 +182,26 @@ describe('buildSetupScript', () => {
 		expect(ohne.status, ohne.stderr).toBe(0);
 		expect(ohne.stdout.trim()).toBe('de_DE.UTF-8 de');
 	});
+
+	it('lässt den Kiosk auf den Server warten, mit systemd-tauglichem $$ in der Unit', () => {
+		// 2026-12-11: Kiosk startete vor der VIP und blieb danach stumm. Die
+		// Wartezeile durchläuft drei Escape-Stufen (TypeScript, Bash-Heredoc,
+		// systemd); landet ein einfaches $i in der Unit, ersetzt systemd es
+		// durch nichts, und die Schleife läuft nie.
+		const skript = buildSetupScript('https://fest.example/api', 'https://fest.example');
+		const zeile = skript.split('\n').find((z) => z.startsWith('ExecStartPre='));
+		expect(zeile).toBeDefined();
+		const erweitert = spawnSync('bash', ['-c', `SERVER=https://fest.example/api\ncat <<EOF\n${zeile}\nEOF\n`], {
+			encoding: 'utf8'
+		});
+		if (erweitert.error && (erweitert.error as NodeJS.ErrnoException).code === 'ENOENT') return;
+
+		const unit = erweitert.stdout.trim();
+		expect(unit).toContain('"https://fest.example/api/health"');
+		expect(unit).toContain('[ $$i -lt 60 ]');
+		expect(unit).toContain('i=$$((i+1))');
+		// Höchstwartezeit 60 x (3 s curl + 2 s) = 300 s muss in das Startlimit passen.
+		const limit = Number(/TimeoutStartSec=(\d+)/.exec(skript)?.[1]);
+		expect(limit).toBeGreaterThan(300);
+	});
 });

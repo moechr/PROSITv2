@@ -124,17 +124,21 @@ rm -f /etc/modules-load.d/prosit-softdog.conf
 cat > /etc/systemd/system/prosit-softdog.service <<'DIENST'
 [Unit]
 Description=PROSIT: softdog laden (Watchdog für Patroni)
-DefaultDependencies=no
-After=systemd-modules-load.service
-Before=docker.service sysinit.target
+After=systemd-udevd.service systemd-udev-trigger.service
+Before=docker.service
 
 [Service]
 Type=oneshot
 ExecStart=/sbin/modprobe softdog
+# Die udev-Regel unten (OWNER 999) griff beim Laden nicht immer -- auf
+# prosit-b gehörte das Gerät danach root. Patroni sieht es dann als nicht
+# beschreibbar und läuft STILL ohne Watchdog. Deshalb hier nachstoßen.
+ExecStartPost=-/usr/bin/udevadm trigger --subsystem-match=misc --action=change
+ExecStartPost=-/usr/bin/udevadm settle
 RemainAfterExit=yes
 
 [Install]
-WantedBy=sysinit.target docker.service
+WantedBy=multi-user.target docker.service
 DIENST
 systemctl daemon-reload
 systemctl enable --now prosit-softdog.service

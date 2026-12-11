@@ -155,6 +155,16 @@ Environment=LANG=\${KIOSK_LANG}
 # show the terms of service", statt der Ausgabestelle (2026-09-06 am
 # Bildschirm gesehen). Auf einem Geraet ohne Tastatur, das niemand
 # wegklicken soll, ist jede Browser-eigene Einblendung ein Ausfall.
+# **Erst starten, wenn der Server antwortet** (echter Vorfall, 2026-12-11,
+# erster Kaltstart des Clusters): Die Kioske auf den Knoten öffneten die
+# Seite, bevor die VIP stand. Danach schickten sie bis zum Neustart von cage
+# keine einzige Anfrage mehr -- auch keine Update-Prüfung, die sie hätte
+# heilen können. Gewartet wird höchstens rund drei Minuten: Ist der Server
+# dann noch weg, ist die zwischengespeicherte App ohne Netz immer noch besser
+# als ein schwarzer Bildschirm. -k, weil es nur um "antwortet überhaupt"
+# geht, nicht um das Zertifikat.
+ExecStartPre=-/bin/sh -c 'i=0; while [ \\$\\$i -lt 60 ] && ! curl -fsk -o /dev/null --max-time 3 "\${SERVER}/health"; do i=\\$\\$((i+1)); sleep 2; done'
+TimeoutStartSec=420
 ExecStart=/usr/bin/cage -- \${CHROMIUM} --kiosk --noerrdialogs --disable-infobars --no-first-run --no-default-browser-check --lang=\${KIOSK_SPRACHE} --incognito=false --app=\${ZIEL}
 Restart=always
 RestartSec=5
