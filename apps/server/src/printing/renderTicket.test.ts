@@ -10,8 +10,8 @@ const baseData: TicketData = {
 	tableLabel: 'Tisch 4',
 	waiterName: 'Christoph',
 	shortLineId: 'A3F2',
-	orderedAt: new Date('2026-08-05T20:02:00'),
-	printedAt: new Date('2026-08-05T20:15:00')
+	orderedAt: new Date('2026-08-05T20:02:00+02:00'),
+	printedAt: new Date('2026-08-05T20:15:00+02:00')
 };
 
 describe('renderTicket', () => {

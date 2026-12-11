@@ -64,17 +64,32 @@ export function bonText<K extends keyof BonTexte>(sprache: Sprache, schluessel: 
 }
 
 /**
+ * Zeitzone für alles, was auf dem Bon steht. Fest eingetragen statt der
+ * Zeitzone des Prozesses: der Server läuft im Container (node:20-alpine, ohne
+ * TZ) in UTC, die Bons zeigten dadurch im Winter eine Stunde, im Sommer zwei
+ * Stunden zu wenig (gemeldet 2026-12-11). Die App im Browser rechnet in der
+ * Zeit des Geräts -- das ist am Fest dieselbe.
+ */
+export const BON_ZEITZONE = 'Europe/Berlin';
+
+/**
  * Datum + Uhrzeit auf dem Bon. Englisch als en-GB: 24-Stunden-Uhr und Tag vor
  * Monat, wie in der App (web: i18n gebietsschema()).
  */
 export function bonDatum(sprache: Sprache, ts: Date | null): string {
 	if (!ts) return '';
 	return ts.toLocaleString(sprache === 'en' ? 'en-GB' : 'de-DE', {
+		timeZone: BON_ZEITZONE,
 		day: '2-digit',
 		month: '2-digit',
 		hour: '2-digit',
 		minute: '2-digit'
 	});
+}
+
+/** Kalendertag in der Bon-Zeitzone, z. B. "2026-12-11". */
+function bonTag(ts: Date): string {
+	return ts.toLocaleDateString('en-CA', { timeZone: BON_ZEITZONE });
 }
 
 /**
@@ -94,8 +109,8 @@ export function bonTisch(sprache: Sprache, label: string): string {
  */
 export function bonUhrzeit(sprache: Sprache, ts: Date, bezug: Date): string {
 	const gebiet = sprache === 'en' ? 'en-GB' : 'de-DE';
-	const selberTag = ts.toDateString() === bezug.toDateString();
+	const selberTag = bonTag(ts) === bonTag(bezug);
 	return selberTag
-		? ts.toLocaleTimeString(gebiet, { hour: '2-digit', minute: '2-digit' })
+		? ts.toLocaleTimeString(gebiet, { timeZone: BON_ZEITZONE, hour: '2-digit', minute: '2-digit' })
 		: bonDatum(sprache, ts);
 }
