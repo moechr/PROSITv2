@@ -232,6 +232,29 @@ if [ -n "\${KIOSK_HOME}" ]; then
 	chown -h "\${KIOSK_USER}": "\${KIOSK_HOME}/.icons" "\${KIOSK_HOME}/.icons/default" 2>/dev/null || true
 fi
 
+# ---------------------------------------------------- Phantom-Maus am Touch
+# Das leere Thema allein reicht nicht (gemessen 2026-12-11 an den
+# All-in-One-Geräten prosit-b/-c): Der eGalax-Touchcontroller meldet neben
+# dem Touchscreen eine zweite Schnittstelle "<Name> UNKNOWN" an
+# (hid-multitouch), die udev als MAUS einstuft. Damit hat der Sitzplatz einen
+# Zeiger, cage gibt ihn an Chromium weiter, und Chromium zeichnet beim
+# Betreten des Fensters seinen eigenen Pfeil -- aus seinem Snap, das
+# XCURSOR_PATH selbst setzt und von unserem Thema nichts sieht. Per Finger
+# bewegt sich dieser Pfeil nie, er bleibt mitten im Bild stehen.
+#
+# Ohne Maus-Gerät meldet cage keinen Zeiger, und dann gibt es keinen Pfeil,
+# weder von cage noch von Chromium. Darum blendet libinput diese
+# Schnittstellen aus. Eine echte, angesteckte Maus bleibt sichtbar und
+# bekommt ihren Zeiger -- die heißt nie "... UNKNOWN".
+sagen "Phantom-Maus des Touchcontrollers ausblenden"
+cat >/etc/udev/rules.d/70-prosit-touch-ohne-maus.rules <<'EOF'
+# PROSIT (setup-station.sh): hid-multitouch-Zusatzschnittstellen, die udev als
+# Maus einstuft, ignorieren -- sonst steht ein Mauszeiger fest im Bild.
+ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_MOUSE}=="1", ATTRS{name}=="* UNKNOWN", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+EOF
+udevadm control --reload-rules || true
+udevadm trigger --subsystem-match=input --action=change || true
+
 # ------------------------------------------------------------ Bildschirm an
 # Ein Stationsdisplay, das nach zehn Minuten schwarz wird, ist im Zelt ein
 # Ausfall -- niemand kommt auf die Idee, eine Maus zu suchen.

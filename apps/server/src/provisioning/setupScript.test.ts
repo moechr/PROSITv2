@@ -107,6 +107,17 @@ describe('buildSetupScript', () => {
 		expect(script).not.toMatch(/^Environment=XCURSOR_SIZE/m);
 	});
 
+	it('blendet die Phantom-Maus des Touchcontrollers aus', () => {
+		// Gemessen 2026-12-11 an prosit-b/-c: Der eGalax-Touch meldet eine
+		// zweite Schnittstelle "... UNKNOWN" als Maus an. Solange die existiert,
+		// zeichnet Chromium aus seinem Snap einen Pfeil, den kein Thema erreicht.
+		expect(script).toContain('/etc/udev/rules.d/70-prosit-touch-ohne-maus.rules');
+		expect(script).toMatch(
+			/^ACTION=="add\|change", SUBSYSTEM=="input", KERNEL=="event\*", ENV\{ID_INPUT_MOUSE\}=="1", ATTRS\{name\}=="\* UNKNOWN", ENV\{LIBINPUT_IGNORE_DEVICE\}="1"$/m
+		);
+		expect(script).toContain('udevadm trigger --subsystem-match=input --action=change');
+	});
+
 	it('schreibt eine gültige, völlig durchsichtige Zeigerdatei', () => {
 		// Der Python-Teil schreibt das Xcursor-Format von Hand. Ist darin ein
 		// Byte falsch, verwirft der Compositor die Datei stillschweigend und
