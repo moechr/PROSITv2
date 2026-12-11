@@ -217,7 +217,8 @@ docker compose -f infra/docker-compose.fest.yml --env-file infra/.env.fest exec 
 
 1. In der Werkbank (oder direkt auf dem Server) unter Verwaltung → Geräte ein **Geräteprofil** je
    Station anlegen. Schlüssel ist der **Hostname** der Maschine. Im Profil steht:
-   - Ansicht und Ausgabestelle
+   - Ansicht und Ausgabestelle, bei einer Ausgabestelle auch die Anzeige beim Einschalten
+     („Beides“ oder nur „Gesamt“)
    - ob ein Druck-Agent läuft und welche Drucker er bedient
    - optional eine Person fürs Auto-Login
 2. Auf dem Server unter Verwaltung → Geräte das **Aufbaufenster öffnen**. Es läuft von selbst ab.
@@ -245,20 +246,41 @@ Station einmal neu starten.
 > Zertifikatswarnung, bis die Stamm-CA auf der Station installiert ist (siehe
 > [Abschnitt 4](#4-zertifikat-welches)). `setup-station.sh` erledigt das noch nicht selbst.
 
-### Windows-Station: von Hand
+### Windows-Station (Windows 10/11): Doppelklick
 
-Dafür gibt es noch kein Skript.
-
-1. Den Browser im Kiosk-Modus auf `https://<adresse>/?geraet=<hostname>` starten lassen, z. B. eine
-   Verknüpfung im Autostart:
+1. Geräteprofil anlegen wie oben. Der Hostname ist der Computername in Kleinbuchstaben
+   (`hostname` in PowerShell); erlaubt sind nur Kleinbuchstaben, Ziffern und Bindestriche.
+2. Aufbaufenster öffnen.
+3. Den Ordner `infra\windows` auf den PC kopieren, z. B. per Stick, und als der Benutzer, unter dem
+   der Kiosk laufen soll, `Station-einrichten.cmd` doppelklicken. Das Skript fragt nach der Adresse
+   (dem **Namen**, nicht der VIP) und holt sich die Administratorrechte selbst. Mit Schaltern geht
+   es ohne Rückfragen:
 
    ```
-   msedge --kiosk https://<adresse>/?geraet=<hostname> --edge-kiosk-type=fullscreen
+   Station-einrichten.cmd -Adresse prosit1.moehome.de -Vip 10.10.10.10 -AutoAnmeldung
    ```
 
-2. Für einen USB-Drucker Node.js installieren und den Druck-Agenten einrichten, siehe
-   [apps/print-agent/README.md](../apps/print-agent/README.md). Den Kopplungscode gibt es unter
-   Verwaltung → Drucker → Agent koppeln.
+   Das Skript erledigt:
+   - hosts-Eintrag, falls kein DNS den Namen kennt (`-Vip`)
+   - Stamm-CA, nur bei `FEST_TLS=internal` (`-RootCa prosit-root.crt`)
+   - Profil vom Server holen und anzeigen
+   - Kiosk: Edge im Vollbild mit eigenem Browserprofil, gestartet bei der Anmeldung über die
+     Aufgabenplanung (`\PROSIT\Kiosk`); er wartet beim Kaltstart bis zu drei Minuten auf den Server
+     und kommt nach dem Schließen wieder. Was er tut, steht in
+     `%LOCALAPPDATA%\PROSIT\kiosk.log` des Kiosk-Benutzers.
+   - Bildschirm und Standby nie aus, kein Neustart durch Windows Update bei angemeldetem Benutzer,
+     Uhrzeit vom Cluster
+   - Druck-Agent, wenn das Profil einen vorsieht. Dafür muss Node.js installiert sein, und
+     `npm ci` braucht Internet.
+   - mit `-AutoAnmeldung`: Windows meldet den Kiosk-Benutzer beim Einschalten selbst an (fragt
+     einmal nach dem Passwort und legt es wie Sysinternals Autologon als LSA-Geheimnis ab)
+
+   Am Ende startet es den Kiosk sofort, damit der erste Start noch ins Aufbaufenster fällt.
+4. Steht die Ausgabestelle da, das Aufbaufenster schließen.
+
+`-Probelauf` prüft nur und zeigt an, was geschehen würde. Ein zweiter Lauf überschreibt einfach.
+Einen USB-Bondrucker vorher in Windows unter „Drucker & Scanner“ einrichten; der Agent meldet ihn
+dem Server, zugeordnet wird er unter Verwaltung → Geräte.
 
 ### Netzwerkdrucker
 

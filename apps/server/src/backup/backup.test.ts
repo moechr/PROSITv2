@@ -419,7 +419,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			);
 			const geraet = `test-device-${randomUUID()}`;
 			await pool.query(
-				"insert into device_roles (device_id, event_id, role, station_id, name) values ($1, $2, 'station', $3, 'Theke links')",
+				"insert into device_roles (device_id, event_id, role, station_id, name, station_ansicht) values ($1, $2, 'station', $3, 'Theke links', 'gesamt')",
 				[geraet, eventId, st[0].id]
 			);
 
@@ -429,11 +429,12 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			await pool.query('delete from device_roles where event_id = $1', [eventId]);
 			await importiere(profil!);
 
-			const { rows } = await pool.query<{ name: string | null }>(
-				'select name from device_roles where event_id = $1 and device_id = $2',
+			const { rows } = await pool.query<{ name: string | null; station_ansicht: string | null }>(
+				'select name, station_ansicht from device_roles where event_id = $1 and device_id = $2',
 				[eventId, geraet]
 			);
 			expect(rows[0]?.name, 'Geräte-Rolle kam nicht zurück').toBe('Theke links');
+			expect(rows[0]?.station_ansicht, 'Ansicht der Ausgabestelle ging beim Umzug verloren').toBe('gesamt');
 		});
 
 		it('eine v1-Datei ohne Drucker-Abschnitte verliert die vorhandene Zuordnung NICHT', async () => {

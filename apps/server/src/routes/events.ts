@@ -122,7 +122,11 @@ export function registerEventRoutes(app: FastifyInstance) {
 			.object({
 				role: z.enum(['bedienung', 'station', 'kasse', 'verwaltung']),
 				stationId: z.string().uuid().nullable(),
-				name: z.string().max(80).nullable()
+				name: z.string().max(80).nullable(),
+				// Migration 0054. Fehlt sie (die Zuordnung von Hand in der
+				// Geräteliste fragt nicht danach), bleibt eine schon gesetzte
+				// Ansicht stehen: Sie gehört zum Bildschirm, nicht zur Station.
+				stationAnsicht: z.enum(['beide', 'gesamt']).nullable().optional()
 			})
 			.safeParse(request.body);
 		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
@@ -131,11 +135,21 @@ export function registerEventRoutes(app: FastifyInstance) {
 		const eventId = await currentEventId(pool);
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
+		const ansichtGesetzt = body.data.stationAnsicht !== undefined;
 		await pool.query(
-			`insert into device_roles (device_id, event_id, role, station_id, name) values ($1, $2, $3, $4, $5)
+			`insert into device_roles (device_id, event_id, role, station_id, name, station_ansicht) values ($1, $2, $3, $4, $5, $6)
 			 on conflict (device_id, event_id) do update
-			 set role = excluded.role, station_id = excluded.station_id, name = excluded.name`,
-			[params.data.deviceId, eventId, body.data.role, body.data.stationId, body.data.name]
+			 set role = excluded.role, station_id = excluded.station_id, name = excluded.name,
+			     station_ansicht = case when $7 then excluded.station_ansicht else device_roles.station_ansicht end`,
+			[
+				params.data.deviceId,
+				eventId,
+				body.data.role,
+				body.data.stationId,
+				body.data.name,
+				body.data.stationAnsicht ?? null,
+				ansichtGesetzt
+			]
 		);
 		return reply.send({ ok: true });
 	});
@@ -169,13 +183,20 @@ export function registerEventRoutes(app: FastifyInstance) {
 		const eventId = await currentEventId(pool);
 		if (!eventId) return reply.send({ role: null });
 
-		const { rows } = await pool.query<{ role: string; station_id: string | null; name: string | null }>(
-			'select role, station_id, name from device_roles where device_id = $1 and event_id = $2',
+		const { rows } = await pool.query<{
+			role: string;
+			station_id: string | null;
+			name: string | null;
+			station_ansicht: 'beide' | 'gesamt' | null;
+		}>(
+			'select role, station_id, name, station_ansicht from device_roles where device_id = $1 and event_id = $2',
 			[params.data.deviceId, eventId]
 		);
 		const z0 = rows[0];
 		return reply.send({
-			role: z0 ? { role: z0.role, stationId: z0.station_id, name: z0.name } : null
+			role: z0
+				? { role: z0.role, stationId: z0.station_id, name: z0.name, stationAnsicht: z0.station_ansicht }
+				: null
 		});
 	});
 }

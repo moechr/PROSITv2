@@ -81,7 +81,27 @@ describe.skipIf(!process.env.DATABASE_URL)('Geräte-Zuordnung', () => {
 		// anmeldepflichtig, käme das Gerät gar nicht erst in seine Station.
 		const gelesen = await app.inject({ method: 'GET', url: `/devices/${geraeteId}/role` });
 		expect(gelesen.statusCode).toBe(200);
-		expect(gelesen.json().role).toEqual({ role: 'station', stationId, name: 'Küchen-Tablet' });
+		expect(gelesen.json().role).toEqual({ role: 'station', stationId, name: 'Küchen-Tablet', stationAnsicht: null });
+	});
+
+	it('merkt sich die Ansicht der Ausgabestelle und lässt sie bei einer Zuordnung ohne Ansicht stehen', async () => {
+		await zuweisen(adminToken, { role: 'station', stationId, name: 'Küchen-Tablet', stationAnsicht: 'gesamt' });
+		const lesen = async () => (await app.inject({ method: 'GET', url: `/devices/${geraeteId}/role` })).json().role;
+		expect((await lesen()).stationAnsicht).toBe('gesamt');
+
+		// Die Zuordnung von Hand in der Geräteliste schickt keine Ansicht mit --
+		// sie gehört zum Bildschirm und darf dabei nicht verloren gehen.
+		await zuweisen(adminToken, { role: 'station', stationId, name: 'Umbenannt' });
+		expect(await lesen()).toEqual({ role: 'station', stationId, name: 'Umbenannt', stationAnsicht: 'gesamt' });
+
+		// Ausdrücklich null setzt zurück auf die Vorgabe.
+		await zuweisen(adminToken, { role: 'station', stationId, name: 'Umbenannt', stationAnsicht: null });
+		expect((await lesen()).stationAnsicht).toBeNull();
+	});
+
+	it('lehnt eine unbekannte Ansicht ab', async () => {
+		const res = await zuweisen(adminToken, { role: 'station', stationId, name: 'x', stationAnsicht: 'tische' });
+		expect(res.statusCode).toBe(400);
 	});
 
 	it('überschreibt eine bestehende Zuordnung, statt eine zweite anzulegen', async () => {

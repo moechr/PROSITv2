@@ -16,7 +16,7 @@
 	import { friendlyError } from '$lib/friendlyError';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import { deviceId, seedDeviceId } from '$lib/deviceId';
-	import { fetchDeviceRole, type DeviceRole } from '$lib/deviceRole';
+	import { fetchDeviceRole, stationsPfad, type DeviceRole } from '$lib/deviceRole';
 	import { fetchProvisionProfile } from '$lib/provisioning';
 	import { SPRACHEN, SPRACHNAMEN, i18n, t, type Sprache } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
@@ -190,7 +190,7 @@
 		}
 
 		if (!session.currentUser || !session.token || !session.darf(zuordnung.role)) return;
-		if (zuordnung.role === 'station') await goto(zuordnung.stationId ? `/station/${zuordnung.stationId}` : '/station');
+		if (zuordnung.role === 'station') await goto(zuordnung.stationId ? stationsPfad(zuordnung.stationId, zuordnung.stationAnsicht) : '/station');
 		else if (zuordnung.role === 'bedienung') await goto('/tables');
 		else if (zuordnung.role === 'kasse') await goto('/kasse');
 		else if (zuordnung.role === 'verwaltung') await goto('/verwaltung');
@@ -331,7 +331,7 @@
 			// **erste** Anmeldung eines Geräts -- der Aufbautag -- in der
 			// Liste, und die Zuordnung wirkte erst beim nächsten Einschalten.
 			const ziel = geraeteZuordnung?.role === 'station' ? geraeteZuordnung.stationId : null;
-			goto(ziel ? `/station/${ziel}` : '/station');
+			goto(ziel ? stationsPfad(ziel, geraeteZuordnung?.stationAnsicht) : '/station');
 		} else if (view === 'verwaltung') goto('/verwaltung');
 	}
 

@@ -820,6 +820,7 @@ export const en: Texte = {
 	'geraete.anzeigenameBeispiel': 'e.g. Kitchen display',
 	'geraete.waehlen': '— choose —',
 	'geraete.autoLoginAls': 'Auto-login as',
+	'geraete.stationAnsicht': 'Layout at start-up',
 	'geraete.keineAnmeldemaske': '— none, login screen stays —',
 	'geraete.autoLoginHinweis': 'Only needed on the very first start. A separate person without PIN per station ("Kitchen") usually makes more sense than the name of a real person.',
 	'geraete.agentEinrichten': 'Set up a print agent on this device',

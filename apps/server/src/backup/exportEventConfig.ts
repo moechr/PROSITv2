@@ -102,6 +102,8 @@ export interface EventConfigPayload {
 		role: 'bedienung' | 'station' | 'kasse' | 'verwaltung';
 		stationName: string | null;
 		name: string | null;
+		/** Ansicht der Ausgabestelle (Migration 0054). */
+		stationAnsicht?: 'beide' | 'gesamt' | null;
 	}[];
 }
 
@@ -224,8 +226,9 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				role: 'bedienung' | 'station' | 'kasse' | 'verwaltung';
 				station_id: string | null;
 				name: string | null;
+				station_ansicht: 'beide' | 'gesamt' | null;
 			}>(
-				'select device_id, role, station_id, name from device_roles where event_id = $1 order by device_id',
+				'select device_id, role, station_id, name, station_ansicht from device_roles where event_id = $1 order by device_id',
 				[eventId]
 			)
 		]);
@@ -324,7 +327,8 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 			deviceId: g.device_id,
 			role: g.role,
 			stationName: g.station_id ? (stationNameById.get(g.station_id) ?? null) : null,
-			name: g.name
+			name: g.name,
+			stationAnsicht: g.station_ansicht
 		}))
 	};
 }

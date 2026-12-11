@@ -225,7 +225,16 @@
 	type ProfilEntwurf = DeviceProfileInput;
 
 	function leererEntwurf(): ProfilEntwurf {
-		return { hostname: '', role: 'station', stationId: null, agentEnabled: false, label: null, staffId: null, printers: [] };
+		return {
+			hostname: '',
+			role: 'station',
+			stationId: null,
+			stationAnsicht: null,
+			agentEnabled: false,
+			label: null,
+			staffId: null,
+			printers: []
+		};
 	}
 
 	let bearbeitet = $state<ProfilEntwurf | null>(null);
@@ -493,6 +502,7 @@
 								{t(rollenLabelProfil[p.role])}
 								{#if p.role === 'station'}
 									→ {stationsNameProfil(p.stationId)}
+									{#if p.stationAnsicht === 'gesamt'}({t('station.gesamt')}){/if}
 								{/if}
 								{#if p.agentEnabled}
 									{t('geraete.druckAgent', { anzahl: p.printers.length })}
@@ -568,6 +578,19 @@
 						{#each stationen as station (station.id)}
 							<option value={station.id}>{station.name}</option>
 						{/each}
+					</select>
+				</label>
+				<!-- Welche Ansicht der Bildschirm beim Einschalten zeigt (Migration
+				     0054). Am Gerät lässt sie sich weiter umschalten; nach einem
+				     Neustart gilt wieder diese. -->
+				<label class="feld">
+					<span>{t('geraete.stationAnsicht')}</span>
+					<select
+						value={bearbeitet.stationAnsicht ?? 'beide'}
+						onchange={(e) => (bearbeitet!.stationAnsicht = e.currentTarget.value === 'gesamt' ? 'gesamt' : 'beide')}
+					>
+						<option value="beide">{t('station.beides')}</option>
+						<option value="gesamt">{t('station.gesamt')}</option>
 					</select>
 				</label>
 			{/if}

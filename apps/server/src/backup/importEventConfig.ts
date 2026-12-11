@@ -190,7 +190,9 @@ export const importEventConfigSchema = z.object({
 				deviceId: z.string().min(1),
 				role: z.enum(['bedienung', 'station', 'kasse', 'verwaltung']),
 				stationName: z.string().nullable(),
-				name: z.string().nullable()
+				name: z.string().nullable(),
+				// Migration 0054; fehlt in Exporten von vorher.
+				stationAnsicht: z.enum(['beide', 'gesamt']).nullable().optional()
 			})
 		)
 		.optional()
@@ -510,8 +512,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 	for (const g of data.deviceRoles ?? []) {
 		const stationId = g.stationName ? (stationIdByName.get(g.stationName) ?? null) : null;
 		await client.query(
-			'insert into device_roles (device_id, event_id, role, station_id, name) values ($1, $2, $3, $4, $5)',
-			[g.deviceId, eventId, g.role, stationId, g.name]
+			'insert into device_roles (device_id, event_id, role, station_id, name, station_ansicht) values ($1, $2, $3, $4, $5, $6)',
+			[g.deviceId, eventId, g.role, stationId, g.name, g.stationAnsicht ?? null]
 		);
 	}
 

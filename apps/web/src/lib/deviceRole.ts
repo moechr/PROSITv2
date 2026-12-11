@@ -18,6 +18,17 @@ export interface DeviceRole {
 	role: 'bedienung' | 'station' | 'kasse' | 'verwaltung';
 	stationId: string | null;
 	name: string | null;
+	/** Ansicht der Ausgabestelle beim Einschalten (Migration 0054). Fehlt/NULL = "beide". */
+	stationAnsicht?: 'beide' | 'gesamt' | null;
+}
+
+/**
+ * Wohin ein Gerät mit dieser Zuordnung beim Einschalten springt -- samt der
+ * voreingestellten Ansicht (`?ansicht=`, siehe station/[id]/+page.svelte).
+ * Ohne Voreinstellung bleibt die Adresse ohne Parameter, wie bisher.
+ */
+export function stationsPfad(stationId: string, ansicht: DeviceRole['stationAnsicht']): string {
+	return ansicht ? `/station/${stationId}?ansicht=${ansicht}` : `/station/${stationId}`;
 }
 
 export async function fetchDeviceRole(deviceId: string): Promise<DeviceRole | null> {

@@ -816,6 +816,7 @@ export const de = {
 	'geraete.anzeigenameBeispiel': 'z. B. Küchen-Display',
 	'geraete.waehlen': '— wählen —',
 	'geraete.autoLoginAls': 'Auto-Login als',
+	'geraete.stationAnsicht': 'Anzeige beim Einschalten',
 	'geraete.keineAnmeldemaske': '— keine, Anmeldemaske bleibt —',
 	'geraete.autoLoginHinweis': 'Nur beim allerersten Start gebraucht. Eine eigene, PIN-lose Person je Ausgabestelle ("Küche") ist meist sinnvoller als der Name einer echten Person.',
 	'geraete.agentEinrichten': 'Druck-Agent auf diesem Gerät einrichten',

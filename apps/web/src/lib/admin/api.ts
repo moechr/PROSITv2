@@ -1102,6 +1102,8 @@ export interface AdminDeviceProfile {
 	hostname: string;
 	role: 'bedienung' | 'station' | 'kasse' | 'verwaltung';
 	stationId: string | null;
+	/** Ansicht der Ausgabestelle beim Einschalten (Migration 0054). NULL = "beide". */
+	stationAnsicht: 'beide' | 'gesamt' | null;
 	agentEnabled: boolean;
 	label: string | null;
 	staffId: string | null;
@@ -1131,6 +1133,7 @@ export async function saveDeviceProfile(input: DeviceProfileInput): Promise<void
 			body: JSON.stringify({
 				role: input.role,
 				stationId: input.stationId,
+				stationAnsicht: input.stationAnsicht,
 				agentEnabled: input.agentEnabled,
 				label: input.label,
 				staffId: input.staffId,
