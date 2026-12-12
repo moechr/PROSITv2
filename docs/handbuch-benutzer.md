@@ -489,6 +489,24 @@ Ein Hinweisstreifen meldet **Bons, die nie gedruckt wurden**: Sie waren zu lange
 nicht mehr von allein. Die Positionen gelten trotzdem als abgearbeitet — es rauscht also nach einer
 Störung nicht der Rückstau einer ganzen Stunde auf Papier heraus.
 
+### Nur mit dem Bon arbeiten
+
+Manche Stationen schauen gar nicht aufs Display, sondern arbeiten nur den Arbeitsbon ab. Dafür gibt
+es in **Verwaltung → Stationen** beim Modus **Arbeitsbon beim Eintreffen** den Haken **Gedruckter
+Bon gilt als erledigt**. Ist er gesetzt:
+
+- Sobald der Bon **bestätigt gedruckt** ist, gilt die Position als erledigt. Niemand muss abhaken.
+- Die Bedienung sieht dort **Bon gedruckt** statt „fertig“ — der Bon ist in der Küche, abholbereit
+  ist damit noch nichts.
+- Kam ein Bon nicht heraus (Drucker aus, kein Papier), bleibt die Position am Display offen. Nach dem
+  Nachdruck ist sie erledigt.
+- Stornieren geht weiter; dann kommt wie gewohnt ein Storno-Bon.
+- Für die geschätzte Wartezeit zählt die Station nicht mit, weil der Druckzeitpunkt nichts über die
+  Zubereitung sagt.
+
+Wer den Haken mitten im Betrieb setzt, sieht vor dem Speichern, wie viele schon gedruckte, noch offene
+Positionen dabei mit abgeschlossen werden, und bestätigt das.
+
 ### Auf dem Handy
 
 ![Ausgabe auf dem Handy](bilder/08-ausgabe-handy.png)

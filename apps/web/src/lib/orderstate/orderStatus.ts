@@ -103,6 +103,16 @@ export const statusLabel: Record<LineStatus, string> = {
 	}
 };
 
+/**
+ * Text des Status einer Position. Wie `statusLabel`, nur dass "fertig" an
+ * einer Station, an der der gedruckte Bon als erledigt gilt (Migration 0055),
+ * "Bon gedruckt" heißt -- dort ist die Position nicht abholbereit, sondern
+ * erst in der Küche angekommen. `bonGiltAlsErledigt` kommt aus dem Katalog.
+ */
+export function lineStatusLabel(status: LineStatus, bonGiltAlsErledigt: boolean): string {
+	return status === 'fertig' && bonGiltAlsErledigt ? t('status.bonGedruckt') : statusLabel[status];
+}
+
 export const statusVariant: Record<LineStatus, 'ok' | 'warn' | 'crit'> = {
 	offen: 'warn',
 	in_arbeit: 'warn',

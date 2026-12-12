@@ -109,7 +109,9 @@ export const importEventConfigSchema = z.object({
 			bonMode: z.enum(['kein', 'fertigstellung', 'eingang']).default('fertigstellung'),
 			releaseDelaySeconds: z.number().int().min(0),
 			/** Ab Profil v2 -- ohne den Wert landeten die Ausgabestellen nach dem Import alphabetisch. */
-			sortOrder: z.number().int().optional()
+			sortOrder: z.number().int().optional(),
+			/** Ab Migration 0055. Ältere Dateien: aus, wie es damals war. */
+			arbeitsbonSchliesstAb: z.boolean().default(false)
 		})
 	),
 	staff: z.array(
@@ -298,11 +300,11 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 		const {
 			rows: [row]
 		} = await client.query<{ id: string }>(
-			'insert into stations (event_id, name, bon_mode, release_delay_seconds, sort_order) values ($1, $2, $3, $4, $5) returning id',
+			'insert into stations (event_id, name, bon_mode, release_delay_seconds, sort_order, arbeitsbon_schliesst_ab) values ($1, $2, $3, $4, $5, $6) returning id',
 			// `sortOrder` fehlte bis v1 -- ohne ihn standen die Ausgabestellen
 			// nach jedem Import alphabetisch statt wie gepflegt. Bei alten
 			// Dateien fällt es auf die Reihenfolge in der Datei zurück.
-			[eventId, s.name, s.bonMode, s.releaseDelaySeconds, s.sortOrder ?? data.stations.indexOf(s)]
+			[eventId, s.name, s.bonMode, s.releaseDelaySeconds, s.sortOrder ?? data.stations.indexOf(s), s.arbeitsbonSchliesstAb]
 		);
 		stationIdByName.set(s.name, row.id);
 	}

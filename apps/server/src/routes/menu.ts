@@ -558,8 +558,9 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			bon_mode: string;
 			print_instance_id: string | null;
 			release_delay_seconds: number;
+			arbeitsbon_schliesst_ab: boolean;
 		}>(
-			'select id, name, bon_mode, print_instance_id, release_delay_seconds from stations where event_id = $1 order by sort_order, name',
+			'select id, name, bon_mode, print_instance_id, release_delay_seconds, arbeitsbon_schliesst_ab from stations where event_id = $1 order by sort_order, name',
 			[eventId]
 		);
 		return reply.send({
@@ -568,7 +569,10 @@ export function registerMenuRoutes(app: FastifyInstance) {
 				name: s.name,
 				bonMode: s.bon_mode,
 				printInstanceId: s.print_instance_id,
-				releaseDelaySeconds: s.release_delay_seconds
+				releaseDelaySeconds: s.release_delay_seconds,
+				// Nur bei bonMode 'eingang' wirksam (Migration 0055). Die Bedienung
+				// zeigt dort "Bon gedruckt" statt "fertig".
+				arbeitsbonSchliesstAb: s.arbeitsbon_schliesst_ab
 			}))
 		});
 	});

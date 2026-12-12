@@ -101,7 +101,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			}
 		]);
 		expect(p.stations).toEqual([
-			{ name: 'Küche', bonMode: 'fertigstellung', releaseDelaySeconds: 30, sortOrder: 0 }
+			{ name: 'Küche', bonMode: 'fertigstellung', releaseDelaySeconds: 30, sortOrder: 0, arbeitsbonSchliesstAb: false }
 		]);
 		// Der PIN gehört bewusst NICHT ins Profil (Migration 0031): Ein
 		// Zugriffsgeheimnis hat in einer Datei nichts verloren, die

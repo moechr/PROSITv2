@@ -131,6 +131,8 @@ export interface Station {
 	printInstanceId: string | null;
 	/** Änderungsfenster: so lange nach dem Bestellen erscheint eine Position hier noch nicht. */
 	releaseDelaySeconds?: number;
+	/** Nur bei 'eingang': der gedruckte Bon gilt als erledigt (Migration 0055) -- die Bedienung zeigt "Bon gedruckt" statt "fertig". */
+	arbeitsbonSchliesstAb?: boolean;
 }
 
 /**
@@ -504,6 +506,16 @@ class Catalog {
 
 	productById(productId: string): Product | undefined {
 		return this.products.find((p) => p.id === productId);
+	}
+
+	/**
+	 * An dieser Station gilt der gedruckte Arbeitsbon als erledigt (Migration
+	 * 0055). "fertig" heißt dort nur "Bon ist in der Küche", deshalb zeigt die
+	 * Bedienung "Bon gedruckt" (siehe `lineStatusLabel` in orderStatus.ts).
+	 */
+	bonGiltAlsErledigt(stationId: string | null): boolean {
+		const station = stationId ? this.stations.find((s) => s.id === stationId) : undefined;
+		return station?.bonMode === 'eingang' && station.arbeitsbonSchliesstAb === true;
 	}
 
 	stationLabel(stationId: string | null): string {

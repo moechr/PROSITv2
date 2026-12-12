@@ -6,6 +6,8 @@ import { loadBonSettings } from './renderTicket.js';
 import { startJobSignal, stopJobSignal, waitForJobSignal } from './jobSignal.js';
 import { deliverableCondition, expireStaleJobs } from './jobExpiry.js';
 import { istPrimary, rollenWaechter } from '../rolle.js';
+import { commitAndPublish, discardPendingEvents } from '../events/bus.js';
+import { nachDruckAbschliessen } from './druckAbschluss.js';
 
 // Im Cluster wechselt die Rolle zur Laufzeit (konzept-cluster.md, Abschnitt 4).
 const rolle = rollenWaechter('spooler', (msg) => console.log(msg));
@@ -236,9 +238,21 @@ async function deliver(pool: pg.Pool, job: PendingJob): Promise<void> {
 			'update print_instances set last_seen_at = now(), last_error = null, last_error_at = null where id = $1',
 			[job.print_instance_id]
 		);
-		await client.query('commit');
+		// Arbeitsbon schließt ab (Migration 0055). Hinter einem Savepoint: Das
+		// Papier ist schon bedruckt. Scheiterte der Abschluss und risse die
+		// Bestätigung mit, käme derselbe Bon beim nächsten Lauf noch einmal.
+		await client.query('savepoint abschluss');
+		try {
+			await nachDruckAbschliessen(client, job.id);
+		} catch (err) {
+			await client.query('rollback to savepoint abschluss');
+			discardPendingEvents(client);
+			console.error('[spooler] Abschluss nach Druck fehlgeschlagen:', err);
+		}
+		await commitAndPublish(client);
 	} catch (err) {
 		await client.query('rollback').catch(() => {});
+		discardPendingEvents(client);
 		throw err;
 	} finally {
 		client.release();

@@ -227,6 +227,9 @@ export const de = {
 	'status.fertig': 'fertig',
 	'status.serviert': 'serviert',
 	'status.storniert': 'storniert',
+	// Station, an der der gedruckte Arbeitsbon als erledigt gilt (Migration 0055):
+	// "fertig" hieße dort nur "Bon ist in der Küche", nicht "abholbereit".
+	'status.bonGedruckt': 'Bon gedruckt',
 	'zeit.minuten': (p: { minuten: number }) => `${p.minuten} Min`,
 	'zeit.ueberStunden': (p: { stunden: number }) => `über ${p.stunden} Std.`,
 
@@ -1181,6 +1184,11 @@ export const de = {
 	'stationen.entfernenFrage': (p: { name: string }) => `Station "${p.name}" wirklich entfernen?`,
 	'stationen.ohneStation': (p: { liste: string; anzahl: number }) => `Achtung: ${p.liste} ${p.anzahl === 1 ? 'hat' : 'haben'} jetzt keine Ausgabestelle mehr -- in der Zuordnung neu zuweisen.`,
 	'stationen.fenster': (p: { sekunden: number }) => `${p.sekunden}s Fenster`,
+	'stationen.schliesstAb': 'Gedruckter Bon gilt als erledigt (ohne Abhaken am Display)',
+	'stationen.schliesstAbKurz': 'Bon = erledigt',
+	'stationen.schliesstAbErklaerung': 'Für Stationen, die nur mit dem Bon arbeiten: Ist der Druck bestätigt, gilt die Position als erledigt. Die Bedienung sieht „Bon gedruckt“, und die Station muss nichts abhaken. Kam ein Bon nicht heraus (Drucker aus), bleibt die Position am Display offen, bis sie nachgedruckt ist. Für die Wartezeit-Schätzung zählt die Station dann nicht mit.',
+	'stationen.altbestandFrage': (p: { name: string; anzahl: number }) =>
+		`An „${p.name}“ stehen ${p.anzahl} ${p.anzahl === 1 ? 'Position' : 'Positionen'} noch offen, deren Bon schon gedruckt ist. Sie werden beim Speichern als erledigt abgeschlossen.\n\nJetzt speichern?`,
 	'stationen.eingangA': 'Arbeitsauftrag: der Zettel kommt heraus, sobald die Bestellung hier sichtbar wird, und jemand fängt an. Weil dieser Zettel dann schon hängt, druckt eine',
 	'stationen.eingangStornierung': 'Stornierung',
 	'stationen.eingangB': 'automatisch einen',

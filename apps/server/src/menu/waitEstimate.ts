@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import type { getPool } from '../db.js';
+import { nurBonStation } from '../printing/druckAbschluss.js';
 
 /**
  * Vorausschauende Wartezeit-Schätzung (Ebene 7, Verfeinerung 2026-08-18,
@@ -53,6 +54,10 @@ async function fetchStationPace(pool: PoolClient | ReturnType<typeof getPool>, e
 			join lateral (select ps.station_id from product_stations ps where ps.product_id = ol.product_id limit 1) station on true
 			join stations st on st.id = station.station_id
 			where ol.status = 'fertig' and ol.finished_at is not null and st.event_id = $1
+			  -- Stationen, an denen der Druck abschließt (Migration 0055): Ihr
+			  -- "Tempo" wäre das des Druckers, nicht das der Küche. Ohne Tempo
+			  -- fällt die Anzeige auf den Mittelwert zurück bzw. zeigt nichts.
+			  and not ${nurBonStation('st')}
 		),
 		windowed as (
 			select station_id, finished_at from recent where rn <= $2

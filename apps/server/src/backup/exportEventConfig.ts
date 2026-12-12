@@ -61,6 +61,8 @@ export interface EventConfigPayload {
 		releaseDelaySeconds: number;
 		/** Fehlte bis v1 -- ohne die Reihenfolge standen die Ausgabestellen nach jedem Import alphabetisch statt wie gepflegt. */
 		sortOrder: number;
+		/** Ab Migration 0055: Arbeitsbon schließt die Position ab. */
+		arbeitsbonSchliesstAb: boolean;
 	}[];
 	staff: { name: string; role: 'kellner' | 'station' | 'admin'; allowedViews: Ansicht[] }[];
 	bonSettings: BonSettings;
@@ -197,8 +199,9 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				release_delay_seconds: number;
 				sort_order: number;
 				print_instance_id: string | null;
+				arbeitsbon_schliesst_ab: boolean;
 			}>(
-				'select id, name, bon_mode, release_delay_seconds, sort_order, print_instance_id from stations where event_id = $1 order by sort_order, name',
+				'select id, name, bon_mode, release_delay_seconds, sort_order, print_instance_id, arbeitsbon_schliesst_ab from stations where event_id = $1 order by sort_order, name',
 				[eventId]
 			),
 			pool.query<{ name: string; role: 'kellner' | 'station' | 'admin'; allowed_views: Ansicht[] }>(
@@ -297,7 +300,8 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 			name: s.name,
 			bonMode: s.bon_mode,
 			releaseDelaySeconds: s.release_delay_seconds,
-			sortOrder: s.sort_order
+			sortOrder: s.sort_order,
+			arbeitsbonSchliesstAb: s.arbeitsbon_schliesst_ab
 		})),
 		// PIN bewusst NICHT im Profil: Ein Zugriffsgeheimnis gehört nicht in
 		// eine Datei, die weitergereicht und geklont wird (Migration 0031).

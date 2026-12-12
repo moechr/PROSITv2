@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
-import { eventBus } from '../events/bus.js';
+import { commitAndPublish, discardPendingEvents, eventBus } from '../events/bus.js';
+import { nachDruckAbschliessen } from '../printing/druckAbschluss.js';
 import { buildEscPosBytes, zeichenProZeile } from '../printing/escpos.js';
 import { renderPreviewLines, renderPreviewText } from '../printing/escposPreview.js';
 import { alsTestdruck } from '../printing/testdruck.js';
@@ -685,9 +686,35 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
 
 		const pool = getPool();
-		const { rowCount } = await pool.query('update print_jobs set printed_at = now() where id = $1 and printed_at is null', [
-			params.data.id
-		]);
+		// Eine Transaktion, damit Bestätigung und Abschluss (Arbeitsbon schließt
+		// ab, Migration 0055) zusammen gelten. Der Abschluss hinter einem
+		// Savepoint wie im Spooler: Scheitert er, bleibt der Druck trotzdem
+		// bestätigt -- sonst holte der Client denselben Bon noch einmal ab.
+		const client = await pool.connect();
+		let rowCount: number | null;
+		try {
+			await client.query('begin');
+			({ rowCount } = await client.query('update print_jobs set printed_at = now() where id = $1 and printed_at is null', [
+				params.data.id
+			]));
+			if (rowCount) {
+				await client.query('savepoint abschluss');
+				try {
+					await nachDruckAbschliessen(client, params.data.id);
+				} catch (err) {
+					await client.query('rollback to savepoint abschluss');
+					discardPendingEvents(client);
+					request.log.error(err, 'Abschluss nach Druck fehlgeschlagen');
+				}
+			}
+			await commitAndPublish(client);
+		} catch (err) {
+			await client.query('rollback').catch(() => {});
+			discardPendingEvents(client);
+			throw err;
+		} finally {
+			client.release();
+		}
 		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
 
 		// Ohne das hier hätte die Station kein Signal, dass sich ihr Druckstatus

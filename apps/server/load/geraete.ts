@@ -385,7 +385,9 @@ export class Station {
 		private readonly ctx: Kontext,
 		/** Änderungsfenster der Station: so lange hält der Server eine Position absichtlich zurück. */
 		readonly fensterSek = 0,
-		readonly bonModus: 'kein' | 'fertigstellung' | 'eingang' = 'kein'
+		readonly bonModus: 'kein' | 'fertigstellung' | 'eingang' = 'kein',
+		/** `false`: zeigt an wie ein Display, hakt aber nichts ab (Station arbeitet nur mit dem Bon). */
+		readonly abhaken = true
 	) {}
 
 	/** Virtueller Drucker dieser Station, falls einer zugeordnet ist (drucker.ts). */
@@ -421,6 +423,7 @@ export class Station {
 			// aber ohne das gewollte Änderungsfenster der Station.
 			this.ctx.messung.wert(`Bestellung → Station (Bedienung ${zeile.funk})`, Math.max(0, jetzt - zeile.erstellt - this.fensterSek * 1000));
 			zeile.anStation ??= jetzt;
+			if (!this.abhaken) continue;
 			this.faellig.set(line.lineId, jetzt + zufall(...this.ctx.last.zubereitungSek) * 1000);
 		}
 	}

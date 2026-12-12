@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
-import { eventBus } from '../events/bus.js';
+import { commitAndPublish, discardPendingEvents, eventBus, publishAfterCommit } from '../events/bus.js';
+import { altbestandAbschliessen, nurBonStation } from '../printing/druckAbschluss.js';
 import { hashPin, verifyPin } from '../auth/pin.js';
 import { fehlversuchMerken, fehlversucheVergessen, gesperrtFuer } from '../auth/pinSperre.js';
 import { meldung } from '../i18n/meldungen.js';
@@ -212,7 +213,13 @@ export function registerAdminRoutes(app: FastifyInstance) {
 		 * 'eingang' Arbeitsbon nach Ablauf des Aenderungsfensters.
 		 */
 		bonMode: z.enum(['kein', 'fertigstellung', 'eingang']),
-		releaseDelaySeconds: z.number().int().min(0)
+		releaseDelaySeconds: z.number().int().min(0),
+		/**
+		 * Nur bei 'eingang': der bestätigte Druck schließt die Position ab
+		 * (Migration 0055). Optional, damit ein noch nicht aktualisierter
+		 * Client beim Speichern den Haken nicht stillschweigend löscht.
+		 */
+		arbeitsbonSchliesstAb: z.boolean().optional()
 	});
 
 	app.post('/stations', async (request, reply) => {
@@ -226,8 +233,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 		const {
 			rows: [row]
 		} = await pool.query<{ id: string }>(
-			'insert into stations (event_id, name, bon_mode, release_delay_seconds) values ($1, $2, $3, $4) returning id',
-			[eventId, body.data.name, body.data.bonMode, body.data.releaseDelaySeconds]
+			'insert into stations (event_id, name, bon_mode, release_delay_seconds, arbeitsbon_schliesst_ab) values ($1, $2, $3, $4, $5) returning id',
+			[eventId, body.data.name, body.data.bonMode, body.data.releaseDelaySeconds, body.data.arbeitsbonSchliesstAb ?? false]
 		);
 		eventBus.publish({ type: 'menu' });
 		return reply.code(201).send({ id: row.id });
@@ -239,13 +246,53 @@ export function registerAdminRoutes(app: FastifyInstance) {
 		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
 
 		const pool = getPool();
-		const { rowCount } = await pool.query(
-			'update stations set name = $2, bon_mode = $3, release_delay_seconds = $4 where id = $1',
-			[params.data.id, body.data.name, body.data.bonMode, body.data.releaseDelaySeconds]
-		);
-		if (rowCount === 0) return reply.code(404).send({ error: 'not_found' });
-		eventBus.publish({ type: 'menu' });
-		return reply.send({ id: params.data.id });
+		const client = await pool.connect();
+		let abgeschlossen = 0;
+		try {
+			await client.query('begin');
+			const { rows: vorher } = await client.query<{ an: boolean }>(
+				`select ${nurBonStation('s')} as an from stations s where s.id = $1 for update`,
+				[params.data.id]
+			);
+			if (vorher.length === 0) {
+				await client.query('rollback');
+				return reply.code(404).send({ error: 'not_found' });
+			}
+			const { rows: nachher } = await client.query<{ an: boolean }>(
+				`update stations s set name = $2, bon_mode = $3, release_delay_seconds = $4,
+					arbeitsbon_schliesst_ab = coalesce($5, s.arbeitsbon_schliesst_ab)
+				 where s.id = $1 returning ${nurBonStation('s')} as an`,
+				[params.data.id, body.data.name, body.data.bonMode, body.data.releaseDelaySeconds, body.data.arbeitsbonSchliesstAb ?? null]
+			);
+			// Beim Einschalten den Altbestand mitnehmen (Entscheidung E6): schon
+			// gedruckt, aber noch offen. Die Verwaltung hat vorher gefragt
+			// (GET /stations/:id/altbestand).
+			if (!vorher[0].an && nachher[0].an) abgeschlossen = await altbestandAbschliessen(client, params.data.id, false);
+			publishAfterCommit(client, { type: 'menu' });
+			await commitAndPublish(client);
+		} catch (err) {
+			await client.query('rollback').catch(() => {});
+			discardPendingEvents(client);
+			throw err;
+		} finally {
+			client.release();
+		}
+		return reply.send({ id: params.data.id, abgeschlossen });
+	});
+
+	/**
+	 * Wie viele Positionen das Einschalten von "Bon gilt als erledigt" sofort
+	 * abschließen würde -- für die Rückfrage vor dem Speichern (E6).
+	 */
+	app.get('/stations/:id/altbestand', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_params' });
+		const client = await getPool().connect();
+		try {
+			return reply.send({ anzahl: await altbestandAbschliessen(client, params.data.id, true) });
+		} finally {
+			client.release();
+		}
 	});
 
 	/**

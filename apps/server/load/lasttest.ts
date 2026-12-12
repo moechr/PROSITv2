@@ -28,6 +28,7 @@ const { values: a } = parseArgs({
 		fahrplan: { type: 'string' },
 		drucker: { type: 'string', default: 'gemischt' },
 		'drucker-host': { type: 'string' },
+		'abhaken-arbeitsbon': { type: 'string', default: 'ja' },
 		port: { type: 'string', default: '4488' },
 		notiz: { type: 'string', default: '' },
 		'ja-testdaten': { type: 'boolean', default: false },
@@ -55,6 +56,7 @@ if (a.hilfe) {
   --fahrplan DATEI        wechselnde Last nach Plan, z. B. load/fahrplan-festabend.json
   --drucker ART           gemischt | netz | agent | aus: virtuelle Drucker an Stationen mit Bon  [gemischt]
   --drucker-host ADRESSE  Adresse dieses Rechners, wie der Server sie erreicht (für Netzwerkdrucker)
+  --abhaken-arbeitsbon ja|nein  ob Stationen im Modus Arbeitsbon am Display abhaken  [ja]
   --port N                Steuerseite; 0 = keine  [4488]
   --notiz TEXT            kommt in den Bericht (Hardware, Aufbau, ...)
   --ja-testdaten          nötig, wenn --api nicht auf diesen Rechner zeigt
@@ -74,6 +76,7 @@ if (a.unsicher) process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 if (!(a.profil in LASTPROFILE)) abbrechen(`Unbekanntes Profil ${a.profil}.`);
 for (const w of [a.wlan, a['wlan-stationen']]) if (!(w in FUNKPROFILE)) abbrechen(`Unbekanntes WLAN-Profil ${w}.`);
 if (!['gemischt', 'netz', 'agent', 'aus'].includes(a.drucker)) abbrechen(`Unbekannte Druckerart ${a.drucker}.`);
+if (!['ja', 'nein'].includes(a['abhaken-arbeitsbon'])) abbrechen('--abhaken-arbeitsbon ist ja oder nein.');
 
 const fahrplan = a.fahrplan ? await fahrplanLaden(a.fahrplan).catch((err: Error) => abbrechen(err.message)) : null;
 
@@ -84,7 +87,8 @@ const lauf = new Lauf(
 		adminPin: process.env.LAST_ADMIN_PIN ?? null,
 		notiz: a.notiz,
 		drucker: a.drucker as 'gemischt' | 'netz' | 'agent' | 'aus',
-		druckerHost: a['drucker-host'] ?? null
+		druckerHost: a['drucker-host'] ?? null,
+		abhakenArbeitsbon: a['abhaken-arbeitsbon'] === 'ja'
 	},
 	{
 		bedienungen: Number(a.bedienungen),

@@ -6,6 +6,7 @@
 	import {
 		createStation,
 		deleteStation,
+		fetchAltbestand,
 		fetchStationsAdmin,
 		updateStation,
 		type AdminStation
@@ -39,12 +40,14 @@
 	let newName = $state('');
 	let newBonMode = $state<AdminStation['bonMode']>('fertigstellung');
 	let newReleaseDelay = $state(0);
+	let newSchliesstAb = $state(false);
 	let creating = $state(false);
 
 	let editing = $state<AdminStation | null>(null);
 	let editName = $state('');
 	let editBonMode = $state<AdminStation['bonMode']>('fertigstellung');
 	let editReleaseDelay = $state(0);
+	let editSchliesstAb = $state(false);
 	let savingEdit = $state(false);
 
 	async function load() {
@@ -66,7 +69,12 @@
 		if (!name) return;
 		creating = true;
 		try {
-			const input = { name, bonMode: newBonMode, releaseDelaySeconds: newReleaseDelay };
+			const input = {
+				name,
+				bonMode: newBonMode,
+				releaseDelaySeconds: newReleaseDelay,
+				arbeitsbonSchliesstAb: newBonMode === 'eingang' && newSchliesstAb
+			};
 			const created = await createStation(input);
 			stations = [...stations, { id: created.id, ...input, printInstanceId: null }].sort((a, b) =>
 				a.name.localeCompare(b.name, 'de')
@@ -74,6 +82,7 @@
 			newName = '';
 			newBonMode = 'fertigstellung';
 			newReleaseDelay = 0;
+			newSchliesstAb = false;
 			error = null;
 		} catch (err) {
 			error = friendlyError(err, t('stationen.anlegenFehler'));
@@ -87,6 +96,27 @@
 		editName = station.name;
 		editBonMode = station.bonMode;
 		editReleaseDelay = station.releaseDelaySeconds;
+		editSchliesstAb = station.arbeitsbonSchliesstAb;
+	}
+
+	/**
+	 * Rückfrage beim Einschalten von "Bon = erledigt" (Migration 0055,
+	 * Entscheidung E6 im Plan): Offene Positionen, deren Bon schon gedruckt
+	 * ist, schließt das Speichern gleich mit ab -- sonst blieben sie liegen.
+	 * Gibt es keine, wird nicht gefragt.
+	 */
+	async function altbestandBestaetigt(station: AdminStation): Promise<boolean> {
+		const wirdAn = editBonMode === 'eingang' && editSchliesstAb;
+		const warAn = station.bonMode === 'eingang' && station.arbeitsbonSchliesstAb;
+		if (!wirdAn || warAn) return true;
+		let anzahl: number;
+		try {
+			anzahl = await fetchAltbestand(station.id);
+		} catch {
+			return true; // Zählen ging nicht -- der Server schließt trotzdem nur Gedrucktes ab.
+		}
+		if (anzahl === 0) return true;
+		return confirm(t('stationen.altbestandFrage', { name: station.name, anzahl }));
 	}
 
 	/**
@@ -137,9 +167,15 @@
 		const name = editName.trim();
 		if (!name) return;
 		if (!(await bonModeWechselBestaetigt(editing))) return;
+		if (!(await altbestandBestaetigt(editing))) return;
 		savingEdit = true;
 		try {
-			const input = { name, bonMode: editBonMode, releaseDelaySeconds: editReleaseDelay };
+			const input = {
+				name,
+				bonMode: editBonMode,
+				releaseDelaySeconds: editReleaseDelay,
+				arbeitsbonSchliesstAb: editBonMode === 'eingang' && editSchliesstAb
+			};
 			await updateStation(editing.id, input);
 			stations = stations
 				.map((s) => (s.id === editing!.id ? { ...s, ...input } : s))
@@ -187,6 +223,8 @@
 			<strong>{t('stationen.eingangStornoBon')}</strong>
 			{t('stationen.eingangC')}
 		</dd>
+		<dt>{t('stationen.schliesstAbKurz')}</dt>
+		<dd>{t('stationen.schliesstAbErklaerung')}</dd>
 	</dl>
 
 	{#if error}
@@ -211,6 +249,12 @@
 								{t('stationen.aenderungsfenster')}
 								<input type="number" min="0" step="5" bind:value={editReleaseDelay} aria-label={t('stationen.aenderungsfensterSek')} />
 							</label>
+							{#if editBonMode === 'eingang'}
+								<label class="check-field">
+									<input type="checkbox" bind:checked={editSchliesstAb} />
+									{t('stationen.schliesstAb')}
+								</label>
+							{/if}
 							<div class="edit-actions">
 								<button type="submit" disabled={savingEdit}>{t('speichern.speichern')}</button>
 								<button type="button" class="cancel" onclick={() => (editing = null)}>{t('allgemein.abbrechen')}</button>
@@ -220,6 +264,9 @@
 						<div class="station-row">
 							<span class="name">{station.name}</span>
 							<span class="detail muted">{t(bonModeLabels[station.bonMode])}</span>
+							{#if station.bonMode === 'eingang' && station.arbeitsbonSchliesstAb}
+								<span class="detail muted">{t('stationen.schliesstAbKurz')}</span>
+							{/if}
 							<span class="detail muted">{t('stationen.fenster', { sekunden: station.releaseDelaySeconds })}</span>
 							<div class="row-actions">
 								<button class="icon-btn" onclick={() => startEdit(station)} aria-label={t('tisch.zeileBearbeiten', { name: station.name })}>✎</button>
@@ -245,6 +292,12 @@
 				{t('stationen.aenderungsfenster')}
 				<input type="number" min="0" step="5" bind:value={newReleaseDelay} aria-label={t('stationen.aenderungsfensterSek')} />
 			</label>
+			{#if newBonMode === 'eingang'}
+				<label class="check-field">
+					<input type="checkbox" bind:checked={newSchliesstAb} />
+					{t('stationen.schliesstAb')}
+				</label>
+			{/if}
 			<button type="submit" disabled={creating}>{t('verwaltung.hinzufuegen')}</button>
 		</form>
 	{/if}
@@ -376,6 +429,21 @@
 
 	.delay-field input {
 		width: 4.5rem;
+	}
+
+	.check-field {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: var(--tap-min);
+		font-size: 0.8rem;
+		flex-basis: 100%;
+	}
+
+	.check-field input {
+		width: 1.25rem;
+		height: 1.25rem;
+		min-height: 0;
 	}
 
 
