@@ -139,6 +139,8 @@ export interface AdminProduct {
 	 * Migration für die vollständige Abgrenzung.
 	 */
 	isMixable: boolean;
+	/** Nur eine Auswahl, einfach (Migration 0056). */
+	mixSingle?: boolean;
 	stationId: string | null;
 	ingredientIds: string[];
 }

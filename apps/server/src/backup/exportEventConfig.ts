@@ -51,6 +51,7 @@ export interface EventConfigPayload {
 		 * festem Rezept.
 		 */
 		isMixable: boolean;
+		mixSingle: boolean;
 		stationName: string | null;
 		ingredientNames: string[];
 	}[];
@@ -167,7 +168,8 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				stock: number | null;
 				is_pseudo: boolean;
 				is_mixable: boolean;
-			}>('select id, name, category_id, price, stock, is_pseudo, is_mixable from products where event_id = $1 order by sort_order, name', [
+				mix_single: boolean;
+			}>('select id, name, category_id, price, stock, is_pseudo, is_mixable, mix_single from products where event_id = $1 order by sort_order, name', [
 				eventId
 			]),
 			pool.query<{ product_id: string; ingredient_id: string }>(
@@ -289,6 +291,7 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 			stock: p.stock,
 			isPseudo: p.is_pseudo,
 			isMixable: p.is_mixable,
+			mixSingle: p.mix_single,
 			stationName: (() => {
 				const stationId = stationIdByProductId.get(p.id);
 				return stationId ? (stationNameById.get(stationId) ?? null) : null;

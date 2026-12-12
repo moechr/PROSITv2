@@ -40,6 +40,8 @@ export interface Product {
 	 * statt ein festes Rezept zu bekommen. Preis bleibt der Produktpreis.
 	 */
 	isMixable?: boolean;
+	/** Nur eine Zutat wählbar, einfach (Migration 0056). */
+	mixSingle?: boolean;
 	/** Erlaubte Zutaten, nur bei `isMixable` gesetzt. Restmenge kommt mit, damit eine leere Flasche schon in der Auswahl sichtbar ist. */
 	choices?: MixChoice[];
 }

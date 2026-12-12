@@ -87,6 +87,7 @@ export const importEventConfigSchema = z.object({
 			 * die richtige Antwort.
 			 */
 			isMixable: z.boolean().default(false),
+			mixSingle: z.boolean().default(false),
 			stationName: z.string().nullable(),
 			ingredientNames: z.array(z.string())
 		})
@@ -337,8 +338,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 		const {
 			rows: [row]
 		} = await client.query<{ id: string }>(
-			'insert into products (event_id, name, category_id, price, stock, is_pseudo, is_mixable, sort_order) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id',
-			[eventId, p.name, categoryId, p.price, p.stock, p.isPseudo, p.isMixable ?? false, index]
+			'insert into products (event_id, name, category_id, price, stock, is_pseudo, is_mixable, sort_order, mix_single) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id',
+			[eventId, p.name, categoryId, p.price, p.stock, p.isPseudo, p.isMixable ?? false, index, p.mixSingle ?? false]
 		);
 		productIdByName.set(p.name, row.id);
 	}

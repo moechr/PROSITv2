@@ -52,6 +52,12 @@
 
 	function schritt(choice: MixChoice, delta: number) {
 		if (delta > 0 && !choice.available) return;
+		// Nur eine Auswahl: antippen ersetzt die bisherige, nochmal antippen
+		// bleibt bei einfach.
+		if (product.mixSingle) {
+			mengen = delta > 0 ? { [choice.id]: 1 } : {};
+			return;
+		}
 		const neu = Math.max(0, Math.min(9, (mengen[choice.id] ?? 0) + delta));
 		mengen = { ...mengen, [choice.id]: neu };
 	}
@@ -80,7 +86,7 @@
 	<div class="sheet-head">
 		<h2>{t('mix.titel', { name: product.name })}</h2>
 		{#if choices.length > 0}
-			<p class="hint">{t('mix.hinweis')}</p>
+			<p class="hint">{t(product.mixSingle ? 'mix.hinweisEine' : 'mix.hinweis')}</p>
 		{/if}
 	</div>
 

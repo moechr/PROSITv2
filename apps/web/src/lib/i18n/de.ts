@@ -266,6 +266,7 @@ export const de = {
 	// --------------------------------------------------------- Mix
 	'mix.titel': (p: { name: string }) => `${p.name} zusammenstellen`,
 	'mix.hinweis': 'Zutaten antippen. Mehrfach tippen für doppelt.',
+	'mix.hinweisEine': 'Eins antippen.',
 	'mix.keineZutaten': 'Für dieses Getränk sind noch keine Zutaten hinterlegt -- das geht in der Verwaltung unter Speisekarte.',
 	'mix.weniger': (p: { name: string }) => `${p.name} weniger`,
 	'mix.zusatz': 'Zusatz (frei)',
@@ -1052,6 +1053,7 @@ export const de = {
 	'produktEditor.anzahl': 'Anzahl',
 	'produktEditor.keine': 'Keine',
 	'produktEditor.komponenteSchalter': 'Komponente -- nur Baustein für Kombigerichte, selbst nicht bestellbar, keine eigene Kategorie/Ausgabestelle',
+	'produktEditor.nurEineAuswahl': 'Nur eine Auswahl (z. B. Wodka mit Cola oder Fanta)',
 	'produktEditor.auswahlliste': 'Auswahlliste (Bedienung wählt beim Bestellen)',
 	'produktEditor.zutaten': 'Zutaten (für Kombigerichte)',
 	'produktEditor.speichert': 'Speichert …',

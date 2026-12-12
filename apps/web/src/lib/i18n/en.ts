@@ -268,6 +268,7 @@ export const en: Texte = {
 	// --------------------------------------------------------- Mix
 	'mix.titel': (p: { name: string }) => `Make up ${p.name}`,
 	'mix.hinweis': 'Tap ingredients. Tap again for double.',
+	'mix.hinweisEine': 'Tap one.',
 	'mix.keineZutaten': 'No ingredients are set up for this drink yet -- you can add them under Admin → Menu.',
 	'mix.weniger': (p: { name: string }) => `fewer ${p.name}`,
 	'mix.zusatz': 'Extra (free text)',
@@ -1054,6 +1055,7 @@ export const en: Texte = {
 	'produktEditor.anzahl': 'Quantity',
 	'produktEditor.keine': 'None',
 	'produktEditor.komponenteSchalter': 'Component -- only a building block for combo dishes, not orderable itself, no category/station of its own',
+	'produktEditor.nurEineAuswahl': 'Only one choice (e.g. vodka with cola or orange soda)',
 	'produktEditor.auswahlliste': 'Choice list (waiter picks when ordering)',
 	'produktEditor.zutaten': 'Ingredients (for combo dishes)',
 	'produktEditor.speichert': 'Saving …',

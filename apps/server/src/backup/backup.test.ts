@@ -152,6 +152,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			stock: null,
 			isPseudo: false,
 			isMixable: false,
+			mixSingle: false,
 			stationName: 'Küche',
 			ingredientNames: ['Currywurst']
 		});
@@ -163,6 +164,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			stock: 8,
 			isPseudo: true,
 			isMixable: false,
+			mixSingle: false,
 			stationName: null,
 			ingredientNames: []
 		});
@@ -311,13 +313,14 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 		 * Bedeutungswechsel der Zutatenliste: aus der Auswahlliste wäre ein
 		 * festes Rezept geworden.
 		 */
-		await pool.query("update products set is_mixable = true where event_id = $1 and name = 'Currywurst mit Pommes'", [
+		await pool.query("update products set is_mixable = true, mix_single = true where event_id = $1 and name = 'Currywurst mit Pommes'", [
 			eventId
 		]);
 		const gesichert = await exportEventConfig(pool, eventId);
 		expect(gesichert!.products.find((p) => p.name === 'Currywurst mit Pommes')!.isMixable).toBe(true);
+		expect(gesichert!.products.find((p) => p.name === 'Currywurst mit Pommes')!.mixSingle).toBe(true);
 
-		await pool.query("update products set is_mixable = false where event_id = $1", [eventId]);
+		await pool.query("update products set is_mixable = false, mix_single = false where event_id = $1", [eventId]);
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
@@ -327,11 +330,12 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			client.release();
 		}
 
-		const { rows } = await pool.query<{ is_mixable: boolean }>(
-			"select is_mixable from products where event_id = $1 and name = 'Currywurst mit Pommes'",
+		const { rows } = await pool.query<{ is_mixable: boolean; mix_single: boolean }>(
+			"select is_mixable, mix_single from products where event_id = $1 and name = 'Currywurst mit Pommes'",
 			[eventId]
 		);
 		expect(rows[0].is_mixable, 'Mixgetränk kam als normales Produkt zurück').toBe(true);
+		expect(rows[0].mix_single, '"nur eine Auswahl" ging beim Umzug verloren').toBe(true);
 		await pool.query('update products set is_mixable = false where event_id = $1', [eventId]);
 	});
 	/**
