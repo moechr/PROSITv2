@@ -1,0 +1,72 @@
+# Merkliste
+
+Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder entfernt.
+
+## Kiosk
+
+- [ ] **Ordentliche Touch-Tastatur für die Kiosk-Anwendungen**
+  Stand: Es gibt eine eigene Bildschirmtastatur in der Web-App, weil der
+  Kiosk-Compositor (cage) keine System-Tastatur zulässt.
+  - Logik: `apps/web/src/lib/bildschirmtastatur.ts`
+  - Oberfläche: `apps/web/src/lib/components/Bildschirmtastatur.svelte`
+  - Einbindung: `apps/web/src/lib/kiosk.svelte.ts`
+
+  Noch festzuhalten: Was an der jetzigen Tastatur im Betrieb stört.
+
+- [ ] **Server-Infos und Verwaltung am Kiosk/Server-Gerät selbst**
+  Wenn ein Gerät Kiosk und Server zugleich ist, soll man direkt davor sehen
+  und erledigen können, was dieses Gerät betrifft:
+  - In der Verwaltung unter Geräte (`apps/web/src/routes/(verwaltung)/verwaltung/geraete/`)
+    erkennbar machen, welcher Server das Gerät ist, vor dem man steht, und
+    wie es ihm geht (Zustand im Cluster, Dienste, Plattenplatz o. Ä.).
+  - Von dort aus mehr verwalten, z. B. die Druckereinrichtung für dieses Gerät.
+  - Eventuell eine Shell am Gerät öffnen.
+
+  Offen: Wer darf das (nur Admin-PIN?), und ob eine Shell im Kiosk vertretbar
+  ist oder besser nur ein festes Menü mit Diagnose-Aktionen.
+
+- [ ] **USB-Drucker beim Einbinden eindeutig erkennen**
+  Heute: `prosit-usb-drucker` legt je USB-Drucker eine Roh-Warteschlange
+  `Hersteller_Modell_<Ende der Seriennummer>` an, der Agent meldet sie, und in
+  Verwaltung → Geräte steht sie als Vorschlag `os:…` im Zielfeld. Welcher
+  echte Drucker dahintersteht, sieht man nur am Namen. Der Testdruck geht
+  erst nach Zuordnung und Neustart der Station. Bei zwei gleichen Druckern
+  bleibt dann nur Raten oder Umstecken.
+  Idee:
+  - Knopf „Erkennen“ je gemeldeter Warteschlange. Der Agent druckt sofort
+    einen kurzen Zettel mit dem Warteschlangennamen darauf, ohne Zuordnung
+    und ohne Neustart.
+  - In der Liste die Seriennummer ganz zeigen, damit man sie mit dem Typenschild
+    vergleichen kann. Wenn möglich auch den USB-Anschluss.
+  - Passt zum Punkt darüber: am Gerät selbst „meine Drucker“ sehen und zuordnen.
+
+## Drucker
+
+- [ ] **Bessere Fehlererklärungen bei Druckfehlern**
+  Beispiel aus der Verwaltung:
+  `Letzter Fehler: getaddrinfo ENOTFOUND prosit-print-C3F5BE.lan · 8 wartend ·
+  Testdruck fehlgeschlagen: getaddrinfo ENOTFOUND prosit-print-C3F5BE.lan`
+  Die rohe Systemmeldung stehen lassen, aber eine verständliche Erklärung
+  und was zu tun ist danebenstellen. Hier etwa: „Der Name des Druckers ist
+  im Netz nicht bekannt. Ist er an und im WLAN? Sonst die IP statt des
+  Namens eintragen.“ Dasselbe für die anderen häufigen Fehler
+  (Verbindung abgelehnt, Zeitüberschreitung, kein Papier …).
+
+## Verwaltung
+
+- [ ] **Speisekarten-Einstellung übersichtlicher aufbauen**
+  Der Aufbau ist noch unübersichtlich, z. B. stehen die Komponenten mitten
+  zwischen den Gerichten.
+  Idee: Komponenten und Kategorien getrennt in einer eigenen Spalte.
+  Vorher ein Mockup für eine einfachere Zuordnung und Erstellung der Karte.
+  Mockup (2026-12-14): https://claude.ai/artifact/XrgZjoTPxxy2ZtBLzxdkTw
+  (Übersicht mit drei Spalten und eigene Ansicht „Zuordnung offen“)
+  Benennung vereinheitlicht (2026-12-14, Commit 944c52e):
+  - überall „Artikel“ statt „Produkt“, „Zutat“ statt „Komponente“,
+    „Ausgabestelle“ statt „Station“
+  - Arten: Einzelartikel / Feste Zutaten / Zutaten nach Wahl / Zutat
+    („Kombigericht“ fällt weg, weil auch Getränke wie Radler feste Zutaten haben)
+  - Gerät mit Kiosk-Browser heißt „Kiosk-Gerät“, nicht mehr „Station“
+  - englische Texte und die drei Handbücher sind nachgezogen
+  - offen: Bildschirmfotos in docs/bilder zeigen noch die alten Texte;
+    Skriptnamen (setup-station.sh, Station-einrichten.cmd) bleiben vorerst
