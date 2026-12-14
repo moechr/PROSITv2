@@ -10,6 +10,7 @@ build-e2e/
 !.env.ha.example
 !.env.cloud.example
 !.env.cloud-test.example
+!.env.cloud-training.example
 !.env.fest.example
 *.log
 *.log.*
@@ -55,3 +56,9 @@ docs/*.log
 docs/*.out
 docs/*.toc
 apps/web/film/rohmaterial/
+
+# Lokale Einstellungen und Arbeitsbäume von Claude Code
+.claude/
+
+# Git-Bundles zum Ausrollen auf die Festserver -- Transportdateien, kein Quellcode
+*.bundle
