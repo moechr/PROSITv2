@@ -10,6 +10,7 @@ build-e2e/
 !.env.ha.example
 !.env.cloud.example
 !.env.cloud-test.example
+!.env.cloud-training.example
 !.env.fest.example
 *.log
 *.log.*

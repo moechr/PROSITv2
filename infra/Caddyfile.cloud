@@ -54,3 +54,41 @@
 {$CLOUD_TEST_DOMAIN:localhost} {
 	import common test-server test-web
 }
+
+# Übungsinstanz (docker-compose.cloud-training.yml): dort ist nichts gesperrt,
+# auch nicht das Einspielen von SQL -- deshalb kommt ohne Zugangs-Token nichts
+# durch. Einmal `https://<domain>/?zugang=<token>` öffnen setzt ein Cookie für
+# ein Jahr. Kein Basic-Auth: das belegte denselben `Authorization`-Header wie
+# die Anmeldung der App.
+{$CLOUD_TRAINING_DOMAIN:training.localhost} {
+	# Ohne (oder mit zu kurzem) Token bliebe die Prüfung unten wirkungslos --
+	# leerer Wert passte auf ein leeres Cookie. Dann ganz zu.
+	@ohneToken not vars_regexp {env.CLOUD_TRAINING_TOKEN} .{32,}
+	handle @ohneToken {
+		respond "Zugang gesperrt: kein Token eingerichtet." 503
+	}
+
+	@freischalten query zugang={$CLOUD_TRAINING_TOKEN}
+	handle @freischalten {
+		header Set-Cookie "prosit_zugang={$CLOUD_TRAINING_TOKEN}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax"
+		redir * {path} 302
+	}
+
+	# Manifest und Symbole holt der Browser beim Installieren ohne Cookie.
+	@frei {
+		path /manifest.webmanifest /icon-192.png /icon-512.png /icon-512-maskable.png /apple-touch-icon.png
+	}
+	handle @frei {
+		reverse_proxy training-web:5183
+	}
+
+	@berechtigt header_regexp Cookie (^|;\s*)prosit_zugang={$CLOUD_TRAINING_TOKEN}(;|$)
+	handle @berechtigt {
+		import common training-server training-web
+	}
+
+	handle {
+		header Content-Type "text/plain; charset=utf-8"
+		respond "Übungsinstanz: Zugang nur über den Übungs-Link." 403
+	}
+}
