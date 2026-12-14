@@ -26,11 +26,11 @@ const de = {
 	'import.hatBestellungen':
 		'Dieses Event hat bereits Bestellungen -- ein Import würde diese unwiderruflich löschen. Import ist nur für ein frisches, leeres Event vorgesehen.',
 	'import.unbekannteKategorie': (p: { kategorie: string; produkt: string }) =>
-		`Unbekannte Kategorie "${p.kategorie}" bei Produkt "${p.produkt}".`,
+		`Unbekannte Kategorie "${p.kategorie}" bei Artikel "${p.produkt}".`,
 	'import.unbekannteStation': (p: { station: string; produkt: string }) =>
-		`Unbekannte Station "${p.station}" bei Produkt "${p.produkt}".`,
+		`Unbekannte Ausgabestelle "${p.station}" bei Artikel "${p.produkt}".`,
 	'import.unbekannteZutat': (p: { zutat: string; produkt: string }) =>
-		`Unbekannte Zutat "${p.zutat}" bei Produkt "${p.produkt}".`,
+		`Unbekannte Zutat "${p.zutat}" bei Artikel "${p.produkt}".`,
 
 	'backup.keineDatenbankUrl': 'DATABASE_URL ist nicht gesetzt.',
 	'backup.pgDumpStart': 'pg_dump konnte nicht gestartet werden.',
@@ -58,12 +58,12 @@ const de = {
 	'produkt.alsZutatVerwendet': (p: { produkte: string }) =>
 		`Wird noch als Zutat verwendet in: ${p.produkte}. Dort zuerst entfernen.`,
 	'produkt.schonBestellt':
-		'Produkt wurde bereits bestellt und kann deshalb nicht gelöscht werden -- stattdessen Bestand auf 0 setzen.',
+		'Artikel wurde bereits bestellt und kann deshalb nicht gelöscht werden -- stattdessen Bestand auf 0 setzen.',
 
 	'bestellung.unbekannt': (p: { bestellung: string }) => `Bestellung ${p.bestellung} existiert nicht.`,
 	'position.unbekannt': (p: { position: string }) => `Position ${p.position} existiert nicht.`,
 	'position.schonServiert': 'Bereits servierte Positionen können nicht mehr storniert werden.',
-	'position.nichtAenderbar': 'Position ist nicht mehr änderbar — schon an der Station oder abgeschlossen.',
+	'position.nichtAenderbar': 'Position ist nicht mehr änderbar — schon an der Ausgabestelle oder abgeschlossen.',
 	'position.schonAbgeschlossen': 'Position ist bereits abgeschlossen oder storniert.',
 	'auswahl.leer': 'Keine Positionen ausgewählt.',
 	'auswahl.fremdePosition': (p: { position: string }) => `Position ${p.position} gehört nicht zu diesem Tisch.`,

@@ -118,7 +118,7 @@ test('Supervision: kombiniert offene Positionen mehrerer Stationen, fertig marki
 	await expect(page.getByRole('button', { name: 'Warenkorb' })).not.toHaveText(/[1-9]/, { timeout: 10000 });
 
 	await page.goto('/station');
-	await page.getByRole('button', { name: 'Alle Stationen (Supervision)' }).click();
+	await page.getByRole('button', { name: 'Alle Ausgabestellen (Supervision)' }).click();
 	await page.waitForURL(/\/station\/.+/);
 
 	// Weizen (Theke, sofort freigegeben) ist sofort da, inkl. Stations-Badge.

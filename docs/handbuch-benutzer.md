@@ -22,7 +22,7 @@ Wie das System innen funktioniert, steht im [technischen Handbuch](handbuch-tech
 4. [Der Ablauf in Kurzform](#4-der-ablauf-in-kurzform)
 5. [Tisch wählen](#5-tisch-wählen)
 6. [Artikel auswählen](#6-artikel-auswählen)
-7. [Ein Produkt zusammenstellen](#7-ein-produkt-zusammenstellen)
+7. [Zutaten wählen](#7-zutaten-wählen)
 8. [Absenden](#8-absenden)
 9. [Meine Bestellungen](#9-meine-bestellungen)
 10. [Ändern und stornieren](#10-ändern-und-stornieren)
@@ -128,7 +128,7 @@ Unter **Einstellungen** findest du:
 
 - **Sprache** — Deutsch oder English, **für dich persönlich**: Sie wandert mit deiner Anmeldung auf
   jedes Gerät. So kann eine englischsprachige Aushilfe auf Englisch bedienen, während die Küche
-  daneben Deutsch sieht. Produktnamen bleiben, wie sie in der Speisekarte stehen; übersetzt wird die
+  daneben Deutsch sieht. Artikelnamen bleiben, wie sie in der Speisekarte stehen; übersetzt wird die
   Oberfläche. Was auf die Bons gedruckt wird, regelt die [Bon-Sprache](#bon-layout).
 - **Schriftgröße** — Klein, Normal, Groß, Sehr groß. Gilt für die ganze App, nicht nur einzelne Texte.
 - **Darstellung** — Hell, Dunkel oder wie das Gerät.
@@ -278,11 +278,11 @@ Schaltest du **„Nur eine Einheit mit diesen Angaben abspalten"** aus, gilt die
 drei. Bei einer Position mit Menge 1 taucht der Schalter gar nicht erst auf — dort gäbe es nichts
 abzuspalten.
 
-## 7. Ein Produkt zusammenstellen
+## 7. Zutaten wählen
 
-Manche Artikel sind **zusammenstellbar** — zum Beispiel ein Cocktail, ein gemischter Schnaps oder
+Manche Artikel haben **Zutaten nach Wahl** — zum Beispiel ein Longdrink, ein Cocktail oder
 ein Baukasten-Snack, bei denen erst am Tisch feststeht, was hineinkommt. Sie landen **nicht** direkt
-im Warenkorb: Beim Antippen geht ein Fenster auf, in dem du sie zusammenstellst.
+im Warenkorb: Beim Antippen geht ein Fenster auf, in dem du die Zutaten wählst.
 
 - **Zutaten antippen.** Jede Zutat aus der hinterlegten Liste lässt sich wählen. **Mehrfach tippen**
   macht daraus »2×« (doppelter Wodka). Mit **−** nimmst du wieder zurück.
@@ -292,7 +292,7 @@ im Warenkorb: Beim Antippen geht ein Fenster auf, in dem du sie zusammenstellst.
   Limette«. Auch hier schlägt das Gerät zuletzt Verwendetes vor.
 - Unten steht die Zusammenstellung noch einmal im Klartext, dann **In den Warenkorb**.
 
-Der **Preis ist der des Produkts** und ändert sich durch die Zutaten nicht — was ein »Cocktail«
+Der **Preis ist der des Artikels** und ändert sich durch die Zutaten nicht — was ein »Cocktail«
 kostet, legt die Verwaltung fest.
 
 **Mindestens eine Zutat ist Pflicht.** Ein Artikel ohne Angabe wäre für die Ausgabe nur ein Name auf
@@ -351,7 +351,7 @@ Rückgeld unter, nur weil gerade viel los war.
 | **wartet auf Bearbeitung** | Die Ausgabe hat sie, aber noch nicht begonnen. |
 | **fertig – bitte abholen** | Fertig zubereitet, kann geholt werden. |
 | *wartet 12 Min · dauert normalerweise ~8 Min* | Wartezeit und Erfahrungswert — hilfreich, wenn der Gast fragt. |
-| *schon an der Station · nur stornierbar* | Zu weit fortgeschritten zum Ändern; **stornieren** geht noch. |
+| *schon an der Ausgabestelle · nur stornierbar* | Zu weit fortgeschritten zum Ändern; **stornieren** geht noch. |
 | **✓ bezahlt** / **✓ 2/4 bezahlt** | Schon (teilweise) kassiert. |
 
 Noch nicht gesendete Bestellungen stehen mit ihrem Zustand dabei:
@@ -375,7 +375,7 @@ rechts filterst du zusätzlich auf einen einzelnen Tisch.
 
 Solange eine Position **noch nicht an der Ausgabestelle sichtbar** ist, lässt sie sich ändern
 (Anmerkung, und — falls freigeschaltet — der Preis) — das Zeitfenster dafür stellt die Verwaltung je
-Ausgabestelle ein. Danach steht *„schon an der Station · nur stornierbar"*: Ändern geht nicht mehr,
+Ausgabestelle ein. Danach steht *„schon an der Ausgabestelle · nur stornierbar"*: Ändern geht nicht mehr,
 **stornieren** schon.
 
 Das **Preisfeld** ist standardmäßig **gar nicht da**. Es erscheint erst, wenn in der Verwaltung
@@ -402,7 +402,7 @@ noch beim Gast und kannst ihn sofort fragen, statt es erst später nachzuholen.
 
 Je betroffener Position stehen dir drei Wege offen:
 
-- **Ersatz wählen** — direkt aus dem Popup heraus ein anderes Produkt aussuchen. Der Ersatz landet in
+- **Ersatz wählen** — direkt aus dem Popup heraus einen anderen Artikel aussuchen. Der Ersatz landet in
   **derselben** Bestellung und läuft mit dem Rest zusammen zur Ausgabe.
 - **Ersatzlos, erledigt** — der Gast bekommt die Position nicht, der Fall ist abgeschlossen.
 - **Später entscheiden** — schiebt die Entscheidung auf. Bewusst **nicht** „OK": Es ist ja nichts in
@@ -413,8 +413,8 @@ nur die eine Position.
 
 **War die Position schon bezahlt**, zeigt PROSIT dir den **Betrag, der zurückzuerstatten ist**.
 
-Bei einem **zusammenstellbaren Produkt** wird eine Zutat knapp: Ist sie leer, lässt sie sich beim Zusammenstellen
-gar nicht erst wählen — die Ablehnung nach dem Absenden bleibt damit meist aus.
+Bei einem Artikel mit **Zutaten nach Wahl** wird eine Zutat knapp: Ist sie leer, lässt sie sich beim Wählen
+gar nicht erst antippen — die Ablehnung nach dem Absenden bleibt damit meist aus.
 
 ## 12. Kassieren
 
@@ -451,7 +451,7 @@ sie nicht verloren sind, statt vor einer scheinbar leeren Rechnung zu stehen.
 
 ![Ausgabestelle wählen](bilder/06-stationswahl.png)
 
-Nach dem Anmelden als *Ausgabestelle* wählst du deine Station: Theke, Küche, Grill.
+Nach dem Anmelden als *Ausgabestelle* wählst du deine Ausgabestelle: Theke, Küche, Grill.
 
 ![Ausgabe](bilder/07-ausgabe.png)
 
@@ -464,7 +464,7 @@ Die Ansicht hat zwei Listen:
 
 Sortieren lässt sich nach **Wartezeit**, **Anzahl** oder **Name**.
 
-Bei einem **zusammenstellbaren Produkt** stehen die gewählten **Zutaten** unter dem Namen — das ist deine
+Bei einem Artikel mit **Zutaten nach Wahl** stehen die gewählten **Zutaten** unter dem Namen — das ist deine
 Arbeitsanweisung. Eine Anmerkung des Gastes steht kursiv darunter.
 
 ### Abarbeiten
@@ -491,8 +491,8 @@ Störung nicht der Rückstau einer ganzen Stunde auf Papier heraus.
 
 ### Nur mit dem Bon arbeiten
 
-Manche Stationen schauen gar nicht aufs Display, sondern arbeiten nur den Arbeitsbon ab. Dafür gibt
-es in **Verwaltung → Stationen** beim Modus **Arbeitsbon beim Eintreffen** den Haken **Gedruckter
+Manche Ausgabestellen schauen gar nicht aufs Display, sondern arbeiten nur den Arbeitsbon ab. Dafür gibt
+es in **Verwaltung → Ausgabestellen** beim Modus **Arbeitsbon beim Eintreffen** den Haken **Gedruckter
 Bon gilt als erledigt**. Ist er gesetzt:
 
 - Sobald der Bon **bestätigt gedruckt** ist, gilt die Position als erledigt. Niemand muss abhaken.
@@ -501,7 +501,7 @@ Bon gilt als erledigt**. Ist er gesetzt:
 - Kam ein Bon nicht heraus (Drucker aus, kein Papier), bleibt die Position am Display offen. Nach dem
   Nachdruck ist sie erledigt.
 - Stornieren geht weiter; dann kommt wie gewohnt ein Storno-Bon.
-- Für die geschätzte Wartezeit zählt die Station nicht mit, weil der Druckzeitpunkt nichts über die
+- Für die geschätzte Wartezeit zählt die Ausgabestelle nicht mit, weil der Druckzeitpunkt nichts über die
   Zubereitung sagt.
 
 Wer den Haken mitten im Betrieb setzt, sieht vor dem Speichern, wie viele schon gedruckte, noch offene
@@ -530,7 +530,7 @@ bekommt nur ihre Positionen) oder ein einzelner Bon über die ganze Bestellung. 
 
 Auch Küche und Theke bekommen für einen Direktverkauf einen **eigenen Zettel**, der sich klar vom
 Tischbon unterscheidet: oben ein schwarzer Balken **DIREKTVERKAUF**, darunter dieselbe Abholnummer.
-Ob das je Teil ein Zettel ist oder ein **Sammelzettel** mit allem, was die Station für diesen Verkauf
+Ob das je Teil ein Zettel ist oder ein **Sammelzettel** mit allem, was die Ausgabestelle für diesen Verkauf
 macht, stellst du unter **Verwaltung → Bon-Layout** ein.
 
 Die Kasse erscheint nur, wenn **Direktverkauf** in der Verwaltung eingeschaltet ist.
@@ -574,7 +574,7 @@ liegen dabei sichtbar auf einem gemeinsamen Feld:
 | Was verkauft wird | **Speisekarte**, **Zuordnung** |
 | Wer arbeitet | **Personal** |
 | Wo | **Räume & Tische** |
-| Wohin die Bons gehen | **Stationen**, **Drucker**, **Bon-Layout** |
+| Wohin die Bons gehen | **Ausgabestellen**, **Drucker**, **Bon-Layout** |
 | Der Rest | **Event**, **Auswertung**, **Geräte**, **Sicherung** |
 
 Es bleibt eine **einstufige** Leiste — jeder Reiter ist mit einem Tipp erreichbar, es klappt nichts
@@ -593,24 +593,24 @@ auftaucht.
 
 Beim Anlegen fragt PROSIT zuerst, **was** entstehen soll:
 
-| Typ | Wofür |
+| Art | Wofür |
 |---|---|
-| **Produkt** | Normal bestellbar, z. B. ein Getränk. |
-| **Kombigericht** | Bestellbar, besteht aus mehreren Zutaten nach festem Rezept. |
-| **Zusammenstellbares Produkt** | Bestellbar zum festen Preis; die **Bedienung** stellt die Zutaten beim Bestellen selbst zusammen (z. B. Cocktail, gemischter Schnaps, Baukasten-Snack). |
-| **Komponente** | Nur Baustein, selbst nicht bestellbar, ohne eigene Kategorie/Ausgabestelle. |
+| **Einzelartikel** | Normal bestellbar, z. B. ein Getränk, mit eigenem Bestand. |
+| **Feste Zutaten** | Bestellbar, besteht immer aus denselben Zutaten (z. B. Currywurst mit Pommes, Radler). |
+| **Zutaten nach Wahl** | Bestellbar zum festen Preis; die **Bedienung** wählt die Zutaten beim Bestellen aus einer Liste (z. B. Longdrink, Cocktail, Baukasten-Snack). |
+| **Zutat** | Nur Baustein für andere Artikel, selbst nicht bestellbar, ohne eigene Kategorie/Ausgabestelle. |
 
-Bestände hängen an **Zutaten**, nicht am fertigen Gericht: Eine Bratwurst im Brötchen verbraucht eine
+Bestände hängen an den **Zutaten**, nicht am fertigen Artikel: Eine Bratwurst im Brötchen verbraucht eine
 Wurst und ein Brötchen. Wer keinen Bestand führen will (Fassbier), lässt das Feld leer.
 
-**Kombigericht und zusammenstellbares Produkt nutzen dieselbe Zutatenliste, aber unterschiedlich:**
+**Feste Zutaten und Zutaten nach Wahl nutzen dieselbe Zutatenliste, aber unterschiedlich:**
 
-- Beim **Kombigericht** ist sie das **feste Rezept** — es gilt immer.
-- Beim **zusammenstellbaren Produkt** ist sie die **Auswahlliste**, aus der die Bedienung wählt. Was tatsächlich
+- Bei **festen Zutaten** ist sie das **feste Rezept** — es gilt immer.
+- Bei **Zutaten nach Wahl** ist sie die **Auswahl**, aus der die Bedienung wählt. Was tatsächlich
   hineinkommt, entscheidet sich am Tisch, und genau das zieht dann vom Bestand ab.
 
-Lege die Zutaten eines zusammenstellbaren Produkts als **Komponenten** an (Wodka, Maracuja, Limette) und gib ihnen
-einen Bestand — dann sieht die Bedienung beim Zusammenstellen, was knapp wird.
+Lege die Zutaten als Art **Zutat** an (Wodka, Maracuja, Limette) und gib ihnen einen Bestand — dann
+sieht die Bedienung beim Wählen, was knapp wird.
 
 ### Bon-Layout
 
@@ -623,17 +623,17 @@ Oben wählst du, **welchen Zettel** du gerade einrichtest — jeder hat sein eig
 
 | Zettel | Wer ihn bekommt |
 |---|---|
-| **Tischbon** | Die Station, für jede Position einer Tischbestellung |
+| **Tischbon** | Die Ausgabestelle, für jede Position einer Tischbestellung |
 | **DV-Arbeitsbon** | Küche oder Theke, für einen Verkauf an der Kasse — der Gast wartet dort |
 | **DV-Abholschein** | Der Gast, beim Bezahlen an der Kasse; er gibt ihn an der Ausgabe ab |
 
 Beim **DV-Arbeitsbon** stellst du zusätzlich die **Aufteilung** ein:
 
 - **Ein Zettel je Teil** — wie beim Tischbon.
-- **Ein Sammelzettel je Bestellung und Station** — alles, was die Station für diesen Verkauf macht,
-  auf einem Zettel („2x Bratwurst, 1x Pommes"). Arbeitet die Station mit Arbeitsbon beim Eingang,
+- **Ein Sammelzettel je Bestellung und Ausgabestelle** — alles, was die Ausgabestelle für diesen Verkauf macht,
+  auf einem Zettel („2x Bratwurst, 1x Pommes"). Arbeitet die Ausgabestelle mit Arbeitsbon beim Eingang,
   kommt er gleich nach dem Änderungsfenster; druckt sie bei Fertigstellung, kommt er erst, wenn an
-  der Station **alles** für diesen Verkauf fertig ist — dann ist die Bestellung abholbereit. Wird ein
+  der Ausgabestelle **alles** für diesen Verkauf fertig ist — dann ist die Bestellung abholbereit. Wird ein
   Teil storniert, kommt wie gewohnt ein Storno-Zettel für genau dieses Teil.
 
 Ist Direktverkauf oder sind Abholscheine im Event ausgeschaltet, sagt die Seite das gleich oben —
@@ -670,9 +670,9 @@ beschreiben den Drucker, nicht das Layout, und gelten für alle drei Zettel.
 Die **Bon-Sprache** (Deutsch oder English) gilt ebenfalls für alle drei Zettel und fürs ganze Event —
 unabhängig davon, in welcher Sprache jemand die App bedient, denn den Bon liest die Küche. Übersetzt
 werden die festen Teile: Tisch, Anmerkung, Summe, Abholung, STORNO, Datum und der Testdruck.
-Produktnamen und Texte, die du selbst in einen Baustein geschrieben hast, bleiben, wie sie sind.
+Artikelnamen und Texte, die du selbst in einen Baustein geschrieben hast, bleiben, wie sie sind.
 
-Die **Zutaten eines zusammenstellbaren Produkts** erscheinen automatisch unter dem Artikelnamen — sie hängen am
+Die gewählten **Zutaten** eines Artikels mit Zutaten nach Wahl erscheinen automatisch unter dem Artikelnamen — sie hängen am
 Baustein *Artikel* und brauchen keinen eigenen Baustein. Bestehende Layouts zeigen sie damit ohne
 Zutun.
 
@@ -816,7 +816,7 @@ siehe unten):
   Aufbautag einmal, ob wirklich geschrieben werden kann.
   Eingeschaltet wird sie beim Einrichten des Servers (Zielverzeichnis, Abstand, Anzahl) — siehe
   technisches Handbuch. Ohne Zielverzeichnis passiert nichts.
-- **Festprofil exportieren/importieren** — Speisekarte, Räume und Tische, Stationen, Personal,
+- **Festprofil exportieren/importieren** — Speisekarte, Räume und Tische, Ausgabestellen, Personal,
   Bon-Layout, Drucker samt Adressen und Zuordnung, gekoppelte Druck-Agenten und Geräte-Zuordnungen
   als eine Datei. Zum Übertragen auf ein anderes System oder als Startpunkt fürs nächste Fest.
   Ohne Bestellhistorie.
@@ -886,7 +886,7 @@ bewusst **keine eigene Einrichtungsoberfläche**: Es gibt nur eine, und das ist 
 | Bestellung steht auf **wartet auf Anmeldung** | Die Anmeldung ist abgelaufen oder wurde zurückgezogen. | Neu anmelden — die Bestellung geht danach von selbst raus. |
 | „Dafür fehlt dir die Freigabe für die Verwaltung" | Du bist angemeldet, darfst aber die Einrichtung nicht ändern. | Jemanden mit Verwaltungsfreigabe fragen. |
 | Anmelden geht nicht, „braucht einmalig Netz" | Dieses Gerät hat sich hier noch nie angemeldet. | Kurz ins WLAN bringen und einmal anmelden. Danach geht es auch offline. |
-| Ausgabeliste zeigt nichts | Falsche Ausgabestelle gewählt, oder es ist wirklich nichts offen. | Oben die Station prüfen. |
+| Ausgabeliste zeigt nichts | Falsche Ausgabestelle gewählt, oder es ist wirklich nichts offen. | Oben die Ausgabestelle prüfen. |
 | Zwei Geräte zeigen Verschiedenes | Womöglich hängen sie an verschiedenen Servern oder Ständen. | Menü → Einstellungen → **Stand dieser App**: Kennung und Server vergleichen. |
 | Beim Umschalten (z. B. auf **Bestellungen**) springt am iPhone plötzlich Safari auf | Beim Hinzufügen zum Startbildschirm war eine Unterseite geöffnet; iOS hält nur diese für „die App". | Symbol löschen und neu anlegen — dabei die **Startseite** öffnen (Adresse ohne alles dahinter), siehe Abschnitt 1. |
 | Die Knöpfe unten sind halb abgeschnitten oder von einer Browserleiste verdeckt | Die App läuft im normalen Safari-Tab statt vom Startbildschirm. | Zum Startbildschirm hinzufügen und von dort starten (Abschnitt 1). |

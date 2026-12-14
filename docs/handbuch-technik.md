@@ -397,7 +397,7 @@ Zeitgrenze ist im Festbetrieb ein hängender Bildschirm.
 
 ## 6. Ausverkauft
 
-Bestand hängt an **Zutaten** (`product_ingredients`), nicht am fertigen Gericht: Eine Bratwurst im
+Bestand hängt an **Zutaten** (`product_ingredients`), nicht am fertigen Artikel: Eine Bratwurst im
 Brötchen verbraucht eine Wurst und ein Brötchen. Nur Zutaten haben eine gepflegte `stock`-Spalte.
 `stock = NULL` heißt „keine Bestandsführung" (Fassbier).
 
@@ -421,7 +421,7 @@ Bestellungen", die weiterhin steht, bis eine Entscheidung fällt. Drei Wege je b
 Wurde die Position bereits bezahlt, wird zusätzlich der **Rückerstattungsbetrag** angezeigt
 (`refundAck.ts`), damit an der Kasse nicht gerechnet werden muss.
 
-### Zusammenstellbare Produkte (Migration 0037)
+### Artikel mit Zutaten nach Wahl (Migration 0037)
 
 Ursprünglich für Cocktails und gemischte Schnäpse gebaut, im Naming bewusst allgemeiner gehalten
 (hands-on gemeldet, 2026-08-29: "der produkttyp 'mixgetränk' war vom naming nur als beispiel
@@ -431,7 +431,7 @@ Freitextfeld (`MixSheet.svelte`, Dateiname historisch, siehe unten).
 
 Kein eigener Produkt-Typ im Sinne einer neuen Tabelle -- nur `products.is_mixable` plus eine andere
 Auslegung derselben `product_ingredients`-Kantenliste. **Bewusst NUR das sichtbare Naming
-umgestellt** (Verwaltungs-UI, Benutzerhandbuch), nicht die DB-Spalte/den TS-Feldnamen/den
+umgestellt** (Verwaltungs-UI, Benutzerhandbuch; seit 2026-12 heißt die Art „Zutaten nach Wahl“), nicht die DB-Spalte/den TS-Feldnamen/den
 Export-Format-Schlüssel `isMixable` oder `MixSheet.svelte`: Eine Umbenennung dort würde eine neue
 Migration, alle Server-Queries, den Backup-Export/-Import und diverse Tests anfassen, ohne dass
 eine Bedienung davon je etwas sieht -- ein reiner interner Bezeichner, kein Grund für den Aufwand.
@@ -471,7 +471,7 @@ Druckern still verschwunden.
 zusammenstellbaren Einträgen (*Cocktail nach Wahl*, *Longdrink nach Wahl*, *Alkoholfreier Cocktail*),
 dazu ein vierter unter Beilagen. Die drei sind bewusst unterschiedlich zugeschnitten -- kurze
 Auswahl, lange Auswahl, ohne Alkohol --, weil erst der Vergleich zeigt, dass derselbe Mechanismus
-alle drei trägt. Feste Rezepte (ein „Cuba Libre" als gewöhnliches Produkt mit Zutatenliste)
+alle drei trägt. Feste Rezepte (ein „Cuba Libre" als Artikel mit festen Zutaten)
 demonstriert der Seed schon über *Currywurst mit Pommes*; die Cocktail-Karte deckt den anderen Fall
 ab: der Gast entscheidet an der Theke. Die Spirituosen haben knappere Bestände als die Filler,
 damit sich das „eine Zutat wird knapp"-Verhalten an einer Zutat zeigen lässt, die in **mehreren**
@@ -480,7 +480,14 @@ vorhanden, Ausgabestelle gesetzt).
 
 ## 7. Ausgabestellen
 
-Eine **Station** ist eine Ausgabestelle: Küche, Grill, Ausschank. Produkte werden ihr über
+**Begriffe:** Die Oberfläche sagt seit 2026-12 durchgehend **Ausgabestelle**, **Artikel** und
+**Zutat**. Code, Datenbank und Export bleiben bei `station`, `product` und `ingredient` (eine Zutat
+ist ein Produkt mit `is_pseudo = true`). Die vier Arten im Editor: **Einzelartikel**, **Feste
+Zutaten** (`product_ingredients` als Rezept), **Zutaten nach Wahl** (`is_mixable`) und **Zutat**
+(`is_pseudo`). Ein Gerät mit Kiosk-Browser heißt **Kiosk-Gerät**, nicht Station; nur die Skripte
+(`setup-station.sh`, `Station-einrichten.cmd`) tragen den alten Namen noch.
+
+Eine **Station** (im Code) ist eine Ausgabestelle: Küche, Grill, Ausschank. Produkte werden ihr über
 `product_stations` zugeordnet (Verwaltung → Zuordnung). Eine Position erscheint genau bei der
 Station, die sie herstellt.
 
@@ -850,7 +857,7 @@ Die **Bon-Sprache** ist davon getrennt: ein Wert für das ganze Event unter Verw
 (`bon_settings.language`, Migration 0050), Vorgabe Deutsch — den Bon liest die Küche, nicht die
 Aushilfe. Übersetzt werden nur die festen Teile („Tisch", „Summe", „STORNO", Datum …).
 
-Nie übersetzt wird, was jemand selbst eingetragen hat: Produkt-, Raum- und Stationsnamen, Aliase,
+Nie übersetzt wird, was jemand selbst eingetragen hat: Artikel-, Raum- und Ausgabestellennamen, Aliase,
 Anmerkungen, Kopf- und Fußtext des Bons. Ebenfalls deutsch bleiben das Einrichtungsskript, der
 Druck-Agent, die Zentrale und rohe Fehlerdetails von Druckern und Sicherung (Begründung:
 `architecture.md`, „Zweisprachigkeit").
@@ -874,7 +881,7 @@ Sicherung abzulehnen.
 
 ## 14. Betrieb
 
-Einen echten Festserver einrichten, Stationen ausrollen, aktualisieren: siehe
+Einen echten Festserver einrichten, Kiosk-Geräte ausrollen, aktualisieren: siehe
 [Installation und Ausrollen](handbuch-installation.md). Dieser Abschnitt beschreibt den Betrieb
 aus Entwicklersicht.
 
@@ -908,7 +915,7 @@ Verwaltung → Sicherung (`routes/backup.ts`) bündelt fünf unabhängige Dinge:
 | Was | Endpunkt | Wofür |
 |---|---|---|
 | Automatische Sicherung | `GET /backup-status`, `POST /backup-now` | `pg_dump` im Intervall aus dem Serverprozess (`backup/scheduledBackup.ts`). Standardmäßig AUS -- schaltet sich erst mit `BACKUP_DIR` ein, dazu `BACKUP_INTERVAL_MINUTES` (60) und `BACKUP_KEEP` (48). Atomar geschrieben (`.part` → `rename`) und erst nach `pg_dump`s Exit-Code gültig, damit nie eine halbe Datei wie eine gültige Sicherung aussieht. Erfolg UND Fehler stehen sichtbar in der Verwaltung: Eine still fehlschlagende Sicherung ist schlimmer als gar keine. Läuft nur auf dem aktiven Knoten (`PROSIT_STANDBY`). |
-| Konfigurations-Export/-Import | `GET /export`, `POST /import` | Speisekarte/Räume/Stationen/Personal/Bon-Layout zwischen Systemen übertragen, per Namen referenziert (portabel). Import lehnt ab, sobald schon Bestellungen existieren. |
+| Konfigurations-Export/-Import | `GET /export`, `POST /import` | Speisekarte/Räume/Ausgabestellen/Personal/Bon-Layout zwischen Systemen übertragen, per Namen referenziert (portabel). Import lehnt ab, sobald schon Bestellungen existieren. |
 | Vollständige DB-Sicherung | `GET /database-backup` | `pg_dump` (`--clean --if-exists`, `--no-owner --no-privileges`) -- 1:1-Schnappschuss inkl. Bestellhistorie, für Disaster Recovery. |
 | DB-Wiederherstellung | `POST /database-restore` | Kehrseite dazu -- Upload + `psql -v ON_ERROR_STOP=1` serverseitig, siehe `backup/databaseRestore.ts`. Verlangt ein Verwaltungs-Token (`NUR_VERWALTUNG`, seit der Anmeldung Ebene 11 -- vorher gab es dort keine echte Auth, die Zeile hier stammt aus dieser Zeit). Verweigert zusätzlich jeden Versuch, sobald die Zieldatenbank schon Bestellungen hat (`assertDatabaseEmpty()`), nur für ein frisches System vor dem Fest gedacht -- und auf einer öffentlichen Vorführung (siehe unten) unabhängig vom Token komplett gesperrt, weil `psql` jede Anweisung in der Datei mit vollen Rechten des DB-Nutzers ausführt (RCE-Risiko). |
 | Logs | `GET /server-log`, `GET /action-log` | Siehe unten. |
@@ -1149,7 +1156,7 @@ verworfen): dort unter Heimnetz → Netzwerk → Netzwerkeinstellungen den Namen
 gültig" oder „abgelaufen". Handys holen sich die Zeit aus dem Mobilfunknetz, ein Raspberry Pi ohne
 Pufferbatterie startet aber mit der zuletzt gespeicherten Zeit. Deshalb:
 
-- `setup-station.sh` stellt `systemd-timesyncd` der Stationen auf den Festserver als Zeitquelle um
+- `setup-station.sh` stellt `systemd-timesyncd` der Kiosk-Geräte auf den Festserver als Zeitquelle um
   (`/etc/systemd/timesyncd.conf.d/prosit.conf`); die Internet-Zeitserver bleiben als Rückfall stehen.
 - Auf dem **Server** muss dafür ein Zeitdienst laufen, der auch ohne Internet antwortet — z. B.
   chrony mit
@@ -1174,7 +1181,7 @@ umbiegen. Zwei Auswege:
 
 **Für Installationen, die dauerhaft offline bleiben** und nur vereinseigene Geräte nutzen, ist eine
 eigene CA die Alternative: `tls internal` mit **derselben** Root auf beiden Knoten (Caddys
-`/data/caddy/pki` von A nach B kopieren), die Root auf jeder Station installieren. Für private Handys
+`/data/caddy/pki` von A nach B kopieren), die Root auf jedem Kiosk-Gerät installieren. Für private Handys
 der Bedienungen taugt das nicht — iOS verlangt dafür ein Profil plus einen Vertrauens-Schalter.
 
 ## 15. Wenn etwas ausfällt

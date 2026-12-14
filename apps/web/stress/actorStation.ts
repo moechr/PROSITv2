@@ -37,7 +37,7 @@ export async function runStationLoop({ id, page, context, target, isStopped }: A
 
 	if (target.mode === 'supervision') {
 		await page.goto('/station');
-		await page.getByRole('button', { name: 'Alle Stationen (Supervision)' }).click();
+		await page.getByRole('button', { name: 'Alle Ausgabestellen (Supervision)' }).click();
 		await page.waitForURL(/\/station\/.+/, { timeout: 15000 });
 	} else {
 		await page.goto(`/station/${target.stationId}`);
