@@ -379,7 +379,7 @@ def nur_ausgabe(sz):
 
 
 def festbetrieb(sz):
-    stationen = [("theke", "Theke"), ("kueche", "Küche"), ("pizza", "Pizza-Ofen")]
+    stationen = [("theke", "Theke"), ("kueche", "Küche"), ("grill", "Grill")]
     handys = [("anna", "Anna · Festzelt"), ("hermine", "Hermine · Biergarten")]
 
     def maler(t):

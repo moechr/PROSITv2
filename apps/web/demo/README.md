@@ -62,7 +62,7 @@ auch zwei Fenster gibt — deshalb startet der Demo-Aufbau zwei Emulatoren:
 
 | Fenster | Port | dahinter |
 |---|---|---|
-| **Essen** | 9100 | Küche, Pizza-Ofen |
+| **Essen** | 9100 | Küche, Grill |
 | **Getränke** | 9101 | Theke |
 
 Zwei Fenster brauchen zwei Ports (ein Emulator lauscht auf genau einem), und

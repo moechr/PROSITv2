@@ -28,7 +28,7 @@ zum Zusehen, nicht nur als Zahl in einem Report.
 Voraussetzung: `apps/server` (Port 3000) und `apps/web` (Port 5183) laufen
 bereits (`npm run dev` in beiden), gegen eine Dev-Datenbank mit dem üblichen
 Seed (`db/seed.ts` -- Personal Christoph/Hermine/Anna, Räume Festzelt/
-Biergarten, Stationen Küche/Pizza-Ofen/Theke).
+Biergarten, Stationen Küche/Grill/Theke).
 
 ```
 cd apps/web
@@ -59,7 +59,7 @@ verschwinden).
 - **Kellner-Fenster**: bestellen zufällige Artikel an zufälligen Tischen, kassieren mit einstellbarer Wahrscheinlichkeit.
 - **Supervision-Fenster**: räumen die kombinierte "Alle Stationen"-Ansicht ab.
 - **Eigenes Fenster je echter Ausgabestelle**: öffnet zusätzlich EIN dediziertes
-  Fenster PRO tatsächlicher Station (Küche/Pizza-Ofen/Theke/...), einmalig
+  Fenster PRO tatsächlicher Station (Küche/Grill/Theke/...), einmalig
   beim Start über `GET /stations` ermittelt -- testet die echten
   Einzelansichten (z. B. das 30s-Freigabefenster der Küche, printTiming
   'eingang' vs. 'fertigstellung') statt nur die aggregierte Supervision.

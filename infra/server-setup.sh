@@ -184,7 +184,7 @@ else
 		echo >/dev/tty
 		echo "Womit soll PROSIT starten?" >/dev/tty
 		echo "  1 = Demodaten: ein komplettes kleines Fest zum Ausprobieren (Speisekarte, Tische," >/dev/tty
-		echo "      Theke, Küche, Pizza-Ofen, Personal). Später in der Verwaltung ersetzbar." >/dev/tty
+		echo "      Theke, Küche, Grill, Personal). Später in der Verwaltung ersetzbar." >/dev/tty
 		echo "  2 = neue Einrichtung: ein leeres Fest mit einem Verwalter, alles Weitere" >/dev/tty
 		echo "      (Speisekarte, Tische, Personal, Drucker) richtest du in der Verwaltung ein." >/dev/tty
 		case "$(frage "Auswahl" "1")" in 2) START_ART=neu ;; *) START_ART=demo ;; esac

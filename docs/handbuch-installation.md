@@ -165,7 +165,7 @@ Was nach der Einrichtung auf dem Server liegt, hängt von der Startdaten-Frage i
 
 | Wahl | Was angelegt wird | Weiter |
 |---|---|---|
-| **1 = Demodaten** | Fest „Demo-Fest“ mit Speisekarte, Tischen, Theke, Küche, Pizza-Ofen und Personal | als „Christoph“ anmelden und ausprobieren. Der Seed-Befehl unten setzt genau dieses Fest zurück. |
+| **1 = Demodaten** | Fest „Demo-Fest“ mit Speisekarte, Tischen, Theke, Küche, Grill und Personal | als „Christoph“ anmelden und ausprobieren. Der Seed-Befehl unten setzt genau dieses Fest zurück. |
 | **2 = neue Einrichtung** | ein Fest mit dem gewählten Namen und ein Verwalter mit allen Rechten, noch ohne PIN | als Verwalter anmelden, unter Verwaltung → Personal **zuerst einen PIN setzen**, dann Speisekarte, Räume, Stationen und Drucker direkt auf dem Server anlegen. Oder ein Profil wie unten von der Werkbank ausrollen, mit dem Verwalter als Zugang. |
 
 Läuft das Skript erneut und liegt schon ein Fest in der Datenbank, fragt es nicht und legt nichts an.

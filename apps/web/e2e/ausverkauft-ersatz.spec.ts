@@ -15,7 +15,7 @@ import { expect, test, type APIRequestContext } from './fixtures';
  */
 
 const API_BASE = 'http://localhost:3000';
-const AUSVERKAUFT = 'Pizza Salami';
+const AUSVERKAUFT = 'Bratwurstsemmel';
 const ERSATZ = 'Bier 0,5l';
 /** Position, die durchgeht -- ohne sie wäre die Bestellung serverseitig unsichtbar. */
 const ANKER = 'Wasser 0,5l';
@@ -86,7 +86,7 @@ async function bestelleUndLassEsAusgehen(
 	await page.getByRole('tab', { name: 'Getränke', exact: true }).click();
 	await page.getByRole('button', { name: new RegExp(`^${ANKER}`) }).click();
 
-	await page.getByRole('tab', { name: 'Pizzen', exact: true }).click();
+	await page.getByRole('tab', { name: 'Vom Grill', exact: true }).click();
 	// Kein `exact`: bei knappem Bestand trägt die Kachel den Zusatz "nur noch
 	// 1×" im Namen -- und knapp ist er hier absichtlich.
 	await page.getByRole('button', { name: new RegExp(`^${produktName}`) }).click();
@@ -150,17 +150,17 @@ test('Ausverkauft: Ersatz landet in DERSELBEN Bestellung, nicht in einer zweiten
 test('Auch der Ersatz kann ausverkauft sein -- dann bleibt die Aufgabe offen', async ({ page, request }) => {
 	// Zweites Produkt ebenfalls leeren: die Ehrlichkeit an dieser Stelle ist
 	// der Grund, warum der Ersatz über dieselbe Buchungslogik läuft.
-	const zweites = await produkt(request, 'Pizza Margherita');
+	const zweites = await produkt(request, 'Grillkäse');
 	await setzeBestand(request, zweites, 0);
 	try {
 		await bestelleUndLassEsAusgehen(page, request, AUSVERKAUFT);
 		await page.getByRole('alertdialog', { name: 'Leider ausverkauft' }).getByRole('button', { name: 'Ersatz wählen' }).click();
 		const auswahl = page.getByRole('region', { name: 'Ersatzartikel wählen' });
-		await auswahl.getByLabel('Artikel suchen').fill('Pizza Margherita');
+		await auswahl.getByLabel('Artikel suchen').fill('Grillkäse');
 
 		// Ausverkauftes bleibt sichtbar, ist aber nicht wählbar -- es zu
 		// verstecken sähe aus, als gäbe es den Artikel gar nicht.
-		await expect(auswahl.getByRole('button', { name: /^Pizza Margherita/ })).toBeDisabled();
+		await expect(auswahl.getByRole('button', { name: /^Grillkäse/ })).toBeDisabled();
 	} finally {
 		await setzeBestand(request, zweites, zweites.stock);
 	}

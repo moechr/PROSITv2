@@ -20,7 +20,7 @@ function standardSpecs(): WindowSpec[] {
 		spec('emulator', 'Getränke', EMULATOR_VIEWPORT),
 		spec('bedienung', 'Anna', PHONE_VIEWPORT),
 		spec('station', 'Küche', STATION_VIEWPORT),
-		spec('station', 'Pizza-Ofen', STATION_VIEWPORT),
+		spec('station', 'Grill', STATION_VIEWPORT),
 		spec('station', 'Theke', STATION_VIEWPORT),
 		spec('kasse', 'POS-Kasse', PHONE_VIEWPORT),
 		spec('agent', 'Druck-Agent', STATION_VIEWPORT)

@@ -23,7 +23,7 @@ async function main() {
 	try {
 		const { summary } = await seedDemoEvent(pool, EVENT_NAME);
 		console.log(summary);
-		console.log('Küche/Pizza-Ofen: release_delay_seconds=30 (Änderungsfenster). Theke: 0 (sofort sichtbar, wie OrderSprinter "Nur Arbeitsbons").');
+		console.log('Küche/Grill: release_delay_seconds=30 (Änderungsfenster). Theke: 0 (sofort sichtbar, wie OrderSprinter "Nur Arbeitsbons").');
 	} finally {
 		await pool.end();
 	}

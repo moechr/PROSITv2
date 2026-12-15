@@ -62,7 +62,7 @@ test('05 Meine Bestellungen', async ({ page }) => {
 });
 
 test('06 Ausgabestelle', async ({ page }) => {
-	await anmelden(page, 'Heino', 'Ausgabestelle');
+	await anmelden(page, 'Peter', 'Ausgabestelle');
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/station');
 	await expect(page.getByRole('button', { name: 'Theke', exact: true })).toBeVisible({ timeout: 15000 });
@@ -76,7 +76,7 @@ test('06 Ausgabestelle', async ({ page }) => {
 
 test('08 Ausgabe auf dem Handy', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	await anmelden(page, 'Heino', 'Ausgabestelle');
+	await anmelden(page, 'Peter', 'Ausgabestelle');
 	await page.getByRole('button', { name: 'Einloggen' }).click();
 	await page.waitForURL('**/station');
 	await page.getByRole('button', { name: 'Theke', exact: true }).click();
