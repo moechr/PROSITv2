@@ -200,6 +200,9 @@ const GESCHUETZTE_LESEZUGRIFFE: RegExp[] = [
 	/^\/action-log$/,
 	/^\/backup-status$/,
 	/^\/devices$/,
+	// Zählt ggf. zehntausende Positionen (Rückfrage beim Einschalten von
+	// "Gedruckter Bon gilt als erledigt"): teuer, und nur die Verwaltung braucht sie.
+	/^\/stations\/[^/]+\/altbestand$/,
 	// Die Geräteliste des ganzen Aufbaus: Hostnamen, Ausgabestellen,
 	// Druckerzuordnung. Das ist der Bauplan des Fests, kein Betriebsdatum --
 	// und anders als `/provision/:hostname` (das nur EIN Profil herausgibt und

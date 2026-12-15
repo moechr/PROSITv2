@@ -35,23 +35,37 @@ export function nurBonStation(alias: string): string {
  * (`nurBonStation`), weil der Druckzeitpunkt nichts über die Zubereitung sagt.
  */
 export async function nachDruckAbschliessen(client: PoolClient, jobId: string): Promise<number> {
-	const { rowCount } = await client.query(
-		`update order_lines ol
-		set status = 'fertig', finished_at = now()
-		from print_jobs pj
+	// Erst auswählen und sperren, dann ändern -- und gesperrte Zeilen
+	// überspringen statt auf sie zu warten. Der Aufrufer hält die Sperre auf
+	// print_jobs (Quittung); ein gleichzeitiger Storno sperrt umgekehrt zuerst
+	// die Zeile und dann den Auftrag. Wer hier auf die Zeile WARTET, bildet mit
+	// ihm einen Kreis ("deadlock detected", der Storno scheitert mit 500).
+	// Eine übersprungene Zeile wird gerade storniert oder am Display
+	// abgehakt -- sie braucht den Abschluss nicht mehr.
+	const { rows: zeilen } = await client.query<{ id: string }>(
+		`select ol.id
+		from order_lines ol
+		join print_jobs pj on (ol.id = pj.order_line_id or ol.id = any(pj.order_line_ids))
 		join stations s on s.id = pj.station_id
 		where pj.id = $1
 		  and pj.kind in ('ticket', 'sammel')
 		  and ${nurBonStation('s')}
-		  and (ol.id = pj.order_line_id or ol.id = any(pj.order_line_ids))
 		  and ol.result = 'gebucht'
 		  and ol.status in ('offen', 'in_arbeit')
 		  and not exists (
 		    select 1 from product_stations ps
 		    join stations andere on andere.id = ps.station_id
 		    where ps.product_id = ol.product_id and not ${nurBonStation('andere')}
-		  )`,
+		  )
+		order by ol.id
+		for no key update of ol skip locked`,
 		[jobId]
+	);
+	if (zeilen.length === 0) return 0;
+	const { rowCount } = await client.query(
+		`update order_lines set status = 'fertig', finished_at = now()
+		where id = any($1::uuid[]) and status in ('offen', 'in_arbeit')`,
+		[zeilen.map((z) => z.id)]
 	);
 	const anzahl = rowCount ?? 0;
 	if (anzahl > 0) publishAfterCommit(client, { type: 'orders' });

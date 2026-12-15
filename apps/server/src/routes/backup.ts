@@ -15,6 +15,7 @@ import { eventBus } from '../events/bus.js';
 import { readCombinedActionLog } from '../logging/actionLog.js';
 import { readCombinedServerLog } from '../logging/fileLog.js';
 import { fehlertext, meldung } from '../i18n/meldungen.js';
+import { runMigrations } from '../migrations.js';
 
 /** Obergrenze für eine hochgeladene Restore-Datei -- ein Fest-Datenbestand als reines SQL ist dafür großzügig bemessen, ohne dem Server unbegrenzten Speicherverbrauch zu erlauben. */
 const DATABASE_RESTORE_BODY_LIMIT = 500 * 1024 * 1024;
@@ -215,6 +216,16 @@ export function registerBackupRoutes(app: FastifyInstance) {
 					.code(500)
 					.send({ error: 'restore_failed', message: meldung(request, 'backup.wiederherstellungFehlgeschlagen', { grund: err.stderr || err.message }) });
 			}
+			request.log.error(err);
+			return reply.code(500).send({ error: 'internal_error' });
+		}
+
+		// Ein Dump aus einer älteren Version bringt das alte Schema mit zurück.
+		// Migrationen laufen sonst nur beim Start -- bis zum nächsten Neustart
+		// antworteten /menu, /stations u. a. mit 500 ("column does not exist").
+		try {
+			await runMigrations(databaseUrl, (msg) => request.log.info(`[migrate] ${msg}`));
+		} catch (err) {
 			request.log.error(err);
 			return reply.code(500).send({ error: 'internal_error' });
 		}

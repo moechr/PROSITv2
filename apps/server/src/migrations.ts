@@ -77,6 +77,11 @@ export async function runMigrations(
 					const sql = await readFile(join(verzeichnis, file), 'utf8');
 					try {
 						await client.query('begin');
+						// Wartet die Änderung hinter einer langen Transaktion (laufende
+						// Sicherung, großer Bericht), stünden sonst alle Bestellungen
+						// hinter ihr in der Schlange. Lieber abbrechen: der Start schlägt
+						// dann sichtbar fehl und lässt sich wiederholen.
+						await client.query("set local lock_timeout = '10s'");
 						await client.query(sql);
 						await client.query('insert into schema_migrations (filename) values ($1)', [file]);
 						await client.query('commit');

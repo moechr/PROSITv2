@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { apiBase } from '$lib/api';
 	import { BUILD_KENNUNG } from '$lib/appUpdate';
@@ -16,8 +16,9 @@
 	import { friendlyError } from '$lib/friendlyError';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import { deviceId, seedDeviceId } from '$lib/deviceId';
-	import { fetchDeviceRole, stationsPfad, type DeviceRole } from '$lib/deviceRole';
-	import { fetchProvisionProfile } from '$lib/provisioning';
+	import { bisErreichbar } from '$lib/bisErreichbar';
+	import { fetchDeviceRoleErgebnis, stationsPfad, type DeviceRole } from '$lib/deviceRole';
+	import { fetchProvisionProfileErgebnis } from '$lib/provisioning';
 	import { SPRACHEN, SPRACHNAMEN, i18n, t, type Sprache } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import { session } from '$lib/session.svelte';
@@ -130,6 +131,11 @@
 	 * Navigation und würde dort keinen zweiten Sprung auslösen.
 	 */
 	let ansichtVomGeraet = $state(false);
+	/** false, sobald die Anmeldeseite verlassen ist: beendet das Nachfragen nach Zuordnung und Profil. */
+	let seiteAktiv = true;
+	onDestroy(() => {
+		seiteAktiv = false;
+	});
 	/** Die Zuordnung dieses Geräts -- auch nach dem Anmelden noch gebraucht, siehe unten. */
 	let geraeteZuordnung = $state<DeviceRole | null>(null);
 
@@ -156,7 +162,16 @@
 		seedDeviceId(hostname);
 		if (session.token) return;
 
-		const profil = await fetchProvisionProfile(hostname);
+		// Kommt der Server erst nach dem Kiosk hoch (Kaltstart des Clusters),
+		// wird so lange nachgefragt, bis er antwortet -- sonst bliebe das Gerät
+		// auf der Anmeldeseite stehen.
+		const profil = await bisErreichbar(
+			async () => {
+				const r = await fetchProvisionProfileErgebnis(hostname);
+				return { erreichbar: r.erreichbar, wert: r.wert };
+			},
+			{ abbrechen: () => !seiteAktiv || !!session.token }
+		);
 		if (!profil?.autoLogin) return;
 		session.currentUser = profil.autoLogin.name;
 		session.staffId = profil.autoLogin.staffId;
@@ -175,7 +190,14 @@
 	afterNavigate(async (nav) => {
 		if (nav.type !== 'enter') return;
 		await autoProvisionierungAnwenden();
-		const zuordnung = await fetchDeviceRole(deviceId());
+		const zuordnung = await bisErreichbar(
+			async () => {
+				const r = await fetchDeviceRoleErgebnis(deviceId());
+				return { erreichbar: r.erreichbar, wert: r.wert };
+			},
+			{ abbrechen: () => !seiteAktiv }
+		);
+		if (!seiteAktiv) return;
 		geraeteZuordnung = zuordnung;
 		if (!zuordnung) return;
 

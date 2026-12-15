@@ -250,6 +250,46 @@ describe.skipIf(!process.env.DATABASE_URL)('Arbeitsbon schließt ab', () => {
 		expect(rows).toHaveLength(1);
 	});
 
+	it('Storno im Moment der Druckbestätigung: kein Deadlock, der Storno geht durch und bekommt seinen Bon', async () => {
+		// Die Bestätigung sperrt erst den Auftrag, der Storno erst die Zeile.
+		// Wartete der Abschluss auf die Zeile, bildeten beide einen Kreis
+		// ("deadlock detected") und der Storno scheiterte mit 500.
+		const { produktId } = await station(true, await druckerAnlegen('agent'));
+		const [zeile] = await buchen(produktId);
+		const { rows: auftrag } = await pool.query<{ id: string }>('select id from print_jobs where order_line_id = $1', [zeile]);
+
+		const t1 = await pool.connect();
+		const t2 = await pool.connect();
+		try {
+			await t1.query('begin');
+			await t1.query('update print_jobs set printed_at = now() where id = $1 and printed_at is null', [auftrag[0].id]);
+
+			await t2.query('begin');
+			const storno = cancelLine(t2, zeile).then(
+				async () => {
+					await t2.query('commit');
+					return 'ok';
+				},
+				async (e: Error) => {
+					await t2.query('rollback');
+					return e.message;
+				}
+			);
+			await new Promise((r) => setTimeout(r, 300)); // der Storno hält jetzt die Zeile
+
+			await t1.query('savepoint abschluss');
+			await nachDruckAbschliessen(t1, auftrag[0].id);
+			await t1.query('commit');
+			expect(await storno).toBe('ok');
+		} finally {
+			t1.release();
+			t2.release();
+		}
+		expect((await status(zeile)).status).toBe('storniert');
+		const { rows } = await pool.query("select 1 from print_jobs where order_line_id = $1 and kind = 'storno'", [zeile]);
+		expect(rows, 'das Papier war schon draußen: Storno-Bon').toHaveLength(1);
+	});
+
 	it('hängt das Produkt auch an einer Station ohne Haken, bleibt die Position offen', async () => {
 		const { produktId } = await station(true, await druckerAnlegen('network'));
 		const ohneHaken = (

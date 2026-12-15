@@ -24,6 +24,14 @@ async function pfadFuer(method: 'GET' | 'POST' | 'PATCH', url: string): Promise<
 	return gesehen;
 }
 
+describe('Lesezugriffe mit Anmeldung', () => {
+	it('die Altbestands-Zählung der Verwaltung braucht eine Anmeldung', () => {
+		expect(brauchtAnmeldung('GET', '/stations/6df42922-f5ff-448e-aa73-0d5f2d63dc1a/altbestand')).toBe(true);
+		// Die Stationsliste selbst bleibt offen (Offline-Start der Geräte).
+		expect(brauchtAnmeldung('GET', '/stations')).toBe(false);
+	});
+});
+
 describe('gerouteterPfad', () => {
 	it('liefert für einen kodierten Pfad denselben Pfad wie für den Klartext', async () => {
 		expect(await pfadFuer('GET', '/databas%65-backup')).toBe('/database-backup');

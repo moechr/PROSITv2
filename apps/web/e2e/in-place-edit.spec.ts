@@ -38,9 +38,18 @@ test('Eine noch nicht freigegebene Position lässt sich in-place bearbeiten (Son
 
 	// Status-Einblendzeile im Header öffnen, um an die gerade gesendete Position zu kommen.
 	await page.getByRole('button', { name: /Status öffnen/ }).click();
-	// Seit 2026-11-19 eine Zeile pro Bestellung, die neueste oben -- aufklappen,
-	// um an die Einzelposition samt "bearbeiten" zu kommen.
-	await page.locator('section.order').first().locator('.order-summary').click();
+	// Die neue Bestellung erscheint erst nach der Serverantwort, und der
+	// Aufklapp-Zustand hängt an der Listenposition: ein Klick auf "die oberste
+	// Zeile" trifft je nach Takt die neue oder die vorige. Deshalb alle
+	// zugeklappten Bestellungen öffnen -- gefunden wird die Position unten
+	// über Produkt UND "noch änderbar".
+	await expect(page.locator('section.order').first()).toBeVisible();
+	await page.waitForTimeout(1500);
+	// Ein Aufklappen verschiebt die Indizes: immer die oberste zugeklappte
+	// nehmen, und nur die neuesten drei -- die jüngste Bestellung ist dabei.
+	for (let i = 0; i < 3; i++) {
+		await page.locator('.order-summary[aria-expanded="false"]').first().click();
+	}
 
 	// .last(): der Dev-Fest-Seed sammelt über wiederholte Testläufe mehrere
 	// "Portion Pommes"-Positionen an diesem Tisch an, ältere davon sind

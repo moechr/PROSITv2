@@ -17,6 +17,26 @@ let vorher: Record<string, unknown> | null = null;
 
 test.beforeEach(async ({ request }: { request: APIRequestContext }) => {
 	vorher = await request.get(`${API_BASE}/bon-settings`).then((r) => r.json());
+	// Die Tests gehen vom klassischen Tischbon aus (Tisch, Linie, Artikel, Preis,
+	// Zeiten). Der Standard ist seit 2026-12-04 der kompakte Arbeitsbon -- das
+	// Ausgangslayout wird deshalb hier gesetzt, statt vom Zufall der Datenbank
+	// abzuhängen. afterEach gibt den vorgefundenen Stand zurück.
+	const b = (typ: string, extra: Record<string, unknown> = {}) => ({ typ, groesse: 1, fett: false, ausrichtung: 'left', ...extra });
+	await request.patch(`${API_BASE}/bon-settings`, {
+		data: {
+			...vorher,
+			blocks: [
+				b('tisch', { groesse: 2, fett: true, ausrichtung: 'center' }),
+				b('linie'),
+				b('artikel', { fett: true }),
+				b('anmerkung'),
+				b('preis'),
+				b('kennung'),
+				b('bestellzeit'),
+				b('druckzeit')
+			]
+		}
+	});
 });
 
 test.afterEach(async ({ request }: { request: APIRequestContext }) => {
@@ -196,7 +216,7 @@ test('Sammelzettel und DV-Layout überleben Speichern und Neuladen -- ohne den T
 	const tischBausteine = await page.locator('.block').count();
 
 	await page.getByRole('radio', { name: 'DV-Arbeitsbon' }).click();
-	await page.getByLabel('Ein Sammelzettel je Bestellung und Station').check();
+	await page.getByLabel('Ein Sammelzettel je Bestellung und Ausgabestelle').check();
 	await expect(page.locator('.preview')).toContainText('2x Bratwurst');
 	await expect(page.locator('.preview')).toContainText('3 Teile');
 	await page.locator('.block', { hasText: 'Anzahl Teile' }).getByRole('button', { name: 'Entfernen' }).click();
@@ -212,7 +232,7 @@ test('Sammelzettel und DV-Layout überleben Speichern und Neuladen -- ohne den T
 	await expect(page.locator('.block')).toHaveCount(tischBausteine);
 
 	await page.getByRole('radio', { name: 'DV-Arbeitsbon' }).click();
-	await expect(page.getByLabel('Ein Sammelzettel je Bestellung und Station')).toBeChecked();
+	await expect(page.getByLabel('Ein Sammelzettel je Bestellung und Ausgabestelle')).toBeChecked();
 	await expect(page.locator('.preview')).toContainText('2x Bratwurst');
 	await expect(page.locator('.preview')).not.toContainText('3 Teile');
 	await expect(page.locator('.blocks')).not.toContainText('Anzahl Teile');

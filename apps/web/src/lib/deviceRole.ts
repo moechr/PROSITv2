@@ -31,15 +31,27 @@ export function stationsPfad(stationId: string, ansicht: DeviceRole['stationAnsi
 	return ansicht ? `/station/${stationId}?ansicht=${ansicht}` : `/station/${stationId}`;
 }
 
-export async function fetchDeviceRole(deviceId: string): Promise<DeviceRole | null> {
-	if (!deviceId) return null;
+/**
+ * Die Zuordnung samt der Auskunft, ob der Server überhaupt geantwortet hat --
+ * "keine Zuordnung" und "Server nicht erreichbar" sehen sonst gleich aus
+ * (beides `null`), verlangen aber Verschiedenes: das eine ist ein Ergebnis,
+ * beim anderen lohnt eine Wiederholung (siehe bisErreichbar.ts).
+ */
+export async function fetchDeviceRoleErgebnis(deviceId: string): Promise<{ erreichbar: boolean; wert: DeviceRole | null }> {
+	if (!deviceId) return { erreichbar: true, wert: null };
 	try {
 		const res = await fetchWithTimeout(`${apiBase}/devices/${encodeURIComponent(deviceId)}/role`);
-		if (!res.ok) return null;
-		return ((await res.json()) as { role: DeviceRole | null }).role;
+		// Eine Fehlerantwort des Servers (5xx beim Hochfahren) gilt als nicht
+		// erreichbar, eine klare 4xx nicht.
+		if (!res.ok) return { erreichbar: res.status < 500, wert: null };
+		return { erreichbar: true, wert: ((await res.json()) as { role: DeviceRole | null }).role };
 	} catch {
 		// Kein Netz beim Öffnen: Dann eben die Liste. Ein Fehler wäre hier
 		// falsch -- die Zuordnung ist eine Abkürzung, kein Betriebsmittel.
-		return null;
+		return { erreichbar: false, wert: null };
 	}
+}
+
+export async function fetchDeviceRole(deviceId: string): Promise<DeviceRole | null> {
+	return (await fetchDeviceRoleErgebnis(deviceId)).wert;
 }

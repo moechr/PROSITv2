@@ -251,7 +251,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 		try {
 			await client.query('begin');
 			const { rows: vorher } = await client.query<{ an: boolean }>(
-				`select ${nurBonStation('s')} as an from stations s where s.id = $1 for update`,
+				`select ${nurBonStation('s')} as an from stations s where s.id = $1 for no key update`,
 				[params.data.id]
 			);
 			if (vorher.length === 0) {

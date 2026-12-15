@@ -40,14 +40,21 @@ export interface ProvisionProfile {
 	autoLogin: ProvisionAutoLogin | null;
 }
 
-export async function fetchProvisionProfile(hostname: string): Promise<ProvisionProfile | null> {
-	if (!hostname) return null;
+/** Wie `fetchProvisionProfile`, mit der Auskunft, ob der Server geantwortet hat (siehe bisErreichbar.ts). */
+export async function fetchProvisionProfileErgebnis(
+	hostname: string
+): Promise<{ erreichbar: boolean; wert: ProvisionProfile | null }> {
+	if (!hostname) return { erreichbar: true, wert: null };
 	try {
 		const res = await fetchWithTimeout(`${apiBase}/provision/${encodeURIComponent(hostname)}`);
-		if (!res.ok) return null;
-		return (await res.json()) as ProvisionProfile;
+		if (!res.ok) return { erreichbar: res.status < 500, wert: null };
+		return { erreichbar: true, wert: (await res.json()) as ProvisionProfile };
 	} catch {
 		// Kein Netz oder Server weg: dann eben die gewöhnliche Anmeldemaske.
-		return null;
+		return { erreichbar: false, wert: null };
 	}
+}
+
+export async function fetchProvisionProfile(hostname: string): Promise<ProvisionProfile | null> {
+	return (await fetchProvisionProfileErgebnis(hostname)).wert;
 }

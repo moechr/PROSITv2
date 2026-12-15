@@ -96,7 +96,10 @@
 		editName = station.name;
 		editBonMode = station.bonMode;
 		editReleaseDelay = station.releaseDelaySeconds;
-		editSchliesstAb = station.arbeitsbonSchliesstAb;
+		// `?? false`: eine neue Verwaltung gegen einen noch nicht umgestellten
+		// Server bekommt das Feld nicht -- ohne das würde Speichern `undefined`
+		// als Wert schicken.
+		editSchliesstAb = station.arbeitsbonSchliesstAb ?? false;
 	}
 
 	/**
@@ -365,12 +368,15 @@
 	.station-row {
 		display: flex;
 		align-items: center;
-		gap: var(--space-3);
+		/* Auf dem Handy (390 px) umbrechen: sonst schiebt der lange Zusatz
+		   "Bon = erledigt" den Namen aus dem Bild und das ✕ aus der Karte. */
+		flex-wrap: wrap;
+		gap: var(--space-2) var(--space-3);
 	}
 
 	.name {
 		font-weight: 600;
-		flex: 1;
+		flex: 1 1 8rem;
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;

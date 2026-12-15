@@ -1190,7 +1190,7 @@ export const de = {
 	'stationen.schliesstAbKurz': 'Bon = erledigt',
 	'stationen.schliesstAbErklaerung': 'Für Ausgabestellen, die nur mit dem Bon arbeiten: Ist der Druck bestätigt, gilt die Position als erledigt. Die Bedienung sieht „Bon gedruckt“, und die Ausgabestelle muss nichts abhaken. Kam ein Bon nicht heraus (Drucker aus), bleibt die Position am Display offen, bis sie nachgedruckt ist. Für die Wartezeit-Schätzung zählt die Ausgabestelle dann nicht mit.',
 	'stationen.altbestandFrage': (p: { name: string; anzahl: number }) =>
-		`An „${p.name}“ stehen ${p.anzahl} ${p.anzahl === 1 ? 'Position' : 'Positionen'} noch offen, deren Bon schon gedruckt ist. Sie werden beim Speichern als erledigt abgeschlossen.\n\nJetzt speichern?`,
+		`An „${p.name}“ ${p.anzahl === 1 ? 'steht 1 Position' : `stehen ${p.anzahl} Positionen`} noch offen, deren Bon schon gedruckt ist. ${p.anzahl === 1 ? 'Sie wird' : 'Sie werden'} beim Speichern als erledigt abgeschlossen.\n\nJetzt speichern?`,
 	'stationen.eingangA': 'Arbeitsauftrag: der Zettel kommt heraus, sobald die Bestellung hier sichtbar wird, und jemand fängt an. Weil dieser Zettel dann schon hängt, druckt eine',
 	'stationen.eingangStornierung': 'Stornierung',
 	'stationen.eingangB': 'automatisch einen',

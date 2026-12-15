@@ -1192,7 +1192,7 @@ export const en: Texte = {
 	'stationen.schliesstAbKurz': 'ticket = done',
 	'stationen.schliesstAbErklaerung': 'For stations that work with the ticket only: once printing is confirmed, the item counts as done. Servers see “ticket printed”, and nobody has to tick it off. If a ticket did not come out (printer off), the item stays open on the display until it is reprinted. The station is then left out of the wait-time estimate.',
 	'stationen.altbestandFrage': (p: { name: string; anzahl: number }) =>
-		`${p.anzahl} ${p.anzahl === 1 ? 'item' : 'items'} at “${p.name}” are still open although their ticket has been printed. Saving will close them as done.\n\nSave now?`,
+		`${p.anzahl} ${p.anzahl === 1 ? 'item at' : 'items at'} “${p.name}” ${p.anzahl === 1 ? 'is' : 'are'} still open although ${p.anzahl === 1 ? 'its ticket has' : 'their tickets have'} been printed. Saving will close ${p.anzahl === 1 ? 'it' : 'them'} as done.\n\nSave now?`,
 	'stationen.eingangA': 'Work order: the slip comes out as soon as the order appears here, and someone starts. Because the slip is already hanging then, a',
 	'stationen.eingangStornierung': 'void',
 	'stationen.eingangB': 'automatically prints a',
