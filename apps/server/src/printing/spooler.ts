@@ -5,6 +5,12 @@ import { PRINT_JOB_COLUMNS, renderJob, type PrintJobRow } from './renderJob.js';
 import { loadBonSettings } from './renderTicket.js';
 import { startJobSignal, stopJobSignal, waitForJobSignal } from './jobSignal.js';
 import { deliverableCondition, expireStaleJobs } from './jobExpiry.js';
+import { istPrimary, rollenWaechter } from '../rolle.js';
+import { commitAndPublish, discardPendingEvents } from '../events/bus.js';
+import { nachDruckAbschliessen } from './druckAbschluss.js';
+
+// Im Cluster wechselt die Rolle zur Laufzeit (konzept-cluster.md, Abschnitt 4).
+const rolle = rollenWaechter('spooler', (msg) => console.log(msg));
 
 /**
  * Serverseitiger Druck-Spooler für `print_instances.transport = 'network'`
@@ -232,9 +238,21 @@ async function deliver(pool: pg.Pool, job: PendingJob): Promise<void> {
 			'update print_instances set last_seen_at = now(), last_error = null, last_error_at = null where id = $1',
 			[job.print_instance_id]
 		);
-		await client.query('commit');
+		// Arbeitsbon schließt ab (Migration 0055). Hinter einem Savepoint: Das
+		// Papier ist schon bedruckt. Scheiterte der Abschluss und risse die
+		// Bestätigung mit, käme derselbe Bon beim nächsten Lauf noch einmal.
+		await client.query('savepoint abschluss');
+		try {
+			await nachDruckAbschliessen(client, job.id);
+		} catch (err) {
+			await client.query('rollback to savepoint abschluss');
+			discardPendingEvents(client);
+			console.error('[spooler] Abschluss nach Druck fehlgeschlagen:', err);
+		}
+		await commitAndPublish(client);
 	} catch (err) {
 		await client.query('rollback').catch(() => {});
+		discardPendingEvents(client);
 		throw err;
 	} finally {
 		client.release();
@@ -256,6 +274,12 @@ export async function runSpoolerOnce(pool: pg.Pool): Promise<void> {
 	try {
 		do {
 			rerunRequested = false;
+			// Nur auf dem Primary drucken. Auf einem Replikat gelänge das Lesen
+			// der Jobs, das Senden an den Drucker auch, erst das abschließende
+			// Update scheiterte: Der Bon käme doppelt, alle 15 s aufs Neue.
+			// Früher verhinderte das `PROSIT_STANDBY` beim Start; unter Patroni
+			// wechselt die Rolle aber, ohne dass der Prozess neu startet.
+			if (!rolle(await istPrimary(pool))) return;
 			// Vor dem Ausliefern aussortieren, damit die Warteschlangen-Anzeige
 			// in der Verwaltung ehrlich bleibt: was dort als wartend steht, wird
 			// auch wirklich gedruckt.

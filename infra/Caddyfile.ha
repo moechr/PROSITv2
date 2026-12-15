@@ -43,6 +43,9 @@
 
 	handle_path /api/* {
 		reverse_proxy {$HA_SERVER_HOST}:3000 {
+			# Präfix, das handle_path abschneidet -- für Adressen, die der Server
+			# selbst ausgibt (setup-station.sh, siehe routes/provisioning.ts).
+			header_up X-Forwarded-Prefix /api
 			flush_interval -1
 		}
 	}

@@ -44,14 +44,34 @@ export async function cancelLine(client: PoolClient, lineId: string): Promise<vo
 	// Nur zurückbuchen, was beim Bestellen tatsächlich abgebucht wurde —
 	// eine 'ausverkauft'-Zeile hat nie etwas dekrementiert.
 	if (line.result === 'gebucht') {
-		const leafIds = await resolveLeafIngredientIds(client, line.product_id);
+		// Genau das zurückbuchen, was bookLine abgezogen hat: bei einem
+		// zusammenstellbaren Artikel die GEWÄHLTEN Zutaten (order_line_components,
+		// mit ihrer Menge), sonst die Blätter des Artikels. Über den Artikel
+		// allein liefe die ganze Auswahlliste zurück statt der gewählten Zutat.
+		const { rows: gewaehlt } = await client.query<{ ingredient_id: string; qty: number }>(
+			'select ingredient_id, qty from order_line_components where order_line_id = $1',
+			[lineId]
+		);
+		const mengeJeBlatt = new Map<string, number>();
+		if (gewaehlt.length > 0) {
+			for (const k of gewaehlt) {
+				for (const blattId of await resolveLeafIngredientIds(client, k.ingredient_id)) {
+					mengeJeBlatt.set(blattId, (mengeJeBlatt.get(blattId) ?? 0) + k.qty);
+				}
+			}
+		} else {
+			for (const blattId of await resolveLeafIngredientIds(client, line.product_id)) mengeJeBlatt.set(blattId, 1);
+		}
+		const leafIds = [...mengeJeBlatt.keys()];
 		// Erst in fester Reihenfolge sperren, wie bookOrder.ts -- ein UPDATE über
 		// mehrere Zeilen sperrt sonst in Zufallsreihenfolge.
 		await client.query('select id from products where id = any($1::uuid[]) and stock is not null order by id for no key update', [leafIds]);
-		await client.query('update products set stock = stock + $2 where id = any($1::uuid[]) and stock is not null', [
-			leafIds,
-			line.qty
-		]);
+		await client.query(
+			`update products p set stock = p.stock + (v.faktor * $3)
+			 from (select unnest($1::uuid[]) as id, unnest($2::int[]) as faktor) v
+			 where p.id = v.id and p.stock is not null`,
+			[leafIds, leafIds.map((id) => mengeJeBlatt.get(id) ?? 1), line.qty]
+		);
 	}
 
 	await client.query("update order_lines set status = 'storniert', cancelled_at = now() where id = $1", [lineId]);

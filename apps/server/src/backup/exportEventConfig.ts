@@ -51,6 +51,7 @@ export interface EventConfigPayload {
 		 * festem Rezept.
 		 */
 		isMixable: boolean;
+		mixSingle: boolean;
 		stationName: string | null;
 		ingredientNames: string[];
 	}[];
@@ -61,6 +62,8 @@ export interface EventConfigPayload {
 		releaseDelaySeconds: number;
 		/** Fehlte bis v1 -- ohne die Reihenfolge standen die Ausgabestellen nach jedem Import alphabetisch statt wie gepflegt. */
 		sortOrder: number;
+		/** Ab Migration 0055: Arbeitsbon schließt die Position ab. */
+		arbeitsbonSchliesstAb: boolean;
 	}[];
 	staff: { name: string; role: 'kellner' | 'station' | 'admin'; allowedViews: Ansicht[] }[];
 	bonSettings: BonSettings;
@@ -102,6 +105,8 @@ export interface EventConfigPayload {
 		role: 'bedienung' | 'station' | 'kasse' | 'verwaltung';
 		stationName: string | null;
 		name: string | null;
+		/** Ansicht der Ausgabestelle (Migration 0054). */
+		stationAnsicht?: 'beide' | 'gesamt' | null;
 	}[];
 }
 
@@ -163,7 +168,8 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				stock: number | null;
 				is_pseudo: boolean;
 				is_mixable: boolean;
-			}>('select id, name, category_id, price, stock, is_pseudo, is_mixable from products where event_id = $1 order by sort_order, name', [
+				mix_single: boolean;
+			}>('select id, name, category_id, price, stock, is_pseudo, is_mixable, mix_single from products where event_id = $1 order by sort_order, name', [
 				eventId
 			]),
 			pool.query<{ product_id: string; ingredient_id: string }>(
@@ -195,8 +201,9 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				release_delay_seconds: number;
 				sort_order: number;
 				print_instance_id: string | null;
+				arbeitsbon_schliesst_ab: boolean;
 			}>(
-				'select id, name, bon_mode, release_delay_seconds, sort_order, print_instance_id from stations where event_id = $1 order by sort_order, name',
+				'select id, name, bon_mode, release_delay_seconds, sort_order, print_instance_id, arbeitsbon_schliesst_ab from stations where event_id = $1 order by sort_order, name',
 				[eventId]
 			),
 			pool.query<{ name: string; role: 'kellner' | 'station' | 'admin'; allowed_views: Ansicht[] }>(
@@ -224,8 +231,9 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				role: 'bedienung' | 'station' | 'kasse' | 'verwaltung';
 				station_id: string | null;
 				name: string | null;
+				station_ansicht: 'beide' | 'gesamt' | null;
 			}>(
-				'select device_id, role, station_id, name from device_roles where event_id = $1 order by device_id',
+				'select device_id, role, station_id, name, station_ansicht from device_roles where event_id = $1 order by device_id',
 				[eventId]
 			)
 		]);
@@ -283,6 +291,7 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 			stock: p.stock,
 			isPseudo: p.is_pseudo,
 			isMixable: p.is_mixable,
+			mixSingle: p.mix_single,
 			stationName: (() => {
 				const stationId = stationIdByProductId.get(p.id);
 				return stationId ? (stationNameById.get(stationId) ?? null) : null;
@@ -294,7 +303,8 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 			name: s.name,
 			bonMode: s.bon_mode,
 			releaseDelaySeconds: s.release_delay_seconds,
-			sortOrder: s.sort_order
+			sortOrder: s.sort_order,
+			arbeitsbonSchliesstAb: s.arbeitsbon_schliesst_ab
 		})),
 		// PIN bewusst NICHT im Profil: Ein Zugriffsgeheimnis gehört nicht in
 		// eine Datei, die weitergereicht und geklont wird (Migration 0031).
@@ -324,7 +334,8 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 			deviceId: g.device_id,
 			role: g.role,
 			stationName: g.station_id ? (stationNameById.get(g.station_id) ?? null) : null,
-			name: g.name
+			name: g.name,
+			stationAnsicht: g.station_ansicht
 		}))
 	};
 }

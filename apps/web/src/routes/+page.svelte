@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { apiBase } from '$lib/api';
 	import { BUILD_KENNUNG } from '$lib/appUpdate';
@@ -16,8 +16,9 @@
 	import { friendlyError } from '$lib/friendlyError';
 	import { outbox } from '$lib/outbox/outbox.svelte';
 	import { deviceId, seedDeviceId } from '$lib/deviceId';
-	import { fetchDeviceRole, type DeviceRole } from '$lib/deviceRole';
-	import { fetchProvisionProfile } from '$lib/provisioning';
+	import { bisErreichbar } from '$lib/bisErreichbar';
+	import { fetchDeviceRoleErgebnis, stationsPfad, type DeviceRole } from '$lib/deviceRole';
+	import { fetchProvisionProfileErgebnis } from '$lib/provisioning';
 	import { SPRACHEN, SPRACHNAMEN, i18n, t, type Sprache } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import { session } from '$lib/session.svelte';
@@ -130,6 +131,11 @@
 	 * Navigation und würde dort keinen zweiten Sprung auslösen.
 	 */
 	let ansichtVomGeraet = $state(false);
+	/** false, sobald die Anmeldeseite verlassen ist: beendet das Nachfragen nach Zuordnung und Profil. */
+	let seiteAktiv = true;
+	onDestroy(() => {
+		seiteAktiv = false;
+	});
 	/** Die Zuordnung dieses Geräts -- auch nach dem Anmelden noch gebraucht, siehe unten. */
 	let geraeteZuordnung = $state<DeviceRole | null>(null);
 
@@ -156,7 +162,16 @@
 		seedDeviceId(hostname);
 		if (session.token) return;
 
-		const profil = await fetchProvisionProfile(hostname);
+		// Kommt der Server erst nach dem Kiosk hoch (Kaltstart des Clusters),
+		// wird so lange nachgefragt, bis er antwortet -- sonst bliebe das Gerät
+		// auf der Anmeldeseite stehen.
+		const profil = await bisErreichbar(
+			async () => {
+				const r = await fetchProvisionProfileErgebnis(hostname);
+				return { erreichbar: r.erreichbar, wert: r.wert };
+			},
+			{ abbrechen: () => !seiteAktiv || !!session.token }
+		);
 		if (!profil?.autoLogin) return;
 		session.currentUser = profil.autoLogin.name;
 		session.staffId = profil.autoLogin.staffId;
@@ -175,7 +190,14 @@
 	afterNavigate(async (nav) => {
 		if (nav.type !== 'enter') return;
 		await autoProvisionierungAnwenden();
-		const zuordnung = await fetchDeviceRole(deviceId());
+		const zuordnung = await bisErreichbar(
+			async () => {
+				const r = await fetchDeviceRoleErgebnis(deviceId());
+				return { erreichbar: r.erreichbar, wert: r.wert };
+			},
+			{ abbrechen: () => !seiteAktiv }
+		);
+		if (!seiteAktiv) return;
 		geraeteZuordnung = zuordnung;
 		if (!zuordnung) return;
 
@@ -190,31 +212,59 @@
 		}
 
 		if (!session.currentUser || !session.token || !session.darf(zuordnung.role)) return;
-		if (zuordnung.role === 'station') await goto(zuordnung.stationId ? `/station/${zuordnung.stationId}` : '/station');
+		if (zuordnung.role === 'station') await goto(zuordnung.stationId ? stationsPfad(zuordnung.stationId, zuordnung.stationAnsicht) : '/station');
 		else if (zuordnung.role === 'bedienung') await goto('/tables');
 		else if (zuordnung.role === 'kasse') await goto('/kasse');
 		else if (zuordnung.role === 'verwaltung') await goto('/verwaltung');
 	});
 
-	onMount(async () => {
-		try {
-			const frisch = await fetchStaff();
-			const vorauswahlBehalten = userId !== '' && frisch.some((p) => p.id === userId);
-			staff = frisch;
-			cacheStaff(frisch);
-			ausSpeicher = false;
-			loadError = null;
-			if (!vorauswahlBehalten && frisch.length > 0) {
-				userId = frisch[0].id;
-				if (!ansichtVomGeraet) view = roleToView[frisch[0].role];
+	/**
+	 * Personal laden und bei Misserfolg selbst erneut versuchen, bis es klappt.
+	 *
+	 * **Warum** (2026-12-11, Cluster nach dem Einschalten): Die Kioske auf den
+	 * Knoten starten schneller als die Datenbank. Bisher wurde nur einmal beim
+	 * Öffnen geladen -- danach stand "Personal konnte nicht geladen werden"
+	 * dauerhaft da, obwohl der Server Minuten später längst antwortete, und
+	 * am Gerät ohne Tastatur kam niemand an ein Neuladen heran. Der Abstand
+	 * wächst bis 15 s, damit ein dauerhaft fehlender Server die Geräte nicht
+	 * mit Anfragen zuschüttet.
+	 */
+	const ERSTER_ABSTAND_MS = 2000;
+	const GROESSTER_ABSTAND_MS = 15000;
+
+	onMount(() => {
+		let beendet = false;
+		let zeitgeber: ReturnType<typeof setTimeout> | undefined;
+
+		async function laden(abstand: number) {
+			try {
+				const frisch = await fetchStaff();
+				if (beendet) return;
+				const vorauswahlBehalten = userId !== '' && frisch.some((p) => p.id === userId);
+				staff = frisch;
+				cacheStaff(frisch);
+				ausSpeicher = false;
+				loadError = null;
+				if (!vorauswahlBehalten && frisch.length > 0) {
+					userId = frisch[0].id;
+					if (!ansichtVomGeraet) view = roleToView[frisch[0].role];
+				}
+			} catch (err) {
+				if (beendet) return;
+				// Mit gespeicherter Liste ist das kein Fehler, sondern Normalbetrieb
+				// ohne Netz: die Namen stehen da, nur eben von vorhin.
+				if (staff.length === 0) loadError = friendlyError(err, t('anmeldung.personalFehler'));
+				zeitgeber = setTimeout(() => laden(Math.min(abstand * 2, GROESSTER_ABSTAND_MS)), abstand);
+			} finally {
+				if (!beendet) loading = false;
 			}
-		} catch (err) {
-			// Mit gespeicherter Liste ist das kein Fehler, sondern Normalbetrieb
-			// ohne Netz: die Namen stehen da, nur eben von vorhin.
-			if (staff.length === 0) loadError = friendlyError(err, t('anmeldung.personalFehler'));
-		} finally {
-			loading = false;
 		}
+
+		void laden(ERSTER_ABSTAND_MS);
+		return () => {
+			beendet = true;
+			clearTimeout(zeitgeber);
+		};
 	});
 
 	function selectPerson(id: string) {
@@ -303,7 +353,7 @@
 			// **erste** Anmeldung eines Geräts -- der Aufbautag -- in der
 			// Liste, und die Zuordnung wirkte erst beim nächsten Einschalten.
 			const ziel = geraeteZuordnung?.role === 'station' ? geraeteZuordnung.stationId : null;
-			goto(ziel ? `/station/${ziel}` : '/station');
+			goto(ziel ? stationsPfad(ziel, geraeteZuordnung?.stationAnsicht) : '/station');
 		} else if (view === 'verwaltung') goto('/verwaltung');
 	}
 

@@ -78,6 +78,8 @@
 	let ingredientIds = $state(new Set(product?.ingredientIds ?? []));
 	// svelte-ignore state_referenced_locally
 	let isMixable = $state(product?.isMixable ?? false);
+	// svelte-ignore state_referenced_locally
+	let mixSingle = $state(product?.mixSingle ?? false);
 
 	/**
 	 * Sobald mindestens eine Zutat gesetzt ist, ist der eigene Bestand
@@ -155,6 +157,7 @@
 				stationId: isPseudo ? null : stationId || null,
 				isPseudo,
 				isMixable,
+				mixSingle: isMixable && mixSingle,
 				ingredientIds: [...ingredientIds]
 			});
 			onClose();
@@ -275,6 +278,12 @@
 				     Zutaten an und wundert sich, dass sie beim Bestellen
 				     abgefragt werden (oder eben nicht). -->
 				<span>{isMixable ? t('produktEditor.auswahlliste') : t('produktEditor.zutaten')}</span>
+				{#if isMixable}
+					<label class="toggle-row">
+						<input type="checkbox" bind:checked={mixSingle} />
+						<span>{t('produktEditor.nurEineAuswahl')}</span>
+					</label>
+				{/if}
 				<div class="ingredient-list">
 					{#each otherProducts as p (p.id)}
 						<label class="toggle-row compact">

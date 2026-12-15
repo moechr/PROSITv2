@@ -139,6 +139,8 @@ export interface AdminProduct {
 	 * Migration für die vollständige Abgrenzung.
 	 */
 	isMixable: boolean;
+	/** Nur eine Auswahl, einfach (Migration 0056). */
+	mixSingle?: boolean;
 	stationId: string | null;
 	ingredientIds: string[];
 }
@@ -658,6 +660,8 @@ export interface AdminStation {
 	bonMode: 'kein' | 'fertigstellung' | 'eingang';
 	releaseDelaySeconds: number;
 	printInstanceId: string | null;
+	/** Nur bei 'eingang': der bestätigte Druck schließt die Position ab (Migration 0055). */
+	arbeitsbonSchliesstAb: boolean;
 }
 
 export type StationInput = Omit<AdminStation, 'id' | 'printInstanceId'>;
@@ -680,8 +684,9 @@ export async function createStation(input: StationInput): Promise<{ id: string }
 	return res.json();
 }
 
-export async function updateStation(id: string, input: StationInput): Promise<void> {
-	await ok(
+/** `abgeschlossen`: Altbestand, den das Einschalten von "Bon = erledigt" gleich mit abgeschlossen hat. */
+export async function updateStation(id: string, input: StationInput): Promise<{ abgeschlossen: number }> {
+	const res = await ok(
 		await authFetch(`${apiBase}/stations/${id}`, {
 			method: 'PATCH',
 			headers: { 'Content-Type': 'application/json' },
@@ -689,6 +694,14 @@ export async function updateStation(id: string, input: StationInput): Promise<vo
 		}),
 		t('stationen.speichernFehler')
 	);
+	const data = (await res.json()) as { abgeschlossen?: number };
+	return { abgeschlossen: data.abgeschlossen ?? 0 };
+}
+
+/** Wie viele schon gedruckte, aber offene Positionen das Einschalten von "Bon = erledigt" abschließen würde. */
+export async function fetchAltbestand(id: string): Promise<number> {
+	const res = await ok(await authFetch(`${apiBase}/stations/${id}/altbestand`), t('stationen.ladenFehler'));
+	return ((await res.json()) as { anzahl: number }).anzahl;
 }
 
 /** Löscht auch bei bestehenden Produktzuordnungen (`product_stations` CASCADE) -- `unroutedProducts` zeigt der UI, welche Produkte danach ohne Station dastehen. */
@@ -1102,6 +1115,8 @@ export interface AdminDeviceProfile {
 	hostname: string;
 	role: 'bedienung' | 'station' | 'kasse' | 'verwaltung';
 	stationId: string | null;
+	/** Ansicht der Ausgabestelle beim Einschalten (Migration 0054). NULL = "beide". */
+	stationAnsicht: 'beide' | 'gesamt' | null;
 	agentEnabled: boolean;
 	label: string | null;
 	staffId: string | null;
@@ -1131,6 +1146,7 @@ export async function saveDeviceProfile(input: DeviceProfileInput): Promise<void
 			body: JSON.stringify({
 				role: input.role,
 				stationId: input.stationId,
+				stationAnsicht: input.stationAnsicht,
 				agentEnabled: input.agentEnabled,
 				label: input.label,
 				staffId: input.staffId,

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
@@ -127,7 +128,45 @@ describe.skipIf(!process.env.DATABASE_URL)('Auto-Provisionierung', () => {
 		// Dieselbe Route, die Verwaltung -> Geräte und der Cold-Start-Sprung auf
 		// / verwenden -- kein Sonderweg für provisionierte Geräte.
 		const rolle = await app.inject({ method: 'GET', url: `/devices/${hostname}/role` });
-		expect(rolle.json().role).toEqual({ role: 'station', stationId, name: 'Küchen-Display' });
+		expect(rolle.json().role).toEqual({ role: 'station', stationId, name: 'Küchen-Display', stationAnsicht: null });
+	});
+
+	it('nimmt die voreingestellte Ansicht der Ausgabestelle bis zum Gerät mit', async () => {
+		const gespeichert = await app.inject({
+			method: 'PUT',
+			url: `/device-profiles/${hostname}`,
+			headers: { authorization: `Bearer ${adminToken}` },
+			payload: { role: 'station', stationId, stationAnsicht: 'gesamt', agentEnabled: false, label: 'Küchen-Display', staffId: null }
+		});
+		expect(gespeichert.statusCode).toBe(200);
+
+		// Verwaltung sieht sie ...
+		const liste = await app.inject({ method: 'GET', url: '/device-profiles', headers: { authorization: `Bearer ${adminToken}` } });
+		const meins = liste.json().profiles.find((p: { hostname: string }) => p.hostname === hostname);
+		expect(meins.stationAnsicht).toBe('gesamt');
+
+		// ... das Einrichtungsskript bekommt sie ...
+		await fensterOeffnen();
+		const profil = (await app.inject({ method: 'GET', url: `/provision/${hostname}` })).json();
+		expect(profil.stationAnsicht).toBe('gesamt');
+
+		// ... und der Browser findet sie beim Einschalten in seiner Zuordnung.
+		const rolle = await app.inject({ method: 'GET', url: `/devices/${hostname}/role` });
+		expect(rolle.json().role.stationAnsicht).toBe('gesamt');
+
+		// Eine spätere Änderung im Profil gilt sofort, ohne neues Einrichten.
+		await app.inject({
+			method: 'PUT',
+			url: `/device-profiles/${hostname}`,
+			headers: { authorization: `Bearer ${adminToken}` },
+			payload: { role: 'station', stationId, stationAnsicht: 'beide', agentEnabled: false, label: 'Küchen-Display', staffId: null }
+		});
+		expect((await app.inject({ method: 'GET', url: `/devices/${hostname}/role` })).json().role.stationAnsicht).toBe('beide');
+
+		// Ein Profil ohne Angabe (ältere Verwaltung) fällt auf die Vorgabe zurück.
+		await profilAnlegen();
+		await app.inject({ method: 'GET', url: `/provision/${hostname}` });
+		expect((await app.inject({ method: 'GET', url: `/devices/${hostname}/role` })).json().role.stationAnsicht).toBeNull();
 	});
 
 	it('stellt ein gültiges Auto-Login-Token samt Freigaben aus, wenn eine Person hinterlegt ist', async () => {
@@ -387,5 +426,22 @@ describe.skipIf(!process.env.DATABASE_URL)('Auto-Provisionierung', () => {
 			const res = await app.inject({ method: 'GET', url: `/provision/${encodeURIComponent(boese)}` });
 			expect(res.statusCode, `"${boese}" wurde angenommen`).toBe(400);
 		}
+	});
+
+	it('liefert das Einrichtungsskript auch komprimiert vollständig aus', async () => {
+		const res = await app.inject({ method: 'GET', url: '/setup-station.sh', headers: { 'accept-encoding': 'gzip' } });
+		expect(res.statusCode).toBe(200);
+		expect(res.headers['content-encoding']).toBe('gzip');
+		expect(gunzipSync(res.rawPayload).toString()).toContain('#!/usr/bin/env bash');
+	});
+
+	it('trägt hinter Caddy das /api-Präfix ins Skript ein', async () => {
+		const res = await app.inject({
+			method: 'GET',
+			url: '/setup-station.sh',
+			headers: { host: 'prosit1.moehome.de', 'x-forwarded-proto': 'https', 'x-forwarded-prefix': '/api' }
+		});
+		expect(res.body).toContain('SERVER="https://prosit1.moehome.de/api"');
+		expect(res.body).toContain('WEB="https://prosit1.moehome.de"');
 	});
 });

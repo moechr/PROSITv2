@@ -12,7 +12,7 @@ App bedient wird, steht im [Benutzerhandbuch](handbuch-benutzer.md).
 3. [Den Server einrichten](#3-den-server-einrichten)
 4. [Zertifikat: welches?](#4-zertifikat-welches)
 5. [Das Fest einspielen](#5-das-fest-einspielen)
-6. [Stationen und Drucker](#6-stationen-und-drucker)
+6. [Kiosk-Geräte und Drucker](#6-kiosk-geräte-und-drucker)
 7. [Handys der Bedienungen](#7-handys-der-bedienungen)
 8. [Generalprobe: Checkliste vor dem Fest](#8-generalprobe-checkliste-vor-dem-fest)
 9. [Am Festtag](#9-am-festtag)
@@ -31,7 +31,7 @@ App bedient wird, steht im [Benutzerhandbuch](handbuch-benutzer.md).
   ┌──────────────────────────┐             ┌───────────────────────────────────────────────┐
   │ Werkbank (eigene PROSIT- │   Profil    │  Festserver  ── Postgres, Server, Web, Caddy  │
   │ Instanz): Fest vorbereiten│ ─────────► │      ▲   ▲                                    │
-  │ Zentrale: Profile tragen, │  (Zentrale) │      │   └── Stationen (Kiosk + Druck-Agent) ──► USB-Drucker
+  │ Zentrale: Profile tragen, │  (Zentrale) │      │   └── Kiosk-Geräte (+ Druck-Agent) ──► USB-Drucker
   │ Systeme im Blick         │             │      └────── Handys der Bedienungen (PWA)     │
   └──────────────────────────┘             │      Netzwerkdrucker ◄── direkt vom Server    │
                                            └───────────────────────────────────────────────┘
@@ -41,8 +41,8 @@ App bedient wird, steht im [Benutzerhandbuch](handbuch-benutzer.md).
 |---|---|---|
 | **Festserver** | ein Rechner im Fest-WLAN | `infra/server-setup.sh`, danach `infra/update.sh` |
 | **Werkbank + Zentrale** | Einrichtungs-Notebook | `docker-compose.werkbank.yml`, `apps/zentrale` |
-| **Stationen** | Displays an Theke, Küche, Kasse | ein Befehl, den der Server selbst ausliefert (`setup-station.sh`) |
-| **Druck-Agent** | Station mit USB-Drucker | kommt mit `setup-station.sh`, oder von Hand |
+| **Kiosk-Geräte** | Displays an Theke, Küche, Kasse | ein Befehl, den der Server selbst ausliefert (`setup-station.sh`) |
+| **Druck-Agent** | Kiosk-Gerät mit USB-Drucker | kommt mit `setup-station.sh`, oder von Hand |
 | **Handys** | privat oder Vereinsgeräte | Adresse öffnen, zum Startbildschirm hinzufügen |
 
 Das Notebook wird nur zum Vorbereiten gebraucht und darf am Festtag aus sein. Am Festtag hängt
@@ -64,10 +64,10 @@ SSID. Ein zweiter Access Point (unter 150 €) löst Reichweitenprobleme besser 
 |---|---|
 | Festserver | 192.168.178.50 |
 | Netzwerkdrucker | 192.168.178.60–69 |
-| Stationen | per DHCP genügt, sie finden den Server über seine Adresse |
+| Kiosk-Geräte | per DHCP genügt, sie finden den Server über seine Adresse |
 
 **Bondrucker.** ESC/POS-fähig (Epson TM-T20 o. Ä.). Netzwerkdrucker spricht der Server direkt an.
-USB-Drucker brauchen eine Station mit Druck-Agent daneben.
+USB-Drucker brauchen ein Kiosk-Gerät mit Druck-Agent daneben.
 
 ## 3. Den Server einrichten
 
@@ -93,7 +93,7 @@ Danach erledigt es den Rest selbst:
 - Docker und chrony installieren
 - die neueste freigegebene Version auschecken
 - Geheimnisse erzeugen und in `infra/.env.fest` ablegen
-- chrony als Zeitquelle fürs WLAN einrichten (Stationen ohne Pufferbatterie holen sich die Zeit von
+- chrony als Zeitquelle fürs WLAN einrichten (Kiosk-Geräte ohne Pufferbatterie holen sich die Zeit von
   hier)
 - bei einem Namen auf Wunsch dnsmasq einrichten, das ihn ohne Internet auflöst
 - alles bauen und starten
@@ -165,7 +165,7 @@ Was nach der Einrichtung auf dem Server liegt, hängt von der Startdaten-Frage i
 
 | Wahl | Was angelegt wird | Weiter |
 |---|---|---|
-| **1 = Demodaten** | Fest „Demo-Fest“ mit Speisekarte, Tischen, Theke, Küche, Pizza-Ofen und Personal | als „Christoph“ anmelden und ausprobieren. Der Seed-Befehl unten setzt genau dieses Fest zurück. |
+| **1 = Demodaten** | Fest „Demo-Fest“ mit Speisekarte, Tischen, Theke, Küche, Grill und Personal | als „Christoph“ anmelden und ausprobieren. Der Seed-Befehl unten setzt genau dieses Fest zurück. |
 | **2 = neue Einrichtung** | ein Fest mit dem gewählten Namen und ein Verwalter mit allen Rechten, noch ohne PIN | als Verwalter anmelden, unter Verwaltung → Personal **zuerst einen PIN setzen**, dann Speisekarte, Räume, Stationen und Drucker direkt auf dem Server anlegen. Oder ein Profil wie unten von der Werkbank ausrollen, mit dem Verwalter als Zugang. |
 
 Läuft das Skript erneut und liegt schon ein Fest in der Datenbank, fragt es nicht und legt nichts an.
@@ -193,7 +193,7 @@ cd apps/zentrale && npm install && npm start
    - Ausgabestellen
    - Drucker mit Adressen und Zuordnung
    - Bon-Layout
-   - Geräteprofile der Stationen
+   - Geräteprofile der Kiosk-Geräte
 2. In der Zentrale beide Systeme eintragen: die Werkbank (`http://localhost:3010`) und den
    Festserver (`http://<server-ip>:3000`), je mit einem Zugang mit Verwaltungsrecht.
 3. Profil von der Werkbank **ziehen**, auf den Festserver **ausrollen**.
@@ -211,17 +211,18 @@ Fest ist das aktive, ein neu angelegtes „Demo-Fest“ verdrängt also ein echt
 docker compose -f infra/docker-compose.fest.yml --env-file infra/.env.fest exec -e SEED_EVENT_NAME=Demo-Fest server npm run seed
 ```
 
-## 6. Stationen und Drucker
+## 6. Kiosk-Geräte und Drucker
 
-### Linux-Station (Ubuntu 24.04, Raspberry Pi OS): ein Befehl
+### Linux-Kiosk-Gerät (Ubuntu 24.04, Raspberry Pi OS): ein Befehl
 
 1. In der Werkbank (oder direkt auf dem Server) unter Verwaltung → Geräte ein **Geräteprofil** je
-   Station anlegen. Schlüssel ist der **Hostname** der Maschine. Im Profil steht:
-   - Ansicht und Ausgabestelle
+   Kiosk-Gerät anlegen. Schlüssel ist der **Hostname** der Maschine. Im Profil steht:
+   - Ansicht und Ausgabestelle, bei einer Ausgabestelle auch die Anzeige beim Einschalten
+     („Beides“ oder nur „Gesamt“)
    - ob ein Druck-Agent läuft und welche Drucker er bedient
    - optional eine Person fürs Auto-Login
 2. Auf dem Server unter Verwaltung → Geräte das **Aufbaufenster öffnen**. Es läuft von selbst ab.
-3. Auf jeder Station, frisch installiert und mit passendem Hostnamen:
+3. Auf jedem Kiosk-Gerät, frisch installiert und mit passendem Hostnamen:
 
    ```sh
    curl -fsSL http://<server-ip>:3000/setup-station.sh | sudo bash
@@ -237,32 +238,53 @@ docker compose -f infra/docker-compose.fest.yml --env-file infra/.env.fest exec 
    Nach dem Neustart steht die Ausgabestelle da.
 4. Aufbaufenster wieder schließen.
 
-Bei einem USB-Drucker vergibt das Betriebssystem den Namen der Warteschlange erst auf der Station.
-Nach dem ersten Start des Agenten schlägt Verwaltung → Geräte ihn im Zielfeld vor. Danach die
-Station einmal neu starten.
+Bei einem USB-Drucker vergibt das Betriebssystem den Namen der Warteschlange erst auf dem Kiosk-Gerät.
+Nach dem ersten Start des Agenten schlägt Verwaltung → Geräte ihn im Zielfeld vor. Danach das
+Kiosk-Gerät einmal neu starten.
 
 > **Eigenes Zertifikat und Kiosk:** Der Kiosk-Browser zeigt bei `FEST_TLS=internal` eine
-> Zertifikatswarnung, bis die Stamm-CA auf der Station installiert ist (siehe
+> Zertifikatswarnung, bis die Stamm-CA auf dem Kiosk-Gerät installiert ist (siehe
 > [Abschnitt 4](#4-zertifikat-welches)). `setup-station.sh` erledigt das noch nicht selbst.
 
-### Windows-Station: von Hand
+### Windows-Kiosk-Gerät (Windows 10/11): Doppelklick
 
-Dafür gibt es noch kein Skript.
-
-1. Den Browser im Kiosk-Modus auf `https://<adresse>/?geraet=<hostname>` starten lassen, z. B. eine
-   Verknüpfung im Autostart:
+1. Geräteprofil anlegen wie oben. Der Hostname ist der Computername in Kleinbuchstaben
+   (`hostname` in PowerShell); erlaubt sind nur Kleinbuchstaben, Ziffern und Bindestriche.
+2. Aufbaufenster öffnen.
+3. Den Ordner `infra\windows` auf den PC kopieren, z. B. per Stick, und als der Benutzer, unter dem
+   der Kiosk laufen soll, `Station-einrichten.cmd` doppelklicken. Das Skript fragt nach der Adresse
+   (dem **Namen**, nicht der VIP) und holt sich die Administratorrechte selbst. Mit Schaltern geht
+   es ohne Rückfragen:
 
    ```
-   msedge --kiosk https://<adresse>/?geraet=<hostname> --edge-kiosk-type=fullscreen
+   Station-einrichten.cmd -Adresse prosit1.moehome.de -Vip 10.10.10.10 -AutoAnmeldung
    ```
 
-2. Für einen USB-Drucker Node.js installieren und den Druck-Agenten einrichten, siehe
-   [apps/print-agent/README.md](../apps/print-agent/README.md). Den Kopplungscode gibt es unter
-   Verwaltung → Drucker → Agent koppeln.
+   Das Skript erledigt:
+   - hosts-Eintrag, falls kein DNS den Namen kennt (`-Vip`)
+   - Stamm-CA, nur bei `FEST_TLS=internal` (`-RootCa prosit-root.crt`)
+   - Profil vom Server holen und anzeigen
+   - Kiosk: Edge im Vollbild mit eigenem Browserprofil, gestartet bei der Anmeldung über die
+     Aufgabenplanung (`\PROSIT\Kiosk`); er wartet beim Kaltstart bis zu drei Minuten auf den Server
+     und kommt nach dem Schließen wieder. Was er tut, steht in
+     `%LOCALAPPDATA%\PROSIT\kiosk.log` des Kiosk-Benutzers.
+   - Bildschirm und Standby nie aus, kein Neustart durch Windows Update bei angemeldetem Benutzer,
+     Uhrzeit vom Cluster
+   - Druck-Agent, wenn das Profil einen vorsieht. Dafür muss Node.js installiert sein, und
+     `npm ci` braucht Internet.
+   - mit `-AutoAnmeldung`: Windows meldet den Kiosk-Benutzer beim Einschalten selbst an (fragt
+     einmal nach dem Passwort und legt es wie Sysinternals Autologon als LSA-Geheimnis ab)
+
+   Am Ende startet es den Kiosk sofort, damit der erste Start noch ins Aufbaufenster fällt.
+4. Steht die Ausgabestelle da, das Aufbaufenster schließen.
+
+`-Probelauf` prüft nur und zeigt an, was geschehen würde. Ein zweiter Lauf überschreibt einfach.
+Einen USB-Bondrucker vorher in Windows unter „Drucker & Scanner“ einrichten; der Agent meldet ihn
+dem Server, zugeordnet wird er unter Verwaltung → Geräte.
 
 ### Netzwerkdrucker
 
-Braucht keine Station. In der Verwaltung mit Anbindung „Netzwerkdrucker" und IP anlegen. Aus einem
+Braucht kein Kiosk-Gerät. In der Verwaltung mit Anbindung „Netzwerkdrucker" und IP anlegen. Aus einem
 Profil kommen Adressen als **ungeprüft** an: Vor Ort mit einem **Testdruck** bestätigen.
 
 ## 7. Handys der Bedienungen
@@ -286,9 +308,9 @@ Ein paar Tage vorher, mit dem echten Aufbau:
 - [ ] **Ohne Internet**: Router vom Internet trennen.
   - [ ] Öffnet ein Handy die Seite noch?
   - [ ] Wird der Name aufgelöst?
-  - [ ] Stimmt die Uhrzeit auf einer Station?
+  - [ ] Stimmt die Uhrzeit auf einem Kiosk-Gerät?
 - [ ] **Jeder Drucker** druckt einen Testbon (Verwaltung → Drucker), alle Adressen bestätigt.
-- [ ] **Jede Station** startet nach Strom aus/an von selbst in ihre Ausgabestelle.
+- [ ] **Jedes Kiosk-Gerät** startet nach Strom aus/an von selbst in seine Ausgabestelle.
 - [ ] **Eine Bestellung pro Ausgabestelle** von einem Handy aus: kommt an, druckt, lässt sich fertig
       melden und kassieren.
 - [ ] **Offline**: Ein Handy aus dem WLAN nehmen und bestellen. Die Bestellung wartet. Wieder ins
@@ -303,7 +325,7 @@ Ein paar Tage vorher, mit dem echten Aufbau:
 
 ## 9. Am Festtag
 
-- Server und Router zuerst einschalten, Stationen danach. Starten die Stationen zu früh, finden sie
+- Server und Router zuerst einschalten, Kiosk-Geräte danach. Starten die Kiosk-Geräte zu früh, finden sie
   sich trotzdem: Sie versuchen es weiter.
 - **Nicht aktualisieren.** Was bei der Generalprobe lief, läuft.
 - Überblick: Verwaltung → Geräte (wer ist da), Verwaltung → Drucker (Fehler, Warteschlange).
@@ -327,7 +349,7 @@ Stand antwortet. **Migrationen laufen beim Start des Servers von selbst**, dafü
 Schritt nötig. Die Unterbrechung dauert Sekunden bis wenige Minuten. Die Handys puffern Bestellungen
 solange in der Outbox. Trotzdem nicht während des Betriebs.
 
-Die Handys und Stationen ziehen nach, sobald dort niemand mitten in einer Eingabe ist.
+Die Handys und Kiosk-Geräte ziehen nach, sobald dort niemand mitten in einer Eingabe ist.
 
 **Wann aktualisieren:** vor der Generalprobe, nicht danach.
 
@@ -420,7 +442,7 @@ Entwicklungszweig aus (`infra/demo-deploy.sh`).
 | Log | `… logs --tail 100 server` (oder Verwaltung → Sicherung → Logs) |
 | Neustart | `… restart` |
 | Konfiguration | `infra/.env.fest` (Vorlage `infra/.env.fest.example`) |
-| Station einrichten | `curl -fsSL http://<server-ip>:3000/setup-station.sh \| sudo bash` |
+| Kiosk-Gerät einrichten | `curl -fsSL http://<server-ip>:3000/setup-station.sh \| sudo bash` |
 | Demodaten | `… exec server npm run seed` |
 | Gesundheit | `http://<server-ip>:3000/health` |
 

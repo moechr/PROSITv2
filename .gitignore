@@ -40,6 +40,7 @@ apps/server/load/ergebnisse/
 # (Namen, Bestellungen, Zahlungen) gehören unter keinen Umständen ins Repo.
 infra/backups-*/
 infra/certs/
+infra/backups/
 *.sql.part
 
 # Handbuch als PDF (docs/build-pdf.sh) -- reine Ausgabeform aus dem
@@ -55,3 +56,9 @@ docs/*.log
 docs/*.out
 docs/*.toc
 apps/web/film/rohmaterial/
+
+# Lokale Einstellungen und Arbeitsbäume von Claude Code
+.claude/
+
+# Git-Bundles zum Ausrollen auf die Festserver -- Transportdateien, kein Quellcode
+*.bundle

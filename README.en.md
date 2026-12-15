@@ -52,7 +52,7 @@ PROSIT grew out of our experience with [OrderSprinter](https://www.ordersprinter
 
 ### 🍺 For bar, kitchen and pickup
 
-- **Every station sees only its part.** An order is split automatically: drinks to the bar, food to the kitchen, pizza to the oven.
+- **Every station sees only its part.** An order is split automatically: drinks to the bar, food to the kitchen, steak rolls to the grill.
 - **Two views of the same work:** "By table" for serving and "Total to make" for cooking ("7× currywurst now"), sortable by wait time, quantity or name.
 - **Check off with one tap**, one by one or all at once. The ticket prints for the walk to the table.
 - **Work ticket on arrival or runner slip on completion**, selectable per station. A change window briefly holds back the ticket, so a quick correction by the waitstaff doesn't cost a slip.
@@ -110,7 +110,7 @@ Pick a table, tap items, check the order, send, and take payment right away if y
 
 ### 🍺 Stations
 
-New orders appear without reloading at the bar, kitchen or pizza oven, per table or combined ("4× beer"). One tap checks it off and prints the ticket.
+New orders appear without reloading at the bar, kitchen or grill, per table or combined ("4× beer"). One tap checks it off and prints the ticket.
 
 <img src="docs/film/ausgabe.gif" alt="Station at the bar: a new order for table 4 appears live, is checked off with one tap and the bar printer prints the tickets" width="100%">
 
@@ -120,10 +120,10 @@ New orders appear without reloading at the bar, kitchen or pizza oven, per table
 
 ### 🎪 A whole festival at once
 
-Several waitstaff, several stations, each with its own printer. Every order is split automatically: drinks go to the bar, the schnitzel to the kitchen, the pizza to the pizza oven. Every station sees only its part, prints its tickets on its own printer, and the waitstaff see at the table what is already done.
+Several waitstaff, several stations, each with its own printer. Every order is split automatically: drinks go to the bar, the schnitzel to the kitchen, the sausage roll to the grill. Every station sees only its part, prints its tickets on its own printer, and the waitstaff see at the table what is already done.
 
 <div align="center">
-<img src="docs/film/festbetrieb.gif" alt="Anna in the beer tent and Hermine in the beer garden order at the same time. Bar, kitchen and pizza oven each get only their lines, check them off, and the bar, kitchen and pizza printers print the matching tickets. At the end every phone shows done or in progress per station." width="820">
+<img src="docs/film/festbetrieb.gif" alt="Anna in the beer tent and Hermine in the beer garden order at the same time. Bar, kitchen and grill each get only their lines, check them off, and the bar, kitchen and grill printers print the matching tickets. At the end every phone shows done or in progress per station." width="820">
 </div>
 
 ## How it all fits together
@@ -146,7 +146,7 @@ flowchart LR
     subgraph stationen["🍺 Stations"]
         T["Bar<br/>kiosk screen"]
         KU["Kitchen<br/>kiosk screen"]
-        P["Pizza oven<br/>kiosk screen"]
+        P["Grill<br/>kiosk screen"]
     end
 
     subgraph drucker["🧾 Receipt printers"]
@@ -205,7 +205,7 @@ sudo sh /opt/prosit/infra/server-setup.sh
 
 The script asks for the address (e.g. `192.168.178.50`), the certificate (the default `1 = own` is fine to get started) and what PROSIT should start with:
 
-- **1 = demo data:** a complete small festival to try out, with menu, tables, bar, kitchen, pizza oven and staff. Log in as **Christoph**, who may do everything.
+- **1 = demo data:** a complete small festival to try out, with menu, tables, bar, kitchen, grill and staff. Log in as **Christoph**, who may do everything.
 - **2 = new setup:** an empty festival with one admin whose name you enter. You then create menu, tables, staff and printers yourself in the admin area. First thing: set a PIN for the admin there under *Staff*.
 
 **2. Connect the phones.** On the festival Wi-Fi, open `https://<server-address>`, confirm the certificate warning once, log in and *Add to Home Screen*. From then on the app also works offline.
@@ -234,7 +234,7 @@ cd apps/server && cp .env.example .env && npm install && npm run migrate && npm 
 cd apps/web    && cp .env.example .env && npm install && npm run dev -- --host
 ```
 
-Then open `http://localhost:5183` in the browser. The demo data brings a complete small festival: beer tent and beer garden, drinks, dishes, pizzas, a cocktail menu and the stations bar, kitchen and pizza oven.
+Then open `http://localhost:5183` in the browser. The demo data brings a complete small festival: beer tent and beer garden, drinks, dishes, food from the grill, a cocktail menu and the stations bar, kitchen and grill.
 
 <details>
 <summary><b>Testing offline, testing on a phone</b></summary>

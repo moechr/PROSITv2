@@ -135,7 +135,11 @@ export async function runDemoResetOnce(pool: Pool, log: Logger): Promise<void> {
  * Startet den automatischen Reset, sofern `PUBLIC_DEMO=true` gesetzt ist.
  * Gibt eine Funktion zum Stoppen zurück (für Tests).
  */
-export function startScheduledDemoReset(pool: Pool | undefined, log: Logger): () => void {
+export function startScheduledDemoReset(
+	pool: Pool | undefined,
+	log: Logger,
+	darfLaufen: () => Promise<boolean> = async () => true
+): () => void {
 	status.enabled = false;
 
 	if (process.env.PUBLIC_DEMO !== 'true') {
@@ -170,7 +174,7 @@ export function startScheduledDemoReset(pool: Pool | undefined, log: Logger): ()
 		.then(({ rows }) => {
 			if (!rows[0].exists) {
 				log.info('[demo-reset] noch kein Demo-Datensatz vorhanden -- lege ihn beim Erststart sofort an, statt bis zum ersten Intervall zu warten.');
-				void runDemoResetOnce(pool, log);
+				void nurAufPrimary();
 			}
 		})
 		.catch((err) =>
@@ -182,7 +186,14 @@ export function startScheduledDemoReset(pool: Pool | undefined, log: Logger): ()
 	// soll nicht selbst schon einen Reset auslösen, nur weil der Prozess
 	// gerade neu hochgekommen ist. Die Erststart-Ausnahme oben deckt den
 	// einzigen Fall ab, in dem das anders sein soll.
-	const timer = setInterval(() => void runDemoResetOnce(pool, log), status.intervalMinutes * 60_000);
+	// Im Cluster setzt nur der Knoten zurück, dessen Datenbank gerade Primary
+	// ist (konzept-cluster.md, Abschnitt 4). Auf einem Replikat scheitert das
+	// Schreiben ohnehin, das spart nur die Fehlermeldung.
+	async function nurAufPrimary(): Promise<void> {
+		if (await darfLaufen()) await runDemoResetOnce(pool!, log);
+	}
+
+	const timer = setInterval(() => void nurAufPrimary(), status.intervalMinutes * 60_000);
 	timer.unref?.();
 	return () => clearInterval(timer);
 }

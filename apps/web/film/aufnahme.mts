@@ -50,7 +50,7 @@ async function api(path: string, init: RequestInit & { token?: string } = {}) {
 }
 
 function sql(befehl: string) {
-	execSync(`docker exec prosit-postgres-1 psql -U prosit -d ${DB} -c "${befehl}"`, { stdio: 'pipe' });
+	execSync(`docker exec ${process.env.PG_CONTAINER ?? 'prosit-postgres-1'} psql -U prosit -d ${DB} -c "${befehl}"`, { stdio: 'pipe' });
 }
 
 const { staff } = await api('/staff');
@@ -60,10 +60,10 @@ const { token } = await api('/login', { method: 'POST', body: JSON.stringify({ s
 // Jeder Dreh beginnt leer: Bestellungen des letzten Drehs weg (Positionen,
 // Zahlungen und Druckaufträge hängen per Kaskade daran) und Bestand wieder
 // aufgefüllt -- Löschen gibt ihn nicht zurück, nach ein paar Drehs wäre das
-// Schnitzel sonst "ausverkauft". Die Pizza Schinken bleibt wie im Seed
+// Schnitzel sonst "ausverkauft". Die Steaksemmel bleibt wie im Seed
 // absichtlich ausverkauft.
 sql('delete from orders');
-sql("update products set stock = 50 where stock is not null and name <> 'Pizza Schinken'");
+sql("update products set stock = 50 where stock is not null and name <> 'Steaksemmel'");
 
 // Sofortabrechnung nur in der Szene, die das Kassieren zeigt. Im
 // Festbetrieb ginge sonst nach jedem Senden der Zahldialog auf und verdeckte,
@@ -82,7 +82,7 @@ await api('/event', {
 
 // Ein Drucker je Station, wie im echten Aufbau. Wiederverwendet, falls es
 // ihn schon gibt -- sonst sammelten sich mit jedem Dreh neue an.
-const DRUCKERNAME: Record<string, string> = { Theke: 'Thekendrucker', Küche: 'Küchendrucker', 'Pizza-Ofen': 'Pizzadrucker' };
+const DRUCKERNAME: Record<string, string> = { Theke: 'Thekendrucker', Küche: 'Küchendrucker', Grill: 'Grilldrucker' };
 const { stations } = await api('/stations');
 const vorhandeneDrucker: { id: string; name: string }[] = (await api('/print-instances', { token })).printInstances ?? [];
 const drucker: { id: string; name: string; station: string }[] = [];
@@ -334,13 +334,13 @@ if (SZENE === 'zusammenspiel') {
 	const hermine = await geraet('hermine', HANDY);
 	const theke = await geraet('theke', AUSGABE_KLEIN);
 	const kueche = await geraet('kueche', AUSGABE_KLEIN);
-	const pizza = await geraet('pizza', AUSGABE_KLEIN);
-	geraete = [anna, hermine, theke, kueche, pizza];
+	const grill = await geraet('grill', AUSGABE_KLEIN);
+	geraete = [anna, hermine, theke, kueche, grill];
 	await bedienungBereit(anna, 'Anna');
 	await bedienungBereit(hermine, 'Hermine');
 	await ausgabeBereit(theke, 'Peter', 'Theke');
 	await ausgabeBereit(kueche, 'Peter', 'Küche');
-	await ausgabeBereit(pizza, 'Peter', 'Pizza-Ofen');
+	await ausgabeBereit(grill, 'Peter', 'Grill');
 	// Hermine bedient den Biergarten.
 	await hermine.page.getByRole('tab', { name: 'Biergarten', exact: true }).click();
 	await pause(1500);
@@ -359,7 +359,7 @@ if (SZENE === 'zusammenspiel') {
 			await bestelle(h, [
 				['Getränke', 'Bier 0,5l', 2],
 				['Gerichte', 'Schnitzel mit Pommes', 1],
-				['Pizzen', 'Pizza Margherita', 1]
+				['Vom Grill', 'Grillkäse', 1]
 			]);
 			await senden(h);
 		})(),
@@ -371,19 +371,19 @@ if (SZENE === 'zusammenspiel') {
 				['Getränke', 'Radler 0,5l', 1],
 				['Getränke', 'Spezi 0,5l', 1],
 				['Gerichte', 'Currywurst mit Pommes', 1],
-				['Pizzen', 'Pizza Salami', 1]
+				['Vom Grill', 'Bratwurstsemmel', 1]
 			]);
 			await senden(h);
 		})()
 	]);
 
-	sage(['theke', 'kueche', 'pizza'], 'Jede Station sieht nur ihren Teil');
+	sage(['theke', 'kueche', 'grill'], 'Jede Station sieht nur ihren Teil');
 	await Promise.all(
-		[theke, kueche, pizza].map((g) => g.page.getByText(/Tisch 11/).first().waitFor({ timeout: 15000 }))
+		[theke, kueche, grill].map((g) => g.page.getByText(/Tisch 11/).first().waitFor({ timeout: 15000 }))
 	);
 	await pause(2800);
 
-	sage(['theke', 'kueche', 'pizza'], 'Abhaken – jede Station druckt am eigenen Drucker');
+	sage(['theke', 'kueche', 'grill'], 'Abhaken – jede Station druckt am eigenen Drucker');
 	const abhaken = async (g: Geraet, tisch: number, verzoegerung: number) => {
 		await pause(verzoegerung);
 		await tippe(g.page, g.page.getByRole('button', { name: new RegExp(`Alle Bons für Tisch ${tisch} drucken`) }), {
@@ -399,7 +399,7 @@ if (SZENE === 'zusammenspiel') {
 			await abhaken(kueche, 4, 1400);
 		})(),
 		(async () => {
-			await abhaken(pizza, 11, 2400);
+			await abhaken(grill, 11, 2400);
 		})()
 	]);
 	await pause(2200);

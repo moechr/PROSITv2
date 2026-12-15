@@ -60,6 +60,8 @@ test('Ein Geräteprofil anlegen, wiederfinden, bearbeiten und löschen', async (
 			.locator('select');
 		const ersteStation = await stationAuswahl.locator('option').nth(1).textContent();
 		await stationAuswahl.selectOption({ index: 1 });
+		// Migration 0054: Ansicht beim Einschalten voreinstellen.
+		await page.getByLabel('Anzeige beim Einschalten').selectOption({ label: 'Gesamt' });
 
 		await page.getByRole('button', { name: 'Profil speichern' }).click();
 
@@ -77,6 +79,8 @@ test('Ein Geräteprofil anlegen, wiederfinden, bearbeiten und löschen', async (
 		const angelegt = (await nachAnlage.json()).profiles.find((p: { hostname: string }) => p.hostname === hostname);
 		expect(angelegt, 'Profil steht nicht in der Datenbank').toBeTruthy();
 		expect(angelegt.agentEnabled).toBe(false);
+		expect(angelegt.stationAnsicht).toBe('gesamt');
+		await expect(zeile).toContainText('(Gesamt)');
 
 		// Bearbeiten: Druck-Agent einschalten.
 		await zeile.getByRole('button', { name: 'Bearbeiten' }).click();
@@ -89,6 +93,7 @@ test('Ein Geräteprofil anlegen, wiederfinden, bearbeiten und löschen', async (
 		expect(bearbeitet.agentEnabled, 'Bearbeitung kam nicht an -- ein zweites Profil statt einer Aktualisierung?').toBe(
 			true
 		);
+		expect(bearbeitet.stationAnsicht, 'Bearbeiten hat die Ansicht verloren').toBe('gesamt');
 	} finally {
 		// Aufräumen: geteilte Entwicklungs-Datenbank, ein liegen gebliebenes
 		// Testprofil würde künftige Läufe der Liste verfälschen.
@@ -97,4 +102,27 @@ test('Ein Geräteprofil anlegen, wiederfinden, bearbeiten und löschen', async (
 
 	await page.reload();
 	await expect(page.locator('.profile li', { hasText: hostname })).toHaveCount(0, { timeout: 15000 });
+});
+
+test('Ein Gerät mit voreingestellter Ansicht springt in die Gesamtübersicht', async ({ page, request }) => {
+	// Ein eigener Gerätename je Lauf; `?geraet=` legt ihn im frischen Browser
+	// als Gerätekennung fest, genau wie beim Kiosk.
+	const geraet = `e2e-ansicht-${Date.now()}`;
+	const stationen = await (await request.get('http://localhost:3000/stations')).json();
+	const station = (Array.isArray(stationen) ? stationen : stationen.stations)[0];
+	const gesetzt = await request.put(`http://localhost:3000/devices/${geraet}/role`, {
+		data: { role: 'station', stationId: station.id, name: 'E2E-Ansicht', stationAnsicht: 'gesamt' }
+	});
+	expect(gesetzt.ok()).toBe(true);
+
+	try {
+		await page.goto(`/?geraet=${geraet}`);
+		await page.getByLabel('Personal').selectOption({ label: 'Christoph' });
+		await page.getByLabel('Ansicht').selectOption({ label: 'Ausgabestelle' });
+		await page.getByRole('button', { name: 'Einloggen' }).click();
+		await page.waitForURL(`**/station/${station.id}?ansicht=gesamt`, { timeout: 15000 });
+		await expect(page.getByRole('tab', { name: 'Gesamt', selected: true })).toBeVisible();
+	} finally {
+		await request.delete(`http://localhost:3000/devices/${geraet}/role`);
+	}
 });

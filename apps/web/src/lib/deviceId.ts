@@ -15,10 +15,42 @@ import { newId } from './id';
 
 const STORAGE_KEY = 'prosit-device-id';
 
+/** So sieht eine selbst erzeugte Kennung aus (newId, UUID). */
+const ZUFALLS_KENNUNG = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Hostname nach RFC 1123, wie ihn auch der Server für Geräteprofile verlangt. */
+const HOSTNAME = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * Darf `id` die gespeicherte Kennung `vorhanden` ersetzen? Ja, solange noch
+ * keine da ist oder nur eine Zufallskennung. Die entsteht auf einem Kiosk
+ * schon beim allerersten Seitenaufbau (die Live-Verbindung fragt nach der
+ * Kennung, bevor die Startseite `?geraet=` auswertet), und dann blieb das
+ * Gerät für immer namenlos, statt sein Profil zu bekommen (real 2026-12-10,
+ * prosit-b). Ein Hostname dagegen wird nie überschrieben.
+ */
+function darfErsetzen(vorhanden: string | null, id: string): boolean {
+	return vorhanden !== id && (!vorhanden || ZUFALLS_KENNUNG.test(vorhanden));
+}
+
+/** Der Hostname aus der Kiosk-Adresse (`?geraet=<hostname>`), sonst null. */
+function geraetAusAdresse(): string | null {
+	try {
+		const geraet = new URLSearchParams(window.location.search).get('geraet');
+		return geraet && HOSTNAME.test(geraet) ? geraet : null;
+	} catch {
+		return null;
+	}
+}
+
 export function deviceId(): string {
 	if (!browser) return '';
 	try {
 		const vorhanden = localStorage.getItem(STORAGE_KEY);
+		const geraet = geraetAusAdresse();
+		if (geraet && darfErsetzen(vorhanden, geraet)) {
+			localStorage.setItem(STORAGE_KEY, geraet);
+			return geraet;
+		}
 		if (vorhanden) return vorhanden;
 		const neu = newId();
 		localStorage.setItem(STORAGE_KEY, neu);
@@ -41,14 +73,14 @@ export function deviceId(): string {
  * Maschine für PROSIT nicht mehr von einem Gerät zu unterscheiden, das die
  * Verwaltung von Hand zugeordnet hat.
  *
- * Wirkt nur, wenn noch KEINE Kennung gespeichert ist -- ein zweiter Aufruf
- * (jeder weitere Neustart trägt denselben Parameter) darf eine inzwischen
- * geänderte Kennung nicht überschreiben.
+ * Wirkt nur, wenn noch keine oder nur eine Zufallskennung gespeichert ist
+ * (siehe darfErsetzen) -- ein zweiter Aufruf darf eine schon gesetzte
+ * Gerätekennung nicht überschreiben.
  */
 export function seedDeviceId(id: string): void {
 	if (!browser || !id) return;
 	try {
-		if (!localStorage.getItem(STORAGE_KEY)) localStorage.setItem(STORAGE_KEY, id);
+		if (darfErsetzen(localStorage.getItem(STORAGE_KEY), id)) localStorage.setItem(STORAGE_KEY, id);
 	} catch {
 		// Wie oben: dann eben ohne feste Kennung.
 	}

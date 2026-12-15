@@ -1,0 +1,10 @@
+# PROSIT -- Zusatz zu docker-compose.knoten.yml, nur wenn /dev/watchdog da ist
+# (infra/knoten.sh hängt ihn dann an). Patroni hält damit den Watchdog des
+# Rechners: Hängt der Primary, ohne abzustürzen, startet der Kernel den
+# Rechner neu, bevor die Leader-Sperre abläuft (docs/konzept-cluster.md,
+# Abschnitt 8). knoten-setup.sh lädt softdog und gibt das Gerät dem Benutzer
+# postgres (UID 999) im Patroni-Container.
+services:
+  patroni:
+    devices:
+      - /dev/watchdog:/dev/watchdog

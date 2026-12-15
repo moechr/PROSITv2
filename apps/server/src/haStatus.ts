@@ -36,6 +36,13 @@ export interface HaStatus {
 	lage: HaLage;
 	/** Anzahl verbundener Standbys (nur aussagekräftig auf einem Primary). */
 	standbys: number;
+	/**
+	 * Davon synchron (konzept-cluster.md, Abschnitt 3): Nur mit mindestens einem
+	 * synchronen Replikat geht eine bestätigte Bestellung bei einem Absturz des
+	 * Primary nicht verloren. Patroni stuft mit `synchronous_mode_strict: false`
+	 * auf asynchron zurück, wenn kein Replikat mithält; das soll sichtbar sein.
+	 */
+	synchron: number;
 }
 
 /**
@@ -67,24 +74,27 @@ export async function haStatus(now = Date.now()): Promise<HaStatus> {
 	// Einzelbetrieb kostet bewusst KEINE Datenbankrunde: Der mit Abstand
 	// häufigste Fall (Demo, Werkbank, einzelner Festserver) soll durch diese
 	// Auskunft nicht ein einziges Query teurer werden.
-	if (process.env.PROSIT_HA !== 'true') return { lage: 'einzelbetrieb', standbys: 0 };
+	if (process.env.PROSIT_HA !== 'true') return { lage: 'einzelbetrieb', standbys: 0, synchron: 0 };
 
 	if (gepuffert && now < gepuffert.bis) return gepuffert.stand;
 
 	let stand: HaStatus;
 	try {
-		const { rows } = await getPool().query<{ in_recovery: boolean; standbys: string }>(
+		const { rows } = await getPool().query<{ in_recovery: boolean; standbys: string; synchron: string }>(
 			`select pg_is_in_recovery() as in_recovery,
-			        (select count(*) from pg_stat_replication where state = 'streaming') as standbys`
+			        (select count(*) from pg_stat_replication where state = 'streaming') as standbys,
+			        (select count(*) from pg_stat_replication
+			          where state = 'streaming' and sync_state in ('sync', 'quorum')) as synchron`
 		);
 		const inRecovery = rows[0]?.in_recovery ?? false;
 		const standbys = Number(rows[0]?.standbys ?? 0);
-		stand = { lage: lageAus(true, inRecovery, standbys), standbys };
+		const synchron = Number(rows[0]?.synchron ?? 0);
+		stand = { lage: lageAus(true, inRecovery, standbys), standbys, synchron };
 	} catch {
 		// Nicht werfen: /health ist die Route, die auch dann noch antworten
 		// soll, wenn es der Datenbank schlecht geht -- die Zentrale liest
 		// daran ab, ob der Server überhaupt lebt.
-		stand = { lage: 'unbekannt', standbys: 0 };
+		stand = { lage: 'unbekannt', standbys: 0, synchron: 0 };
 	}
 
 	gepuffert = { stand, bis: now + PUFFER_MS };

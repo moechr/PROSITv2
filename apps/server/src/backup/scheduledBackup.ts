@@ -195,7 +195,11 @@ export async function runBackupOnce(databaseUrl: string, log: Logger): Promise<v
  * Startet die automatische Sicherung, sofern `BACKUP_DIR` gesetzt ist.
  * Gibt eine Funktion zum Stoppen zurück (für Tests).
  */
-export function startScheduledBackup(databaseUrl: string | undefined, log: Logger): () => void {
+export function startScheduledBackup(
+	databaseUrl: string | undefined,
+	log: Logger,
+	darfLaufen: () => Promise<boolean> = async () => true
+): () => void {
 	// Zustand zuerst zurücksetzen, nicht nur setzen: Sonst bliebe nach einem
 	// erneuten Aufruf ohne `BACKUP_DIR` ein altes `enabled: true` stehen, und
 	// die Verwaltung meldete eine Sicherung, die gar nicht mehr läuft --
@@ -226,9 +230,33 @@ export function startScheduledBackup(databaseUrl: string | undefined, log: Logge
 	// erfährt niemand vor der ersten vollen Stunde, ob der Pfad überhaupt
 	// beschreibbar ist -- und ein falsch gesetzter Pfad fällt dann erst auf,
 	// wenn die Sicherung gebraucht wird.
-	void runBackupOnce(databaseUrl, log);
+	//
+	// Im Cluster (konzept-cluster.md, Abschnitt 4) sichert nur der Knoten,
+	// dessen Datenbank gerade Primary ist. Zwei Knoten, die beide sichern,
+	// erzeugen doppelte Stände. Deshalb prüft ein Minutentakt die Rolle und
+	// ob eine Sicherung fällig ist. Wird ein Replikat befördert, sichert es
+	// spätestens eine Minute später, statt ein volles Intervall zu warten.
+	const intervallMs = status.intervalMinutes * 60_000;
+	let faelligAb = 0;
+	let laeuft = false;
+	const tick = async () => {
+		if (laeuft || Date.now() < faelligAb) return;
+		laeuft = true;
+		try {
+			if (!(await darfLaufen())) {
+				// Nach einer Rückstufung sofort sichern, sobald wieder Primary.
+				faelligAb = 0;
+				return;
+			}
+			faelligAb = Date.now() + intervallMs;
+			await runBackupOnce(databaseUrl, log);
+		} finally {
+			laeuft = false;
+		}
+	};
+	void tick();
 
-	const timer = setInterval(() => void runBackupOnce(databaseUrl, log), status.intervalMinutes * 60_000);
+	const timer = setInterval(() => void tick(), Math.min(intervallMs, 60_000));
 	timer.unref?.();
 	return () => clearInterval(timer);
 }

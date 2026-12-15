@@ -107,6 +107,17 @@ describe('buildSetupScript', () => {
 		expect(script).not.toMatch(/^Environment=XCURSOR_SIZE/m);
 	});
 
+	it('blendet die Phantom-Maus des Touchcontrollers aus', () => {
+		// Gemessen 2026-12-11 an prosit-b/-c: Der eGalax-Touch meldet eine
+		// zweite Schnittstelle "... UNKNOWN" als Maus an. Solange die existiert,
+		// zeichnet Chromium aus seinem Snap einen Pfeil, den kein Thema erreicht.
+		expect(script).toContain('/etc/udev/rules.d/70-prosit-touch-ohne-maus.rules');
+		expect(script).toMatch(
+			/^ACTION=="add\|change", SUBSYSTEM=="input", KERNEL=="event\*", ENV\{ID_INPUT_MOUSE\}=="1", ATTRS\{name\}=="\* UNKNOWN", ENV\{LIBINPUT_IGNORE_DEVICE\}="1"$/m
+		);
+		expect(script).toContain('udevadm trigger --subsystem-match=input --action=change');
+	});
+
 	it('schreibt eine gültige, völlig durchsichtige Zeigerdatei', () => {
 		// Der Python-Teil schreibt das Xcursor-Format von Hand. Ist darin ein
 		// Byte falsch, verwirft der Compositor die Datei stillschweigend und
@@ -181,5 +192,69 @@ describe('buildSetupScript', () => {
 		const ohne = ermittle(null);
 		expect(ohne.status, ohne.stderr).toBe(0);
 		expect(ohne.stdout.trim()).toBe('de_DE.UTF-8 de');
+	});
+
+	it('lässt den Kiosk auf den Server warten, mit systemd-tauglichem $$ in der Unit', () => {
+		// 2026-12-11: Kiosk startete vor der VIP und blieb danach stumm. Die
+		// Wartezeile durchläuft drei Escape-Stufen (TypeScript, Bash-Heredoc,
+		// systemd); landet ein einfaches $i in der Unit, ersetzt systemd es
+		// durch nichts, und die Schleife läuft nie.
+		const skript = buildSetupScript('https://fest.example/api', 'https://fest.example');
+		const zeile = skript.split('\n').find((z) => z.startsWith('ExecStartPre='));
+		expect(zeile).toBeDefined();
+		const erweitert = spawnSync('bash', ['-c', `SERVER=https://fest.example/api\ncat <<EOF\n${zeile}\nEOF\n`], {
+			encoding: 'utf8'
+		});
+		if (erweitert.error && (erweitert.error as NodeJS.ErrnoException).code === 'ENOENT') return;
+
+		const unit = erweitert.stdout.trim();
+		expect(unit).toContain('"https://fest.example/api/health"');
+		expect(unit).toContain('[ $$i -lt 60 ]');
+		expect(unit).toContain('i=$$((i+1))');
+		// Höchstwartezeit 60 x (3 s curl + 2 s) = 300 s muss in das Startlimit passen.
+		const limit = Number(/TimeoutStartSec=(\d+)/.exec(skript)?.[1]);
+		expect(limit).toBeGreaterThan(300);
+	});
+	it('richtet USB-Bondrucker über den vollen CUPS-Dienst und eine udev-Regel ein', () => {
+		// 2026-12-11 auf prosit-b: Drucker als /dev/usb/lp1 erkannt, aber nur
+		// cups-client installiert -- keine Warteschlange, nichts für den Agenten.
+		expect(script).toContain('--no-install-recommends cups cups-client nodejs npm');
+		expect(script).toContain('ENV{INTERFACE}=="7/1/*"');
+		expect(script).toContain('ENV{SYSTEMD_WANTS}+="prosit-usb-drucker.service"');
+		expect(script).toContain('systemctl enable prosit-usb-drucker.service');
+	});
+
+	it('legt je neuem USB-Drucker genau eine Roh-Warteschlange an, bestehende bleiben', () => {
+		const hilfe = /<<'SKRIPT'\n([\s\S]*?)\nSKRIPT\n/.exec(script)?.[1];
+		expect(hilfe).toBeDefined();
+		const dir = mkdtempSync(join(tmpdir(), 'prosit-usb-'));
+		const log = join(dir, 'lpadmin.log').replace(/\\/g, '/');
+		const fake = (name: string, body: string) =>
+			writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+		fake('sleep', ':');
+		fake('lpstat', [
+			'case "$1" in',
+			'  -r) echo "scheduler is running" ;;',
+			'  -v) echo "device for Alt: usb://EPSON/TM-T20II?serial=111111" ;;',
+			'esac'
+		].join('\n'));
+		fake('lpinfo', [
+			'echo "network socket"',
+			'echo "direct usb://EPSON/TM-T20II?serial=111111"',
+			'echo "direct usb://EPSON/TM-T70II?serial=543438461291890000"',
+			'echo "direct usb://Star%20Micronics/TSP100"'
+		].join('\n'));
+		fake('lpadmin', `echo "$*" >> "${log}"`);
+		writeFileSync(join(dir, 'hilfe.sh'), hilfe!);
+		const lauf = spawnSync('bash', [join(dir, 'hilfe.sh').replace(/\\/g, '/')], {
+			encoding: 'utf8',
+			env: { ...process.env, PATH: `${dir}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH}` }
+		});
+		if (lauf.error && (lauf.error as NodeJS.ErrnoException).code === 'ENOENT') return;
+		expect(lauf.status, lauf.stderr).toBe(0);
+		expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual([
+			'-p EPSON_TM-T70II_890000 -E -v usb://EPSON/TM-T70II?serial=543438461291890000 -m raw',
+			'-p Star_Micronics_TSP100 -E -v usb://Star%20Micronics/TSP100 -m raw'
+		]);
 	});
 });

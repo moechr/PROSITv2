@@ -68,9 +68,10 @@ async function speisekarte() {
 			stock: number | null;
 			is_pseudo: boolean;
 			is_mixable: boolean;
+			mix_single: boolean;
 			avg_prep_seconds: string | null;
 		}>(
-			'select id, name, category_id, price, stock, is_pseudo, is_mixable, avg_prep_seconds from products where event_id = $1 order by sort_order, name',
+			'select id, name, category_id, price, stock, is_pseudo, is_mixable, mix_single, avg_prep_seconds from products where event_id = $1 order by sort_order, name',
 			[eventId]
 		),
 		pool.query<{ product_id: string; ingredient_id: string }>(
@@ -151,6 +152,7 @@ async function speisekarte() {
 				 * sehen ist statt erst als Ablehnung nach dem Absenden.
 				 */
 				isMixable: p.is_mixable,
+				mixSingle: p.mix_single,
 				choices: p.is_mixable
 					? (auswahlJeProdukt.get(p.id) ?? []).map((zutatId) => {
 							const zutat = produktJeId.get(zutatId);
@@ -558,8 +560,9 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			bon_mode: string;
 			print_instance_id: string | null;
 			release_delay_seconds: number;
+			arbeitsbon_schliesst_ab: boolean;
 		}>(
-			'select id, name, bon_mode, print_instance_id, release_delay_seconds from stations where event_id = $1 order by sort_order, name',
+			'select id, name, bon_mode, print_instance_id, release_delay_seconds, arbeitsbon_schliesst_ab from stations where event_id = $1 order by sort_order, name',
 			[eventId]
 		);
 		return reply.send({
@@ -568,7 +571,10 @@ export function registerMenuRoutes(app: FastifyInstance) {
 				name: s.name,
 				bonMode: s.bon_mode,
 				printInstanceId: s.print_instance_id,
-				releaseDelaySeconds: s.release_delay_seconds
+				releaseDelaySeconds: s.release_delay_seconds,
+				// Nur bei bonMode 'eingang' wirksam (Migration 0055). Die Bedienung
+				// zeigt dort "Bon gedruckt" statt "fertig".
+				arbeitsbonSchliesstAb: s.arbeitsbon_schliesst_ab
 			}))
 		});
 	});
@@ -586,8 +592,8 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
 		const [products, edges, stations] = await Promise.all([
-			pool.query<{ id: string; name: string; category_id: string | null; price: string; stock: number | null; is_pseudo: boolean; is_mixable: boolean }>(
-				'select id, name, category_id, price, stock, is_pseudo, is_mixable from products where event_id = $1 order by sort_order, name',
+			pool.query<{ id: string; name: string; category_id: string | null; price: string; stock: number | null; is_pseudo: boolean; is_mixable: boolean; mix_single: boolean }>(
+				'select id, name, category_id, price, stock, is_pseudo, is_mixable, mix_single from products where event_id = $1 order by sort_order, name',
 				[eventId]
 			),
 			pool.query<{ product_id: string; ingredient_id: string }>(
@@ -622,6 +628,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 				stock: p.stock,
 				isPseudo: p.is_pseudo,
 				isMixable: p.is_mixable,
+				mixSingle: p.mix_single,
 				stationId: stationByProduct.get(p.id) ?? null,
 				ingredientIds: ingredientsByProduct.get(p.id) ?? []
 			}))
@@ -659,6 +666,8 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			isPseudo: z.boolean(),
 			/** Zusammenstellbares Getränk (Migration 0037) -- `ingredientIds` ist dann die Auswahlliste, kein festes Rezept. */
 			isMixable: z.boolean().default(false),
+			/** Nur eine Auswahl, einfach (Migration 0056). Ohne Angabe bleibt beim Ändern der bisherige Wert. */
+			mixSingle: z.boolean().optional(),
 			ingredientIds: z.array(z.string().uuid())
 		})
 		.transform((data) => (data.isPseudo ? { ...data, categoryId: null, stationId: null } : data));
@@ -687,7 +696,7 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			const {
 				rows: [product]
 			} = await client.query<{ id: string }>(
-				'insert into products (event_id, name, category_id, price, stock, is_pseudo, is_mixable, sort_order) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id',
+				'insert into products (event_id, name, category_id, price, stock, is_pseudo, is_mixable, sort_order, mix_single) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id',
 				[
 					eventId,
 					body.data.name,
@@ -696,7 +705,8 @@ export function registerMenuRoutes(app: FastifyInstance) {
 					effectiveStock(body.data.stock, body.data.ingredientIds),
 					body.data.isPseudo,
 					body.data.isMixable,
-					next_order
+					next_order,
+					body.data.mixSingle ?? false
 				]
 			);
 			if (body.data.stationId) {
@@ -788,6 +798,9 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			if (rowCount === 0) {
 				await client.query('rollback');
 				return reply.code(404).send({ error: 'not_found' });
+			}
+			if (body.data.mixSingle !== undefined) {
+				await client.query('update products set mix_single = $2 where id = $1', [params.data.id, body.data.mixSingle]);
 			}
 			await client.query('delete from product_stations where product_id = $1', [params.data.id]);
 			if (body.data.stationId) {

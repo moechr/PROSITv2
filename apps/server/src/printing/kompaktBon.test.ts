@@ -29,8 +29,8 @@ const bon: TicketData = {
 	tableLabel: 'Tisch 12',
 	waiterName: 'Anna',
 	shortLineId: 'A3F2',
-	orderedAt: new Date('2026-07-12T19:42:00'),
-	printedAt: new Date('2026-07-12T19:42:30')
+	orderedAt: new Date('2026-07-12T19:42:00+02:00'),
+	printedAt: new Date('2026-07-12T19:42:30+02:00')
 };
 
 function zeilen(ops: EscPosOp[]) {
@@ -71,7 +71,7 @@ describe('Kompakt-Vorlage', () => {
 	});
 
 	it('nennt das Datum in der Kurzinfo nur, wenn der Bon nicht vom selben Tag ist', () => {
-		const nachdruck = { ...bon, printedAt: new Date('2026-07-13T11:00:00') };
+		const nachdruck = { ...bon, printedAt: new Date('2026-07-13T11:00:00+02:00') };
 		const text = zeilen(renderTicket(nachdruck, DEFAULT_BON_SETTINGS))
 			.map((z) => z.text)
 			.join('\n');

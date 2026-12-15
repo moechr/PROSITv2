@@ -225,7 +225,16 @@
 	type ProfilEntwurf = DeviceProfileInput;
 
 	function leererEntwurf(): ProfilEntwurf {
-		return { hostname: '', role: 'station', stationId: null, agentEnabled: false, label: null, staffId: null, printers: [] };
+		return {
+			hostname: '',
+			role: 'station',
+			stationId: null,
+			stationAnsicht: null,
+			agentEnabled: false,
+			label: null,
+			staffId: null,
+			printers: []
+		};
 	}
 
 	let bearbeitet = $state<ProfilEntwurf | null>(null);
@@ -268,9 +277,25 @@
 			profilFehler = t('geraete.hostnameFehlt');
 			return;
 		}
+		// Ohne Druck-Agent sind die Druckerzeilen ausgeblendet -- sie dürfen dann
+		// nicht unsichtbar mitgehen (eine leere Zeile lehnt der Server mit 400 ab).
+		// Ganz leere Zeilen ("+ Drucker" geklickt, nichts gewählt) fallen still weg,
+		// halb ausgefüllte werden benannt statt stumm verworfen.
+		const printers = bearbeitet.agentEnabled
+			? bearbeitet.printers.filter((d) => d.printInstanceId || d.target.trim())
+			: [];
+		const unvollstaendig = printers.findIndex((d) => !d.printInstanceId || !d.target.trim());
+		if (unvollstaendig >= 0) {
+			profilFehler = t('geraete.druckerUnvollstaendig', { nr: unvollstaendig + 1 });
+			return;
+		}
 		profilSpeichert = true;
 		try {
-			await saveDeviceProfile({ ...bearbeitet, hostname: bearbeitet.hostname.trim().toLowerCase() });
+			await saveDeviceProfile({
+				...bearbeitet,
+				hostname: bearbeitet.hostname.trim().toLowerCase(),
+				printers: printers.map((d) => ({ ...d, target: d.target.trim() }))
+			});
 			bearbeitet = null;
 			await profileLaden();
 			profilFehler = null;
@@ -477,6 +502,7 @@
 								{t(rollenLabelProfil[p.role])}
 								{#if p.role === 'station'}
 									→ {stationsNameProfil(p.stationId)}
+									{#if p.stationAnsicht === 'gesamt'}({t('station.gesamt')}){/if}
 								{/if}
 								{#if p.agentEnabled}
 									{t('geraete.druckAgent', { anzahl: p.printers.length })}
@@ -518,7 +544,7 @@
 					bind:value={bearbeitet.hostname}
 					disabled={!bearbeitetIstNeu}
 					placeholder={t('geraete.hostnameBeispiel')}
-					pattern="[a-z0-9][a-z0-9-]*"
+					pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?"
 				/>
 			</label>
 			{#if bearbeitetIstNeu}
@@ -552,6 +578,19 @@
 						{#each stationen as station (station.id)}
 							<option value={station.id}>{station.name}</option>
 						{/each}
+					</select>
+				</label>
+				<!-- Welche Ansicht der Bildschirm beim Einschalten zeigt (Migration
+				     0054). Am Gerät lässt sie sich weiter umschalten; nach einem
+				     Neustart gilt wieder diese. -->
+				<label class="feld">
+					<span>{t('geraete.stationAnsicht')}</span>
+					<select
+						value={bearbeitet.stationAnsicht ?? 'beide'}
+						onchange={(e) => (bearbeitet!.stationAnsicht = e.currentTarget.value === 'gesamt' ? 'gesamt' : 'beide')}
+					>
+						<option value="beide">{t('station.beides')}</option>
+						<option value="gesamt">{t('station.gesamt')}</option>
 					</select>
 				</label>
 			{/if}

@@ -31,11 +31,11 @@ test('Verwaltung: neu angelegtes Produkt erscheint in der Bestellansicht der Bed
 	await page.getByRole('link', { name: 'Speisekarte' }).click();
 	await page.waitForURL('**/verwaltung/speisekarte');
 
-	await page.getByRole('button', { name: '+ Neues Produkt' }).click();
+	await page.getByRole('button', { name: '+ Neuer Artikel' }).click();
 	// Erst der Typ (hands-on gemeldet, 2026-08-08: "bei der Produktneuanlage
 	// zuerst unterscheiden was angelegt werden soll") -- erst danach
 	// erscheinen die eigentlichen Felder.
-	await page.getByRole('button', { name: 'Produkt Normal bestellbar' }).click();
+	await page.getByRole('button', { name: 'Einzelartikel Normal bestellbar' }).click();
 	// Aufs Sheet selbst gescoped: ein Produkt ohne Kategorie zeigt in
 	// "Zuordnung offen" ein EIGENES "Kategorie"-Auswahlfeld je Zeile --
 	// mehrere solche Karteileichen (aus früheren, unterbrochenen Testläufen)

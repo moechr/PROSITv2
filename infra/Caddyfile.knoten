@@ -1,0 +1,21 @@
+# PROSIT -- Caddy auf einem Cluster-Knoten (docker-compose.knoten.yml)
+#
+# Jeder Kandidat liefert dasselbe Zertifikat aus, sonst sähen die Geräte nach
+# einem Failover eine Warnung (docs/konzept-cluster.md, Abschnitt 5). Erneuert
+# wird an einer Stelle, verteilt per infra/cert-verteilen.sh nach
+# ${HA_CERT_DIR} auf jedem Knoten.
+{$HA_SITE_ADDRESS} {
+	tls /certs/fullchain.pem /certs/privkey.pem
+
+	# Der Live-Kanal darf nicht gepuffert oder komprimiert werden.
+	@compressible not path /api/events
+	encode @compressible zstd gzip
+
+	handle_path /api/* {
+		reverse_proxy server:3000 {
+			header_up X-Forwarded-Prefix /api
+			flush_interval -1
+		}
+	}
+	reverse_proxy web:5183
+}

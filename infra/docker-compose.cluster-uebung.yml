@@ -1,0 +1,105 @@
+# PROSIT -- Drei-Knoten-Cluster auf EINEM Rechner (Übung, docs/konzept-cluster.md
+# Schritt 3). Jeder "Knoten" ist ein Satz aus etcd, Postgres mit Patroni und
+# Server. Getrennte Rechner gibt es hier nicht, also auch keine VIP: Der
+# Drill (infra/cluster-drill.sh) fragt Patroni, wer Leader ist, und schreibt
+# über dessen Server.
+#
+# Start: docker compose -f infra/docker-compose.cluster-uebung.yml -p prosit-uebung up -d --build
+# Drill: sh infra/cluster-drill.sh
+#
+# Die Passwörter hier sind nur für die Übung; echte Knoten bekommen sie aus
+# infra/.env.knoten (knoten-setup.sh).
+x-etcd: &etcd
+  image: quay.io/coreos/etcd:v3.5.21
+  restart: unless-stopped
+  environment:
+    ETCD_INITIAL_CLUSTER: etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+    ETCD_INITIAL_CLUSTER_STATE: new
+    ETCD_INITIAL_CLUSTER_TOKEN: prosit-uebung
+    ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+    ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+    ETCD_DATA_DIR: /etcd-data
+
+# Gebaut wird nur in pg1 und server1. Bauen drei Dienste dasselbe Image
+# gleichzeitig, scheitert Compose ("image already exists").
+x-patroni: &patroni
+  image: prosit-patroni:uebung
+  pull_policy: never
+  restart: unless-stopped
+  stop_grace_period: 30s
+  environment: &patroni-env
+    ETCD_HOSTS: etcd1:2379,etcd2:2379,etcd3:2379
+    PG_SUPER_PASSWORD: uebung-super
+    PG_REPL_PASSWORD: uebung-repl
+    PG_APP_PASSWORD: uebung-app
+
+x-server: &server
+  image: prosit-server:uebung
+  pull_policy: never
+  restart: unless-stopped
+  environment: &server-env
+    PORT: 3000
+    AUTH_TOKEN_SECRET: uebung-nur-zum-testen-uebung-nur-zum-testen
+    PROSIT_HA: 'true'
+
+services:
+  etcd1:
+    <<: *etcd
+    hostname: etcd1
+    command: ['etcd', '--name', 'etcd1', '--initial-advertise-peer-urls', 'http://etcd1:2380', '--advertise-client-urls', 'http://etcd1:2379']
+    volumes: [etcd1:/etcd-data]
+  etcd2:
+    <<: *etcd
+    hostname: etcd2
+    command: ['etcd', '--name', 'etcd2', '--initial-advertise-peer-urls', 'http://etcd2:2380', '--advertise-client-urls', 'http://etcd2:2379']
+    volumes: [etcd2:/etcd-data]
+  etcd3:
+    <<: *etcd
+    hostname: etcd3
+    command: ['etcd', '--name', 'etcd3', '--initial-advertise-peer-urls', 'http://etcd3:2380', '--advertise-client-urls', 'http://etcd3:2379']
+    volumes: [etcd3:/etcd-data]
+
+  pg1:
+    <<: *patroni
+    build: { context: ./cluster, dockerfile: Dockerfile.patroni }
+    hostname: pg1
+    environment: { <<: *patroni-env, KNOTEN_NAME: pg1, KNOTEN_ADRESSE: pg1 }
+    volumes: [pg1:/var/lib/postgresql/data]
+    depends_on: [etcd1, etcd2, etcd3]
+  pg2:
+    <<: *patroni
+    hostname: pg2
+    environment: { <<: *patroni-env, KNOTEN_NAME: pg2, KNOTEN_ADRESSE: pg2 }
+    volumes: [pg2:/var/lib/postgresql/data]
+    depends_on: [etcd1, etcd2, etcd3]
+  pg3:
+    <<: *patroni
+    hostname: pg3
+    environment: { <<: *patroni-env, KNOTEN_NAME: pg3, KNOTEN_ADRESSE: pg3 }
+    volumes: [pg3:/var/lib/postgresql/data]
+    depends_on: [etcd1, etcd2, etcd3]
+
+  server1:
+    <<: *server
+    build: { context: ../apps/server }
+    environment: { <<: *server-env, DATABASE_URL: 'postgres://prosit:uebung-app@pg1:5432/prosit' }
+    ports: ['127.0.0.1:3101:3000']
+    depends_on: [pg1]
+  server2:
+    <<: *server
+    environment: { <<: *server-env, DATABASE_URL: 'postgres://prosit:uebung-app@pg2:5432/prosit' }
+    ports: ['127.0.0.1:3102:3000']
+    depends_on: [pg2]
+  server3:
+    <<: *server
+    environment: { <<: *server-env, DATABASE_URL: 'postgres://prosit:uebung-app@pg3:5432/prosit' }
+    ports: ['127.0.0.1:3103:3000']
+    depends_on: [pg3]
+
+volumes:
+  etcd1: {}
+  etcd2: {}
+  etcd3: {}
+  pg1: {}
+  pg2: {}
+  pg3: {}

@@ -157,6 +157,57 @@ describe.skipIf(!process.env.DATABASE_URL)('cancelLine', () => {
 		}
 	});
 
+	it('Mixgetränk: gibt beim Stornieren nur die GEWÄHLTE Zutat zurück, nicht die ganze Auswahlliste', async () => {
+		// Ein zusammenstellbarer Artikel hängt über product_ingredients an der
+		// ganzen Auswahlliste. Gebucht wird nur, was der Gast gewählt hat
+		// (order_line_components) -- zurückgebucht darf deshalb auch nur das
+		// werden. Vorher bekam beim Storno JEDE Zutat der Liste +1 und die
+		// gewählte nichts: der Bestand der Karte lief mit jedem Storno auseinander.
+		const mk = async (name: string, stock: number | null, mixable = false) =>
+			(
+				await pool.query<{ id: string }>(
+					'insert into products (event_id, name, price, stock, is_mixable, is_pseudo) values ($1, $2, 5, $3, $4, $5) returning id',
+					[eventId, name, stock, mixable, !mixable && stock !== null]
+				)
+			).rows[0].id;
+		const wodka = await mk('Mix-Wodka', 10);
+		const rum = await mk('Mix-Rum', 10);
+		const mix = await mk('Mix-Cocktail', null, true);
+		await pool.query('insert into product_ingredients (product_id, ingredient_id) values ($1, $2), ($1, $3)', [mix, wodka, rum]);
+
+		const client = await pool.connect();
+		let lineId: string;
+		try {
+			await client.query('begin');
+			const [result] = await bookOrder(client, {
+				id: randomUUID(),
+				tableId,
+				lines: [{ id: randomUUID(), productId: mix, name: 'Cocktail', price: 5, qty: 1, components: [{ ingredientId: wodka, qty: 2 }] }]
+			});
+			lineId = result.lineId;
+			await client.query('commit');
+		} finally {
+			client.release();
+		}
+		const stock = async (id: string) => (await pool.query<{ stock: number }>('select stock from products where id = $1', [id])).rows[0].stock;
+		expect(await stock(wodka)).toBe(8); // doppelter Wodka gebucht
+		expect(await stock(rum)).toBe(10);
+
+		const c2 = await pool.connect();
+		try {
+			await c2.query('begin');
+			await cancelLine(c2, lineId);
+			await c2.query('commit');
+		} finally {
+			c2.release();
+		}
+		expect(await stock(wodka)).toBe(10); // wieder da
+		expect(await stock(rum)).toBe(10); // unberührt, nicht 11
+		// Aufräumen: die Zusammenstellung hält die Zutat fest und würde das
+		// Löschen des Events in afterAll verhindern.
+		await pool.query('delete from order_line_components where order_line_id = $1', [lineId]);
+	});
+
 	it('wirft für eine unbekannte Position', async () => {
 		const client = await pool.connect();
 		try {

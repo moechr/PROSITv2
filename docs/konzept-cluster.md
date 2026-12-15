@@ -1,6 +1,6 @@
 # Konzept: Stationen als Server-Knoten
 
-**Stand:** Entwurf vom 2026-10-29, noch nichts davon gebaut. Wird es umgesetzt, ersetzt es das
+**Stand:** Entwurf vom 2026-10-29. Umsetzung läuft seit 2026-12-10, Schritte 2 bis 4 erledigt, siehe Abschnitt 10. Wird es umgesetzt, ersetzt es das
 Aktiv/Passiv-Paar aus `architecture.md`, Ebene 10 (keepalived + eigene Failover-Skripte).
 
 **Anlass:** Es ist inzwischen genug Hardware da, dass jede Station zugleich Server sein kann. Damit
@@ -256,10 +256,36 @@ Auffälligkeiten. Es kommt nach `docs/lasttest/`.
    bevor etwas umgebaut ist.
 2. **Code für wechselnde Rollen** (Abschnitt 4): `PROSIT_STANDBY` ersetzen, `jobSignal` auf Replikaten,
    `haStatus` mit synchronem Replikat. Das funktioniert auch mit dem heutigen Paar.
+   **Erledigt 2026-12-10** (Branch `feature/cluster`): `rolle.ts` fragt `pg_is_in_recovery()` ab,
+   Spooler, Sicherung und Demo-Reset prüfen das vor jedem Durchlauf, Migrationen laufen nur auf dem
+   Primary, `jobSignal` wartet auf einem Replikat ohne Fehlermeldung, `/health` meldet `synchron`.
+   Offen aus diesem Abschnitt: die Mitgliederliste aus Patronis `GET /cluster` (kommt mit Schritt 3).
+   Bekannte Lücke: Wird ein Replikat mit neuerem Code befördert, laufen dessen Migrationen erst beim
+   nächsten Neustart des Servers. Bei einem Update deshalb alle Knoten auf denselben Stand bringen.
 3. **Patroni-Image und Drei-Knoten-Übung auf einem Rechner**, mit neuem Drill: Primary hart beenden,
    Netz eines Containers kappen, gemeinsamer Neustart. Jeder Schritt einzeln belegt, wie heute bei
    `ha-drill.sh`.
+   **Erledigt 2026-12-11** auf prosit-b: `infra/cluster/Dockerfile.patroni` (postgres:17 mit Patroni 4.1
+   aus PGDG), `infra/docker-compose.cluster-uebung.yml`, `infra/cluster-drill.sh`. Ergebnis: Primary
+   hart beendet, neuer Leader nach 16 s; Netz des Primary gekappt, Mehrheit wählt nach 20 s neu, der
+   abgeschnittene stuft sich selbst zurück und kommt per `pg_rewind` wieder; gemeinsamer Neustart
+   findet von selbst einen Leader. In keinem Schritt fehlte eine bestätigte Zeile, der Server des
+   neuen Leaders schrieb jeweils ohne Neustart. Gefunden dabei: `python3-etcd` muss ausdrücklich ins
+   Image, die Basissicherung braucht `checkpoint: fast`, und die Anwendungsrolle braucht
+   `pg_monitor`, sonst sieht `/health` die Replikate nicht.
 4. **Echte Knoten:** `knoten-setup.sh`, vip-manager, Watchdog, chrony, Verteilen des Zertifikats.
+   **Erledigt 2026-12-11** auf prosit-a, -b, -c (alle drei Kandidaten): `infra/docker-compose.knoten.yml`,
+   `infra/knoten-setup.sh`, `infra/knoten.sh`, `infra/cert-verteilen.sh` (acme.sh auf prosit-a ruft es
+   nach jeder Erneuerung auf). Die Daten kamen per `pg_dump` aus dem alten Stack, der gestoppt, aber
+   nicht gelöscht ist (Rückweg: `docker compose -f infra/docker-compose.ha.yml --env-file
+   infra/.env.ha start` auf prosit-a, nachdem der Knoten-Stack dort gestoppt ist). Erster echter
+   Failover: Patroni auf dem Leader prosit-b hart beendet. Der Watchdog startete prosit-b nach 15 s
+   neu, prosit-c übernahm Leader und VIP, prosit-b kam per `pg_rewind` als Replikat zurück.
+   **Wichtig für den Betrieb:** Ein hart beendeter Patroni-Container (`docker kill`, Absturz,
+   Speichermangel) startet den ganzen Rechner neu, samt Kiosk. Patroni nur mit `knoten.sh stop`
+   oder `restart` anfassen, nie mit `docker kill`. Gefunden bei der Umstellung: vip-manager braucht
+   `iproute2` im Image, chrony fehlte im PXE-Spiegel, und eine VIP im netplan-Kommentar hielt
+   `knoten-setup.sh` für eine echte Adresse.
 5. **L4–L7 auf echter Hardware.**
 6. **Alten Stack abbauen:** keepalived-Skripte, `ha-failover.sh`, `ha-rebuild-standby.sh`. Ebene 10 und
    das Handbuch neu schreiben.

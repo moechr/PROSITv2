@@ -45,20 +45,27 @@ while [ "$(dc exec -T postgres-b psql -U prosit -d prosit -tAc 'select pg_is_in_
 	sleep 2
 done
 
-# Demodaten nur beim allerersten Mal. Bewusst vom HOST aus statt im Container:
-# `db/seed.ts` importiert aus `src/admin/seedDemo.ts`, und das
-# Produktions-Image enthält nur `dist` und `db` -- im Container läuft das
-# Seed deshalb ins Leere (real aufgelaufen beim Bau der Failover-Übung).
+# Demodaten nur beim allerersten Mal, im Container wie in server-setup.sh.
+# Früher lief das vom HOST aus, weil das Image `src/` nicht enthielt. Das ist
+# seit 2026-09-01 behoben (siehe apps/server/Dockerfile), und auf einem
+# frisch installierten Knoten gibt es kein npm (real aufgelaufen 2026-12-10).
 if [ "$(dc exec -T postgres-a psql -U prosit -d prosit -tAc 'select count(*) from events;' | tr -d '\r')" = "0" ]; then
 	log 'Datenbank ist leer -- lege Demodaten an'
-	( cd apps/server && DATABASE_URL="postgres://prosit:${HA_POSTGRES_PASSWORD}@localhost:${HA_A_PG_PORT:-5441}/prosit" npm run seed )
+	dc exec -T -e SEED_EVENT_NAME=Demo-Fest server-a npm run --silent seed
 else
 	log 'Daten vorhanden -- Seed übersprungen'
 fi
 
 log 'prüfe, dass beide Knoten wirklich antworten'
 for port in "${HA_A_HTTPS_PORT:-8451}" "${HA_B_HTTPS_PORT:-8452}"; do
-	code=$(curl -sk -o /dev/null -w '%{http_code}' "https://localhost:${port}/api/event")
+	# Mit HA_DOMAIN antwortet Caddy nur unter diesem Namen, nicht unter
+	# localhost (TLS-Fehler, curl meldet 000). Deshalb den Namen auf localhost
+	# zeigen lassen statt localhost selbst zu fragen.
+	if [ -n "${HA_DOMAIN:-}" ]; then
+		code=$(curl -sk --resolve "${HA_DOMAIN}:${port}:127.0.0.1" -o /dev/null -w '%{http_code}' "https://${HA_DOMAIN}:${port}/api/event")
+	else
+		code=$(curl -sk -o /dev/null -w '%{http_code}' "https://localhost:${port}/api/event")
+	fi
 	if [ "$code" = "200" ]; then
 		echo "  [OK]     https://localhost:${port} antwortet"
 	else

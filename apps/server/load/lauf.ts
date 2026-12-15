@@ -33,6 +33,12 @@ export interface Ziel {
 	drucker: 'gemischt' | 'netz' | 'agent' | 'aus';
 	/** Adresse dieses Rechners, wie der Server sie für die Netzwerkdrucker erreicht. */
 	druckerHost: string | null;
+	/**
+	 * `false`: Stationen im Modus Arbeitsbon haken am Display nichts ab -- sie
+	 * arbeiten nur mit dem Bon (Migration 0055, Vorher/Nachher-Übung in
+	 * docs/plan-2026-12-arbeitsbon-schliesst-ab.md).
+	 */
+	abhakenArbeitsbon?: boolean;
 }
 
 type Zustand = 'startet' | 'laeuft' | 'pausiert' | 'auslauf' | 'fertig';
@@ -144,7 +150,8 @@ export class Lauf {
 				this.adminToken,
 				this.ctx,
 				s.releaseDelaySeconds ?? 0,
-				s.bonMode ?? 'kein'
+				s.bonMode ?? 'kein',
+				s.bonMode !== 'eingang' || this.ziel.abhakenArbeitsbon !== false
 			);
 			this.stationen.push(station);
 		}

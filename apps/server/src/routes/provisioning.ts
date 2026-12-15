@@ -82,7 +82,7 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 
 		const pool = getPool();
 		const { rows } = await pool.query(
-			`select p.hostname, p.role, p.station_id, p.agent_enabled, p.label, p.staff_id, p.provisioned_at,
+			`select p.hostname, p.role, p.station_id, p.station_ansicht, p.agent_enabled, p.label, p.staff_id, p.provisioned_at,
 			        coalesce(
 			          (select json_agg(json_build_object(
 			             'printInstanceId', dpp.print_instance_id,
@@ -120,6 +120,7 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 				hostname: r.hostname,
 				role: r.role,
 				stationId: r.station_id,
+				stationAnsicht: r.station_ansicht,
 				agentEnabled: r.agent_enabled,
 				label: r.label,
 				staffId: r.staff_id,
@@ -134,6 +135,10 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 	const profilSchema = z.object({
 		role: z.enum(['bedienung', 'station', 'kasse', 'verwaltung']),
 		stationId: z.string().uuid().nullable(),
+		// Ansicht der Ausgabestelle beim Einschalten (Migration 0054). Optional,
+		// damit eine ältere Verwaltung (Zentrale, alter Browser-Stand) beim
+		// Speichern nicht abgewiesen wird; fehlt sie, gilt die Vorgabe "beide".
+		stationAnsicht: z.enum(['beide', 'gesamt']).nullable().default(null),
 		agentEnabled: z.boolean(),
 		label: z.string().max(80).nullable(),
 		// Für die automatische Anmeldung (siehe GET /provision/:hostname unten).
@@ -167,21 +172,32 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 		try {
 			await client.query('begin');
 			await client.query(
-				`insert into device_profiles (event_id, hostname, role, station_id, agent_enabled, label, staff_id)
-				 values ($1, $2, $3, $4, $5, $6, $7)
+				`insert into device_profiles (event_id, hostname, role, station_id, station_ansicht, agent_enabled, label, staff_id)
+				 values ($1, $2, $3, $4, $5, $6, $7, $8)
 				 on conflict (event_id, hostname) do update
-				 set role = excluded.role, station_id = excluded.station_id,
+				 set role = excluded.role, station_id = excluded.station_id, station_ansicht = excluded.station_ansicht,
 				     agent_enabled = excluded.agent_enabled, label = excluded.label, staff_id = excluded.staff_id`,
 				[
 					eventId,
 					params.data.hostname,
 					body.data.role,
 					body.data.stationId,
+					body.data.stationAnsicht,
 					body.data.agentEnabled,
 					body.data.label,
 					body.data.staffId
 				]
 			);
+			// Ist die Maschine schon eingerichtet, gilt eine geänderte Ansicht
+			// sofort (hands-on 2026-12-12): Der Browser liest beim Einschalten
+			// device_roles, und dorthin kam sie bisher nur beim nächsten
+			// Einrichten. Nur bestehende Zeilen -- angelegt wird die Zuordnung
+			// weiter von der Provisionierung.
+			await client.query('update device_roles set station_ansicht = $3 where event_id = $1 and device_id = $2', [
+				eventId,
+				params.data.hostname,
+				body.data.stationAnsicht
+			]);
 			// Druckerliste vollständig ersetzen statt zu mischen: Die Oberfläche
 			// schickt immer den kompletten Stand, und ein Mischen würde eine
 			// entfernte Zuordnung stillschweigend stehen lassen.
@@ -255,19 +271,30 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 	 * Deshalb: `WEB_BASE_URL` wenn gesetzt, sonst `?web=` an der Anfrage,
 	 * sonst derselbe Host auf dem Standard-Webport. Die Vermutung steht als
 	 * Kommentar im erzeugten Skript, damit sie nicht stillschweigend falsch ist.
+	 *
+	 * Hinter Caddy schneidet `handle_path /api/*` das Präfix ab, bevor die
+	 * Anfrage hier ankommt. Caddy reicht es deshalb als `X-Forwarded-Prefix`
+	 * mit (siehe infra/Caddyfile*): Ohne das zeigte `SERVER` im Skript auf die
+	 * Weboberfläche, und `/provision/...` lieferte deren HTML statt des Profils.
+	 * Mit Präfix liegt die Weboberfläche am selben Origin, nicht auf :5183.
+	 *
+	 * `return reply` ist Pflicht: Ohne das kam das Skript mit
+	 * @fastify/compress als gzip mit `content-length: 0` an (real auf prosit-a,
+	 * 2026-10-30, „stream closed prematurely" im Log).
 	 */
 	app.get('/setup-station.sh', async (request, reply) => {
 		const proto = (request.headers['x-forwarded-proto'] as string | undefined) ?? 'http';
 		const host = request.headers.host ?? 'localhost:3000';
-		const serverBase = `${proto}://${host}`;
+		const prefix = ((request.headers['x-forwarded-prefix'] as string | undefined) ?? '').replace(/\/+$/, '');
+		const serverBase = `${proto}://${host}${prefix}`;
 
 		const query = z.object({ web: z.string().url().optional() }).safeParse(request.query);
 		const webBase =
 			process.env.WEB_BASE_URL ??
 			(query.success ? query.data.web : undefined) ??
-			`${proto}://${host.split(':')[0]}:5183`;
+			(prefix ? `${proto}://${host}` : `${proto}://${host.split(':')[0]}:5183`);
 
-		reply
+		return reply
 			.header('Content-Type', 'text/x-shellscript; charset=utf-8')
 			.send(buildSetupScript(serverBase.replace(/\/+$/, ''), webBase.replace(/\/+$/, '')));
 	});
@@ -347,10 +374,11 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 		// Ausgabestelle), zieht das nächste Öffnen des Aufbaufensters die
 		// Zuordnung automatisch nach.
 		await getPool().query(
-			`insert into device_roles (device_id, event_id, role, station_id, name) values ($1, $2, $3, $4, $5)
+			`insert into device_roles (device_id, event_id, role, station_id, name, station_ansicht) values ($1, $2, $3, $4, $5, $6)
 			 on conflict (device_id, event_id) do update
-			 set role = excluded.role, station_id = excluded.station_id, name = excluded.name`,
-			[params.data.hostname, eventId, profil.role, profil.stationId, profil.label ?? profil.hostname]
+			 set role = excluded.role, station_id = excluded.station_id, name = excluded.name,
+			     station_ansicht = excluded.station_ansicht`,
+			[params.data.hostname, eventId, profil.role, profil.stationId, profil.label ?? profil.hostname, profil.stationAnsicht]
 		);
 
 		// Auto-Login-Token nur, wenn eine Person hinterlegt ist -- sonst wie
@@ -534,7 +562,7 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 	/** Gemeinsame Form für Verwaltung und Provisionierung. */
 	async function ladeProfil(eventId: string, hostname: string) {
 		const { rows } = await getPool().query(
-			`select p.hostname, p.role, p.station_id, p.agent_enabled, p.label, p.staff_id,
+			`select p.hostname, p.role, p.station_id, p.station_ansicht, p.agent_enabled, p.label, p.staff_id,
 			        s.name as station_name,
 			        coalesce(
 			          (select json_agg(json_build_object(
@@ -563,6 +591,7 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 			role: r.role as 'bedienung' | 'station' | 'kasse' | 'verwaltung',
 			stationId: r.station_id as string | null,
 			stationName: r.station_name as string | null,
+			stationAnsicht: r.station_ansicht as 'beide' | 'gesamt' | null,
 			agentEnabled: r.agent_enabled as boolean,
 			label: r.label as string | null,
 			staffId: r.staff_id as string | null,

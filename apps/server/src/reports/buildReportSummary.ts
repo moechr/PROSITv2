@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { nurBonStation } from '../printing/druckAbschluss.js';
 
 /**
  * Auswertungen auf Abruf (Ebene 11, hands-on gemeldet, 2026-08-08: "ich
@@ -167,7 +168,13 @@ export async function buildReportSummary(pool: Pool, eventId: string): Promise<R
 			 from order_lines ol
 			 join orders o on o.id = ol.order_id
 			 where o.event_id = $1 and ol.predicted_wait_seconds is not null and ol.finished_at is not null
-			   and ol.status in ('fertig', 'serviert')`,
+			   and ol.status in ('fertig', 'serviert')
+			   -- Dort schließt der Druck ab (Migration 0055), finished_at ist der
+			   -- Druckzeitpunkt und keine Zubereitungsdauer.
+			   and not exists (
+			     select 1 from product_stations ps join stations s on s.id = ps.station_id
+			     where ps.product_id = ol.product_id and ${nurBonStation('s')}
+			   )`,
 			[eventId]
 		)
 	]);

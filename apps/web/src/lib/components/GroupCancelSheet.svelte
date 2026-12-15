@@ -2,7 +2,8 @@
 	import { betrag, t } from '$lib/i18n/index.svelte';
 	import { scrollLock } from '$lib/scrollLock';
 	import { modal } from '$lib/modal';
-	import { shortLineId, statusLabel, type ServerLine } from '$lib/orderstate/orderStatus';
+	import { catalog } from '$lib/catalog.svelte';
+	import { lineStatusLabel, shortLineId, type ServerLine } from '$lib/orderstate/orderStatus';
 
 	/**
 	 * Stornieren aus einer zusammengefassten Position heraus, mit Auswahl
@@ -80,7 +81,7 @@
 					/>
 					<span class="unit-text">
 						<span class="unit-id">#{shortLineId(line.lineId)}</span>
-						<span class="unit-status">{statusLabel[line.status]}</span>
+						<span class="unit-status">{lineStatusLabel(line.status, catalog.bonGiltAlsErledigt(line.stationId))}</span>
 						{#if (line.paidAmount ?? 0) > 0}
 							<!-- Sichtbar machen, BEVOR storniert wird -- danach ist es eine
 							     offene Rückerstattung, um die sich jemand kümmern muss. -->

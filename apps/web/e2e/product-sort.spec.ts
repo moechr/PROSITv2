@@ -23,8 +23,8 @@ test.afterEach(async ({ request }) => {
 });
 
 async function createProduct(page: import('@playwright/test').Page, name: string) {
-	await page.getByRole('button', { name: '+ Neues Produkt' }).click();
-	await page.getByRole('button', { name: 'Produkt Normal bestellbar' }).click();
+	await page.getByRole('button', { name: '+ Neuer Artikel' }).click();
+	await page.getByRole('button', { name: 'Einzelartikel Normal bestellbar' }).click();
 	// Aufs Sheet selbst gescoped: ein Produkt ohne Kategorie zeigt in
 	// "Zuordnung offen" ein EIGENES "Kategorie"-Auswahlfeld je Zeile --
 	// mehrere solche Karteileichen machten `page.getByLabel('Kategorie')`

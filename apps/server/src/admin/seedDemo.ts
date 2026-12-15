@@ -129,9 +129,9 @@ export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ ev
 		[event.id]
 	);
 	const {
-		rows: [pizzaofen]
+		rows: [grill]
 	} = await pool.query<{ id: string }>(
-		"insert into stations (event_id, name, bon_mode, release_delay_seconds) values ($1, 'Pizza-Ofen', 'fertigstellung', 30) returning id",
+		"insert into stations (event_id, name, bon_mode, release_delay_seconds) values ($1, 'Grill', 'fertigstellung', 30) returning id",
 		[event.id]
 	);
 	const {
@@ -155,7 +155,7 @@ export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ ev
 	const catCocktails = await category('Cocktails', 1);
 	const catBeilage = await category('Beilage', 2);
 	const catGerichte = await category('Gerichte', 3);
-	const catPizzen = await category('Pizzen', 4);
+	const catGrill = await category('Vom Grill', 4);
 
 	const product = (name: string, categoryId: string | null, price: number, stock: number | null, isPseudo = false) =>
 		pool
@@ -193,10 +193,10 @@ export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ ev
 	const schnitzelMitPommes = await product('Schnitzel mit Pommes', catGerichte, 9.5, null);
 	const currywurstMitSemmelUndPommes = await product('Currywurst-Teller (Semmel + Pommes)', catGerichte, 8.5, null);
 
-	// Pizzen — eigener Bestand, kein Zutatenmodell nötig (keine geteilte Basis).
-	const pizzaSalami = await product('Pizza Salami', catPizzen, 7.5, 10);
-	const pizzaMargherita = await product('Pizza Margherita', catPizzen, 6.5, 10);
-	const pizzaSchinken = await product('Pizza Schinken', catPizzen, 7.5, 0); // Demo: ausverkauft
+	// Vom Grill — eigener Bestand, kein Zutatenmodell nötig (keine geteilte Basis).
+	const bratwurstsemmel = await product('Bratwurstsemmel', catGrill, 4, 10);
+	const grillkaese = await product('Grillkäse', catGrill, 4.5, 10);
+	const steaksemmel = await product('Steaksemmel', catGrill, 5.5, 0); // Demo: ausverkauft
 
 	/**
 	 * Zusammenstellbare Produkte (Migration 0037, `is_mixable`) -- ohne diese
@@ -333,8 +333,8 @@ export async function seedDemoEvent(pool: Pool, eventName: string): Promise<{ ev
 	]) {
 		await assignStation(productId, kueche.id);
 	}
-	for (const productId of [pizzaSalami, pizzaMargherita, pizzaSchinken]) {
-		await assignStation(productId, pizzaofen.id);
+	for (const productId of [bratwurstsemmel, grillkaese, steaksemmel]) {
+		await assignStation(productId, grill.id);
 	}
 	for (const productId of [
 		bier,

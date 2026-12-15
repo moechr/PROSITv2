@@ -6,7 +6,7 @@
 	import Loading from '$lib/components/Loading.svelte';
 	import { catalog } from '$lib/catalog.svelte';
 	import { deviceId } from '$lib/deviceId';
-	import { fetchDeviceRole } from '$lib/deviceRole';
+	import { fetchDeviceRole, stationsPfad } from '$lib/deviceRole';
 	import { SUPERVISION_STATION_ID } from '$lib/orderstate/api';
 
 	/**
@@ -34,7 +34,7 @@
 		if (nav.type !== 'enter' || sprungGeprueft) return;
 		sprungGeprueft = true;
 		const zuordnung = await fetchDeviceRole(deviceId());
-		if (zuordnung?.stationId) await goto(`/station/${zuordnung.stationId}`, { replaceState: true });
+		if (zuordnung?.stationId) await goto(stationsPfad(zuordnung.stationId, zuordnung.stationAnsicht), { replaceState: true });
 	});
 </script>
 

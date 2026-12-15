@@ -13,7 +13,7 @@
 		compareOrdersByNewest,
 		isBeforeRelease,
 		shortLineId,
-		statusLabel,
+		lineStatusLabel,
 		statusVariant,
 		formatWaitTime,
 		formatComponents,
@@ -168,8 +168,10 @@
 			const fertig = l.status === 'fertig' || l.status === 'serviert';
 			jeStation.set(l.stationId, (jeStation.get(l.stationId) ?? true) && fertig);
 		}
+		const fertigText = (stationId: string) =>
+			catalog.bonGiltAlsErledigt(stationId) ? t('status.bonGedruckt') : t('status.fertig');
 		return [...jeStation].map(([stationId, fertig]) => ({
-			label: `${catalog.stationLabel(stationId)} · ${fertig ? t('status.fertig') : t('status.inArbeit')}`,
+			label: `${catalog.stationLabel(stationId)} · ${fertig ? fertigText(stationId) : t('status.inArbeit')}`,
 			variant: fertig ? 'ok' : 'warn'
 		}));
 	}
@@ -528,7 +530,7 @@
 				     wie beim hochgezogenen Fall. -->
 				{#if !hoisted}
 					<span class="line-title-actions">
-						<StatusChip variant={statusVariant[line.status]} label={statusLabel[line.status]} />
+						<StatusChip variant={statusVariant[line.status]} label={lineStatusLabel(line.status, catalog.bonGiltAlsErledigt(line.stationId))} />
 						{#if cancellable}
 							<button
 								class="storno-icon-btn"
@@ -734,7 +736,7 @@
 									<!-- `hoisted`: Status steht dann schon in der Kopfzeile
 									     (order-head, s. o.), hier nicht wiederholt. -->
 									{#if !hoisted}
-										<StatusChip variant={statusVariant[first.status]} label={statusLabel[first.status]} />
+										<StatusChip variant={statusVariant[first.status]} label={lineStatusLabel(first.status, catalog.bonGiltAlsErledigt(first.stationId))} />
 									{/if}
 								</span>
 								<span class="line-meta-row">

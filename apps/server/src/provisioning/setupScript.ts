@@ -81,9 +81,16 @@ apt-get update -qq
 # cage: ein Wayland-Compositor, der genau EIN Fenster vollflächig zeigt.
 # Bewusst statt eines vollen Desktops -- ein Stationsdisplay braucht keinen,
 # und weniger Bewegliches heißt weniger, das sich beim nächsten Release ändert.
-apt-get install -y -qq --no-install-recommends cage chromium curl python3 >/dev/null || \\
-	apt-get install -y -qq --no-install-recommends cage chromium-browser curl python3 >/dev/null
-CHROMIUM="$(command -v chromium || command -v chromium-browser)"
+apt-get install -y -qq --no-install-recommends cage curl python3 >/dev/null
+# Chromium ist auf Ubuntu ein Snap. Nach einer PXE-Installation hat der
+# Erststart ihn schon offline eingespielt (infra/pxe/erststart.sh) -- das
+# Übergangspaket chromium-browser würde ihn sonst aus dem Store holen wollen,
+# den es im Festnetz nicht gibt.
+if [ ! -x /snap/bin/chromium ] && ! command -v chromium >/dev/null && ! command -v chromium-browser >/dev/null; then
+	apt-get install -y -qq --no-install-recommends chromium >/dev/null || \\
+		apt-get install -y -qq --no-install-recommends chromium-browser >/dev/null
+fi
+CHROMIUM="$(command -v chromium || command -v chromium-browser || echo /snap/bin/chromium)"
 
 # --------------------------------------------------------------- Kiosk-Start
 # Die Kiosk-Adresse trägt den Hostnamen mit (?geraet=...): Damit ordnet sich
@@ -148,6 +155,16 @@ Environment=LANG=\${KIOSK_LANG}
 # show the terms of service", statt der Ausgabestelle (2026-09-06 am
 # Bildschirm gesehen). Auf einem Geraet ohne Tastatur, das niemand
 # wegklicken soll, ist jede Browser-eigene Einblendung ein Ausfall.
+# **Erst starten, wenn der Server antwortet** (echter Vorfall, 2026-12-11,
+# erster Kaltstart des Clusters): Die Kioske auf den Knoten öffneten die
+# Seite, bevor die VIP stand. Danach schickten sie bis zum Neustart von cage
+# keine einzige Anfrage mehr -- auch keine Update-Prüfung, die sie hätte
+# heilen können. Gewartet wird höchstens rund drei Minuten: Ist der Server
+# dann noch weg, ist die zwischengespeicherte App ohne Netz immer noch besser
+# als ein schwarzer Bildschirm. -k, weil es nur um "antwortet überhaupt"
+# geht, nicht um das Zertifikat.
+ExecStartPre=-/bin/sh -c 'i=0; while [ \\$\\$i -lt 60 ] && ! curl -fsk -o /dev/null --max-time 3 "\${SERVER}/health"; do i=\\$\\$((i+1)); sleep 2; done'
+TimeoutStartSec=420
 ExecStart=/usr/bin/cage -- \${CHROMIUM} --kiosk --noerrdialogs --disable-infobars --no-first-run --no-default-browser-check --lang=\${KIOSK_SPRACHE} --incognito=false --app=\${ZIEL}
 Restart=always
 RestartSec=5
@@ -215,6 +232,29 @@ if [ -n "\${KIOSK_HOME}" ]; then
 	chown -h "\${KIOSK_USER}": "\${KIOSK_HOME}/.icons" "\${KIOSK_HOME}/.icons/default" 2>/dev/null || true
 fi
 
+# ---------------------------------------------------- Phantom-Maus am Touch
+# Das leere Thema allein reicht nicht (gemessen 2026-12-11 an den
+# All-in-One-Geräten prosit-b/-c): Der eGalax-Touchcontroller meldet neben
+# dem Touchscreen eine zweite Schnittstelle "<Name> UNKNOWN" an
+# (hid-multitouch), die udev als MAUS einstuft. Damit hat der Sitzplatz einen
+# Zeiger, cage gibt ihn an Chromium weiter, und Chromium zeichnet beim
+# Betreten des Fensters seinen eigenen Pfeil -- aus seinem Snap, das
+# XCURSOR_PATH selbst setzt und von unserem Thema nichts sieht. Per Finger
+# bewegt sich dieser Pfeil nie, er bleibt mitten im Bild stehen.
+#
+# Ohne Maus-Gerät meldet cage keinen Zeiger, und dann gibt es keinen Pfeil,
+# weder von cage noch von Chromium. Darum blendet libinput diese
+# Schnittstellen aus. Eine echte, angesteckte Maus bleibt sichtbar und
+# bekommt ihren Zeiger -- die heißt nie "... UNKNOWN".
+sagen "Phantom-Maus des Touchcontrollers ausblenden"
+cat >/etc/udev/rules.d/70-prosit-touch-ohne-maus.rules <<'EOF'
+# PROSIT (setup-station.sh): hid-multitouch-Zusatzschnittstellen, die udev als
+# Maus einstuft, ignorieren -- sonst steht ein Mauszeiger fest im Bild.
+ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_MOUSE}=="1", ATTRS{name}=="* UNKNOWN", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+EOF
+udevadm control --reload-rules || true
+udevadm trigger --subsystem-match=input --action=change || true
+
 # ------------------------------------------------------------ Bildschirm an
 # Ein Stationsdisplay, das nach zehn Minuten schwarz wird, ist im Zelt ein
 # Ausfall -- niemand kommt auf die Idee, eine Maus zu suchen.
@@ -244,12 +284,17 @@ DRUCKER_ANZAHL="$(printf '%s' "$PROFIL" | python3 -c "import sys,json;print(len(
 if [ "\${AGENT}" = "True" ] || [ "\${AGENT}" = "true" ]; then
 	sagen "Druck-Agent einrichten (\${DRUCKER_ANZAHL} Drucker)"
 
-	apt-get install -y -qq --no-install-recommends cups-client nodejs npm >/dev/null
+	# Der volle CUPS-Dienst, nicht nur cups-client: Ohne den Dienst gibt es
+	# keine Warteschlange, an die \`lp\` drucken könnte, und ein USB-Drucker
+	# bliebe unsichtbar (gemessen 2026-12-11 auf prosit-b: Epson TM-T70II
+	# als /dev/usb/lp1 erkannt, aber kein lpstat, kein Drucker für den Agenten).
+	apt-get install -y -qq --no-install-recommends cups cups-client nodejs npm >/dev/null
 
 	# Netzwerkdrucker, die laut Profil selbst angelegt werden sollen. Ein
-	# USB-Drucker ist hier bewusst nicht dabei: Den meldet CUPS selbst an,
-	# unter einem Namen, den erst diese Maschine kennt -- der Agent meldet
-	# ihn zurück, zugeordnet wird er dann in der Verwaltung.
+	# USB-Drucker ist hier nicht dabei: Seine Warteschlange legt der Abschnitt
+	# "USB-Bondrucker" weiter unten an, unter einem Namen, den erst diese
+	# Maschine kennt -- der Agent meldet ihn zurück, zugeordnet wird er dann in
+	# der Verwaltung.
 	printf '%s' "$PROFIL" | python3 -c "
 import sys, json, subprocess
 for d in json.load(sys.stdin).get('printers', []):
@@ -265,6 +310,71 @@ for d in json.load(sys.stdin).get('printers', []):
     # umformen und damit zerstören.
     subprocess.run(['lpadmin', '-p', name, '-E', '-v', uri, '-m', 'raw'], check=False)
 "
+
+	# ------------------------------------------------------ USB-Bondrucker
+	# CUPS legt für einen USB-Bondrucker von selbst KEINE Warteschlange an --
+	# es gibt keinen Treiber, den es dafür auswählen könnte. Gebraucht wird
+	# eine Roh-Warteschlange (-m raw): Der Agent schickt fertige ESC/POS-Bytes,
+	# jeder Filter würde sie zerstören. Angelegt wird sie beim Start und
+	# jedes Mal, wenn ein Drucker eingesteckt wird -- am Fest wird umgesteckt,
+	# und ein Drucker, der erst nach dem Hochfahren Strom bekommt, ist normal.
+	sagen "USB-Bondrucker automatisch als Roh-Warteschlange anlegen"
+	cat >/usr/local/sbin/prosit-usb-drucker <<'SKRIPT'
+#!/bin/sh
+# PROSIT (setup-station.sh): legt für jeden USB-Drucker, den CUPS sieht und
+# der noch keine Warteschlange hat, eine Roh-Warteschlange an. Name aus
+# Hersteller, Modell und dem Ende der Seriennummer -- zwei gleiche Drucker
+# an einem Gerät bleiben so unterscheidbar.
+export LC_ALL=C
+i=0
+until lpstat -r 2>/dev/null | grep -q "is running"; do
+	i=$((i + 1))
+	[ "$i" -gt 30 ] && { echo "CUPS antwortet nicht" >&2; exit 1; }
+	sleep 1
+done
+# Ein gerade eingesteckter Drucker braucht einen Moment, bis CUPS ihn sieht.
+sleep 2
+lpinfo --include-schemes usb -v 2>/dev/null | awk '$1 == "direct" && index($2, "usb://") == 1 { print $2 }' |
+while read -r uri; do
+	lpstat -v 2>/dev/null | grep -qF "$uri" && continue
+	modell="$(printf '%s' "$uri" | sed -e 's#^usb://##' -e 's#?.*##' -e 's#%20#_#g' | tr -c 'A-Za-z0-9_-' '_')"
+	serie="$(printf '%s' "$uri" | sed -n 's#.*[?&]serial=##p' | cut -d'&' -f1 | tr -cd 'A-Za-z0-9' | tail -c 6)"
+	name="$modell"
+	[ -n "$serie" ] && name="\${modell}_\${serie}"
+	if lpadmin -p "$name" -E -v "$uri" -m raw 2>/dev/null; then
+		echo "Warteschlange $name -> $uri"
+	else
+		echo "Warteschlange für $uri konnte nicht angelegt werden" >&2
+	fi
+done
+SKRIPT
+	chmod 755 /usr/local/sbin/prosit-usb-drucker
+
+	cat >/etc/systemd/system/prosit-usb-drucker.service <<'EOF'
+[Unit]
+Description=PROSIT: USB-Bondrucker als Roh-Warteschlange anlegen
+After=cups.service
+Wants=cups.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/prosit-usb-drucker
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+	# Schnittstellenklasse 7/1 = Drucker. Startet den Dienst oben bei jedem
+	# eingesteckten Drucker, ohne dass jemand am Gerät etwas tun muss.
+	cat >/etc/udev/rules.d/71-prosit-usb-drucker.rules <<'EOF'
+# PROSIT (setup-station.sh): eingesteckter USB-Drucker -> Roh-Warteschlange anlegen
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ENV{INTERFACE}=="7/1/*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="prosit-usb-drucker.service"
+EOF
+	systemctl daemon-reload
+	systemctl enable --now cups.service >/dev/null 2>&1 || true
+	systemctl enable prosit-usb-drucker.service >/dev/null
+	udevadm control --reload-rules || true
+	systemctl start prosit-usb-drucker.service || sagen "Hinweis: USB-Drucker konnten gerade nicht angelegt werden -- passiert beim nächsten Start bzw. Einstecken."
 
 	# Agent-Zugang holen -- ersetzt den Kopplungscode, den bisher jemand
 	# von Hand eingetippt hat.

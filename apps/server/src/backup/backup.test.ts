@@ -101,7 +101,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			}
 		]);
 		expect(p.stations).toEqual([
-			{ name: 'Küche', bonMode: 'fertigstellung', releaseDelaySeconds: 30, sortOrder: 0 }
+			{ name: 'Küche', bonMode: 'fertigstellung', releaseDelaySeconds: 30, sortOrder: 0, arbeitsbonSchliesstAb: false }
 		]);
 		// Der PIN gehört bewusst NICHT ins Profil (Migration 0031): Ein
 		// Zugriffsgeheimnis hat in einer Datei nichts verloren, die
@@ -152,6 +152,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			stock: null,
 			isPseudo: false,
 			isMixable: false,
+			mixSingle: false,
 			stationName: 'Küche',
 			ingredientNames: ['Currywurst']
 		});
@@ -163,6 +164,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			stock: 8,
 			isPseudo: true,
 			isMixable: false,
+			mixSingle: false,
 			stationName: null,
 			ingredientNames: []
 		});
@@ -311,13 +313,14 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 		 * Bedeutungswechsel der Zutatenliste: aus der Auswahlliste wäre ein
 		 * festes Rezept geworden.
 		 */
-		await pool.query("update products set is_mixable = true where event_id = $1 and name = 'Currywurst mit Pommes'", [
+		await pool.query("update products set is_mixable = true, mix_single = true where event_id = $1 and name = 'Currywurst mit Pommes'", [
 			eventId
 		]);
 		const gesichert = await exportEventConfig(pool, eventId);
 		expect(gesichert!.products.find((p) => p.name === 'Currywurst mit Pommes')!.isMixable).toBe(true);
+		expect(gesichert!.products.find((p) => p.name === 'Currywurst mit Pommes')!.mixSingle).toBe(true);
 
-		await pool.query("update products set is_mixable = false where event_id = $1", [eventId]);
+		await pool.query("update products set is_mixable = false, mix_single = false where event_id = $1", [eventId]);
 		const client = await pool.connect();
 		try {
 			await client.query('begin');
@@ -327,11 +330,12 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			client.release();
 		}
 
-		const { rows } = await pool.query<{ is_mixable: boolean }>(
-			"select is_mixable from products where event_id = $1 and name = 'Currywurst mit Pommes'",
+		const { rows } = await pool.query<{ is_mixable: boolean; mix_single: boolean }>(
+			"select is_mixable, mix_single from products where event_id = $1 and name = 'Currywurst mit Pommes'",
 			[eventId]
 		);
 		expect(rows[0].is_mixable, 'Mixgetränk kam als normales Produkt zurück').toBe(true);
+		expect(rows[0].mix_single, '"nur eine Auswahl" ging beim Umzug verloren').toBe(true);
 		await pool.query('update products set is_mixable = false where event_id = $1', [eventId]);
 	});
 	/**
@@ -419,7 +423,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			);
 			const geraet = `test-device-${randomUUID()}`;
 			await pool.query(
-				"insert into device_roles (device_id, event_id, role, station_id, name) values ($1, $2, 'station', $3, 'Theke links')",
+				"insert into device_roles (device_id, event_id, role, station_id, name, station_ansicht) values ($1, $2, 'station', $3, 'Theke links', 'gesamt')",
 				[geraet, eventId, st[0].id]
 			);
 
@@ -429,11 +433,12 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 			await pool.query('delete from device_roles where event_id = $1', [eventId]);
 			await importiere(profil!);
 
-			const { rows } = await pool.query<{ name: string | null }>(
-				'select name from device_roles where event_id = $1 and device_id = $2',
+			const { rows } = await pool.query<{ name: string | null; station_ansicht: string | null }>(
+				'select name, station_ansicht from device_roles where event_id = $1 and device_id = $2',
 				[eventId, geraet]
 			);
 			expect(rows[0]?.name, 'Geräte-Rolle kam nicht zurück').toBe('Theke links');
+			expect(rows[0]?.station_ansicht, 'Ansicht der Ausgabestelle ging beim Umzug verloren').toBe('gesamt');
 		});
 
 		it('eine v1-Datei ohne Drucker-Abschnitte verliert die vorhandene Zuordnung NICHT', async () => {

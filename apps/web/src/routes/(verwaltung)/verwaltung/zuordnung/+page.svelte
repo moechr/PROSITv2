@@ -179,6 +179,7 @@
 		z-index: 1;
 		display: flex;
 		align-items: center;
+		flex-wrap: wrap; /* 390 px: "Keine Ausgabestelle" ist länger als das alte "Keine Station" */
 		gap: var(--space-2);
 		margin-bottom: var(--space-4);
 		padding: var(--space-3);

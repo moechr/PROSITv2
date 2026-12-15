@@ -1,0 +1,18 @@
+[Unit]
+Description=PROSIT Erststart nach der Netzinstallation
+Wants=network-online.target
+After=network-online.target snapd.service
+ConditionPathExists=!/var/lib/prosit/erststart-fertig
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/prosit-erststart
+# Ohne Profil oder bei geschlossenem Aufbaufenster scheitert setup-station.sh
+# mit einer klaren Meldung. Dann einfach später noch einmal, bis jemand das
+# Fenster in Verwaltung -> Geräte öffnet.
+Restart=on-failure
+RestartSec=60
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

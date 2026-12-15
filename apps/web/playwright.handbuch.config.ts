@@ -25,6 +25,9 @@ export default defineConfig({
 	reporter: 'list',
 	use: {
 		baseURL: 'http://localhost:5183',
+		// Deutsches Gerät: die Oberfläche richtet sich vor der Anmeldung nach der
+		// Browsersprache (lib/i18n), sonst entstünden die Bilder auf Englisch.
+		locale: 'de-DE',
 		viewport: { width: 1180, height: 900 },
 		deviceScaleFactor: 2,
 		trace: 'off'

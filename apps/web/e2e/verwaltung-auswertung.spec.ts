@@ -62,6 +62,6 @@ test('Auswertung: eine bezahlte Bestellung taucht in Mengen/Erlös/Kasseneingän
 
 	// Erlös pro Produkt steckt hinter <details> -- erst aufklappen.
 	const erloesSection = page.locator('section', { has: page.getByRole('heading', { name: 'Erlöse', exact: true }) });
-	await erloesSection.locator('summary', { hasText: 'Erlös pro Produkt' }).click();
+	await erloesSection.locator('summary', { hasText: 'Erlös pro Artikel' }).click();
 	await expect(erloesSection.getByRole('row', { name: new RegExp(PRODUCT) })).toBeVisible();
 });

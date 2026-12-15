@@ -52,7 +52,7 @@ PROSIT ist aus unseren Erfahrungen mit [OrderSprinter](https://www.ordersprinter
 
 ### 🍺 Für Theke, Küche und Ausgabe
 
-- **Jede Station sieht nur ihren Teil.** Eine Bestellung wird automatisch aufgeteilt: Getränke an die Theke, Essen an die Küche, Pizza an den Ofen.
+- **Jede Station sieht nur ihren Teil.** Eine Bestellung wird automatisch aufgeteilt: Getränke an die Theke, Essen an die Küche, Steaksemmel an den Grill.
 - **Zwei Sichten auf dieselbe Arbeit:** „Nach Tisch“ zum Austragen und „Insgesamt herzustellen“ zum Zubereiten („jetzt 7× Currywurst“), sortierbar nach Wartezeit, Anzahl oder Name.
 - **Abhaken mit einem Tipp**, einzeln oder alles auf einmal. Dabei druckt der Bon für den Laufweg zum Tisch.
 - **Arbeitsbon beim Eingang oder Laufzettel bei Fertigstellung**, je Station wählbar. Ein Änderungsfenster hält den Bon kurz zurück, damit eine schnelle Korrektur der Bedienung keinen Zettel kostet.
@@ -110,7 +110,7 @@ Tisch wählen, Artikel antippen, Bon prüfen, senden, auf Wunsch sofort kassiere
 
 ### 🍺 Ausgabe
 
-Neue Bestellungen erscheinen ohne Neuladen an Theke, Küche oder Pizza-Ofen, je Tisch oder zusammengefasst („4× Bier“). Ein Tipp hakt ab und druckt den Bon.
+Neue Bestellungen erscheinen ohne Neuladen an Theke, Küche oder Grill, je Tisch oder zusammengefasst („4× Bier“). Ein Tipp hakt ab und druckt den Bon.
 
 <img src="docs/film/ausgabe.gif" alt="Ausgabe an der Theke: eine neue Bestellung für Tisch 4 erscheint live, wird mit einem Tipp abgehakt und der Thekendrucker druckt die Bons" width="100%">
 
@@ -120,10 +120,10 @@ Neue Bestellungen erscheinen ohne Neuladen an Theke, Küche oder Pizza-Ofen, je 
 
 ### 🎪 Ein ganzes Fest auf einmal
 
-Mehrere Bedienungen, mehrere Ausgabestellen, jede mit eigenem Drucker. Jede Bestellung wird automatisch aufgeteilt: Getränke gehen an die Theke, das Schnitzel an die Küche, die Pizza an den Pizza-Ofen. Jede Station sieht nur ihren Teil, druckt ihre Bons am eigenen Drucker, und die Bedienung sieht am Tisch, was schon fertig ist.
+Mehrere Bedienungen, mehrere Ausgabestellen, jede mit eigenem Drucker. Jede Bestellung wird automatisch aufgeteilt: Getränke gehen an die Theke, das Schnitzel an die Küche, die Bratwurstsemmel an den Grill. Jede Station sieht nur ihren Teil, druckt ihre Bons am eigenen Drucker, und die Bedienung sieht am Tisch, was schon fertig ist.
 
 <div align="center">
-<img src="docs/film/festbetrieb.gif" alt="Anna im Festzelt und Hermine im Biergarten bestellen gleichzeitig. Theke, Küche und Pizza-Ofen bekommen jeweils nur ihre Positionen, haken sie ab, und Thekendrucker, Küchendrucker und Pizzadrucker drucken die passenden Bons. Am Ende zeigt jedes Handy pro Station fertig oder in Arbeit." width="820">
+<img src="docs/film/festbetrieb.gif" alt="Anna im Festzelt und Hermine im Biergarten bestellen gleichzeitig. Theke, Küche und Grill bekommen jeweils nur ihre Positionen, haken sie ab, und Thekendrucker, Küchendrucker und Grilldrucker drucken die passenden Bons. Am Ende zeigt jedes Handy pro Station fertig oder in Arbeit." width="820">
 </div>
 
 ## So hängt alles zusammen
@@ -146,7 +146,7 @@ flowchart LR
     subgraph stationen["🍺 Ausgabestellen"]
         T["Theke<br/>Kiosk-Bildschirm"]
         KU["Küche<br/>Kiosk-Bildschirm"]
-        P["Pizza-Ofen<br/>Kiosk-Bildschirm"]
+        P["Grill<br/>Kiosk-Bildschirm"]
     end
 
     subgraph drucker["🧾 Bondrucker"]
@@ -205,7 +205,7 @@ sudo sh /opt/prosit/infra/server-setup.sh
 
 Das Skript fragt nach der Adresse (z. B. `192.168.178.50`), dem Zertifikat (Vorgabe `1 = eigenes` passt zum Loslegen) und womit PROSIT starten soll:
 
-- **1 = Demodaten:** ein komplettes kleines Fest zum Ausprobieren mit Speisekarte, Tischen, Theke, Küche, Pizza-Ofen und Personal. Anmelden als **Christoph**, der darf alles.
+- **1 = Demodaten:** ein komplettes kleines Fest zum Ausprobieren mit Speisekarte, Tischen, Theke, Küche, Grill und Personal. Anmelden als **Christoph**, der darf alles.
 - **2 = neue Einrichtung:** ein leeres Fest mit einem Verwalter, dessen Namen du angibst. Speisekarte, Tische, Personal und Drucker legst du dann selbst in der Verwaltung an. Als Erstes dort unter *Personal* einen PIN für den Verwalter setzen.
 
 **2. Handys verbinden.** Im Fest-WLAN `https://<server-adresse>` öffnen, die Zertifikatswarnung einmal bestätigen, anmelden und *Zum Startbildschirm hinzufügen*. Ab dann läuft die App auch offline.
@@ -234,7 +234,7 @@ cd apps/server && cp .env.example .env && npm install && npm run migrate && npm 
 cd apps/web    && cp .env.example .env && npm install && npm run dev -- --host
 ```
 
-Danach im Browser `http://localhost:5183` öffnen. Die Demodaten bringen ein komplettes kleines Fest mit: Festzelt und Biergarten, Getränke, Gerichte, Pizzen, eine Cocktail-Karte sowie die Stationen Theke, Küche und Pizza-Ofen.
+Danach im Browser `http://localhost:5183` öffnen. Die Demodaten bringen ein komplettes kleines Fest mit: Festzelt und Biergarten, Getränke, Gerichte, Speisen vom Grill, eine Cocktail-Karte sowie die Stationen Theke, Küche und Grill.
 
 <details>
 <summary><b>Offline testen, am Handy testen</b></summary>

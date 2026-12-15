@@ -87,6 +87,7 @@ export const importEventConfigSchema = z.object({
 			 * die richtige Antwort.
 			 */
 			isMixable: z.boolean().default(false),
+			mixSingle: z.boolean().default(false),
 			stationName: z.string().nullable(),
 			ingredientNames: z.array(z.string())
 		})
@@ -109,7 +110,9 @@ export const importEventConfigSchema = z.object({
 			bonMode: z.enum(['kein', 'fertigstellung', 'eingang']).default('fertigstellung'),
 			releaseDelaySeconds: z.number().int().min(0),
 			/** Ab Profil v2 -- ohne den Wert landeten die Ausgabestellen nach dem Import alphabetisch. */
-			sortOrder: z.number().int().optional()
+			sortOrder: z.number().int().optional(),
+			/** Ab Migration 0055. Ältere Dateien: aus, wie es damals war. */
+			arbeitsbonSchliesstAb: z.boolean().default(false)
 		})
 	),
 	staff: z.array(
@@ -190,7 +193,9 @@ export const importEventConfigSchema = z.object({
 				deviceId: z.string().min(1),
 				role: z.enum(['bedienung', 'station', 'kasse', 'verwaltung']),
 				stationName: z.string().nullable(),
-				name: z.string().nullable()
+				name: z.string().nullable(),
+				// Migration 0054; fehlt in Exporten von vorher.
+				stationAnsicht: z.enum(['beide', 'gesamt']).nullable().optional()
 			})
 		)
 		.optional()
@@ -296,11 +301,11 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 		const {
 			rows: [row]
 		} = await client.query<{ id: string }>(
-			'insert into stations (event_id, name, bon_mode, release_delay_seconds, sort_order) values ($1, $2, $3, $4, $5) returning id',
+			'insert into stations (event_id, name, bon_mode, release_delay_seconds, sort_order, arbeitsbon_schliesst_ab) values ($1, $2, $3, $4, $5, $6) returning id',
 			// `sortOrder` fehlte bis v1 -- ohne ihn standen die Ausgabestellen
 			// nach jedem Import alphabetisch statt wie gepflegt. Bei alten
 			// Dateien fällt es auf die Reihenfolge in der Datei zurück.
-			[eventId, s.name, s.bonMode, s.releaseDelaySeconds, s.sortOrder ?? data.stations.indexOf(s)]
+			[eventId, s.name, s.bonMode, s.releaseDelaySeconds, s.sortOrder ?? data.stations.indexOf(s), s.arbeitsbonSchliesstAb]
 		);
 		stationIdByName.set(s.name, row.id);
 	}
@@ -333,8 +338,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 		const {
 			rows: [row]
 		} = await client.query<{ id: string }>(
-			'insert into products (event_id, name, category_id, price, stock, is_pseudo, is_mixable, sort_order) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id',
-			[eventId, p.name, categoryId, p.price, p.stock, p.isPseudo, p.isMixable ?? false, index]
+			'insert into products (event_id, name, category_id, price, stock, is_pseudo, is_mixable, sort_order, mix_single) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id',
+			[eventId, p.name, categoryId, p.price, p.stock, p.isPseudo, p.isMixable ?? false, index, p.mixSingle ?? false]
 		);
 		productIdByName.set(p.name, row.id);
 	}
@@ -510,8 +515,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 	for (const g of data.deviceRoles ?? []) {
 		const stationId = g.stationName ? (stationIdByName.get(g.stationName) ?? null) : null;
 		await client.query(
-			'insert into device_roles (device_id, event_id, role, station_id, name) values ($1, $2, $3, $4, $5)',
-			[g.deviceId, eventId, g.role, stationId, g.name]
+			'insert into device_roles (device_id, event_id, role, station_id, name, station_ansicht) values ($1, $2, $3, $4, $5, $6)',
+			[g.deviceId, eventId, g.role, stationId, g.name, g.stationAnsicht ?? null]
 		);
 	}
 
