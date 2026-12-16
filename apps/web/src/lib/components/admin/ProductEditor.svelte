@@ -126,9 +126,19 @@
 	let saving = $state(false);
 
 	let otherProducts = $derived(products.filter((p) => p.id !== product?.id));
-	/** Zutaten-Auswahl nur zeigen, wenn sie auch etwas bedeutet: beim Bearbeiten immer (der bisherige Typ ist offen), bei Neuanlage nur im Kombigericht-Zweig. */
+	/**
+	 * Zutaten-Auswahl nur zeigen, wenn sie auch etwas bedeutet: beim
+	 * Bearbeiten (der bisherige Typ ist offen), bei Neuanlage nur im
+	 * Kombigericht-Zweig. Nie bei einer Zutat: Eine Zutat ist das Blatt, an
+	 * dem der Bestand gezählt wird. Bekäme sie selbst Zutaten, buchte der
+	 * Server nur noch deren Bestand (bookOrder.ts, resolveLeafIngredientIds),
+	 * ihr eigener stünde wirkungslos in der Liste (2026-12-16). Hat eine Zutat
+	 * aus früheren Ständen schon welche, bleibt die Auswahl zum Entfernen da.
+	 */
 	let showIngredients = $derived(
-		product !== null || creationType === 'kombigericht' || creationType === 'zusammenstellbar'
+		(isPseudo
+			? (product?.ingredientIds.length ?? 0) > 0
+			: product !== null || creationType === 'kombigericht' || creationType === 'zusammenstellbar')
 	);
 	/**
 	 * Kategorie/Ausgabestelle sind der Speisekarte vorbehalten, Komponenten
@@ -192,7 +202,8 @@
 				isPseudo,
 				isMixable,
 				mixSingle: isMixable && mixSingle,
-				ingredientIds: [...ingredientIds]
+				// Ausgeblendete Auswahl darf nichts mitschicken.
+				ingredientIds: showIngredients ? [...ingredientIds] : []
 			});
 			onClose();
 		} catch (err) {
