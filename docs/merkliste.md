@@ -190,6 +190,18 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
 
 ## Installation
 
+- [ ] **Docker-Logs der Container begrenzen** (nach dem 19.12.)
+  Gefunden 2026-12-16: Docker schreibt jede Ausgabe von Server, Patroni usw.
+  zusätzlich in sein eigenes Container-Log, ohne Größengrenze (kein
+  `logging:` in den Compose-Dateien, keine `daemon.json`). Bei der VdK-Feier
+  1,1–1,5 MB Patroni-Log je Knoten in wenigen Stunden. Wird beim Neuanlegen
+  des Containers geleert, wächst bei monatelangem Durchlaufen aber ohne Ende.
+  - Lösung: je Dienst `logging: { driver: json-file, options: { max-size: 10m,
+    max-file: '3' } }` in den Compose-Dateien, wirksam beim nächsten
+    Einspielen. Alternativ einmal in `/etc/docker/daemon.json` per
+    knoten-setup.sh.
+  - Die Plattenanzeige der Server-Ampel würde ein Volllaufen melden.
+
 - [ ] **Zeitzone bei der Installation einstellbar machen**
   Gefragt 2026-12-16. Heute steht Europe/Berlin fest an mehreren Stellen:
   `apps/server/src/zeit.ts` (Sicherungen, CSV, Aktionsprotokoll),
