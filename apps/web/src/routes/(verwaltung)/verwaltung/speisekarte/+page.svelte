@@ -885,9 +885,10 @@
 
 	.product-row {
 		display: flex;
-		align-items: center;
+		align-items: stretch;
 		gap: var(--space-2);
-		padding: var(--space-1) var(--space-2) var(--space-1) 0;
+		padding: 0 var(--space-2) 0 0;
+		overflow: hidden;
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-sm);
@@ -910,11 +911,24 @@
 		font: inherit;
 		text-align: left;
 		cursor: pointer;
-		border-radius: var(--radius-sm);
 	}
 
-	.row-main:hover {
+	/* Hover nur mit Maus: Auf dem iPhone blieb die Hervorhebung nach dem
+	   Antippen an der Zeile hängen und endete als Kasten mitten in der Karte.
+	   Zum Antippen reicht kurzes Aufhellen der ganzen linken Fläche. */
+	@media (hover: hover) {
+		.row-main:hover {
+			background: var(--color-bg);
+		}
+	}
+
+	.row-main:active {
 		background: var(--color-bg);
+	}
+
+	.product-row > .stock-badge,
+	.product-row > .icon-btn {
+		align-self: center;
 	}
 
 	.name {
