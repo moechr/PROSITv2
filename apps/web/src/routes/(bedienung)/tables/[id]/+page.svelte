@@ -21,6 +21,7 @@
 		addMixedUnit,
 		addUnit,
 		removeUnit,
+		setMix,
 		applyLineChanges,
 		cartCount as countUnits,
 		cartTotal as sumCart,
@@ -367,6 +368,19 @@
 	 * 0037) -- `null`, solange das Sheet zu ist.
 	 */
 	let mixFuer = $state<Product | null>(null);
+	/** Warenkorbzeile, deren Zusammenstellung gerade geändert wird. */
+	let mixZeile = $state<CartLine | null>(null);
+	let mixUmfang = $state<'one' | 'all'>('all');
+	let mixZeileProdukt = $derived(mixZeile ? catalog.products.find((p) => p.id === mixZeile!.productId) ?? null : null);
+
+	function zutatenUebernehmen(
+		components: { ingredientId: string; name: string; qty: number }[],
+		note: string
+	) {
+		if (!mixZeile) return;
+		cart = setMix(cart, mixZeile.lineId, components, note, mixUmfang);
+		mixZeile = null;
+	}
 
 	function addToCart(product: Product) {
 		if (!product.available) return;
@@ -388,13 +402,21 @@
 	 * zieht dann ab statt hinzuzufügen. Der Hinweis macht das sichtbar und mit
 	 * einem Tipp ungeschehen; nach zwei Sekunden verschwindet er von selbst.
 	 */
-	let wenigerHinweis = $state<{ product: Product; vorher: CartLine[]; nachher: CartLine[] } | null>(null);
+	let wenigerHinweis = $state<{ product: Product; zutaten: string; vorher: CartLine[]; nachher: CartLine[] } | null>(null);
 	let wenigerTimer: ReturnType<typeof setTimeout> | undefined;
 
 	function einsWeniger(product: Product) {
 		const vorher = cart;
 		cart = removeUnit(cart, product.id);
-		wenigerHinweis = { product, vorher, nachher: cart };
+		// Bei verschieden zusammengestellten Einheiten sagen, WELCHE weg ist.
+		const getroffen = vorher.find((l) => {
+			const jetzt = cart.find((n) => n.lineId === l.lineId);
+			return !jetzt || jetzt.qty < l.qty;
+		});
+		const zutaten = getroffen?.components?.length
+			? getroffen.components.map((c) => (c.qty > 1 ? c.qty + '× ' + c.name : c.name)).join(', ')
+			: '';
+		wenigerHinweis = { product, zutaten, vorher, nachher: cart };
 		clearTimeout(wenigerTimer);
 		wenigerTimer = setTimeout(() => (wenigerHinweis = null), 2000);
 	}
@@ -987,7 +1009,7 @@
 	{#if wenigerHinweis}
 		<!-- Rot hinterlegt: Abziehen soll auffallen, gerade wenn es ein Versehen war. -->
 		<div class="weniger-hinweis" role="status">
-			<span class="weniger-text">{t('tisch.wenigerHinweis', { name: wenigerHinweis.product.name })}</span>
+			<span class="weniger-text">{t('tisch.wenigerHinweis', { name: wenigerHinweis.zutaten ? `${wenigerHinweis.product.name} (${wenigerHinweis.zutaten})` : wenigerHinweis.product.name })}</span>
 			<button class="weniger-rueckgaengig" onclick={wenigerRueckgaengig}>{t('tisch.rueckgaengig')}</button>
 		</div>
 	{/if}
@@ -1025,7 +1047,21 @@
 				cart = removeLine(cart, editingLine.lineId);
 				editingLineId = null;
 			}}
+			onZutaten={(umfang) => {
+				mixZeile = editingLine;
+				mixUmfang = umfang;
+				editingLineId = null;
+			}}
 			onClose={() => (editingLineId = null)}
+		/>
+	{/if}
+
+	{#if mixZeile && mixZeileProdukt}
+		<MixSheet
+			product={mixZeileProdukt}
+			vorbelegung={{ components: mixZeile.components ?? [], note: mixZeile.note }}
+			onConfirm={zutatenUebernehmen}
+			onClose={() => (mixZeile = null)}
 		/>
 	{/if}
 

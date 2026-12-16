@@ -249,6 +249,7 @@ export const de = {
 	'katalog.ladenFehler': 'Katalog konnte nicht geladen werden',
 
 	// ----------------------------------------- Position bearbeiten
+	'position.zutatenAendern': 'Zutaten ändern',
 	'position.proStueck': (p: { preis: string }) => `${p.preis} / Stück`,
 	'position.statt': (p: { preis: string }) => `statt ${p.preis}`,
 	'position.weniger': 'Weniger',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMixedUnit, addUnit, applyLineChanges, cartCount, cartTotal, removeLine, removeUnit, type CartLine } from './cart';
+import { addMixedUnit, addUnit, applyLineChanges, cartCount, cartTotal, removeLine, removeUnit, setMix, type CartLine } from './cart';
 
 const bier = { id: 'p-bier', name: 'Bier', price: 3.8 };
 const radler = { id: 'p-radler', name: 'Radler', price: 3.5 };
@@ -264,5 +264,47 @@ describe('Einheit abziehen (Minus an der Kachel)', () => {
 	it('ändert nichts bei einem Produkt, das gar nicht im Warenkorb liegt', () => {
 		const cart = addUnit([], bier);
 		expect(removeUnit(cart, 'wein')).toBe(cart);
+	});
+});
+
+describe('setMix: Zusammenstellung im Warenkorb ändern', () => {
+	const cocktail = { id: 'p-cocktail', name: 'Cocktail', price: 6.5 };
+	const wodka = { ingredientId: 'z-wodka', name: 'Wodka', qty: 1 };
+	const rum = { ingredientId: 'z-rum', name: 'Rum', qty: 1 };
+	const maracuja = { ingredientId: 'z-maracuja', name: 'Maracuja', qty: 1 };
+
+	it('ersetzt Zutaten und Zusatz der Zeile, Menge bleibt', () => {
+		let cart = addMixedUnit([], cocktail, [wodka, maracuja]);
+		cart = addMixedUnit(cart, cocktail, [wodka, maracuja]);
+		cart = setMix(cart, cart[0].lineId, [rum, maracuja], 'wenig Eis');
+		expect(cart).toHaveLength(1);
+		expect(cart[0].components).toEqual([rum, maracuja]);
+		expect(cart[0].note).toBe('wenig Eis');
+		expect(cart[0].qty).toBe(2);
+	});
+
+	it('führt mit einer schon vorhandenen gleichen Zusammenstellung zusammen', () => {
+		let cart = addMixedUnit([], cocktail, [wodka, maracuja]);
+		cart = addMixedUnit(cart, cocktail, [rum, maracuja]);
+		cart = setMix(cart, cart[1].lineId, [maracuja, wodka], '');
+		expect(cart).toHaveLength(1);
+		expect(cart[0].qty).toBe(2);
+	});
+
+	it('scope one spaltet bei mehreren Einheiten nur eine ab', () => {
+		let cart = addMixedUnit([], cocktail, [wodka]);
+		cart = addMixedUnit(cart, cocktail, [wodka]);
+		cart = setMix(cart, cart[0].lineId, [rum], '', 'one');
+		expect(cart).toHaveLength(2);
+		expect(cart[0]).toMatchObject({ qty: 1, components: [wodka] });
+		expect(cart[1]).toMatchObject({ qty: 1, components: [rum] });
+	});
+
+	it('removeUnit trifft bei verschiedenen Zusammenstellungen die zuletzt angelegte', () => {
+		let cart = addMixedUnit([], cocktail, [wodka, maracuja]);
+		cart = addMixedUnit(cart, cocktail, [rum, maracuja]);
+		cart = removeUnit(cart, cocktail.id);
+		expect(cart).toHaveLength(1);
+		expect(cart[0].components).toEqual([wodka, maracuja]);
 	});
 });

@@ -251,6 +251,7 @@ export const en: Texte = {
 	'katalog.ladenFehler': 'Could not load the menu',
 
 	// ----------------------------------------- Position bearbeiten
+	'position.zutatenAendern': 'Change ingredients',
 	'position.proStueck': (p: { preis: string }) => `${p.preis} each`,
 	'position.statt': (p: { preis: string }) => `instead of ${p.preis}`,
 	'position.weniger': 'Fewer',

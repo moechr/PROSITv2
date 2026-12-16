@@ -23,17 +23,25 @@
 	 */
 	let {
 		product,
+		vorbelegung,
 		onConfirm,
 		onClose
 	}: {
 		product: Product;
+		/** Zusammenstellung einer Warenkorbzeile, die geändert wird -- dann "Übernehmen" statt "In den Warenkorb". */
+		vorbelegung?: { components: { ingredientId: string; qty: number }[]; note?: string };
 		onConfirm: (components: { ingredientId: string; name: string; qty: number }[], note: string) => void;
 		onClose: () => void;
 	} = $props();
 
 	/** Menge je Zutat; 0 = nicht gewählt. Kein Set, weil "doppelter Wodka" dazugehört. */
-	let mengen = $state<Record<string, number>>({});
-	let note = $state('');
+	// Bewusst nur der Startwert: Danach gehört die Auswahl dem Sheet.
+	// svelte-ignore state_referenced_locally
+	let mengen = $state<Record<string, number>>(
+		Object.fromEntries((vorbelegung?.components ?? []).map((c) => [c.ingredientId, c.qty]))
+	);
+	// svelte-ignore state_referenced_locally
+	let note = $state(vorbelegung?.note ?? '');
 
 	let choices = $derived<MixChoice[]>(product.choices ?? []);
 	let gewaehlt = $derived(
@@ -144,7 +152,7 @@
 		{/if}
 
 		<button class="primary" onclick={bestaetigen} disabled={!darfBestaetigen}>
-			{t('mix.inDenWarenkorb', { preis: betrag(product.price) })}
+			{vorbelegung ? t('allgemein.uebernehmen') : t('mix.inDenWarenkorb', { preis: betrag(product.price) })}
 		</button>
 		<button class="close" onclick={onClose}>{t('allgemein.abbrechen')}</button>
 	</div>
