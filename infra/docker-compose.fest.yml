@@ -58,6 +58,9 @@ services:
     volumes:
       - ${FEST_BACKUP_DIR:-./backups-fest}:/backups
       - ../apps/print-agent:/print-agent-source:ro
+      # Logs (Debug-Log, Transaktionsprotokoll) überleben so einen Neuaufbau des
+      # Containers; vorher waren sie nach jedem Einspielen leer (2026-12-16).
+      - prosit-fest-server-logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -94,6 +97,7 @@ services:
       - web
 
 volumes:
+  prosit-fest-server-logs:
   prosit-fest-postgres-data:
   prosit-fest-caddy-data:
   prosit-fest-caddy-config:

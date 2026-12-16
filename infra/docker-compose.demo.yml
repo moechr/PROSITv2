@@ -107,6 +107,9 @@ services:
       # ausgelieferten Stand automatisch mit dem Quelltext auf der Maschine
       # synchron, siehe provisioning/printAgentBundle.ts.
       - ../apps/print-agent:/print-agent-source:ro
+      # Logs (Debug-Log, Transaktionsprotokoll) überleben so einen Neuaufbau des
+      # Containers; vorher waren sie nach jedem Einspielen leer (2026-12-16).
+      - prosit-demo-server-logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -169,6 +172,7 @@ services:
       - web
 
 volumes:
+  prosit-demo-server-logs:
   prosit-demo-postgres-data:
   prosit-demo-caddy-data:
   prosit-demo-caddy-config:

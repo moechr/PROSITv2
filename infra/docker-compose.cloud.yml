@@ -70,6 +70,9 @@ services:
       # von GET /print-agent-bundle.tar.gz (Auto-Provisionierung, Ebene 11,
       # siehe docker-compose.demo.yml für die ausführliche Begründung).
       - ../apps/print-agent:/print-agent-source:ro
+      # Logs (Debug-Log, Transaktionsprotokoll) überleben so einen Neuaufbau des
+      # Containers; vorher waren sie nach jedem Einspielen leer (2026-12-16).
+      - prosit-cloud-server-logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -117,6 +120,7 @@ services:
       - training
 
 volumes:
+  prosit-cloud-server-logs:
   prosit-cloud-postgres-data:
   prosit-cloud-caddy-data:
   prosit-cloud-caddy-config:
