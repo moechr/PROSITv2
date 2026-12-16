@@ -107,6 +107,24 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
     verbundener Geräte, Verbindungsabbrüche, Rollenwechsel/Failover.
   - Anzeige in Verwaltung › Auswertung als Verlauf über den Abend, dazu im
     Diagnosepaket.
+  - Anfragezeiten der Clients (Wunsch 2026-12-16), darf den Betrieb auf keinen
+    Fall bremsen. Plan: den vorhandenen Messmodus (`lib/messwerte.ts`) zum
+    Dauerbetrieb ausbauen.
+    - Messen kostet fast nichts: `fetchWithTimeout` nimmt schon heute zwei
+      Zeitstempel je Anfrage.
+    - Im Gerät zusammenfassen statt Einzelwerte: je Pfadmuster und 5 Minuten
+      Anzahl, Fehler und Zeitklassen (unter 100 ms, 300 ms, 1 s, 3 s, darüber).
+      Ein paar hundert Byte je Gerät.
+    - Senden alle 5 Min. nur nebenbei: nicht, solange Bestellungen oder
+      Zahlungen im Ausgang warten oder das Netz weg ist, kurze Zeitgrenze, kein
+      Wiederholen. Geht es schief, fällt der Wert weg, nie die Bestellung.
+    - Server: sammelt im Speicher, schreibt alle 5 Min. eine Zeile in eine
+      eigene Tabelle (gespiegelt, übersteht Failover). Ist der Pool belegt,
+      wird verworfen statt gewartet. Dazu die Zeit im Server selbst, damit
+      man WLAN und Server auseinanderhalten kann.
+    - Schalter in Verwaltung › Event, mit dem man es abstellen kann.
+    - Vorher/nachher im Lasttest messen: gleiche Übung mit und ohne. Erst
+      wenn kein Unterschied sichtbar ist, im Fest einschalten.
 
 - [ ] **Logs im Cluster liegen je Knoten** (nach dem 19.12. umbauen)
   Gemeldet 2026-12-16: Am Cluster war eines der Logs leer, obwohl kurz vorher
