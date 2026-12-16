@@ -109,3 +109,18 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
   - erledigt 2026-12-16: Im Bearbeiten-Dialog "Zutaten ändern" (bei
     mehreren Einheiten standardmäßig nur eine), der rote Hinweis nach dem
     Minus nennt die Zutaten, z. B. "Cocktail nach Wahl (Rum) −1".
+
+## Installation
+
+- [ ] **Zeitzone bei der Installation einstellbar machen**
+  Gefragt 2026-12-16. Heute steht Europe/Berlin fest an mehreren Stellen:
+  `apps/server/src/zeit.ts` (Sicherungen, CSV, Aktionsprotokoll),
+  `apps/server/src/printing/bonTexte.ts` (`BON_ZEITZONE`, Bons),
+  `apps/web/vite.config.ts` (Build-Zeit in der Login-Maske),
+  `infra/stick/autoinstall.yaml` und `infra/pxe/maschinen-erzeugen.sh`
+  (Zeitzone der Knoten). Idee: eine Einstellung `PROSIT_ZEITZONE` in der
+  `.env` (Standard Europe/Berlin), die Server, Build und PXE lesen; der
+  Stick fragt sie im Installer ab oder übernimmt sie beim Erstellen.
+  Aufwand grob ein halber bis ganzer Tag, davon das meiste für Stick und
+  PXE und den Test auf echter Hardware. Code und Compose-Dateien sind
+  eine Stunde. Nötig erst, wenn PROSIT außerhalb Deutschlands läuft.
