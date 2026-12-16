@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { anordnungFuer, einfuegen, istEchterTastendruck, istTextfeld, loeschen } from './bildschirmtastatur';
+import {
+	SONDERZEICHEN_REIHEN,
+	ZAHLEN_REIHE,
+	anordnungFuer,
+	einfuegen,
+	istEchterTastendruck,
+	istTextfeld,
+	loeschen,
+	zahlenUmschalt
+} from './bildschirmtastatur';
 
 function feld(attribute: Record<string, string> = {}, wert = ''): HTMLInputElement {
 	const el = document.createElement('input');
@@ -121,5 +130,22 @@ describe('istEchterTastendruck', () => {
 	it('ignoriert bloße Umschalt- und Steuertasten', () => {
 		expect(istEchterTastendruck({ isTrusted: true, key: 'Shift' })).toBe(false);
 		expect(istEchterTastendruck({ isTrusted: true, key: 'Control' })).toBe(false);
+	});
+});
+
+describe('Zahlenreihe und Sonderzeichen', () => {
+	it('Zahlenreihe 1 bis 0 wie auf einer echten Tastatur', () => {
+		expect(ZAHLEN_REIHE.join('')).toBe('1234567890');
+	});
+
+	it('mit Umschalt die Zeichen der jeweiligen echten Tastatur', () => {
+		expect(zahlenUmschalt('de').join('')).toBe('!"§$%&/()=');
+		expect(zahlenUmschalt('en').join('')).toBe('!@#$%^&*()');
+	});
+
+	it('die Sonderzeichen-Ebene hat die üblichen Zeichen, keines doppelt', () => {
+		const alle = SONDERZEICHEN_REIHEN.flat();
+		for (const z of ['@', '€', '#', '&', '_', '/', '\\', ':', '?', '+', '=', '<', '>']) expect(alle).toContain(z);
+		expect(new Set(alle).size).toBe(alle.length);
 	});
 });

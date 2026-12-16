@@ -4,8 +4,11 @@
 	import { kiosk } from '$lib/kiosk.svelte';
 	import { i18n, t } from '$lib/i18n/index.svelte';
 	import {
+		SONDERZEICHEN_REIHEN,
+		ZAHLEN_REIHE,
 		ZIFFERN_REIHEN,
 		buchstabenReihen,
+		zahlenUmschalt,
 		anordnungFuer,
 		einfuegen,
 		istEchterTastendruck,
@@ -43,6 +46,7 @@
 
 	let sichtbar = $derived(kiosk.aktiv && ziel !== null);
 	let reihen = $derived(buchstabenReihen(i18n.sprache));
+	let zahlenOben = $derived(zahlenUmschalt(i18n.sprache));
 
 	function oeffnen(el: Textfeld) {
 		ziel = el;
@@ -71,6 +75,20 @@
 		// ß bleibt ß: "SS" wäre im Namensfeld schlicht falsch.
 		einfuegen(el, umschalt && z !== 'ß' ? z.toUpperCase() : z);
 		umschalt = false;
+	}
+
+	/** Zahlenreihe: mit Umschalt das Zeichen darüber wie auf der echten Tastatur. */
+	function zahl(i: number) {
+		const el = aktivesZiel();
+		if (!el) return;
+		einfuegen(el, umschalt ? zahlenOben[i] : ZAHLEN_REIHE[i]);
+		umschalt = false;
+	}
+
+	/** Sonderzeichen werden so eingefügt, wie sie sind -- kein Umschalt. */
+	function sonderzeichen(z: string) {
+		const el = aktivesZiel();
+		if (el) einfuegen(el, z);
 	}
 
 	function zuruecktaste() {
@@ -173,6 +191,11 @@
 		bind:this={flaeche}
 	>
 		{#if anordnung === 'buchstaben'}
+			<div class="reihe">
+				{#each ZAHLEN_REIHE as z, i (z)}
+					<button type="button" tabindex="-1" class="taste zahl" onclick={() => zahl(i)}>{umschalt ? zahlenOben[i] : z}</button>
+				{/each}
+			</div>
 			{#each reihen as reihe, i (i)}
 				<div class="reihe">
 					{#if i === 2}
@@ -199,11 +222,35 @@
 				</div>
 			{/each}
 			<div class="reihe">
-				<button type="button" tabindex="-1" class="taste funktion" onclick={() => (anordnung = 'ziffern')}>123</button>
+				<button type="button" tabindex="-1" class="taste funktion" onclick={() => (anordnung = 'zeichen')}>#+=</button>
 				<button type="button" tabindex="-1" class="taste" onclick={() => zeichen(',')}>,</button>
 				<button type="button" tabindex="-1" class="taste leertaste" onclick={() => zeichen(' ')}>{t('tastatur.leerzeichen')}</button>
 				<button type="button" tabindex="-1" class="taste" onclick={() => zeichen('.')}>.</button>
 				<button type="button" tabindex="-1" class="taste" onclick={() => zeichen('-')}>-</button>
+				<button type="button" tabindex="-1" class="taste fertig" onclick={fertig}>{t('tastatur.fertig')}</button>
+				<button type="button" tabindex="-1" class="taste funktion" aria-label={t('tastatur.ausblenden')} onclick={ausblenden}
+					>⌄</button
+				>
+			</div>
+		{:else if anordnung === 'zeichen'}
+			{#each SONDERZEICHEN_REIHEN as reihe, i (i)}
+				<div class="reihe">
+					{#each reihe as z (z)}
+						<button type="button" tabindex="-1" class="taste" onclick={() => sonderzeichen(z)}>{z}</button>
+					{/each}
+					{#if i === 2}
+						<button type="button" tabindex="-1" class="taste funktion" aria-label={t('tastatur.loeschen')} onclick={zuruecktaste}
+							>⌫</button
+						>
+					{/if}
+				</div>
+			{/each}
+			<div class="reihe">
+				<button type="button" tabindex="-1" class="taste funktion" onclick={() => (anordnung = 'buchstaben')}>ABC</button>
+				<button type="button" tabindex="-1" class="taste" onclick={() => sonderzeichen(',')}>,</button>
+				<button type="button" tabindex="-1" class="taste leertaste" onclick={() => sonderzeichen(' ')}>{t('tastatur.leerzeichen')}</button>
+				<button type="button" tabindex="-1" class="taste" onclick={() => sonderzeichen('.')}>.</button>
+				<button type="button" tabindex="-1" class="taste" onclick={() => sonderzeichen('-')}>-</button>
 				<button type="button" tabindex="-1" class="taste fertig" onclick={fertig}>{t('tastatur.fertig')}</button>
 				<button type="button" tabindex="-1" class="taste funktion" aria-label={t('tastatur.ausblenden')} onclick={ausblenden}
 					>⌄</button
@@ -332,5 +379,12 @@
 
 	.ziffer {
 		font-size: 1.5rem;
+	}
+
+	/* Die Zahlenreihe etwas flacher, damit die Tastatur durch die zusätzliche
+	   Reihe nicht zu viel vom Bildschirm nimmt. */
+	.zahl {
+		min-height: var(--tap-min);
+		font-size: 1.05rem;
 	}
 </style>
