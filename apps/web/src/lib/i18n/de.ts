@@ -1122,7 +1122,7 @@ export const de = {
 	'auswertung.keineAbgeschlossenen': 'Noch keine abgeschlossenen Positionen.',
 	'auswertung.dauer': '⌀ Dauer',
 	'auswertung.vorhersage': 'Wartezeit-Vorhersage (Testphase)',
-	'auswertung.vorhersageHinweis': 'Läuft im Hintergrund mit, ohne an der Kachel/im Status angezeigt zu werden (hands-on gewünscht, 2026-08-18: "im hintergrund verifizieren ... der kellner sieht die anzeige noch nicht"). Vergleicht, was die vorausschauende Schätzung beim Bestellen vorhergesagt hätte, mit der tatsächlichen Dauer bis fertig.',
+	'auswertung.vorhersageHinweis': 'Läuft im Hintergrund mit, die Bedienung sieht die Schätzung noch nicht. Vergleicht, was die Schätzung beim Bestellen vorhergesagt hätte, mit der tatsächlichen Dauer bis fertig.',
 	'auswertung.keineAusgewerteten': 'Noch keine ausgewerteten Positionen (braucht Vorhersage UND Fertigmeldung).',
 	'auswertung.ausgewertete': 'Ausgewertete Positionen',
 	'auswertung.vorhergesagt': '⌀ Vorhergesagt',

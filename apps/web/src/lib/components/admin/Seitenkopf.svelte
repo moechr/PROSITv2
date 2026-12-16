@@ -14,10 +14,13 @@
 	let {
 		titel,
 		children,
+		aktion,
 		nurHier = false
 	}: {
 		titel: string;
 		children?: Snippet;
+		/** Knopf neben der Überschrift, z. B. "Neu laden" in der Auswertung. */
+		aktion?: Snippet;
 		/** Kein Platz für die rechte Spalte (z. B. Speisekarte mit Editor): immer per ⓘ. */
 		nurHier?: boolean;
 	} = $props();
@@ -37,6 +40,7 @@
 
 <div class="kopf" class:spalte={!!children && !nurHier}>
 	<h2>{titel}</h2>
+	{#if aktion}<span class="aktion">{@render aktion()}</span>{/if}
 	{#if children}
 		<button
 			class="info"
@@ -71,6 +75,14 @@
 	h2 {
 		margin: 0;
 		font-size: 1.05rem;
+	}
+
+	.aktion {
+		margin-left: auto;
+	}
+
+	.aktion + .info {
+		margin-left: 0;
 	}
 
 	.info {

@@ -1124,7 +1124,7 @@ export const en: Texte = {
 	'auswertung.keineAbgeschlossenen': 'No completed items yet.',
 	'auswertung.dauer': '⌀ Duration',
 	'auswertung.vorhersage': 'Wait-time forecast (trial)',
-	'auswertung.vorhersageHinweis': 'Runs in the background without being shown on the tile/in the status (requested hands-on, 2026-08-18: "verify in the background ... the waiter does not see the display yet"). Compares what the forward-looking estimate would have predicted when ordering with the actual time until ready.',
+	'auswertung.vorhersageHinweis': 'Runs in the background; waiters do not see the estimate yet. Compares what the estimate would have predicted when ordering with the actual time until ready.',
 	'auswertung.keineAusgewerteten': 'No evaluated items yet (needs a forecast AND a ready report).',
 	'auswertung.ausgewertete': 'Evaluated items',
 	'auswertung.vorhergesagt': '⌀ Predicted',
