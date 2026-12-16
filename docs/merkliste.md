@@ -89,7 +89,7 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
 
 ## Verwaltung
 
-- [ ] **Logs im Cluster liegen je Knoten**
+- [ ] **Logs im Cluster liegen je Knoten** (nach dem 19.12. umbauen)
   Gemeldet 2026-12-16: Am Cluster war eines der Logs leer, obwohl kurz vorher
   getestet wurde. Jeder Knoten hat seinen eigenen Server mit eigenen Logs. Was
   man herunterlädt, kommt vom Knoten, der gerade die VIP hat. Hat die VIP
