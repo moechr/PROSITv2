@@ -43,6 +43,32 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
 
 ## Drucker
 
+- [ ] **USB-Drucker an einer Kiosk-Station, die zugleich Server ist (oder nicht)**
+  Offen seit 2026-12-16. So läuft es heute, egal ob das Gerät auch Server ist:
+  - Das Geräteprofil hat „Agent“ an. `setup-station.sh` richtet auf dem Gerät
+    CUPS, den Druck-Agenten und `prosit-usb-drucker` ein. Beim Einstecken legt
+    udev die Roh-Warteschlange an, der Agent meldet sie an den Server.
+  - Der Agent spricht immer über die VIP mit dem Server, auch auf einem Knoten
+    wie prosit-b. Aufträge holt er für den Drucker, der ihm in der Verwaltung
+    zugeordnet ist. Die Zuordnung hängt an diesem Gerät.
+  - Server, Datenbank, Kiosk und Agent laufen dort nebeneinander, ohne dass sie
+    voneinander wissen.
+  Offene Fragen:
+  - Fällt ein Knoten mit USB-Drucker aus, übernimmt ein anderer die Datenbank,
+    der Drucker ist aber mit weg. Die Bons stauen sich als „wartend“, bis das
+    Gerät wieder läuft. Der Ausweg wäre: Drucker umstecken, an einem anderen
+    Gerät mit Agent neu zuordnen. Geht das schnell genug? Brauchen wir einen
+    Knopf „Drucker umziehen“, der offene Bons mitnimmt?
+  - Ein Netzwerkdrucker hat dieses Problem nicht. Bei Ausgabestellen, die
+    nicht ausfallen dürfen, lieber Netzwerkdrucker empfehlen?
+  - Der Windows-Küchen-PC (`setup-station.ps1`) hat keinen USB-Druckweg.
+    Wird der gebraucht?
+  - Eine reine Station ohne Server braucht zum Einrichten und zum Drucken
+    die VIP. Ohne Server druckt sie nichts. Das ist so gewollt, sollte aber
+    beim Aufbau klar sein.
+  - Zusammen mit „USB-Drucker beim Einbinden eindeutig erkennen“ (oben)
+    angehen: erkennen, zuordnen und umziehen am Gerät selbst.
+
 - [x] **Bessere Fehlererklärungen bei Druckfehlern**
   Beispiel aus der Verwaltung:
   `Letzter Fehler: getaddrinfo ENOTFOUND prosit-print-C3F5BE.lan · 8 wartend ·
@@ -62,6 +88,19 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
     über eine Statusabfrage an den Drucker (ESC/POS DLE EOT).
 
 ## Verwaltung
+
+- [ ] **Logs im Cluster liegen je Knoten**
+  Gemeldet 2026-12-16: Am Cluster war eines der Logs leer, obwohl kurz vorher
+  getestet wurde. Jeder Knoten hat seinen eigenen Server mit eigenen Logs. Was
+  man herunterlädt, kommt vom Knoten, der gerade die VIP hat. Hat die VIP
+  seit dem Test gewechselt (Neustart, Failover, Einschaltknopf), stehen die
+  Einträge auf einem anderen Knoten. Dazu leerte bis 0280f1a jeder Neubau beim
+  Einspielen die Logs.
+  - Vor Ort prüfen: Liegt die Datei auf einem anderen Knoten
+    (`docker exec … ls /app/logs`)?
+  - Lösung: Transaktionsprotokoll in die Datenbank schreiben (wird gespiegelt,
+    übersteht Failover). Debug-Log: Diagnosepaket sammelt die Logs aller
+    Knoten ein, jeweils mit Knotennamen.
 
 - [x] **Speisekarten-Einstellung übersichtlicher aufbauen**
   Umgesetzt auf Branch `feature/verwaltung-mobil` (2026-12-16) nach dem
