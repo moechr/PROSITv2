@@ -1,5 +1,6 @@
 <script lang="ts">
 	import FeldKopf from '$lib/components/admin/FeldKopf.svelte';
+	import DruckFehlerHilfe from '$lib/components/DruckFehlerHilfe.svelte';
 	import Seitenkopf from '$lib/components/admin/Seitenkopf.svelte';
 	import { t, uhrzeit } from '$lib/i18n/index.svelte';
 	import { onDestroy } from 'svelte';
@@ -486,6 +487,14 @@
 							</span>
 						{/if}
 					</p>
+					<!-- Erklärung zur Rohmeldung (Merkliste 2026-12-16), unter allen
+					     Meldungen: zuerst der letzte Fehler, sonst ein gescheiterter Testdruck. -->
+					<div class="druck-hilfe-zeile">
+						<DruckFehlerHilfe
+							fehler={instance.lastError ??
+								(testPrintNotice[instance.id]?.ok === false ? testPrintNotice[instance.id].text : null)}
+						/>
+					</div>
 					{#if expandedQueue === instance.id}
 						<div class="queue">
 							{#if queueError}
@@ -857,6 +866,10 @@
 		color: var(--color-warn);
 		font-size: 0.85rem;
 		font-weight: 600;
+	}
+
+	.druck-hilfe-zeile {
+		font-size: 0.85rem;
 	}
 
 	.printer-status {

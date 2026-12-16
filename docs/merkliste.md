@@ -42,7 +42,7 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
 
 ## Drucker
 
-- [ ] **Bessere Fehlererklärungen bei Druckfehlern**
+- [x] **Bessere Fehlererklärungen bei Druckfehlern**
   Beispiel aus der Verwaltung:
   `Letzter Fehler: getaddrinfo ENOTFOUND prosit-print-C3F5BE.lan · 8 wartend ·
   Testdruck fehlgeschlagen: getaddrinfo ENOTFOUND prosit-print-C3F5BE.lan`
@@ -51,6 +51,14 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
   im Netz nicht bekannt. Ist er an und im WLAN? Sonst die IP statt des
   Namens eintragen.“ Dasselbe für die anderen häufigen Fehler
   (Verbindung abgelehnt, Zeitüberschreitung, kein Papier …).
+  - erledigt 2026-12-16: Unter der Rohmeldung steht in der Verwaltung und an
+    der Ausgabestelle eine Erklärung mit dem nächsten Schritt
+    (`apps/web/src/lib/druckFehler.ts`): Name unbekannt, Verbindung
+    abgelehnt, Zeitüberschreitung, Netz nicht erreichbar, Abbruch beim
+    Drucken, USB-Drucker nicht gefunden, USB-Druck abgebrochen.
+  - offen: "Kein Papier" erkennt PROSIT nicht. Ein Netzwerk-Bondrucker
+    nimmt die Daten auch ohne Papier an und meldet nichts zurück. Ginge nur
+    über eine Statusabfrage an den Drucker (ESC/POS DLE EOT).
 
 ## Verwaltung
 
