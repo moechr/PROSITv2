@@ -811,6 +811,10 @@ export const de = {
 	'sicherung.wiederhergestellt': 'Wiederhergestellt. Die Ansicht lädt gleich den neuen Stand.',
 	'sicherung.wirdWiederhergestellt': 'Wird wiederhergestellt…',
 	'sicherung.wiederherstellen': 'Wiederherstellen (ersetzt alles)',
+	'sicherung.diagnoseTitel': 'Diagnosepaket',
+	'sicherung.diagnoseHinweis':
+		'Eine ZIP-Datei mit allem, was man zum Nachvollziehen einer Störung braucht: Zustand des Servers, Debug-Log, Transaktionsprotokoll, Drucker, Geräte, hängende Bestellungen und Druckaufträge, Einstellungen. Ohne PINs, Passwörter und Zahlungen. Lässt sich auf jedem Gerät mit Verwaltungsrecht herunterladen und weitergeben.',
+	'sicherung.diagnoseHerunterladen': 'Diagnosepaket herunterladen',
 	'sicherung.protokollTitel': 'Transaktionsprotokoll',
 	'sicherung.protokollHinweis': 'Wer hat was getan: bestellt, storniert, bearbeitet, fertig gemeldet, nachgedruckt, bezahlt -- mit Zeit, Person und Tisch/Artikel, so weit bekannt. Der erste Blick bei einer Reklamation oder Unstimmigkeit ("wer hat Tisch 7 bezahlt?"). Läuft im Hintergrund immer mit, größenbegrenzt (~10 MB).',
 	'sicherung.protokollHerunterladen': 'Transaktionsprotokoll herunterladen',

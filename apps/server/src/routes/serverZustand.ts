@@ -36,8 +36,8 @@ async function platte(): Promise<{ belegtProzent: number; freiBytes: number } | 
 	}
 }
 
-export function registerServerZustandRoutes(app: FastifyInstance) {
-	app.get('/server-zustand', async (_request, reply) => {
+/** Auch Teil des Diagnosepakets (routes/diagnose.ts) -- deshalb eigene Funktion. */
+export async function sammleServerZustand() {
 		const pool = getPool();
 		const [ha, platz] = await Promise.all([haStatus(), platte()]);
 
@@ -57,7 +57,7 @@ export function registerServerZustandRoutes(app: FastifyInstance) {
 		}
 
 		const sicherung = getBackupStatus();
-		return reply.send({
+		return {
 			knoten: process.env.KNOTEN_NAME || null,
 			gitSha: process.env.GIT_SHA || null,
 			jetzt: Date.now(),
@@ -77,6 +77,9 @@ export function registerServerZustandRoutes(app: FastifyInstance) {
 				fehlend
 			},
 			zertifikat: zertifikatStand()
-		});
-	});
+		};
+}
+
+export function registerServerZustandRoutes(app: FastifyInstance) {
+	app.get('/server-zustand', async (_request, reply) => reply.send(await sammleServerZustand()));
 }

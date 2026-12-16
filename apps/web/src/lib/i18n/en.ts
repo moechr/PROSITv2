@@ -813,6 +813,10 @@ export const en: Texte = {
 	'sicherung.wiederhergestellt': 'Restored. The view will load the new state shortly.',
 	'sicherung.wirdWiederhergestellt': 'Restoring…',
 	'sicherung.wiederherstellen': 'Restore (replaces everything)',
+	'sicherung.diagnoseTitel': 'Diagnostic package',
+	'sicherung.diagnoseHinweis':
+		'A ZIP file with everything needed to trace a fault: server status, debug log, transaction log, printers, devices, stuck orders and print jobs, settings. Without PINs, passwords and payments. Can be downloaded on any device with admin rights and passed on.',
+	'sicherung.diagnoseHerunterladen': 'Download diagnostic package',
 	'sicherung.protokollTitel': 'Transaction log',
 	'sicherung.protokollHinweis': 'Who did what: ordered, voided, edited, marked ready, reprinted, paid -- with time, person and table/product where known. The first place to look for a complaint or discrepancy ("who paid for table 7?"). Always runs in the background, size-limited (~10 MB).',
 	'sicherung.protokollHerunterladen': 'Download transaction log',

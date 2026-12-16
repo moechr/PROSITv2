@@ -255,6 +255,36 @@
 	}
 
 	/**
+	 * Diagnosepaket (Merkliste "Server-Infos", 2026-12-16, siehe
+	 * apps/server/src/routes/diagnose.ts): alles zum Nachvollziehen einer
+	 * Störung in einer ZIP-Datei. Gleiches Download-Muster wie die Logs.
+	 */
+	let diagnoseLoading = $state(false);
+	let diagnoseError = $state<string | null>(null);
+
+	async function downloadDiagnose() {
+		diagnoseLoading = true;
+		diagnoseError = null;
+		try {
+			const res = await fetch(`${apiBase}/diagnosepaket`, { headers: authHeaders() });
+			if (!res.ok) throw new Error(`${t('sicherung.logFehlerStatus')} (${res.status})`);
+			const blob = await res.blob();
+			const disposition = res.headers.get('Content-Disposition') ?? '';
+			const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-diagnose-${lokalerDateiStempel()}.zip`;
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = filename;
+			a.click();
+			URL.revokeObjectURL(url);
+		} catch (err) {
+			diagnoseError = err instanceof Error ? err.message : t('sicherung.logFehler');
+		} finally {
+			diagnoseLoading = false;
+		}
+	}
+
+	/**
 	 * Transaktionsprotokoll (hands-on nachgefragt, 2026-08-18, siehe
 	 * apps/server/src/logging/actionLog.ts): WER hat WAS getan --
 	 * bestellt/storniert/bearbeitet/fertig gemeldet/bezahlt. Gleiches
@@ -611,6 +641,16 @@
 			{restoring ? t('sicherung.wirdWiederhergestellt') : t('sicherung.wiederherstellen')}
 		</button>
 	{/if}
+</section>
+
+<section>
+	<FeldKopf hilfe={t('sicherung.diagnoseHinweis')}><h2 class="im-kopf">{t('sicherung.diagnoseTitel')}</h2></FeldKopf>
+	{#if diagnoseError}
+		<p class="error">{diagnoseError}</p>
+	{/if}
+	<button class="primary" onclick={downloadDiagnose} disabled={diagnoseLoading}>
+		{diagnoseLoading ? t('sicherung.wirdGeladen') : t('sicherung.diagnoseHerunterladen')}
+	</button>
 </section>
 
 <section>
