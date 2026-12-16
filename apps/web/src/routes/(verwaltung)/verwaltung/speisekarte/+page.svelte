@@ -173,7 +173,7 @@
 		sortingCategory = null;
 		renamingId = null;
 		// Handy: die Liste ersetzt die Übersicht, also von oben anfangen.
-		if (window.matchMedia('(max-width: 767px)').matches) window.scrollTo({ top: 0 });
+		if (window.matchMedia('(max-width: 1023px)').matches) window.scrollTo({ top: 0 });
 	}
 
 	let listItems = $derived.by(() => {
@@ -194,10 +194,10 @@
 		return orderableProducts.filter((p) => p.categoryId === categoryId).length;
 	}
 
-	/** Ab Desktop-Breite steht der Editor als Spalte rechts statt als Vollbild. */
+	/** Ab 1280 px steht der Editor als Spalte rechts statt als Vollbild. */
 	let wide = $state(false);
 	$effect(() => {
-		const mq = window.matchMedia('(min-width: 1024px)');
+		const mq = window.matchMedia('(min-width: 1280px)');
 		wide = mq.matches;
 		const onChange = () => (wide = mq.matches);
 		mq.addEventListener('change', onChange);
@@ -1146,8 +1146,9 @@
 		display: inline-flex;
 	}
 
-	/* Tablet: Bereiche links, Liste rechts. Desktop: zusätzlich der Editor. */
-	@media (min-width: 768px) {
+	/* Neben der Seitenleiste der Verwaltung: ab 1024 px Bereiche und Liste
+	   nebeneinander, ab 1280 px zusätzlich der Editor. Darunter wie am Handy. */
+	@media (min-width: 1024px) {
 		.sk-grid {
 			display: grid;
 			grid-template-columns: 14rem minmax(0, 1fr);
@@ -1166,7 +1167,7 @@
 		}
 	}
 
-	@media (min-width: 1024px) {
+	@media (min-width: 1280px) {
 		.sk-grid.has-editor {
 			grid-template-columns: 14rem minmax(0, 1fr) 22rem;
 		}
@@ -1247,7 +1248,7 @@
 	}
 
 	/* Handy: In der Übersicht ist noch nichts geöffnet, also nichts markieren. */
-	@media (max-width: 767px) {
+	@media (max-width: 1023px) {
 		.nav-item.active {
 			border-color: var(--color-border);
 			background: var(--color-surface);

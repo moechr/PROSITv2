@@ -12,7 +12,10 @@ import { expect, test } from './fixtures';
 test.use({ viewport: { width: 375, height: 812 } });
 
 const SEITEN = [
+	// Auf dem Handy zeigt /verwaltung erst die Kachel-Übersicht, "#drucker"
+	// tippt danach die Kachel "Drucker" an.
 	'/verwaltung',
+	'/verwaltung#drucker',
 	'/verwaltung/speisekarte',
 	// Auf dem Handy zeigt die Speisekarte erst die Übersicht; "#liste" öffnet
 	// danach die erste Kategorie, damit auch die Artikelzeilen geprüft werden.
@@ -29,7 +32,7 @@ const SEITEN = [
 ];
 
 /** Namen in Listenzeilen, die vollständig lesbar sein müssen. */
-const NAMEN = ['.product-row .name', '.nav-label', '.cat-name', '.staff-item .name', '.room-head h3', '.table-row .name'];
+const NAMEN = ['.bereiche .label', '.product-row .name', '.nav-label', '.cat-name', '.staff-item .name', '.room-head h3', '.table-row .name'];
 
 test.beforeEach(async ({ page }) => {
 	await page.goto('/');
@@ -43,9 +46,13 @@ for (const seite of SEITEN) {
 	test(`Handybreite: ${seite} passt in die Breite, Namen sind lesbar`, async ({ page }) => {
 		const [pfad, schritt] = seite.split('#');
 		await page.goto(pfad);
-		await expect(page.locator('.content')).toBeVisible();
+		await expect(page.locator('.body')).toBeVisible();
 		// Listen kommen per Fetch nach -- warten, bis kein Ladekreisel mehr da ist.
 		await expect(page.getByRole('status', { name: 'Lädt' })).toHaveCount(0, { timeout: 10_000 });
+		if (schritt === 'drucker') {
+			await page.getByRole('link', { name: /^Drucker/ }).click();
+			await expect(page.getByRole('link', { name: /^Drucker/ })).toBeHidden();
+		}
 		if (schritt === 'liste') {
 			await page.locator('.sk-nav .nav-list .nav-item').first().click();
 			await expect(page.locator('.sk-list .product-row').first()).toBeVisible();
@@ -53,7 +60,7 @@ for (const seite of SEITEN) {
 
 		const befund = await page.evaluate((namen) => {
 			const breite = document.documentElement.clientWidth;
-			const ueberstand = [...document.querySelectorAll('.content *')]
+			const ueberstand = [...document.querySelectorAll('.body *')]
 				.filter((e) => {
 					const r = e.getBoundingClientRect();
 					return r.width > 0 && r.right > breite + 1;
@@ -68,7 +75,7 @@ for (const seite of SEITEN) {
 			// Platzhalter, die nicht ins Feld passen ("Tischnumme"): Breite des
 			// Textes in der Schrift des Feldes gegen die nutzbare Innenbreite.
 			const leinwand = document.createElement('canvas').getContext('2d')!;
-			const gequetscht = [...document.querySelectorAll<HTMLInputElement>('.content input[placeholder]')]
+			const gequetscht = [...document.querySelectorAll<HTMLInputElement>('.body input[placeholder]')]
 				.filter((e) => {
 					if (e.offsetParent === null) return false;
 					const st = getComputedStyle(e);

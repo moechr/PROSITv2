@@ -16,41 +16,43 @@
 	// gewünscht: "das hamburgermenü kann eigentlich immer in die topbar -
 	// nicht nur in der bestellansicht").
 
-	// Reihenfolge nach Häufigkeit während des Fests: Speisekarte (Bestand
-	// live nachjustieren) zuerst, "einmalig vor dem Fest eingerichtet und
-	// selten wieder angefasst" (Personal/Räume/Stationen/Drucker/Bon-Layout/
-	// Event) danach (hands-on gemeldet, 2026-08-07/08: "orientiere dich an
-	// vielen Settings aus vergleichbaren Systemen. Ich möchte auch
-	// alles Mögliche konfigurieren können").
-	//
-	// Zusätzlich in thematische Gruppen gefasst (hands-on gewünscht,
-	// 2026-08-24: "thematisch gehören die Speisekarte und Zuordnung
-	// zusammen. Ebenso Stationen, Drucker und Bon-Layout"). Bewusst NUR
-	// visuelles Clustering, keine zweistufige Navigation mit
-	// ein-/ausblendendem Untermenü: jeder einzelne Tab bleibt als eigenes,
-	// jederzeit erreichbares `<a>` mit unverändertem Label/href bestehen --
-	// mehrere e2e-Specs klicken genau diese Labels direkt an
-	// (`getByRole('link', { name: 'Drucker' })` u. a.), ohne die
-	// zugehörige Gruppe vorher zu "öffnen". Ein Untermenü, das "Drucker"
-	// erst nach Klick auf "Stationen" zeigt, hätte diese Tests brechen
-	// lassen. "Drucker" bleibt dabei unter `/verwaltung` (Startseite) --
-	// reine Nav-Optik, keine Routenänderung.
-	const ALLE_TAB_GRUPPEN: { href: string; label: TextSchluessel }[][] = [
-		[
-			{ href: '/verwaltung/speisekarte', label: 'verwaltung.reiter.speisekarte' },
-			{ href: '/verwaltung/zuordnung', label: 'verwaltung.reiter.zuordnung' }
-		],
-		[{ href: '/verwaltung/personal', label: 'verwaltung.reiter.personal' }],
-		[{ href: '/verwaltung/raeume', label: 'verwaltung.reiter.raeume' }],
-		[
-			{ href: '/verwaltung/stationen', label: 'verwaltung.reiter.stationen' },
-			{ href: '/verwaltung', label: 'verwaltung.reiter.drucker' },
-			{ href: '/verwaltung/bon', label: 'verwaltung.reiter.bon' }
-		],
-		[{ href: '/verwaltung/event', label: 'verwaltung.reiter.event' }],
-		[{ href: '/verwaltung/auswertung', label: 'verwaltung.reiter.auswertung' }],
-		[{ href: '/verwaltung/geraete', label: 'verwaltung.reiter.geraete' }],
-		[{ href: '/verwaltung/sicherung', label: 'verwaltung.reiter.sicherung' }]
+	// Drei Gruppen nach Aufgabe statt einer Reiterleiste mit elf Reitern
+	// (docs/konzept-verwaltung-mobil.md, Ansatz 1): was man am Fest braucht,
+	// was man vorher einrichtet, und das System. Am Desktop als Seitenleiste,
+	// auf dem Handy als Kachel-Übersicht. Labels und hrefs bleiben wie
+	// bisher -- mehrere e2e-Specs klicken genau diese Links an
+	// (`getByRole('link', { name: 'Drucker' })` u. a.). "Drucker" bleibt
+	// unter `/verwaltung` (Startseite nach dem Anmelden).
+	interface Bereich {
+		href: string;
+		label: TextSchluessel;
+		hinweis: TextSchluessel;
+	}
+	const ALLE_GRUPPEN: { label: TextSchluessel; bereiche: Bereich[] }[] = [
+		{
+			label: 'verwaltung.gruppe.amFest',
+			bereiche: [
+				{ href: '/verwaltung/speisekarte', label: 'verwaltung.reiter.speisekarte', hinweis: 'verwaltung.kachel.speisekarte' },
+				{ href: '/verwaltung/auswertung', label: 'verwaltung.reiter.auswertung', hinweis: 'verwaltung.kachel.auswertung' },
+				{ href: '/verwaltung/geraete', label: 'verwaltung.reiter.geraete', hinweis: 'verwaltung.kachel.geraete' },
+				{ href: '/verwaltung', label: 'verwaltung.reiter.drucker', hinweis: 'verwaltung.kachel.drucker' }
+			]
+		},
+		{
+			label: 'verwaltung.gruppe.vorbereitung',
+			bereiche: [
+				{ href: '/verwaltung/zuordnung', label: 'verwaltung.reiter.zuordnung', hinweis: 'verwaltung.kachel.zuordnung' },
+				{ href: '/verwaltung/stationen', label: 'verwaltung.reiter.stationen', hinweis: 'verwaltung.kachel.stationen' },
+				{ href: '/verwaltung/bon', label: 'verwaltung.reiter.bon', hinweis: 'verwaltung.kachel.bon' },
+				{ href: '/verwaltung/raeume', label: 'verwaltung.reiter.raeume', hinweis: 'verwaltung.kachel.raeume' },
+				{ href: '/verwaltung/personal', label: 'verwaltung.reiter.personal', hinweis: 'verwaltung.kachel.personal' },
+				{ href: '/verwaltung/event', label: 'verwaltung.reiter.event', hinweis: 'verwaltung.kachel.event' }
+			]
+		},
+		{
+			label: 'verwaltung.gruppe.system',
+			bereiche: [{ href: '/verwaltung/sicherung', label: 'verwaltung.reiter.sicherung', hinweis: 'verwaltung.kachel.sicherung' }]
+		}
 	];
 
 	/**
@@ -73,13 +75,28 @@
 		'/verwaltung/sicherung'
 	]);
 
-	let tabGroups = $derived(
+	let gruppen = $derived(
 		catalog.eventSettings.publicDemoEnabled
-			? ALLE_TAB_GRUPPEN.map((group) => group.filter((tab) => !GESPERRTE_HREFS_IM_OEFFENTLICHEN_DEMO.has(tab.href))).filter(
-					(group) => group.length > 0
+			? ALLE_GRUPPEN.map((g) => ({ ...g, bereiche: g.bereiche.filter((b) => !GESPERRTE_HREFS_IM_OEFFENTLICHEN_DEMO.has(b.href)) })).filter(
+					(g) => g.bereiche.length > 0
 				)
-			: ALLE_TAB_GRUPPEN
+			: ALLE_GRUPPEN
 	);
+
+	/**
+	 * Nur auf dem Handy: Kachel-Übersicht statt Seiteninhalt. Gleich nach dem
+	 * Anmelden landet man auf `/verwaltung` -- dort zuerst die Übersicht
+	 * zeigen, sonst stünde man ungefragt in den Druckereinstellungen.
+	 */
+	let uebersicht = $state(false);
+	$effect(() => {
+		if (window.matchMedia('(max-width: 767px)').matches && window.location.pathname === '/verwaltung') uebersicht = true;
+	});
+
+	function oeffne() {
+		uebersicht = false;
+		window.scrollTo({ top: 0 });
+	}
 </script>
 
 <AnsichtSperre view="verwaltung" titel={t('ansicht.verwaltung')}>
@@ -91,18 +108,34 @@
 
 		<ZertifikatHinweis />
 
-		<nav class="tabs">
-			{#each tabGroups as group, i (i)}
-				<div class="tab-group" class:clustered={group.length > 1}>
-					{#each group as tab (tab.href)}
-						<a href={tab.href} class:active={$page.url.pathname === tab.href}>{t(tab.label)}</a>
-					{/each}
-				</div>
-			{/each}
-		</nav>
+		<div class="body">
+			<nav class="bereiche" class:offen={uebersicht} aria-label={t('verwaltung.bereiche')}>
+				{#each gruppen as g (g.label)}
+					<section class="gruppe">
+						<h2>{t(g.label)}</h2>
+						<ul>
+							{#each g.bereiche as b (b.href)}
+								<li>
+									<a
+										href={b.href}
+										class:active={$page.url.pathname === b.href}
+										aria-current={$page.url.pathname === b.href ? 'page' : undefined}
+										onclick={oeffne}
+									>
+										<span class="label">{t(b.label)}</span>
+										<span class="kachel-hinweis">{t(b.hinweis)}</span>
+									</a>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/each}
+			</nav>
 
-		<div class="content">
-			{@render children()}
+			<div class="content" class:verdeckt={uebersicht}>
+				<button class="alle" onclick={() => ((uebersicht = true), window.scrollTo({ top: 0 }))}>‹ {t('verwaltung.alleBereiche')}</button>
+				{@render children()}
+			</div>
 		</div>
 	</div>
 </AnsichtSperre>
@@ -129,62 +162,131 @@
 		font-size: 1.4rem;
 	}
 
-	/* overflow-x statt Umbruch (hands-on gemeldet, 2026-08-07/08): mit
-	   inzwischen deutlich mehr als den ursprünglichen zwei Reitern passen
-	   nicht mehr alle nebeneinander auf schmale Bildschirme -- lieber
-	   horizontal scrollbar als umbrechend/gequetscht. */
-	.tabs {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-		padding: 0 var(--space-4);
-		border-bottom: 1px solid var(--color-border);
-		overflow-x: auto;
+	.body {
+		max-width: 92rem;
+		margin-inline: auto;
 	}
 
-	.tab-group {
-		display: flex;
-		flex-shrink: 0;
-	}
-
-	/* Gemeinsamer Pill-Hintergrund für zusammengehörige Reiter (Speisekarte+
-	   Zuordnung; Stationen+Drucker+Bon-Layout) -- macht die thematische
-	   Zusammengehörigkeit auf einen Blick sichtbar, ohne Labels/hrefs oder
-	   die Erreichbarkeit einzelner Tabs zu verändern (siehe Begründung bei
-	   tabGroups oben). Einzelne Tabs bleiben optisch unverändert. */
-	.tab-group.clustered {
-		gap: 2px;
-		padding: 2px;
-		background: var(--color-bg);
-		border: 1px solid var(--color-border);
-		border-radius: 999px;
-		margin: var(--space-2) 0;
-	}
-
-	.tabs a {
-		flex-shrink: 0;
-		padding: var(--space-3) var(--space-4);
-		text-decoration: none;
-		font-weight: 600;
+	.gruppe h2 {
+		margin: 0 0 var(--space-2);
+		font-size: 0.75rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
 		color: var(--color-text-muted);
-		white-space: nowrap;
-		border-bottom: 3px solid transparent;
 	}
 
-	.tab-group.clustered a {
-		padding: var(--space-2) var(--space-3);
-		border-radius: 999px;
-		border-bottom: none;
+	.gruppe ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
 	}
 
-	.tabs a.active {
-		color: var(--color-accent);
-		border-bottom-color: var(--color-accent);
+	.bereiche a {
+		display: flex;
+		flex-direction: column;
+		text-decoration: none;
+		color: var(--color-text);
 	}
 
-	.tab-group.clustered a.active {
-		color: var(--color-accent-contrast);
-		background: var(--color-accent);
+	.label {
+		font-weight: 600;
+	}
+
+	/* Handy: entweder die Kacheln oder die Seite, oben ein Weg zurück. */
+	@media (max-width: 767px) {
+		.bereiche {
+			display: none;
+			padding: 0 var(--space-4) var(--space-4);
+		}
+
+		.bereiche.offen {
+			display: flex;
+			flex-direction: column;
+			gap: var(--space-5);
+		}
+
+		.content.verdeckt {
+			display: none;
+		}
+
+		.gruppe ul {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: var(--space-2);
+		}
+
+		.bereiche a {
+			gap: 0.2em;
+			min-height: 4.5rem;
+			padding: var(--space-3);
+			border: 1px solid var(--color-border);
+			border-radius: var(--radius);
+			background: var(--color-surface);
+			overflow-wrap: anywhere;
+		}
+
+		.kachel-hinweis {
+			font-size: 0.8rem;
+			color: var(--color-text-muted);
+		}
+
+		.alle {
+			min-height: var(--tap-min);
+			margin: calc(-1 * var(--space-2)) 0 var(--space-2);
+			padding: 0;
+			border: none;
+			background: none;
+			color: var(--color-accent);
+			font: inherit;
+			font-weight: 600;
+			cursor: pointer;
+		}
+	}
+
+	/* Tablet und Desktop: Seitenleiste links, Inhalt rechts. */
+	@media (min-width: 768px) {
+		.body {
+			display: grid;
+			grid-template-columns: 13rem minmax(0, 1fr);
+			align-items: start;
+			padding-left: var(--space-4);
+		}
+
+		.bereiche {
+			position: sticky;
+			top: 0;
+			display: flex;
+			flex-direction: column;
+			gap: var(--space-5);
+			padding: var(--space-4) var(--space-3) var(--space-4) 0;
+			border-right: 1px solid var(--color-border);
+			max-height: 100vh;
+			overflow-y: auto;
+		}
+
+		.bereiche a {
+			justify-content: center;
+			min-height: 2.5rem;
+			padding: 0 var(--space-3);
+			border-radius: var(--radius-sm);
+			color: var(--color-text-muted);
+		}
+
+		.bereiche a:hover {
+			background: var(--color-surface);
+			color: var(--color-text);
+		}
+
+		.bereiche a.active {
+			background: var(--color-accent);
+			color: var(--color-accent-contrast);
+		}
+
+		.kachel-hinweis,
+		.alle {
+			display: none;
+		}
 	}
 
 	/* Deutlich breiter als zuvor (40rem) -- auf Desktop-Bildschirmen blieb
@@ -199,8 +301,7 @@
 	   breiter statt umzubrechen. */
 	.content {
 		padding: var(--space-4);
-		max-width: 76rem;
+		min-width: 0;
 		width: 100%;
-		margin-inline: auto;
 	}
 </style>
