@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FeldKopf from '$lib/components/admin/FeldKopf.svelte';
 	import { gebietsschema, t } from '$lib/i18n/index.svelte';
 	import { onMount } from 'svelte';
 	import { apiBase } from '$lib/api';
@@ -437,10 +438,7 @@
 {/if}
 
 <section>
-	<h2>{t('sicherung.exportTitel')}</h2>
-	<p class="hint">
-		{t('sicherung.exportHinweis')}
-	</p>
+	<FeldKopf hilfe={t('sicherung.exportHinweis')}><h2 class="im-kopf">{t('sicherung.exportTitel')}</h2></FeldKopf>
 	{#if exportError}
 		<p class="error">{exportError}</p>
 	{/if}
@@ -570,10 +568,7 @@
 </section>
 
 <section>
-	<h2>{t('sicherung.dbTitel')}</h2>
-	<p class="hint">
-		{t('sicherung.dbHinweis')}
-	</p>
+	<FeldKopf hilfe={t('sicherung.dbHinweis')}><h2 class="im-kopf">{t('sicherung.dbTitel')}</h2></FeldKopf>
 	{#if dbBackupError}
 		<p class="error">{dbBackupError}</p>
 	{/if}
@@ -618,10 +613,7 @@
 </section>
 
 <section>
-	<h2>{t('sicherung.protokollTitel')}</h2>
-	<p class="hint">
-		{t('sicherung.protokollHinweis')}
-	</p>
+	<FeldKopf hilfe={t('sicherung.protokollHinweis')}><h2 class="im-kopf">{t('sicherung.protokollTitel')}</h2></FeldKopf>
 	{#if actionLogError}
 		<p class="error">{actionLogError}</p>
 	{/if}
@@ -631,10 +623,7 @@
 </section>
 
 <section>
-	<h2>{t('sicherung.debugTitel')}</h2>
-	<p class="hint">
-		{t('sicherung.debugHinweis')}
-	</p>
+	<FeldKopf hilfe={t('sicherung.debugHinweis')}><h2 class="im-kopf">{t('sicherung.debugTitel')}</h2></FeldKopf>
 	{#if logError}
 		<p class="error">{logError}</p>
 	{/if}
@@ -653,6 +642,10 @@
 	h2 {
 		font-size: 1.05rem;
 		margin: 0 0 var(--space-2);
+	}
+
+	h2.im-kopf {
+		margin: 0;
 	}
 
 	.hint {

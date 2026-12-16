@@ -353,15 +353,20 @@
 					{#if editingRoom === room.id}
 						<form class="inline-form" onsubmit={(e) => (e.preventDefault(), saveRoom(room.id))}>
 							<input type="text" bind:value={editRoomLabel} aria-label={t('raeume.raumname')} />
-							<button type="submit">{t('speichern.speichern')}</button>
-							<button type="button" class="cancel" onclick={() => (editingRoom = null)}>{t('allgemein.abbrechen')}</button>
+							<div class="edit-actions">
+								<button type="button" class="loeschen" onclick={() => removeRoom(room.id, room.label)}>{t('allgemein.loeschen')}</button>
+								<button type="button" class="cancel" onclick={() => (editingRoom = null)}>{t('allgemein.abbrechen')}</button>
+								<button type="submit">{t('speichern.speichern')}</button>
+							</div>
 						</form>
 					{:else}
-						<h3>{room.label}</h3>
-						<div class="room-actions">
-							<button class="icon-btn" onclick={() => startEditRoom(room.id, room.label)} aria-label={t('speisekarte.umbenennen', { name: room.label })}>✎</button>
-							<button class="icon-btn remove" onclick={() => removeRoom(room.id, room.label)} aria-label={t('speisekarte.loeschen', { name: room.label })}>✕</button>
-						</div>
+						<!-- Wie bei Personal: Zeile antippen öffnet Bearbeiten, Löschen
+						     steckt darin -- keine kleinen ✎/✕ mehr, die man am Handy
+						     verfehlt oder versehentlich trifft. -->
+						<button class="room-name" onclick={() => startEditRoom(room.id, room.label)} aria-label={t('speisekarte.umbenennen', { name: room.label })}>
+							<h3>{room.label}</h3>
+							<span class="chevron" aria-hidden="true">›</span>
+						</button>
 					{/if}
 				</div>
 
@@ -378,18 +383,16 @@
 										{/each}
 									</select>
 									<div class="edit-actions">
-										<button type="submit" disabled={savingTable}>{t('speichern.speichern')}</button>
+										<button type="button" class="loeschen" onclick={() => removeTable(table)}>{t('allgemein.loeschen')}</button>
 										<button type="button" class="cancel" onclick={() => (editingTable = null)}>{t('allgemein.abbrechen')}</button>
+										<button type="submit" disabled={savingTable}>{t('speichern.speichern')}</button>
 									</div>
 								</form>
 							{:else}
-								<div class="table-row">
+								<button class="table-row" onclick={() => startEditTable(table, room.id)} aria-label={t('tisch.zeileBearbeiten', { name: table.displayName })}>
 									<span class="name">{tischName(table.displayName)}</span>
-									<div class="row-actions">
-										<button class="icon-btn" onclick={() => startEditTable(table, room.id)} aria-label={t('tisch.zeileBearbeiten', { name: table.displayName })}>✎</button>
-										<button class="icon-btn remove" onclick={() => removeTable(table)} aria-label={t('speisekarte.loeschen', { name: table.displayName })}>✕</button>
-									</div>
-								</div>
+									<span class="chevron" aria-hidden="true">›</span>
+								</button>
 							{/if}
 						</li>
 					{/each}
@@ -529,9 +532,30 @@
 		font-size: 0.95rem;
 	}
 
-	.room-actions {
+	.room-name {
+		flex: 1;
 		display: flex;
-		gap: var(--space-1);
+		align-items: center;
+		gap: var(--space-2);
+		min-height: var(--tap-min);
+		padding: 0;
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.room-name h3 {
+		flex: 1;
+	}
+
+	.chevron {
+		flex-shrink: 0;
+		font-size: 1.3rem;
+		line-height: 1;
+		color: var(--color-text-muted);
 	}
 
 	.table-list {
@@ -544,16 +568,40 @@
 	}
 
 	.table-item {
-		padding: var(--space-2) var(--space-3);
+		overflow: hidden;
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-sm);
+	}
+
+	.table-item:has(form) {
+		padding: var(--space-2) var(--space-3);
 	}
 
 	.table-row {
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
+		width: 100%;
+		min-height: var(--tap-min);
+		padding: var(--space-2) var(--space-3);
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.table-row:active {
+		background: var(--color-bg);
+	}
+
+	@media (hover: hover) {
+		.table-row:hover,
+		.room-name:hover h3 {
+			color: var(--color-accent);
+		}
 	}
 
 	.name {
@@ -565,25 +613,16 @@
 		white-space: nowrap;
 	}
 
-	.row-actions {
-		display: flex;
-		align-items: center;
-		gap: var(--space-1);
-		flex-shrink: 0;
-	}
-
-	.icon-btn {
-		border: none;
-		background: none;
-		cursor: pointer;
+	.loeschen {
+		margin-right: auto;
 		min-height: var(--tap-min);
-		min-width: var(--tap-min);
-		font-size: 1rem;
-		color: var(--color-text-muted);
-	}
-
-	.icon-btn.remove {
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-crit);
+		background: none;
 		color: var(--color-crit);
+		font-weight: 600;
+		cursor: pointer;
 	}
 
 	.inline-form,
@@ -615,7 +654,7 @@
 	.edit-actions {
 		display: flex;
 		gap: var(--space-2);
-		margin-left: auto;
+		width: 100%;
 	}
 
 	button[type='submit'] {

@@ -54,7 +54,9 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
 
 ## Verwaltung
 
-- [ ] **Speisekarten-Einstellung übersichtlicher aufbauen**
+- [x] **Speisekarten-Einstellung übersichtlicher aufbauen**
+  Umgesetzt auf Branch `feature/verwaltung-mobil` (2026-12-16) nach dem
+  Mockup unten. Merge nach master nach der Weihnachtsfeier.
   Der Aufbau ist noch unübersichtlich, z. B. stehen die Komponenten mitten
   zwischen den Gerichten.
   Idee: Komponenten und Kategorien getrennt in einer eigenen Spalte.
@@ -70,3 +72,17 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
   - englische Texte und die drei Handbücher sind nachgezogen
   - offen: Bildschirmfotos in docs/bilder zeigen noch die alten Texte;
     Skriptnamen (setup-station.sh, Station-einrichten.cmd) bleiben vorerst
+
+- [x] **Verwaltung auf dem Handy und Desktop überarbeiten**
+  Befund und Lösungsansätze: [konzept-verwaltung-mobil.md](konzept-verwaltung-mobil.md)
+  Umgesetzt auf Branch `feature/verwaltung-mobil` (2026-12-16), Merge nach
+  master nach der Weihnachtsfeier:
+  - Navigation: Seitenleiste ab 768 px, auf dem Handy Kacheln in drei Gruppen.
+  - Speisekarte: Bereiche, Liste, Editor nebeneinander; „Zuordnung offen“
+    als Karten.
+  - Personal und Räume: Zeile antippen statt kleiner Knöpfe.
+  - Erklärtexte rechts in „So funktioniert's“ ab 1280 px, darunter per ⓘ.
+  - Bon-Layout: Vorschau neben den Einstellungen, Feldhinweise per ⓘ.
+  - Handybreiten-Prüfung (e2e) über alle Verwaltungsseiten.
+  - offen: Bildschirmfotos in docs/bilder und Handbücher zeigen noch die
+    alte Reiterleiste und Speisekarte.

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FeldKopf from '$lib/components/admin/FeldKopf.svelte';
 	import Seitenkopf from '$lib/components/admin/Seitenkopf.svelte';
 	import { t, uhrzeit } from '$lib/i18n/index.svelte';
 	import { onDestroy } from 'svelte';
@@ -541,10 +542,7 @@
      ohne Aufgabe. -->
 {#if instances.some((i) => i.transport === 'agent') || agents.length > 0}
 	<section>
-		<h2>{t('drucker.agenten')}</h2>
-		<p class="hint">
-			{t('drucker.agentenHinweis')}
-		</p>
+		<FeldKopf hilfe={t('drucker.agentenHinweis')}><h2 class="im-kopf">{t('drucker.agenten')}</h2></FeldKopf>
 
 		{#if agentError}
 			<p class="error">{agentError}</p>
@@ -624,10 +622,7 @@
 
 {#if catalog.eventSettings.direktverkaufEnabled}
 	<section>
-		<h2>{t('drucker.posTitel')}</h2>
-		<p class="hint">
-			{t('drucker.posHinweis')}
-		</p>
+		<FeldKopf hilfe={t('drucker.posHinweis')}><h2 class="im-kopf">{t('drucker.posTitel')}</h2></FeldKopf>
 
 		{#if posError}
 			<p class="error">{posError}</p>
@@ -697,6 +692,10 @@
 	h2 {
 		font-size: 1.05rem;
 		margin: 0 0 var(--space-2);
+	}
+
+	h2.im-kopf {
+		margin: 0;
 	}
 
 	.hint {
