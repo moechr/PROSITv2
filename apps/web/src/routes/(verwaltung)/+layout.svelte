@@ -232,7 +232,7 @@
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			/* Mindesthöhe für alle gleich; nur auf sehr schmalen Handys darf eine
 			   Reihe wachsen, statt dass Text über den Rand läuft. */
-			grid-auto-rows: minmax(5.5rem, auto);
+			grid-auto-rows: minmax(6.5rem, auto);
 			gap: var(--space-2);
 		}
 
