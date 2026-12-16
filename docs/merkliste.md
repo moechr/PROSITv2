@@ -25,6 +25,8 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
   - Stufe 2 (Temperatur, Dienste, Uhrzeit-Sync, Neustart/Herunterfahren am
     Gerät) nur bei Bedarf: braucht einen Helfer mit Rechten auf dem Host.
   - Keine Shell im Kiosk.
+  - erledigt 2026-12-16 auf feature/verwaltung-mobil: Ampel (71ce43c) und
+    Diagnosepaket (d6f1411). Offen bleibt nur Stufe 2, bei Bedarf.
 
 - [ ] **USB-Drucker beim Einbinden eindeutig erkennen**
   Heute: `prosit-usb-drucker` legt je USB-Drucker eine Roh-Warteschlange
