@@ -18,6 +18,7 @@
 		stations,
 		categories,
 		onSave,
+		onDelete,
 		onClose
 	}: {
 		product: AdminProduct | null;
@@ -26,8 +27,29 @@
 		stations: Station[];
 		categories: Category[];
 		onSave: (input: ProductInput) => Promise<void>;
+		/**
+		 * Löschen sitzt hier statt als Knopf in jeder Listenzeile
+		 * (docs/konzept-verwaltung-mobil.md). Liefert false, wenn die Rückfrage
+		 * abgelehnt wurde; ein Fehler wird im Dialog angezeigt.
+		 */
+		onDelete?: () => Promise<boolean>;
 		onClose: () => void;
 	} = $props();
+
+	let deleting = $state(false);
+
+	async function loeschen() {
+		if (!onDelete) return;
+		deleting = true;
+		error = '';
+		try {
+			if (await onDelete()) onClose();
+		} catch (err) {
+			error = err instanceof Error ? err.message : String(err);
+		} finally {
+			deleting = false;
+		}
+	}
 
 	/**
 	 * Bei Neuanlage erst den Typ wählen lassen, bevor überhaupt Felder
@@ -303,6 +325,11 @@
 			<button class="cancel" onclick={onClose} disabled={saving}>{t('allgemein.abbrechen')}</button>
 			<button class="apply" onclick={save} disabled={saving}>{saving ? t('produktEditor.speichert') : t('speichern.speichern')}</button>
 		</div>
+		{#if product && onDelete}
+			<button class="delete" onclick={loeschen} disabled={saving || deleting}>
+				{t('speisekarte.loeschen', { name: product.name })}
+			</button>
+		{/if}
 	{/if}
 </div>
 </div>
@@ -499,5 +526,26 @@
 		border: none;
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);
+	}
+
+	/* Abgesetzt unter Speichern/Abbrechen, damit man ihn nicht aus Versehen
+	   statt "Speichern" trifft. */
+	.delete {
+		display: block;
+		width: 100%;
+		min-height: var(--tap-min);
+		margin-top: var(--space-6);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-crit);
+		background: var(--color-surface);
+		color: var(--color-crit);
+		font-weight: 600;
+		font-size: 0.95rem;
+		cursor: pointer;
+	}
+
+	.delete:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
 	}
 </style>

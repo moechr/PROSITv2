@@ -63,6 +63,8 @@ test('Produkte innerhalb einer Kategorie: Auf/Ab verschieben und alphabetisch so
 	expect(names.indexOf(ZEBRA)).toBeLessThan(names.indexOf(APFEL));
 
 	const getraenkeCard = page.locator('.category-card', { has: page.locator('h3', { hasText: 'Getränke' }) });
+	// Pfeile und A→Z gibt es erst im Modus "Reihenfolge" (docs/konzept-verwaltung-mobil.md).
+	await getraenkeCard.getByRole('button', { name: 'Reihenfolge' }).click();
 	await getraenkeCard.getByRole('button', { name: 'A→Z sortieren' }).click();
 	await expect.poll(async () => {
 		const n = await rowNames(page);

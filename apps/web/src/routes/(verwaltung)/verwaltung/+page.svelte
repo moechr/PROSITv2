@@ -528,7 +528,7 @@
 		</ul>
 
 		<form class="add-instance" onsubmit={(e) => (e.preventDefault(), addInstance())}>
-			<input type="text" placeholder={t('drucker.namePlatzhalter')} bind:value={newInstanceName} />
+			<input type="text" placeholder={t('drucker.namePlatzhalter')} aria-label={t('event.name')} bind:value={newInstanceName} />
 			<button type="submit">{t('verwaltung.hinzufuegen')}</button>
 		</form>
 	{/if}

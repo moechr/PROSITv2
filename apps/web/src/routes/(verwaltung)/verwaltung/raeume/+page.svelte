@@ -269,14 +269,14 @@
 				{#if catalog.rooms.length === 0}
 					<p class="muted">{t('raeume.erstRaum')}</p>
 				{:else}
-					<div class="create-fields">
+					<div class="create-fields tisch-fields">
 						<select bind:value={newTableRoomId} aria-label={t('raeume.raum')}>
 							{#each catalog.rooms as r (r.id)}
 								<option value={r.id}>{r.label}</option>
 							{/each}
 						</select>
 						<input type="number" min="1" placeholder={t('tische.tischnummer')} bind:value={newTableNumber} aria-label={t('tische.tischnummer')} />
-						<input type="text" placeholder={t('raeume.aliasBeispiel')} bind:value={newTableAlias} aria-label={t('raeume.alias')} />
+						<input type="text" class="alias" placeholder={t('raeume.aliasBeispiel')} bind:value={newTableAlias} aria-label={t('raeume.alias')} />
 						<button type="submit" disabled={addingTable}>{t('raeume.plusTisch')}</button>
 					</div>
 				{/if}
@@ -502,6 +502,21 @@
 		color: var(--color-accent-contrast);
 		font-weight: 600;
 		cursor: pointer;
+	}
+
+	/* Handy: Raum und Nummer teilen sich eine Zeile, der Alias bekommt die
+	   ganze Breite, damit Platzhalter wie "Tischnummer" nicht abgeschnitten
+	   werden (docs/konzept-verwaltung-mobil.md). */
+	@media (max-width: 639px) {
+		.tisch-fields select,
+		.tisch-fields input[type='number'] {
+			flex: 1 1 9rem;
+		}
+
+		.tisch-fields .alias,
+		.tisch-fields button[type='submit'] {
+			flex: 1 1 100%;
+		}
 	}
 
 	.room-block {
