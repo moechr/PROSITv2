@@ -14,6 +14,9 @@ test.use({ viewport: { width: 375, height: 812 } });
 const SEITEN = [
 	'/verwaltung',
 	'/verwaltung/speisekarte',
+	// Auf dem Handy zeigt die Speisekarte erst die Übersicht; "#liste" öffnet
+	// danach die erste Kategorie, damit auch die Artikelzeilen geprüft werden.
+	'/verwaltung/speisekarte#liste',
 	'/verwaltung/zuordnung',
 	'/verwaltung/personal',
 	'/verwaltung/raeume',
@@ -26,7 +29,7 @@ const SEITEN = [
 ];
 
 /** Namen in Listenzeilen, die vollständig lesbar sein müssen. */
-const NAMEN = ['.product-row .name', '.cat-name', '.staff-item .name', '.room-head h3', '.table-row .name'];
+const NAMEN = ['.product-row .name', '.nav-label', '.cat-name', '.staff-item .name', '.room-head h3', '.table-row .name'];
 
 test.beforeEach(async ({ page }) => {
 	await page.goto('/');
@@ -38,10 +41,15 @@ test.beforeEach(async ({ page }) => {
 
 for (const seite of SEITEN) {
 	test(`Handybreite: ${seite} passt in die Breite, Namen sind lesbar`, async ({ page }) => {
-		await page.goto(seite);
+		const [pfad, schritt] = seite.split('#');
+		await page.goto(pfad);
 		await expect(page.locator('.content')).toBeVisible();
 		// Listen kommen per Fetch nach -- warten, bis kein Ladekreisel mehr da ist.
 		await expect(page.getByRole('status', { name: 'Lädt' })).toHaveCount(0, { timeout: 10_000 });
+		if (schritt === 'liste') {
+			await page.locator('.sk-nav .nav-list .nav-item').first().click();
+			await expect(page.locator('.sk-list .product-row').first()).toBeVisible();
+		}
 
 		const befund = await page.evaluate((namen) => {
 			const breite = document.documentElement.clientWidth;

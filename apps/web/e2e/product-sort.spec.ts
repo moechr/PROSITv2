@@ -38,11 +38,12 @@ async function createProduct(page: import('@playwright/test').Page, name: string
 	// Produkt ohne Ausgabestelle (hier nicht gesetzt) taucht seit Ebene 11
 	// zusätzlich auch in "Zuordnung offen" auf, siehe
 	// admin-speisekarte-zuordnung.spec.ts.
-	await expect(page.locator('.category-card').getByText(name)).toBeVisible({ timeout: 10000 });
+	await page.locator('.sk-nav').getByRole('button', { name: /^Getränke/ }).click();
+	await expect(page.locator('.sk-list').getByText(name)).toBeVisible({ timeout: 10000 });
 }
 
 function rowNames(page: import('@playwright/test').Page) {
-	return page.locator('.category-card', { has: page.locator('h3', { hasText: 'Getränke' }) }).locator('.product-row .name').allTextContents();
+	return page.locator('.sk-list .product-row .name').allTextContents();
 }
 
 test('Produkte innerhalb einer Kategorie: Auf/Ab verschieben und alphabetisch sortieren', async ({ page }) => {
@@ -62,7 +63,9 @@ test('Produkte innerhalb einer Kategorie: Auf/Ab verschieben und alphabetisch so
 	let names = await rowNames(page);
 	expect(names.indexOf(ZEBRA)).toBeLessThan(names.indexOf(APFEL));
 
-	const getraenkeCard = page.locator('.category-card', { has: page.locator('h3', { hasText: 'Getränke' }) });
+	// Die Mitte zeigt die in der Übersicht gewählte Kategorie (Getränke).
+	const getraenkeCard = page.locator('.sk-list');
+	await expect(getraenkeCard.locator('h3')).toHaveText('Getränke');
 	// Pfeile und A→Z gibt es erst im Modus "Reihenfolge" (docs/konzept-verwaltung-mobil.md).
 	await getraenkeCard.getByRole('button', { name: 'Reihenfolge' }).click();
 	await getraenkeCard.getByRole('button', { name: 'A→Z sortieren' }).click();

@@ -19,7 +19,9 @@
 		categories,
 		onSave,
 		onDelete,
-		onClose
+		onClose,
+		inline = false,
+		initialType
 	}: {
 		product: AdminProduct | null;
 		/** Für die Zutaten-Auswahl -- ohne das Produkt selbst (kann nicht eigene Zutat sein). */
@@ -34,6 +36,13 @@
 		 */
 		onDelete?: () => Promise<boolean>;
 		onClose: () => void;
+		/**
+		 * Auf dem Desktop steht der Editor als rechte Spalte neben der Liste
+		 * statt als Vollbild-Dialog (Speisekarten-Mockup, 2026-12-14).
+		 */
+		inline?: boolean;
+		/** Neuanlage mit schon gewählter Art, z. B. über „+ Neue Zutat“. */
+		initialType?: ProductType;
 	} = $props();
 
 	let deleting = $state(false);
@@ -102,6 +111,9 @@
 	let isMixable = $state(product?.isMixable ?? false);
 	// svelte-ignore state_referenced_locally
 	let mixSingle = $state(product?.mixSingle ?? false);
+
+	// svelte-ignore state_referenced_locally
+	if (product === null && initialType) chooseType(initialType);
 
 	/**
 	 * Sobald mindestens eine Zutat gesetzt ist, ist der eigene Bestand
@@ -191,9 +203,20 @@
 	}
 </script>
 
-<div class="modal-root" use:modal={{ onClose: onClose }}>
-<div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
-<div class="sheet scroll-shadows">
+{#if inline}
+	<div class="sheet inline">
+		{@render inhalt()}
+	</div>
+{:else}
+	<div class="modal-root" use:modal={{ onClose: onClose }}>
+		<div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
+		<div class="sheet scroll-shadows">
+			{@render inhalt()}
+		</div>
+	</div>
+{/if}
+
+{#snippet inhalt()}
 	{#if showTypeStep}
 		<h2>{t('produktEditor.neuesProdukt')}</h2>
 		<p class="type-hint">{t('produktEditor.wasAnlegen')}</p>
@@ -221,7 +244,9 @@
 			<button class="cancel" onclick={onClose}>{t('allgemein.abbrechen')}</button>
 		</div>
 	{:else}
-		<h2>{product ? t('produktEditor.bearbeiten') : t('produktEditor.neuesProdukt')}</h2>
+		<h2>
+			{#if isPseudo}{product ? t('produktEditor.zutatBearbeiten') : t('produktEditor.neueZutat')}{:else}{product ? t('produktEditor.bearbeiten') : t('produktEditor.neuesProdukt')}{/if}
+		</h2>
 		{#if !product}
 			<button class="back-link" onclick={() => (creationType = null)}>{t('produktEditor.andererTyp')}</button>
 		{/if}
@@ -331,8 +356,7 @@
 			</button>
 		{/if}
 	{/if}
-</div>
-</div>
+{/snippet}
 
 <style>
 	.backdrop {
@@ -357,6 +381,14 @@
 		padding-top: calc(var(--space-5) + var(--safe-top));
 		padding-bottom: calc(var(--space-5) + var(--safe-bottom));
 		z-index: 41;
+	}
+
+	.sheet.inline {
+		position: static;
+		overflow: visible;
+		padding: var(--space-4);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
 	}
 
 	h2 {

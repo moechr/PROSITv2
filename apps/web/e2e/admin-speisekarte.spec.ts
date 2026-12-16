@@ -55,7 +55,9 @@ test('Verwaltung: neu angelegtes Produkt erscheint in der Bestellansicht der Bed
 	// per bloßem Text), weil ein Produkt ohne Ausgabestelle (hier bewusst
 	// nicht gesetzt) seit Ebene 11 zusätzlich auch in "Zuordnung offen"
 	// auftaucht, siehe admin-speisekarte-zuordnung.spec.ts.
-	await expect(page.locator('.category-card').getByText(PRODUCT_NAME)).toBeVisible({ timeout: 10000 });
+	// Seit dem Umbau nach dem Mockup zeigt die Mitte immer EINE Kategorie.
+	await page.locator('.sk-nav').getByRole('button', { name: /^Getränke/ }).click();
+	await expect(page.locator('.sk-list').getByText(PRODUCT_NAME)).toBeVisible({ timeout: 10000 });
 
 	// Neu einloggen als Bedienung -- derselbe Server, dieselbe Speisekarte.
 	await page.getByRole('button', { name: 'Menü' }).click();
