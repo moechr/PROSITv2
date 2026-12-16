@@ -3,6 +3,7 @@ import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { spawnDatabaseDump } from './databaseDump.js';
+import { ortsZeitDateiname } from '../zeit.js';
 
 /**
  * Automatische Datensicherung (Ebene 11, Backlog seit 2026-08-03: "einfache
@@ -106,7 +107,7 @@ function zahlAusUmgebung(name: string, standard: number): number {
 async function schreibeSicherung(databaseUrl: string, zielVerzeichnis: string): Promise<{ datei: string; groesse: number }> {
 	await mkdir(zielVerzeichnis, { recursive: true });
 
-	const zeitstempel = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+	const zeitstempel = ortsZeitDateiname();
 	const dateiname = `${DATEI_PREFIX}${zeitstempel}.sql`;
 	const endZiel = join(zielVerzeichnis, dateiname);
 	const zwischenZiel = `${endZiel}.part`;

@@ -34,7 +34,7 @@ describe('actionLog', () => {
 		expect(combined).toContain('Tisch 3');
 		expect(combined).toContain('2× Bier 0,5l');
 		// ISO-Zeitstempel am Zeilenanfang.
-		expect(combined).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+		expect(combined).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} /);
 	});
 
 	it('formatiert einen Geldbetrag mit zwei Nachkommastellen und Euro-Zeichen', async () => {

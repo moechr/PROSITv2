@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { lokalerDateiStempel, lokalesDatum } from '$lib/zeitstempel';
 	import FeldKopf from '$lib/components/admin/FeldKopf.svelte';
 	import { gebietsschema, t } from '$lib/i18n/index.svelte';
 	import { onMount } from 'svelte';
@@ -48,7 +49,7 @@
 			const data = await fetchEventConfigExport();
 			const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
 			const url = URL.createObjectURL(blob);
-			const dateStamp = new Date().toISOString().slice(0, 10);
+			const dateStamp = lokalesDatum();
 			const safeName = data.event.name.replace(/[^a-zA-Z0-9-_]+/g, '-');
 			const a = document.createElement('a');
 			a.href = url;
@@ -147,7 +148,7 @@
 			const disposition = res.headers.get('Content-Disposition') ?? '';
 			// Fallback nur, falls Content-Disposition mal nicht lesbar ist (CORS) --
 			// mit Uhrzeit, gleiche Formatierung wie der vom Server vorgeschlagene Name.
-			const fallbackStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+			const fallbackStamp = lokalerDateiStempel();
 			const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-db-backup-${fallbackStamp}.sql`;
 			const url = URL.createObjectURL(blob);
 			const a = document.createElement('a');
@@ -238,7 +239,7 @@
 			if (!res.ok) throw new Error(`${t('sicherung.logFehlerStatus')} (${res.status})`);
 			const blob = await res.blob();
 			const disposition = res.headers.get('Content-Disposition') ?? '';
-			const fallbackStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+			const fallbackStamp = lokalerDateiStempel();
 			const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-server-log-${fallbackStamp}.log`;
 			const url = URL.createObjectURL(blob);
 			const a = document.createElement('a');
@@ -270,7 +271,7 @@
 			if (!res.ok) throw new Error(`${t('sicherung.logFehlerStatus')} (${res.status})`);
 			const blob = await res.blob();
 			const disposition = res.headers.get('Content-Disposition') ?? '';
-			const fallbackStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+			const fallbackStamp = lokalerDateiStempel();
 			const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-action-log-${fallbackStamp}.log`;
 			const url = URL.createObjectURL(blob);
 			const a = document.createElement('a');
