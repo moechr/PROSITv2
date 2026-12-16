@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { betrag, t } from '$lib/i18n/index.svelte';
 	import { isLowStock, type Product } from '$lib/catalog.svelte';
-	import { ALPHABET, QWERTZ_ROWS, aktivePraefixe, segmente, vorkommendeBuchstaben, woerter } from '$lib/produktsuche';
+	import { ALPHABET, QWERTZ_ROWS, UMLAUT_AUF, aktivePraefixe, segmente, vorkommendeBuchstaben, woerter } from '$lib/produktsuche';
 	import { session } from '$lib/session.svelte';
 
 	/**
@@ -47,6 +47,13 @@
 	let alphabetKeys = $derived(ALPHABET.filter((b) => vorkommend.has(b)));
 	let qwertzRows = $derived(
 		QWERTZ_ROWS.map((row) => row.filter((b) => vorkommend.has(b))).filter((row) => row.length > 0)
+	);
+	/** Spalten der QWERTZ-Tastatur: so viele wie die längste gezeigte Reihe, damit nichts umbricht. */
+	let qwertzSpalten = $derived(Math.max(1, ...qwertzRows.map((row) => row.length)));
+
+	/** Umlaute, die in den Artikelnamen wirklich vorkommen -- nur die stehen klein auf A, O, U. */
+	let umlauteImAngebot = $derived(
+		new Set(products.flatMap((product) => [...product.name.toLocaleUpperCase('de')].filter((z) => 'ÄÖÜ'.includes(z))))
 	);
 
 	let query = $state('');
@@ -181,15 +188,19 @@
 		{#if session.keyboardLayout === 'alphabet'}
 			<div class="keys">
 				{#each alphabetKeys as buchstabe (buchstabe)}
-					<button class="key" disabled={!aktiveBuchstaben.has(buchstabe)} onclick={() => onLetter(buchstabe)}>{buchstabe}</button>
+					<button class="key" disabled={!aktiveBuchstaben.has(buchstabe)} onclick={() => onLetter(buchstabe)}
+						>{buchstabe}{#if UMLAUT_AUF[buchstabe] && umlauteImAngebot.has(UMLAUT_AUF[buchstabe])}<small class="umlaut">{UMLAUT_AUF[buchstabe]}</small>{/if}</button
+					>
 				{/each}
 			</div>
 		{:else}
-			<div class="keyboard">
+			<div class="keyboard" style="--spalten: {qwertzSpalten}">
 				{#each qwertzRows as row, i (i)}
 					<div class="row">
 						{#each row as buchstabe (buchstabe)}
-							<button class="key" disabled={!aktiveBuchstaben.has(buchstabe)} onclick={() => onLetter(buchstabe)}>{buchstabe}</button>
+							<button class="key" disabled={!aktiveBuchstaben.has(buchstabe)} onclick={() => onLetter(buchstabe)}
+						>{buchstabe}{#if UMLAUT_AUF[buchstabe] && umlauteImAngebot.has(UMLAUT_AUF[buchstabe])}<small class="umlaut">{UMLAUT_AUF[buchstabe]}</small>{/if}</button
+					>
 						{/each}
 					</div>
 				{/each}
@@ -438,10 +449,27 @@
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
-	.keys .key,
-	.row .key {
+	.keys .key {
 		flex: 0 0 calc((100% - 8 * var(--space-2)) / 9);
 		min-width: 0;
+	}
+	/* QWERTZ: so viele Spalten wie die längste gezeigte Reihe (höchstens zehn,
+	   QWERTZUIOP), und kein Umbruch -- früher fest neun Spalten, mit Umlauten
+	   waren es aber bis zu elf Tasten und Ü/Ö/Ä rutschten in eine eigene Zeile. */
+	.row {
+		flex-wrap: nowrap;
+	}
+	.row .key {
+		flex: 0 0 calc((100% - (var(--spalten) - 1) * var(--space-2)) / var(--spalten));
+		min-width: 0;
+	}
+
+	.key .umlaut {
+		margin-left: 0.1em;
+		font-size: 0.6em;
+		font-weight: 600;
+		color: var(--color-text-muted);
+		align-self: flex-start;
 	}
 
 	.key {

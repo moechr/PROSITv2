@@ -7,8 +7,35 @@
  * bleibt eine dünne Bindung um reine, einzeln testbare Funktionen.
  */
 
-export const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ'.split('');
-export const QWERTZ_ROWS = ['QWERTZUIOPÜ'.split(''), 'ASDFGHJKLÖÄ'.split(''), 'YXCVBNM'.split('')];
+/*
+ * Keine Umlaut-Tasten (2026-12-16): Mit Ü, Ö, Ä hatte die QWERTZ-Reihe bis
+ * zu elf Tasten und brach um, die Umlaute landeten einzeln in einer eigenen
+ * Zeile. Stattdessen zählen Ä, Ö, Ü beim Suchen als A, O, U und ß als SS --
+ * "WU" findet "Würstchen" --, und ausgeschriebene Umlaute ("Wuerstchen")
+ * werden genauso gefunden. Siehe woerter().
+ */
+export const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+export const QWERTZ_ROWS = ['QWERTZUIOP'.split(''), 'ASDFGHJKL'.split(''), 'YXCVBNM'.split('')];
+
+/** Auf diesen Tasten steht klein der Umlaut mit, den sie beim Suchen mit abdecken. */
+export const UMLAUT_AUF: Record<string, string> = { A: 'Ä', O: 'Ö', U: 'Ü' };
+
+/** Ä/Ö/Ü → A/O/U in einem schon großgeschriebenen Wort (ß ist dort bereits SS). */
+function ohneUmlaute(wort: string): string {
+	return wort.replace(/Ä/g, 'A').replace(/Ö/g, 'O').replace(/Ü/g, 'U');
+}
+
+/**
+ * Die Formen, unter denen ein Wort gefunden wird: ohne Umlaute, und falls es
+ * einen ausgeschriebenen Umlaut haben könnte (AE/OE/UE), zusätzlich mit A/O/U
+ * an dessen Stelle. "WUERSTCHEN" wird so auch über "WUR" gefunden, "BAUER"
+ * bleibt über "BAUE" findbar, weil die erste Form unverändert mitkommt.
+ */
+function formen(wort: string): string[] {
+	const ohne = ohneUmlaute(wort);
+	const zusammengezogen = ohne.replace(/([AOU])E/g, '$1');
+	return zusammengezogen === ohne ? [ohne] : [ohne, zusammengezogen];
+}
 
 /**
  * Zerlegt einen Artikelnamen in seine "Wörter" -- ein Artikel "passt" zu
@@ -30,7 +57,7 @@ export function woerter(name: string): string[] {
 	while ((match = regex.exec(upper))) {
 		const vorherigesZeichen = upper[match.index - 1];
 		if (vorherigesZeichen && /[0-9]/.test(vorherigesZeichen)) continue;
-		treffer.push(match[0]);
+		treffer.push(...formen(match[0]));
 	}
 	return treffer;
 }
@@ -79,5 +106,5 @@ export function segmente(name: string, praefix: string): { text: string; treffer
 	return name
 		.split(/([^A-Za-zÄÖÜäöüß]+)/)
 		.filter((teil) => teil.length > 0)
-		.map((teil) => ({ text: teil, treffer: teil.toLocaleUpperCase('de').startsWith(praefix) }));
+		.map((teil) => ({ text: teil, treffer: woerter(teil).some((wort) => wort.startsWith(praefix)) }));
 }
