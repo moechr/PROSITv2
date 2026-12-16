@@ -94,6 +94,7 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
 ## Verwaltung
 
 - [ ] **Einsatzbericht: Wie lief das System am Fest?**
+  Konzept: `docs/konzept-telemetrie.md` (Entwurf, offene Fragen am Ende).
   Idee 2026-12-16. Heute gibt es: Auswertung mit Zubereitungszeit je Artikel
   und Treffsicherheit der Wartezeit-Schätzung, und den Messmodus (`?messen=1`)
   mit Antwortzeiten aus Gerätesicht, der aber nur im Speicher liegt und für
