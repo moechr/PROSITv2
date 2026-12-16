@@ -381,6 +381,36 @@
 		triggerCartPulse();
 	}
 
+	/**
+	 * Minus an der Kachel mit kurzem Rückgängig-Hinweis oben (Mockup "Bedienung
+	 * – Minus mit Rückgängig", 2026-12-16): Das Minus erscheint erst nach dem
+	 * ersten Antippen, oft genau unter dem Daumen -- ein zweiter schneller Tipp
+	 * zieht dann ab statt hinzuzufügen. Der Hinweis macht das sichtbar und mit
+	 * einem Tipp ungeschehen; nach zwei Sekunden verschwindet er von selbst.
+	 */
+	let wenigerHinweis = $state<{ product: Product; vorher: CartLine[]; nachher: CartLine[] } | null>(null);
+	let wenigerTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function einsWeniger(product: Product) {
+		const vorher = cart;
+		cart = removeUnit(cart, product.id);
+		wenigerHinweis = { product, vorher, nachher: cart };
+		clearTimeout(wenigerTimer);
+		wenigerTimer = setTimeout(() => (wenigerHinweis = null), 2000);
+	}
+
+	function wenigerRueckgaengig() {
+		const h = wenigerHinweis;
+		if (!h) return;
+		// Unverändert seitdem: genau den alten Stand zurück (auch ein
+		// Sonderwunsch bleibt erhalten). Sonst eine schlichte Einheit dazu.
+		cart = cart === h.nachher ? h.vorher : addUnit(cart, h.product);
+		wenigerHinweis = null;
+		clearTimeout(wenigerTimer);
+	}
+
+	$effect(() => () => clearTimeout(wenigerTimer));
+
 	function mixUebernehmen(
 		components: { ingredientId: string; name: string; qty: number }[],
 		note: string
@@ -938,7 +968,7 @@
 					{#if inCartQty > 0}
 						<button
 							class="eins-weniger"
-							onclick={() => (cart = removeUnit(cart, product.id))}
+							onclick={() => einsWeniger(product)}
 							aria-label={t('tisch.einsWeniger', { name: product.name })}
 						>
 							<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
@@ -953,6 +983,14 @@
 	{/if}
 
 	</div>
+
+	{#if wenigerHinweis}
+		<!-- Rot hinterlegt: Abziehen soll auffallen, gerade wenn es ein Versehen war. -->
+		<div class="weniger-hinweis" role="status">
+			<span class="weniger-text">{t('tisch.wenigerHinweis', { name: wenigerHinweis.product.name })}</span>
+			<button class="weniger-rueckgaengig" onclick={wenigerRueckgaengig}>{t('tisch.rueckgaengig')}</button>
+		</div>
+	{/if}
 
 	<!-- Daumenzone, erster kleiner Schritt (hands-on gewünscht, 2026-12-03,
 	     nach dem Prototyp "Bedienung neu": "auf eigenem branch klein
@@ -1589,6 +1627,60 @@
 	   der kleinen Mengenblase. */
 	.product-zeile.im-bon {
 		background: var(--color-accent-soft);
+	}
+
+	.weniger-hinweis {
+		position: fixed;
+		/* Unter der Kopfleiste, damit Menü, Zurück und Warenkorb bedienbar bleiben. */
+		top: calc(var(--safe-top) + 4.5rem);
+		left: var(--space-3);
+		right: var(--space-3);
+		z-index: 60;
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-height: var(--tap-min);
+		padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+		border-radius: var(--radius);
+		background: #b23a3a;
+		/* Fest statt --color-crit: Im dunklen Schema ist das Rot dort hell, weiße
+		   Schrift wäre darauf kaum lesbar. */
+		color: #fff;
+		font-weight: 600;
+		box-shadow: 0 6px 18px rgb(0 0 0 / 25%);
+		animation: weniger-rein 0.18s ease-out;
+	}
+
+	@keyframes weniger-rein {
+		from {
+			opacity: 0;
+			transform: translateY(-0.5rem);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	.weniger-text {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.weniger-rueckgaengig {
+		flex-shrink: 0;
+		min-height: calc(var(--tap-min) - 0.5rem);
+		padding: 0 var(--space-3);
+		border: none;
+		border-radius: var(--radius-sm);
+		background: #fff;
+		color: #b23a3a;
+		font: inherit;
+		font-weight: 700;
+		cursor: pointer;
 	}
 
 	.eins-weniger {

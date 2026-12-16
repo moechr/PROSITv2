@@ -423,6 +423,8 @@ export const en: Texte = {
 	'tisch.bestellungSenden': 'Send order',
 	'tisch.bonPruefen': 'Check order',
 	'tisch.einsWeniger': (p: { name: string }) => `1× ${p.name} less`,
+	'tisch.wenigerHinweis': (p: { name: string }) => `${p.name} −1`,
+	'tisch.rueckgaengig': 'Undo',
 	'tisch.bonPruefenZusammenfassung': (p: { anzahl: number; betrag: string }) => `${p.anzahl} ${p.anzahl === 1 ? 'item' : 'items'} · ${p.betrag}`,
 
 	// ------------------------------- Versandstand einer Bestellung
