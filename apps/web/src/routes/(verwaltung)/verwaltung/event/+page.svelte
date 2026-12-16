@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seitenkopf from '$lib/components/admin/Seitenkopf.svelte';
 	import { t } from '$lib/i18n/index.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import Loading from '$lib/components/Loading.svelte';
@@ -150,8 +151,9 @@
 </svelte:head>
 
 <section>
-	<h2>{t('verwaltung.reiter.event')}</h2>
-	<p class="hint">{t('event.hinweis')}</p>
+	<Seitenkopf titel={t('verwaltung.reiter.event')}>
+		<p>{t('event.hinweis')}</p>
+	</Seitenkopf>
 
 	{#if error}
 		<p class="error">{error}</p>

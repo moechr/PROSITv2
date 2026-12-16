@@ -626,6 +626,9 @@ export const en: Texte = {
 	'verwaltung.kachel.personal': 'Who may do what',
 	'verwaltung.kachel.event': 'Name, date, settings',
 	'verwaltung.kachel.sicherung': 'Back up and restore',
+	'hilfe.einblenden': 'Show explanation',
+	'hilfe.ausblenden': 'Hide explanation',
+	'hilfe.titel': 'How it works',
 
 	// --------------------------------------- Verwaltung: Speichern
 	'speichern.speichern': 'Save',

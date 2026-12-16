@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seitenkopf from '$lib/components/admin/Seitenkopf.svelte';
 	import { datumUhrzeit, t } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import { catalog } from '$lib/catalog.svelte';
@@ -358,13 +359,14 @@
 	<OeffentlicheDemoGesperrt />
 {:else}
 
-<h2>{t('geraete.titel')}</h2>
-<p class="hint">
-	{t('geraete.hinweis1')}
-</p>
-<p class="hint">
-	{t('geraete.hinweis2')}
-</p>
+<Seitenkopf titel={t('geraete.titel')}>
+	<p>
+		{t('geraete.hinweis1')}
+	</p>
+	<p>
+		{t('geraete.hinweis2')}
+	</p>
+</Seitenkopf>
 
 {#if error}
 	<p class="error">{error}</p>
@@ -697,11 +699,6 @@
 {/if}
 
 <style>
-	h2 {
-		margin: 0 0 var(--space-2);
-		font-size: 1.1rem;
-	}
-
 	h3 {
 		margin: 0 0 var(--space-1);
 		font-size: 1rem;

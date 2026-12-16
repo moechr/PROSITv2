@@ -6,6 +6,7 @@
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import AnsichtSperre from '$lib/components/AnsichtSperre.svelte';
 	import ZertifikatHinweis from '$lib/components/ZertifikatHinweis.svelte';
+	import { hilfeSpalte } from '$lib/hilfe.svelte';
 
 	let { children } = $props();
 
@@ -108,7 +109,7 @@
 
 		<ZertifikatHinweis />
 
-		<div class="body">
+		<div class="body" class:mit-hilfe={!!hilfeSpalte.inhalt}>
 			<nav class="bereiche" class:offen={uebersicht} aria-label={t('verwaltung.bereiche')}>
 				{#each gruppen as g (g.label)}
 					<section class="gruppe">
@@ -136,6 +137,20 @@
 				<button class="alle" onclick={() => ((uebersicht = true), window.scrollTo({ top: 0 }))}>‹ {t('verwaltung.alleBereiche')}</button>
 				{@render children()}
 			</div>
+
+			<!-- Erklärtext der Seite, ab 1280 px rechts daneben (Seitenkopf.svelte). -->
+			{#if hilfeSpalte.inhalt}
+				<aside class="hilfe-spalte" aria-label={t('hilfe.titel')}>
+					<h2>
+						<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+							<circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5" />
+							<path d="M8 7v4M8 4.6v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+						</svg>
+						{t('hilfe.titel')}
+					</h2>
+					{@render hilfeSpalte.inhalt()}
+				</aside>
+			{/if}
 		</div>
 	</div>
 </AnsichtSperre>
@@ -299,6 +314,42 @@
 	   Keine der Unterseiten setzt selbst eine eigene Breitenbegrenzung --
 	   ihre bestehenden flex-wrap-Zeilenlisten reflowen dadurch automatisch
 	   breiter statt umzubrechen. */
+	.hilfe-spalte {
+		display: none;
+	}
+
+	@media (min-width: 1280px) {
+		.body.mit-hilfe {
+			grid-template-columns: 13rem minmax(0, 1fr) 17rem;
+		}
+
+		.hilfe-spalte {
+			position: sticky;
+			top: 0;
+			display: block;
+			padding: var(--space-4) var(--space-4) var(--space-4) var(--space-4);
+			border-left: 1px solid var(--color-border);
+			font-size: 0.85rem;
+			line-height: 1.5;
+			color: var(--color-text-muted);
+		}
+
+		.hilfe-spalte h2 {
+			display: flex;
+			align-items: center;
+			gap: var(--space-2);
+			margin: 0 0 var(--space-3);
+			font-size: 0.75rem;
+			font-weight: 700;
+			text-transform: uppercase;
+			letter-spacing: 0.05em;
+		}
+
+		.hilfe-spalte :global(p) {
+			margin: 0 0 var(--space-3);
+		}
+	}
+
 	.content {
 		padding: var(--space-4);
 		min-width: 0;

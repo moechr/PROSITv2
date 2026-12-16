@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seitenkopf from '$lib/components/admin/Seitenkopf.svelte';
 	import { t, uhrzeit } from '$lib/i18n/index.svelte';
 	import { onDestroy } from 'svelte';
 	import { catalog } from '$lib/catalog.svelte';
@@ -374,10 +375,11 @@
 {:else}
 
 <section>
-	<h2>{t('drucker.titel')}</h2>
-	<p class="hint">
-		{t('drucker.hinweis')}
-	</p>
+	<Seitenkopf titel={t('drucker.titel')}>
+		<p>
+			{t('drucker.hinweis')}
+		</p>
+	</Seitenkopf>
 
 	{#if error}
 		<p class="error">{error}</p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seitenkopf from '$lib/components/admin/Seitenkopf.svelte';
 	import { t, tischName } from '$lib/i18n/index.svelte';
 	import { catalog, type Table } from '$lib/catalog.svelte';
 	import Loading from '$lib/components/Loading.svelte';
@@ -243,10 +244,11 @@
 </svelte:head>
 
 <section>
-	<h2>{t('verwaltung.reiter.raeume')}</h2>
-	<p class="hint">
-		{t('raeume.hinweis')}
-	</p>
+	<Seitenkopf titel={t('verwaltung.reiter.raeume')}>
+		<p>
+			{t('raeume.hinweis')}
+		</p>
+	</Seitenkopf>
 
 	{#if error}
 		<p class="error">{error}</p>
@@ -406,17 +408,6 @@
 <style>
 	section {
 		margin-bottom: var(--space-6);
-	}
-
-	h2 {
-		font-size: 1.05rem;
-		margin: 0 0 var(--space-2);
-	}
-
-	.hint {
-		margin: 0 0 var(--space-3);
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
 	}
 
 	.muted {

@@ -624,6 +624,9 @@ export const de = {
 	'verwaltung.kachel.personal': 'Wer darf was',
 	'verwaltung.kachel.event': 'Name, Datum, Einstellungen',
 	'verwaltung.kachel.sicherung': 'Sichern und wiederherstellen',
+	'hilfe.einblenden': 'Erklärung einblenden',
+	'hilfe.ausblenden': 'Erklärung ausblenden',
+	'hilfe.titel': 'So funktioniert’s',
 
 	// --------------------------------------- Verwaltung: Speichern
 	'speichern.speichern': 'Speichern',
