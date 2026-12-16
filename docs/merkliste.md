@@ -14,16 +14,17 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
   Noch festzuhalten: Was an der jetzigen Tastatur im Betrieb stört.
 
 - [ ] **Server-Infos und Verwaltung am Kiosk/Server-Gerät selbst**
-  Wenn ein Gerät Kiosk und Server zugleich ist, soll man direkt davor sehen
-  und erledigen können, was dieses Gerät betrifft:
-  - In der Verwaltung unter Geräte (`apps/web/src/routes/(verwaltung)/verwaltung/geraete/`)
-    erkennbar machen, welcher Server das Gerät ist, vor dem man steht, und
-    wie es ihm geht (Zustand im Cluster, Dienste, Plattenplatz o. Ä.).
-  - Von dort aus mehr verwalten, z. B. die Druckereinrichtung für dieses Gerät.
-  - Eventuell eine Shell am Gerät öffnen.
-
-  Offen: Wer darf das (nur Admin-PIN?), und ob eine Shell im Kiosk vertretbar
-  ist oder besser nur ein festes Menü mit Diagnose-Aktionen.
+  Entschieden 2026-12-16 nach Mockup (claude.ai/artifact/MAaXQnC3X4xeNYUHewyopZ):
+  - Stufe 1 bauen: Ampel in der Kopfzeile der Verwaltung, ein Tipp zeigt
+    Ausfallsicherheit (Rolle, Spiegelung), Plattenplatz, letzte Sicherung,
+    verbundene Geräte. Nur was der Server schon weiß, kein Eingriff am Host.
+  - Diagnosepaket als ZIP-Download (Verwaltung › Sicherung), von jedem
+    Gerät mit Verwaltungsrolle: Zustand, Debug-Log, Transaktionsprotokoll,
+    Drucker, Geräte, hängende Bestellungen/Druckaufträge, Einstellungen ohne
+    Geheimnisse.
+  - Stufe 2 (Temperatur, Dienste, Uhrzeit-Sync, Neustart/Herunterfahren am
+    Gerät) nur bei Bedarf: braucht einen Helfer mit Rechten auf dem Host.
+  - Keine Shell im Kiosk.
 
 - [ ] **USB-Drucker beim Einbinden eindeutig erkennen**
   Heute: `prosit-usb-drucker` legt je USB-Drucker eine Roh-Warteschlange

@@ -6,6 +6,7 @@
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import AnsichtSperre from '$lib/components/AnsichtSperre.svelte';
 	import ZertifikatHinweis from '$lib/components/ZertifikatHinweis.svelte';
+	import ServerAmpel from '$lib/components/admin/ServerAmpel.svelte';
 	import { hilfeSpalte } from '$lib/hilfe.svelte';
 
 	let { children } = $props();
@@ -105,6 +106,7 @@
 		<header class="topbar">
 			<AppMenuButton />
 			<h1>{t('ansicht.verwaltung')}</h1>
+			<ServerAmpel />
 		</header>
 
 		<ZertifikatHinweis />

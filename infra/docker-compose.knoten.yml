@@ -91,6 +91,8 @@ services:
       PORT: 3000
       AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?AUTH_TOKEN_SECRET muss gesetzt sein}
       PROSIT_HA: 'true'
+      # Für die Server-Ampel in der Verwaltung: welcher Knoten antwortet.
+      KNOTEN_NAME: ${KNOTEN_NAME:-}
       BACKUP_DIR: /backups
       BACKUP_INTERVAL_MINUTES: ${BACKUP_INTERVAL_MINUTES:-60}
       BACKUP_KEEP: ${BACKUP_KEEP:-48}
