@@ -129,7 +129,9 @@ Verwaltung › Auswertung, neuer Abschnitt „Technik“:
    gekürzt. Ein Fehler in der Messung selbst wird nie gemeldet, sondern
    still verworfen, damit kein Kreislauf entsteht. Ab einer Obergrenze
    (z. B. 200 Fehler in 5 Minuten) zählt das Gerät nur noch.
-5. **Aufbewahrung:** offen. Siehe unten.
+5. **Aufbewahrung: mit dem Fest löschen.** „Nächstes Fest vorbereiten“ leert
+   die Tabelle. Die automatische Sicherung davor enthält sie, der
+   Einsatzbericht lässt sich vorher als Datei herunterladen.
 6. **Direkte `fetch`-Aufrufe:** Gemessen werden zusätzlich Anmeldung
    (`/login`), persönliche Einstellungen (`/staff/me/preferences`) und der
    Bon der POS-Kasse (`/direktverkauf/ticket`). Die Seite Sicherung (Download,
@@ -137,9 +139,4 @@ Verwaltung › Auswertung, neuer Abschnitt „Technik“:
 
 ## Offene Fragen
 
-- **Aufbewahrung:** „Nächstes Fest vorbereiten“ löscht heute Bestellungen,
-  Zahlungen und Mitteilungen; es bleibt nur die Einrichtung. Bleibt die
-  Telemetrie stehen, wäre sie das einzige Betriebsdatum, das ein Fest
-  überlebt. Vorschlag: mit dem Fest löschen. Die automatische Sicherung, die
-  vor dem Leeren läuft, enthält sie, und der Einsatzbericht lässt sich vorher
-  als Datei herunterladen. Zum Vergleichen zweier Feste reicht das.
+Keine. Nächster Schritt: Umsetzung auf eigenem Branch, Test nach dem 19.12.
