@@ -392,7 +392,12 @@
 	{:else}
 		<ul class="instance-list">
 			{#each instances as instance (instance.id)}
-				<li class="instance-item" class:expanded={expandedQueue === instance.id}>
+				{@const testFehler = testPrintNotice[instance.id]?.ok === false ? testPrintNotice[instance.id].text : null}
+				<li
+					class="instance-item"
+					class:expanded={expandedQueue === instance.id}
+					class:hat-fehler={!!instance.lastError || !!testFehler}
+				>
 					<div class="instance-row">
 						<span>{instance.name}</span>
 						<div class="instance-actions">
@@ -464,7 +469,7 @@
 							<span class="status-label">{t('drucker.wartetAufAgent')}</span>
 						{/if}
 						{#if instance.lastError}
-							<span class="status-error">{t('drucker.letzterFehler', { fehler: instance.lastError })}</span>
+							<!-- Fehler steht im roten Kasten darunter. -->
 						{:else if instance.lastSeenAt}
 							<span class="status-ok">{t('drucker.zuletztAktiv', { seit: formatSince(instance.lastSeenAt) })}</span>
 						{:else if instance.transport !== 'manual'}
@@ -481,20 +486,29 @@
 								{t('drucker.zuAlt', { anzahl: instance.expiredJobs })}
 							</span>
 						{/if}
-						{#if testPrintNotice[instance.id]}
-							<span class:status-error={!testPrintNotice[instance.id].ok} class:status-ok={testPrintNotice[instance.id].ok}>
-								{testPrintNotice[instance.id].text}
-							</span>
+						{#if testPrintNotice[instance.id]?.ok}
+							<span class="status-ok">{testPrintNotice[instance.id].text}</span>
 						{/if}
 					</p>
-					<!-- Erklärung zur Rohmeldung (Merkliste 2026-12-16), unter allen
-					     Meldungen: zuerst der letzte Fehler, sonst ein gescheiterter Testdruck. -->
-					<div class="druck-hilfe-zeile">
-						<DruckFehlerHilfe
-							fehler={instance.lastError ??
-								(testPrintNotice[instance.id]?.ok === false ? testPrintNotice[instance.id].text : null)}
-						/>
-					</div>
+					<!-- Druckfehler als roter Kasten (gewünscht 2026-12-16: "den Fehler
+					     besser kennzeichnen, sonst geht das unter"), gleiche Optik wie
+					     der Druckerhinweis an der Ausgabestelle. Rohmeldung zum
+					     Nachschlagen, darunter die Erklärung aus druckFehler.ts. -->
+					{#if instance.lastError || testFehler}
+						<div class="druck-fehler" role="alert">
+							<strong class="druck-fehler-titel">
+								<span aria-hidden="true">⚠</span>
+								{instance.lastError ? t('drucker.druckFehlerTitel') : t('drucker.testdruckFehler')}
+							</strong>
+							{#if instance.lastError}
+								<span class="status-error">{t('drucker.letzterFehler', { fehler: instance.lastError })}</span>
+							{/if}
+							{#if testFehler}
+								<span class="status-error">{testFehler}</span>
+							{/if}
+							<DruckFehlerHilfe fehler={instance.lastError ?? testFehler} />
+						</div>
+					{/if}
 					{#if expandedQueue === instance.id}
 						<div class="queue">
 							{#if queueError}
@@ -868,8 +882,29 @@
 		font-weight: 600;
 	}
 
-	.druck-hilfe-zeile {
+	.instance-item.hat-fehler {
+		border: 2px solid var(--color-crit);
+	}
+
+	.druck-fehler {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		margin-top: var(--space-2);
+		padding: var(--space-2) var(--space-3);
+		border-left: 4px solid var(--color-crit);
+		border-radius: var(--radius-sm);
+		background: var(--color-crit-bg);
 		font-size: 0.85rem;
+	}
+
+	.druck-fehler-titel {
+		color: var(--color-crit);
+		font-size: 0.95rem;
+	}
+
+	.druck-fehler .status-error {
+		word-break: break-word;
 	}
 
 	.printer-status {

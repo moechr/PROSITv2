@@ -714,6 +714,7 @@ export const en: Texte = {
 	'drucker.adresseUngeprueft': 'Address not confirmed yet — use',
 	'drucker.adresseUngeprueftRest': 'to check that it is right for this venue.',
 	'drucker.letzterFehler': (p: { fehler: string }) => `Last error: ${p.fehler}`,
+	'drucker.druckFehlerTitel': 'Printer is not printing',
 	'druckFehler.nameUnbekannt': 'The printer\'s name is not known on the network. Is the printer switched on and on the same network? Otherwise enter its IP address instead of the name (printed on the self-test page).',
 	'druckFehler.abgelehnt': 'A device answers at this address but does not accept receipts. Usually the port is wrong (receipt printers: 9100) or the IP now belongs to another device.',
 	'druckFehler.zeitueberschreitung': 'The printer does not answer. Is it switched on and is the network cable or Wi-Fi connected? Is the IP address still right? It may have changed after a router restart.',

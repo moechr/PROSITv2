@@ -712,6 +712,7 @@ export const de = {
 	'drucker.adresseUngeprueft': 'Adresse noch nicht bestätigt — mit',
 	'drucker.adresseUngeprueftRest': 'prüfen, ob sie an diesem Ort stimmt.',
 	'drucker.letzterFehler': (p: { fehler: string }) => `Letzter Fehler: ${p.fehler}`,
+	'drucker.druckFehlerTitel': 'Drucker druckt nicht',
 	'druckFehler.nameUnbekannt': 'Der Name des Druckers ist im Netz nicht bekannt. Ist der Drucker eingeschaltet und im selben Netz? Sonst statt des Namens seine IP-Adresse eintragen (steht auf dem Selbsttest-Ausdruck).',
 	'druckFehler.abgelehnt': 'Unter dieser Adresse antwortet ein Gerät, nimmt aber keine Bons an. Meist stimmt der Port nicht (Bondrucker: 9100) oder die IP gehört inzwischen einem anderen Gerät.',
 	'druckFehler.zeitueberschreitung': 'Der Drucker antwortet nicht. Ist er eingeschaltet und das Netzwerkkabel bzw. WLAN verbunden? Stimmt die IP-Adresse noch? Nach einem Router-Neustart kann sie sich geändert haben.',
