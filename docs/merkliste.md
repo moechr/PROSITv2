@@ -4,14 +4,16 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
 
 ## Kiosk
 
-- [ ] **Ordentliche Touch-Tastatur für die Kiosk-Anwendungen**
+- [x] **Ordentliche Touch-Tastatur für die Kiosk-Anwendungen**
   Stand: Es gibt eine eigene Bildschirmtastatur in der Web-App, weil der
   Kiosk-Compositor (cage) keine System-Tastatur zulässt.
   - Logik: `apps/web/src/lib/bildschirmtastatur.ts`
   - Oberfläche: `apps/web/src/lib/components/Bildschirmtastatur.svelte`
   - Einbindung: `apps/web/src/lib/kiosk.svelte.ts`
 
-  Noch festzuhalten: Was an der jetzigen Tastatur im Betrieb stört.
+  - erledigt 2026-12-16: Zahlenreihe oben, Umschalt-Zeichen wie auf der echten
+    Tastatur, Sonderzeichen-Ebene "#+=" (4d61621); Buchstaben-Suche ohne
+    Umlaut-Tasten, QWERTZ bricht nicht mehr um (e1cbc4f).
 
 - [ ] **Server-Infos und Verwaltung am Kiosk/Server-Gerät selbst**
   Entschieden 2026-12-16 nach Mockup (claude.ai/artifact/MAaXQnC3X4xeNYUHewyopZ):
@@ -90,6 +92,21 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
     über eine Statusabfrage an den Drucker (ESC/POS DLE EOT).
 
 ## Verwaltung
+
+- [ ] **Einsatzbericht: Wie lief das System am Fest?**
+  Idee 2026-12-16. Heute gibt es: Auswertung mit Zubereitungszeit je Artikel
+  und Treffsicherheit der Wartezeit-Schätzung, und den Messmodus (`?messen=1`)
+  mit Antwortzeiten aus Gerätesicht, der aber nur im Speicher liegt und für
+  Lasttests gedacht ist. Was fehlt, ist ein Bericht nach dem Einsatz.
+  - Aus der Datenbank, auch rückwirkend aus jeder Sicherung: Bestellungen je
+    Viertelstunde (Spitzenlast), Zeit von Bestellung bis Bon gedruckt (Median,
+    langsamste 5 %), Druckwiederholungen und verfallene Bons, Zeit bis fertig
+    und bis serviert je Ausgabestelle.
+  - Neu mitschreiben (kleine Tabelle, alle 5 Min. eine Zeile je Knoten):
+    Antwortzeiten des Servers (Median, langsamste 5 %), Fehlerquote, Zahl
+    verbundener Geräte, Verbindungsabbrüche, Rollenwechsel/Failover.
+  - Anzeige in Verwaltung › Auswertung als Verlauf über den Abend, dazu im
+    Diagnosepaket.
 
 - [ ] **Logs im Cluster liegen je Knoten** (nach dem 19.12. umbauen)
   Gemeldet 2026-12-16: Am Cluster war eines der Logs leer, obwohl kurz vorher
