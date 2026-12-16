@@ -86,3 +86,15 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
   - Handybreiten-Prüfung (e2e) über alle Verwaltungsseiten.
   - offen: Bildschirmfotos in docs/bilder und Handbücher zeigen noch die
     alte Reiterleiste und Speisekarte.
+
+## Bedienung
+
+- [ ] **Zusammengestellte Artikel im Warenkorb bearbeiten**
+  Gemeldet 2026-12-16: Einen zusammenstellbaren Artikel (z. B. Cocktail
+  nach Wahl) kann man im Warenkorb nicht mehr ändern, nur neu anlegen.
+  Dazu gehört, was das Minus an der Kachel bei verschieden
+  zusammengestellten Einheiten tut: Heute nimmt es eine Einheit der
+  zuletzt angelegten Zusammenstellung weg (`removeUnit` in
+  `apps/web/src/lib/cart.ts`), und der Hinweis oben sagt nur „Cocktail −1“,
+  nicht welche. Idee: Bei mehreren Zusammenstellungen nennt der Hinweis
+  die Zutaten, oder das Minus öffnet eine kurze Auswahl, welche weg soll.
