@@ -225,20 +225,29 @@
 			display: none;
 		}
 
+		/* Alle Kacheln gleich groß, über alle Gruppen hinweg: feste Höhe statt
+		   "so hoch wie der Hinweis", der je nach Text ein- oder zweizeilig ist. */
 		.gruppe ul {
 			display: grid;
 			grid-template-columns: repeat(2, minmax(0, 1fr));
+			/* Mindesthöhe für alle gleich; nur auf sehr schmalen Handys darf eine
+			   Reihe wachsen, statt dass Text über den Rand läuft. */
+			grid-auto-rows: minmax(5.5rem, auto);
 			gap: var(--space-2);
 		}
 
+		.gruppe li {
+			display: flex;
+		}
+
 		.bereiche a {
+			flex: 1;
 			gap: 0.2em;
-			min-height: 4.5rem;
+			hyphens: auto;
 			padding: var(--space-3);
 			border: 1px solid var(--color-border);
 			border-radius: var(--radius);
 			background: var(--color-surface);
-			overflow-wrap: anywhere;
 		}
 
 		.kachel-hinweis {
