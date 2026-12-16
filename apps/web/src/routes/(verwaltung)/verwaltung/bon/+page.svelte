@@ -463,6 +463,22 @@
 		gap: var(--space-5);
 	}
 
+	/* Schmal (Handy): Vorschau oben und mitlaufend (gewünscht 2026-12-16).
+	   Vorher stand sie unter allen Bausteinen, über 2000 px tiefer -- man
+	   änderte etwas und sah das Ergebnis nicht. Höhe begrenzt, damit zum
+	   Bearbeiten genug Platz bleibt; ein langer Bon scrollt in sich. */
+	.preview-panel {
+		order: -1;
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		max-height: 38vh;
+		overflow-y: auto;
+		padding-bottom: var(--space-2);
+		background: var(--color-bg);
+		box-shadow: 0 6px 8px -6px rgb(0 0 0 / 25%);
+	}
+
 	/* Nach der Breite, die neben der Seitenleiste bleibt, nicht nach dem
 	   Bildschirm: bei 800 px Fenster wären zwei Spalten à 260 px zu eng. */
 	@container (min-width: 640px) {
@@ -475,8 +491,12 @@
 		   sonst klickt man unten etwas zusammen und sieht oben nicht, was
 		   daraus wird. Genau darum geht es bei diesem Editor. */
 		.preview-panel {
-			position: sticky;
+			order: 0;
 			top: var(--space-3);
+			max-height: none;
+			overflow-y: visible;
+			padding-bottom: 0;
+			box-shadow: none;
 		}
 	}
 

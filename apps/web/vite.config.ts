@@ -53,7 +53,28 @@ function gitSha(): string | null {
  * besser als gar keine zweite Angabe.
  */
 const buildZeit = new Date();
-const buildKennung = `${buildZeit.toISOString().slice(0, 16).replace('T', ' ')} · ${gitSha() ?? shellRevision}`;
+/**
+ * Uhrzeit in der Zeitzone der Feste, nicht UTC (gemeldet 2026-12-16: Die
+ * Login-Maske zeigte eine Stunde zu wenig, gebaut wird im Container ohne TZ).
+ * Gleiche Zeitzone wie die Bons, siehe Commit 6a0ece1.
+ */
+function ortszeit(d: Date): string {
+	const teile = Object.fromEntries(
+		new Intl.DateTimeFormat('de-DE', {
+			timeZone: 'Europe/Berlin',
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit',
+			hour: '2-digit',
+			minute: '2-digit',
+			hourCycle: 'h23'
+		})
+			.formatToParts(d)
+			.map((t) => [t.type, t.value])
+	);
+	return `${teile.year}-${teile.month}-${teile.day} ${teile.hour}:${teile.minute}`;
+}
+const buildKennung = `${ortszeit(buildZeit)} · ${gitSha() ?? shellRevision}`;
 
 /**
  * Als eigene Konstante, weil es an ZWEI Stellen gebraucht wird: vom
