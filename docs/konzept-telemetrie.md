@@ -114,15 +114,32 @@ Verwaltung › Auswertung, neuer Abschnitt „Technik“:
    danach an, stört das Nachsenden den Ausgang nicht?
 4. Erst dann auf den Cluster, nach Absprache, und an einem Fest einschalten.
 
+## Entscheidungen (2026-12-16)
+
+1. **Gerät und angemeldete Person.** Mitgeschrieben werden Gerät (Name,
+   Rolle) und die dort angemeldete Person, damit man Probleme zuordnen kann.
+   Wechselt die Anmeldung, beginnt ein neues 5-Minuten-Paket.
+2. **Standard: an.** Voraussetzung ist der Lasttest-Vergleich: Stört die
+   Messung messbar, bleibt sie standardmäßig aus. Abschaltbar in
+   Verwaltung › Event.
+3. **Bericht danach reicht.** Keine Live-Warnung in der Ampel.
+4. **Fehlertexte aus dem Browser: ja, nur bei echten Fehlern, ohne
+   Schleifen.** Gleiche Fehler werden im Gerät zusammengefasst (Text +
+   Anzahl), höchstens 20 verschiedene je Paket, Text auf 300 Zeichen
+   gekürzt. Ein Fehler in der Messung selbst wird nie gemeldet, sondern
+   still verworfen, damit kein Kreislauf entsteht. Ab einer Obergrenze
+   (z. B. 200 Fehler in 5 Minuten) zählt das Gerät nur noch.
+5. **Aufbewahrung:** offen. Siehe unten.
+6. **Direkte `fetch`-Aufrufe:** Gemessen werden zusätzlich Anmeldung
+   (`/login`), persönliche Einstellungen (`/staff/me/preferences`) und der
+   Bon der POS-Kasse (`/direktverkauf/ticket`). Die Seite Sicherung (Download,
+   Wiederherstellen, Logs, Diagnosepaket) bleibt außen vor.
+
 ## Offene Fragen
 
-1. Bedienungsname mitschreiben oder nur das Gerät? Mit Namen sieht man
-   „bei Anna hakte es“, das ist aber eine Leistungsmessung von Personen.
-2. Standard: aus und vor dem Fest einschalten, oder immer an?
-3. Live-Ansicht während des Fests nötig (z. B. in der Ampel „Antwortzeiten
-   langsam“), oder reicht der Bericht danach?
-4. Fehlertexte aus dem Browser mitschicken? Sie helfen bei der Suche, können
-   aber Tisch- oder Artikelnamen enthalten.
-5. Mit dem Fest löschen oder länger aufheben, um Feste zu vergleichen?
-6. 14 Stellen rufen `fetch` direkt auf statt `fetchWithTimeout` (z. B. die
-   Sicherung). Mitmessen oder als Randfälle lassen?
+- **Aufbewahrung:** „Nächstes Fest vorbereiten“ löscht heute Bestellungen,
+  Zahlungen und Mitteilungen; es bleibt nur die Einrichtung. Bleibt die
+  Telemetrie stehen, wäre sie das einzige Betriebsdatum, das ein Fest
+  überlebt. Vorschlag: mit dem Fest löschen. Die automatische Sicherung, die
+  vor dem Leeren läuft, enthält sie, und der Einsatzbericht lässt sich vorher
+  als Datei herunterladen. Zum Vergleichen zweier Feste reicht das.
