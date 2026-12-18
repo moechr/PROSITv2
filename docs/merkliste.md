@@ -70,3 +70,49 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
   - englische Texte und die drei Handbücher sind nachgezogen
   - offen: Bildschirmfotos in docs/bilder zeigen noch die alten Texte;
     Skriptnamen (setup-station.sh, Station-einrichten.cmd) bleiben vorerst
+  Erst nach der Weihnachtsfeier 2026 umsetzen.
+
+- [ ] **Verwaltung auf dem Handy und Desktop überarbeiten**
+  Auf dem Handy verschwinden in der Speisekarte die Artikelnamen, Personal
+  und Räume sind gequetscht, die Reiterleiste ist kaum bedienbar.
+  Befund und Lösungsansätze: [konzept-verwaltung-mobil.md](konzept-verwaltung-mobil.md)
+  Erst nach der Weihnachtsfeier 2026, zusammen mit dem Speisekarten-Umbau.
+
+## Bedienung
+
+- [ ] **Buchstaben-Suche: QWERTZ-Tastatur zerfällt, wenn Umlaute vorkommen**
+  Ursache (gefunden 2026-12-16): In `ProduktSchnellsuche.svelte` hat jede
+  Taste eine feste Breite von 1/9 der Zeile (`flex: 0 0 calc((100% - 8 *
+  gap) / 9)`, mit `flex-wrap: wrap`). Der Kommentar dort nimmt an, die
+  dichteste Zeile habe neun Tasten. Mit Umlauten stimmt das nicht:
+  `QWERTZ_ROWS` in `produktsuche.ts` hat oben `QWERTZUIOPÜ` und in der Mitte
+  `ASDFGHJKLÖÄ`, also bis zu elf Tasten. Ab der zehnten bricht die Reihe um,
+  und Ü, Ö, Ä landen einzeln in einer eigenen Zeile. Ohne Umlaute fällt es
+  meist nicht auf, weil Q, X, Y auf Speisekarten selten vorkommen und die
+  Reihen dann bei neun bleiben.
+  Bevorzugte Lösung (Christoph, 2026-12-16): keine Umlaut-Tasten mehr.
+  - Ä, Ö, Ü zählen beim Suchen als A, O, U, ß als SS. „WU“ findet dann
+    „Würstchen“.
+  - Wer den Umlaut in der Speisekarte ausschreibt („Wuerstchen“), wird
+    genauso gefunden: Jedes Wort zusätzlich in einer Form mit AE/OE/UE → A/O/U
+    ablegen und auf beide prüfen. „Bauer“ bleibt dabei über BAUE… findbar.
+  - Damit die Bedienung es weiß: auf U, O, A klein Ü, Ö, Ä mit anzeigen.
+  - Die Hervorhebung des Treffers (`segmente`) muss dieselbe Umwandlung
+    kennen.
+  - Die längste Reihe hat dann zehn Tasten (QWERTZUIOP, wenn ein Q vorkommt,
+    z. B. „Quiche“). Spaltenzahl deshalb aus der längsten gezeigten Reihe
+    berechnen statt fest neun, und nicht umbrechen.
+
+## Öffentliches Repo
+
+- [ ] **Eigene Domain und interne Adressen aus dem Repo nehmen**
+  Seit das Repo öffentlich ist, steht `moehome.de` (`prosit.`, `prosit1.`,
+  `demo.`) offen drin, z. B. in `infra/Caddyfile`, `infra/Caddyfile.demo`,
+  `apps/web/vite.config.ts` (`allowedHosts`), `apps/web/Dockerfile`,
+  `apps/server/src/zertifikat.ts`, den Handbüchern und den Lasttest-Dokus;
+  dazu die Knotenadressen `prosit@10.10.10.11–13`.
+  Kein Geheimnis (Scan vom 2026-12-16 fand keine Passwörter oder Schlüssel),
+  aber Betriebsdetails. Lösung: im Repo nur `example.com`/Platzhalter, echte
+  Werte in die `.env` der Knoten bzw. ein privates Betriebs-Repo. Die
+  Historie behält die alten Werte; das ist hinnehmbar.
+  Erst nach der Weihnachtsfeier 2026 umsetzen.

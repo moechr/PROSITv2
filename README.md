@@ -6,7 +6,7 @@
 
 **Das Bestellsystem für Vereinsfeste, das auch dann weiterläuft, wenn das WLAN im Festzelt aufgibt.**
 
-Bedienung am Handy · Ausgabe an Theke und Küche · Bons auf dem Drucker · ganz ohne Zettelwirtschaft
+Bedienung am Handy · Ausgabe an Theke und Küche · Bons auf dem Drucker · keine handgeschriebenen Bestellzettel
 
 <br>
 
@@ -24,7 +24,7 @@ Auf einem Vereinsfest muss eine Bestellung genau einmal ankommen: nicht verloren
 
 **Jede Bestellung wird zuerst auf dem Gerät festgeschrieben und erst danach verschickt.** Das Gerät räumt erst auf, wenn der Server bestätigt hat. Geht das Netz zwischendurch verloren, arbeitet die Bedienung einfach weiter, und PROSIT schickt nach, sobald wieder Verbindung da ist.
 
-PROSIT ist als Nachfolger des bisherigen OrderSprinter-Systems entstanden und ist bewusst schlank: kein Kassenbuch, keine TSE, kein NFC. Es ist ein verlässliches System für Bestellen, Küche, Theke und Bons.
+PROSIT ist aus unseren Erfahrungen mit [OrderSprinter](https://www.ordersprinter.de/) entstanden und löst es bei uns ab. OrderSprinter ist eine umfangreiche Kassensoftware, die seit vielen Jahren gepflegt wird, und hat uns gezeigt, worauf es beim Bestellen im Festbetrieb ankommt. Wer eine vollwertige Kasse mit Kassenbuch und TSE braucht, ist dort richtig. PROSIT ist ein eigenständiges Projekt, nicht mit OrderSprinter verbunden, und bewusst schlanker: kein Kassenbuch, keine TSE, kein NFC. Es ist ein verlässliches System für Bestellen, Küche, Theke und Bons.
 
 ## Was PROSIT kann
 

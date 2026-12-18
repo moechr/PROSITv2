@@ -112,6 +112,8 @@ startScheduledDemoReset(
 // tatsächlich per "localhost" statt "127.0.0.1" auf den Dev-Server zugreift.
 app
 	.listen({ port, host: '::' })
+	// Damit sich später sagen lässt, mit welchem Stand ein Fest lief.
+	.then(() => app.log.info(`PROSIT ${process.env.GIT_SHA || 'unbekannt'} gestartet`))
 	.catch((err) => {
 		app.log.error(err);
 		process.exit(1);

@@ -6,7 +6,7 @@
 
 **The ordering system for club festivals that keeps running even when the Wi-Fi in the beer tent gives up.**
 
-Waitstaff on their phones · stations at bar and kitchen · tickets on the printer · no more paper slips
+Waitstaff on their phones · stations at bar and kitchen · tickets on the printer · no more handwritten order slips
 
 <br>
 
@@ -24,7 +24,7 @@ At a club festival, an order has to arrive exactly once: it must not get lost wh
 
 **Every order is first stored on the device and only then sent.** The device only clears it once the server has confirmed it. If the network drops in between, the waitstaff simply keep working, and PROSIT resends as soon as the connection is back.
 
-PROSIT grew out of the previous OrderSprinter system and is deliberately lean: no cash ledger, no fiscal signing unit (TSE), no NFC. It is a dependable system for ordering, kitchen, bar and tickets.
+PROSIT grew out of our experience with [OrderSprinter](https://www.ordersprinter.de/) and replaces it for us. OrderSprinter is a comprehensive point-of-sale system that has been maintained for many years, and it showed us what matters when taking orders at a busy festival. If you need a full cash register with a cash ledger and a fiscal signing unit (TSE), that is the place to go. PROSIT is an independent project, not affiliated with OrderSprinter, and deliberately leaner: no cash ledger, no TSE, no NFC. It is a dependable system for ordering, kitchen, bar and tickets.
 
 ## What PROSIT can do
 
