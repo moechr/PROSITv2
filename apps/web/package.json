@@ -15,7 +15,9 @@
 		"test:e2e:build": "npm run build:e2e && playwright test -c playwright.build.config.ts",
 		"stress": "tsx stress/run.ts",
 		"stress:analyze": "tsx stress/analyze.ts",
-		"demo": "tsx demo/run.ts"
+		"demo": "tsx demo/run.ts",
+		"stress:android": "tsx stress/android.ts",
+		"stress:vip": "tsx stress/vip-handytest.ts"
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.62.0",

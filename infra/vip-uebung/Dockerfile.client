@@ -1,0 +1,7 @@
+# PROSIT -- Übungs-Gerät für infra/vip-drill.sh
+FROM python:3.13-alpine
+RUN apk add --no-cache nftables iproute2 tcpdump
+COPY client.py /client.py
+COPY client-start.sh /client-start.sh
+RUN chmod 755 /client-start.sh
+ENTRYPOINT ["/client-start.sh"]

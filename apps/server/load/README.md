@@ -166,7 +166,10 @@ Servers; ein Neustart leert sie. In der öffentlichen Vorführung ist der Messmo
    ```
 
 3. **Echte Geräte dazu:** drei bis fünf Handys mit `?messen=1`, im Zelt verteilt, eins am Rand.
-   Dazu eine Kiosk-Station im Messmodus.
+   Dazu eine Kiosk-Station im Messmodus. Android-Handys am USB-Kabel bedient
+   `apps/web/stress/android.ts` von selbst (echte Oberfläche, Funkloch per adb), siehe
+   `docs/lasttest/plan-2026-12-cluster.md`. Mitschreiben auf den Knoten:
+   `infra/lasttest-mitschreiben.sh`.
 4. **Szenarien** wie in `docs/konzept-cluster.md`, Abschnitt 9: erst eine Stunde `normal`, dann
    15 Minuten `spitze`, dann `ueberlast`, bis die Kacheln rot werden. Für den Ausfalltest den
    Server oder den Access Point mitten in `spitze` vom Strom nehmen.
