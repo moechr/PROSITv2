@@ -94,6 +94,9 @@ services:
     environment:
       CLOUD_DOMAIN: ${CLOUD_DOMAIN:?CLOUD_DOMAIN muss gesetzt sein -- Let's Encrypt braucht einen echten Domainnamen}
       CLOUD_TEST_DOMAIN: ${CLOUD_TEST_DOMAIN:-localhost}
+      # Übungsinstanz (docker-compose.cloud-training.yml), siehe Caddyfile.cloud.
+      CLOUD_TRAINING_DOMAIN: ${CLOUD_TRAINING_DOMAIN:-training.localhost}
+      CLOUD_TRAINING_TOKEN: ${CLOUD_TRAINING_TOKEN:-}
     ports:
       # Beide Standardports frei -- anders als bei der NAS (dort belegt DSMs
       # eigener Dienst 443, siehe DEMO_HTTPS_PORT in docker-compose.demo.yml).
@@ -109,6 +112,9 @@ services:
     depends_on:
       - server
       - web
+    networks:
+      - default
+      - training
 
 volumes:
   prosit-cloud-postgres-data:
@@ -122,3 +128,7 @@ volumes:
 networks:
   default:
     name: prosit-cloud
+  # Getrennt, damit die Übungsinstanz (dort lässt sich eigenes SQL einspielen)
+  # die Datenbanken der Demos nicht erreicht. Nur Caddy hängt in beiden.
+  training:
+    name: prosit-training

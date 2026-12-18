@@ -1,0 +1,75 @@
+# Übungsinstanz neben der Cloud-Demo, nicht öffentlich: kein automatisches
+# Zurücksetzen, nichts gesperrt -- auch Sicherungen und Festprofile lassen
+# sich einspielen. Läuft auf derselben VM wie docker-compose.cloud.yml aus
+# einem eigenen Klon (/home/ubuntu/prosit-training) mit eigener Datenbank.
+#
+# **Der Zugangsschutz sitzt im Caddy des Haupt-Stacks** (Caddyfile.cloud,
+# CLOUD_TRAINING_TOKEN): PUBLIC_DEMO=false öffnet unter anderem die
+# Wiederherstellung per SQL -- ohne diese Sperre davor dürfte die Instanz
+# nicht im Internet stehen. Deshalb kein `ports:` hier.
+#
+# Eigenes Netz `prosit-training` statt `prosit-cloud`: Wer hier eigenes SQL
+# einspielt, soll die Datenbanken der beiden Demos nicht erreichen. Das Netz
+# legt der Haupt-Stack an, er muss also zuerst laufen.
+#
+# Bewusst kein Cronjob: Der Stand wird von Hand ausgerollt, passend zu dem,
+# was auf den Festservern läuft (sonst passen Sicherungen nicht).
+#
+# Start: docker compose -f infra/docker-compose.cloud-training.yml \
+#          --env-file infra/.env.cloud-training up -d --build
+#        docker compose -f infra/docker-compose.cloud-training.yml \
+#          --env-file infra/.env.cloud-training exec training-server npm run migrate
+name: prosit-training
+
+services:
+  training-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: prosit
+      POSTGRES_PASSWORD: ${DEMO_POSTGRES_PASSWORD}
+      POSTGRES_DB: prosit
+    volumes:
+      - prosit-training-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U prosit -d prosit']
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  training-server:
+    build:
+      context: ../apps/server
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://prosit:${DEMO_POSTGRES_PASSWORD}@training-postgres:5432/prosit
+      PORT: 3000
+      AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?AUTH_TOKEN_SECRET muss gesetzt sein}
+      # Knopf "Demodaten füllen" zum Zurücksetzen von Hand.
+      DEMO_MODE: 'true'
+      # Fest verdrahtet: kein Auto-Reset, keine gesperrten Routen.
+      PUBLIC_DEMO: 'false'
+      CORS_ORIGIN: https://${CLOUD_TRAINING_DOMAIN:?CLOUD_TRAINING_DOMAIN muss gesetzt sein}
+    volumes:
+      - ../apps/print-agent:/print-agent-source:ro
+    depends_on:
+      training-postgres:
+        condition: service_healthy
+
+  training-web:
+    build:
+      context: ../apps/web
+      args:
+        VITE_API_BASE_URL: https://${CLOUD_TRAINING_DOMAIN}/api
+        GIT_SHA: ${GIT_SHA:-}
+    restart: unless-stopped
+    environment:
+      PORT: 5183
+
+volumes:
+  prosit-training-postgres-data:
+
+networks:
+  default:
+    name: prosit-training
+    external: true
