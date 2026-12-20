@@ -24,6 +24,10 @@ ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 # bisherige zeitbasierte Kennung.
 ARG GIT_SHA
 ENV GIT_SHA=${GIT_SHA}
+# Übungs-/Demo-Bau: Name und Farbe der installierten App (siehe vite.config.ts).
+# Leer = Festbetrieb.
+ARG PROSIT_INSTANZ
+ENV PROSIT_INSTANZ=${PROSIT_INSTANZ}
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .

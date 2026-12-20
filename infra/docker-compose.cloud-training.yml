@@ -49,6 +49,9 @@ services:
       DEMO_MODE: 'true'
       # Fest verdrahtet: kein Auto-Reset, keine gesperrten Routen.
       PUBLIC_DEMO: 'false'
+      # Markiert jede Ansicht als ÜBUNG (Feedback Weihnachtsfeier 2026-12-19:
+      # die Übungs-App auf dem Handy sah aus wie die echte).
+      PROSIT_INSTANZ: uebung
       CORS_ORIGIN: https://${CLOUD_TRAINING_DOMAIN:?CLOUD_TRAINING_DOMAIN muss gesetzt sein}
     volumes:
       - ../apps/print-agent:/print-agent-source:ro
@@ -62,6 +65,8 @@ services:
       args:
         VITE_API_BASE_URL: https://${CLOUD_TRAINING_DOMAIN}/api
         GIT_SHA: ${GIT_SHA:-}
+        # Name/Farbe der installierten App, siehe apps/web/vite.config.ts.
+        PROSIT_INSTANZ: uebung
     restart: unless-stopped
     environment:
       PORT: 5183

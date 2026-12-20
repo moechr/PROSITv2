@@ -21,6 +21,7 @@ import { registerOrderRoutes } from './routes/orders.js';
 import { registerOrderStatusRoutes } from './routes/orderStatus.js';
 import { registerPrintingRoutes } from './routes/printing.js';
 import { registerReportRoutes } from './routes/reports.js';
+import { instanzArt } from './instanz.js';
 
 /**
  * Getrennt von index.ts, damit Tests eine Instanz bauen können, ohne einen
@@ -186,7 +187,10 @@ export async function buildApp() {
 			// ohnehin: Jeder, der die Seite aufruft, bekommt es mitgeliefert.
 			zertifikat: zertifikatStand(),
 			gestartetAm,
-			gitSha: process.env.GIT_SHA || null
+			gitSha: process.env.GIT_SHA || null,
+			// Übung/Demo/Entwicklung statt Festbetrieb (siehe instanz.ts) --
+			// `null` = Festbetrieb. Die Web-App markiert danach jede Ansicht.
+			instanz: instanzArt()
 		};
 	});
 

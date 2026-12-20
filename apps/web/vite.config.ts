@@ -59,12 +59,33 @@ const buildKennung = `${buildZeit.toISOString().slice(0, 16).replace('T', ' ')} 
  * Als eigene Konstante, weil es an ZWEI Stellen gebraucht wird: vom
  * SvelteKitPWA-Plugin für den echten Build und vom Dev-Server-Plugin darunter.
  */
+/**
+ * Übungs-/Demo-Bau (Feedback Weihnachtsfeier 2026-12-19, siehe
+ * src/lib/instanz.svelte.ts): Wer die Übungsinstanz als App installiert,
+ * soll sie auf dem Startbildschirm nicht für die echte halten. Die
+ * eigentliche Markierung kommt zur Laufzeit vom Server (`/health`) -- das
+ * hier ist nur der Name und die Farbe der installierten App und deshalb
+ * eine Bau-Angabe (`PROSIT_INSTANZ`, wie beim Server; Dockerfile reicht sie
+ * als Build-Arg durch). Ohne Angabe: unverändert "PROSIT".
+ */
+const INSTANZ_NAMEN: Record<string, string> = {
+	uebung: 'Übung',
+	demo: 'Demo',
+	entwicklung: 'Entwicklung',
+	test: 'Test'
+};
+const instanzBau = (process.env.PROSIT_INSTANZ ?? '').trim().toLowerCase();
+const instanzName = ['', 'fest', 'produktiv'].includes(instanzBau) ? null : (INSTANZ_NAMEN[instanzBau] ?? 'Test');
+const appFarbe = instanzName ? '#8a6400' : '#0f5c4f';
+
 const manifest = {
-	name: 'PROSIT',
-	short_name: 'PROSIT',
-	description: 'Robustes Bestellsystem für Vereinsfeste',
-	theme_color: '#0f5c4f',
-	background_color: '#0f5c4f',
+	name: instanzName ? `PROSIT ${instanzName.toUpperCase()}` : 'PROSIT',
+	short_name: instanzName ? `PROSIT ${instanzName}` : 'PROSIT',
+	description: instanzName
+		? `${instanzName} – Bestellungen gehen nicht an die Küche`
+		: 'Robustes Bestellsystem für Vereinsfeste',
+	theme_color: appFarbe,
+	background_color: appFarbe,
 	display: 'fullscreen' as const,
 	orientation: 'portrait' as const,
 	start_url: '/',

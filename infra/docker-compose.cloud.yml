@@ -53,6 +53,9 @@ services:
       # gebaute Token an, die Anmeldung wäre eine Attrappe.
       AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?AUTH_TOKEN_SECRET muss gesetzt sein}
       DEMO_MODE: 'true'
+      # Markiert jede Ansicht als DEMO (Feedback Weihnachtsfeier 2026-12-19,
+      # siehe apps/server/src/instanz.ts).
+      PROSIT_INSTANZ: demo
       # Anders als in docker-compose.demo.yml Standard TRUE, nicht leer: Der
       # ganze Zweck dieser Datei ist eine öffentlich erreichbare Instanz --
       # ein vergessenes PUBLIC_DEMO in der .env-Datei soll nicht bedeuten,
@@ -84,6 +87,8 @@ services:
         # hier ganz normal auf dem Standardport 443.
         VITE_API_BASE_URL: https://${CLOUD_DOMAIN}/api
         GIT_SHA: ${GIT_SHA:-}
+        # Name/Farbe der installierten App, siehe apps/web/vite.config.ts.
+        PROSIT_INSTANZ: demo
     restart: unless-stopped
     environment:
       PORT: 5183

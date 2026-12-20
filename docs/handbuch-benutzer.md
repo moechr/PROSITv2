@@ -317,8 +317,18 @@ Bestellung trotzdem sicher — sie geht raus, sobald wieder Verbindung da ist. D
 Der Knopf sperrt sich währenddessen selbst und heißt kurz **„Wird gesendet …"**. Ein zweiter Tipp
 kann also keine zweite, gleiche Bestellung auslösen.
 
-Direkt nach dem Senden springt die Ansicht nach oben zur Bestätigung **„Gerade abgeschickt"** —
-damit du siehst, dass es geklappt hat, ohne suchen zu müssen.
+Danach springt die App **zurück zur Tischauswahl** (Liste oder Zahlenfeld), unten steht kurz
+**„Abgeschickt: Tisch …"**. So bestellst du am nächsten Tisch nicht aus Versehen weiter auf den
+vorigen. Mit **Sofortabrechnung** geht zuerst der Zahldialog auf; zurück geht es, sobald du kassiert
+oder den Dialog geschlossen hast. Ob ein Auftrag wirklich angekommen ist, zeigt weiterhin das Zeichen
+an **Meine Bestellungen**.
+
+Ist der Rücksprung in der Verwaltung ausgeschaltet, bleibt die App am Tisch und springt nach oben
+zur Bestätigung **„Gerade abgeschickt"**.
+
+**Gelb-schwarzer Streifen „ÜBUNG" (oder „DEMO") oben und ein gestreifter Rahmen?** Dann bist du in
+der Übungs- oder Vorführ-App. **Was du dort bestellst, kommt nicht in der Küche an.** Am Fest die
+richtige App öffnen.
 
 ## 9. Meine Bestellungen
 
@@ -463,6 +473,11 @@ Die Ansicht hat zwei Listen:
   Wie viele Currywürste brauche ich jetzt?
 
 Sortieren lässt sich nach **Wartezeit**, **Anzahl** oder **Name**.
+
+In der reinen Gesamtansicht (großer Bildschirm) wird die ganze Fläche **grün mit „Alles erledigt"**,
+sobald nichts mehr offen ist — erkennbar auch quer durch die Küche. Kommt wieder etwas herein,
+erscheint die Liste wie gewohnt. Ohne Verbindung zum Server bleibt es beim schlichten „Nichts offen."
+statt grün, damit kein falsches „erledigt" erscheint.
 
 Bei einem Artikel mit **Zutaten nach Wahl** stehen die gewählten **Zutaten** unter dem Namen — das ist deine
 Arbeitsanweisung. Eine Anmerkung des Gastes steht kursiv darunter.
@@ -692,6 +707,7 @@ Diese Schalter gelten **event-weit**, für alle Tische und Geräte gleichzeitig:
 | Direktverkauf (Bon-Verkauf) | Blendet die POS-Kasse ein. |
 | Direktverkäufe zuerst abarbeiten | Direktverkäufe gehen an der Ausgabe vor Tischbestellungen. |
 | Tischauswahl öffnet mit | Tischliste oder Zahlenfeld als Standard. |
+| Nach dem Abschicken zurück zur Tischauswahl | Nach dem Senden (bei Sofortabrechnung nach dem Kassieren) zurück zur Tischliste bzw. zum Zahlenfeld. **Default an.** Gegen das versehentliche Weiterbestellen auf den vorigen Tisch. |
 | Geschätzte Zubereitungsdauer zeigen | Blendet an der Artikel-Kachel eine grobe Wartezeit ein. |
 | Preis pro Position darf angepasst werden | Blendet beim Bearbeiten einer Position ein Preisfeld ein (z. B. für Kulanz/Sonderpreis). Aus: das Feld fehlt komplett, nicht nur gesperrt. |
 | Ausverkauftes trotzdem bestellbar | Bucht trotz zu geringem Bestand — der Bestand läuft ins Negative als Hinweis für die Nachzählung. |

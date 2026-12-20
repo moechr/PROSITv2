@@ -41,6 +41,8 @@ x-server: &server
     PORT: 3000
     AUTH_TOKEN_SECRET: uebung-nur-zum-testen-uebung-nur-zum-testen
     PROSIT_HA: 'true'
+    # Übungsverbund, nicht der Festbetrieb -- siehe apps/server/src/instanz.ts.
+    PROSIT_INSTANZ: uebung
 
 services:
   etcd1:

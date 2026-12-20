@@ -960,6 +960,26 @@ unabhängig von `PUBLIC_DEMO` nutzbar) schränkt CORS auf die öffentliche Domai
 Die Verwaltung blendet Personal/Drucker/Geräte/Sicherung aus der Reiterleiste aus, wenn
 `GET /event` `publicDemoEnabled: true` meldet -- reine Höflichkeit, der Schutz sitzt serverseitig.
 
+### Übung, Demo, Entwicklung markieren
+
+`PROSIT_INSTANZ` (Feedback Weihnachtsfeier 2026-12-19: eine Bedienung hatte die Übungsinstanz als
+App auf dem Handy und bestellte den ganzen Abend dorthin) kennzeichnet eine Instanz, die **nicht**
+der Festbetrieb ist: `uebung`, `demo`, `entwicklung` oder `test` (ein unbekannter Wert gilt als
+`test`). **Ohne Variable = Festbetrieb, keine Markierung** -- an den Festknoten wird nichts gesetzt.
+`PUBLIC_DEMO=true` gilt auch ohne Angabe als `demo`.
+
+Der Server meldet die Art in `GET /health` (`instanz`, `src/instanz.ts`); die Web-App liest sie mit
+der ohnehin laufenden HA-Abfrage mit, merkt sie sich im Gerät (auch ein Start ohne Netz zeigt sie)
+und zeigt in **jeder** Ansicht einen gelb-schwarzen Streifen „ÜBUNG – Bestellungen gehen nicht an
+die Küche", einen Rahmen um den ganzen Bildschirm und den Namen vor dem Fenstertitel.
+
+Derselbe Wert als Build-Arg des Web-Images (`PROSIT_INSTANZ`, siehe `apps/web/vite.config.ts`)
+benennt die installierte App um („PROSIT Übung") und färbt sie anders. Gesetzt in
+`docker-compose.cloud-training.yml` (uebung), `docker-compose.demo.yml`, `docker-compose.cloud.yml`,
+`docker-compose.cloud-test.yml` (demo) und `docker-compose.cluster-uebung.yml` (uebung). Eine schon
+installierte Übungs-App behält ihren alten Namen, bis sie neu hinzugefügt wird; der Streifen kommt
+aber sofort.
+
 ### Logs
 
 Zwei unabhängige, rotierende Logdateien (`logging/rotatingFile.ts`, größenbasiert, zwei
