@@ -113,6 +113,8 @@
 
 	let lines = $state<StationLine[]>([]);
 	let loadError = $state<string | null>(null);
+	/** Mindestens einmal erfolgreich geladen -- ohne das zeigte die leere Anfangsliste schon "Alles erledigt". */
+	let geladen = $state(false);
 	/** Vom Server mitgeteilt, siehe fetchStationLines -- "Verlauf der letzten X Stunden" bei "Zuletzt fertig". */
 	let finishedHistoryHours = $state<number | null>(null);
 	/** Ergänzende Zeilenobergrenze desselben Verlaufs, siehe fetchStationLines. */
@@ -219,6 +221,7 @@
 			openLinesHidden = Math.max(0, (result.openLinesTotal ?? geliefert) - geliefert);
 			openLinesLimit = result.openLinesLimit;
 			loadError = null;
+			geladen = true;
 			void loadPrinterStatus();
 		} catch (err) {
 			if (seq !== reloadSeq) return;
@@ -611,6 +614,7 @@
 					{finishedHistoryHours}
 					{finishedHistoryLimit}
 					interactive={mode !== 'gesamt'}
+					standVerlaesslich={geladen && !loadError}
 					{supervision}
 					onSetStatus={handleSetStatus}
 					onSetStatusBatch={handleSetStatusBatch}
@@ -626,6 +630,12 @@
 	.station {
 		min-height: 100vh;
 		transition: background-color 0.3s;
+	}
+
+	/* "Alles erledigt" (StationSummary): die ganze Seite grün, nicht nur
+	   das Panel -- sonst bliebe ein heller Rand um die grüne Fläche. */
+	.station:has(:global(.panel.alles-erledigt)) {
+		background: #1f7a3d;
 	}
 
 	/* Neue Bestellung: kurzes Pulsieren in Akzentfarbe, klingt von selbst ab. */

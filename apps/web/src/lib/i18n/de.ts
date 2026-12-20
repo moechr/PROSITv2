@@ -477,6 +477,7 @@ export const de = {
 	'ausgabe.nieBonTitel': 'Für diese Position wurde nie ein Bon erzeugt — hier nachträglich drucken.',
 	'ausgabe.wirdGesendetKurz': 'wird gesendet…',
 	'ausgabe.bonZuAlt': 'Bon zu alt — neu drucken',
+	'ausgabe.allesErledigt': 'Alles erledigt',
 	'ausgabe.keinBon': 'kein Bon — jetzt drucken',
 	'ausgabe.nichtGedruckt': 'nicht gedruckt',
 	'ausgabe.bonDrucken': 'Bon drucken und abschließen',

@@ -36,6 +36,7 @@
 		finishedHistoryHours = null,
 		finishedHistoryLimit = null,
 		interactive = false,
+		standVerlaesslich = true,
 		supervision = false,
 		onSetStatus,
 		onSetStatusBatch,
@@ -62,6 +63,15 @@
 		 */
 		finishedHistoryLimit?: number | null;
 		interactive?: boolean;
+		/**
+		 * Ist der angezeigte Stand verlässlich (mindestens einmal geladen, letzter
+		 * Abruf ohne Fehler)? Nur dann darf die Kiosk-Gesamtansicht bei leerer
+		 * Liste groß und grün "Alles erledigt" zeigen (Feedback Weihnachtsfeier
+		 * 2026-12-19: "nichts offen" soll aus Entfernung erkennbar sein). Ohne
+		 * Verbindung wäre ein grünes Feld eine falsche Entwarnung -- dann bleibt
+		 * es beim schlichten Hinweis.
+		 */
+		standVerlaesslich?: boolean;
 		/** Supervisions-Ansicht (Ebene 11, hands-on gemeldet, 2026-08-08): true, wenn `open`/`finished` über ALLE Stationen kombiniert sind -- zeigt dann pro Produktgruppe zusätzlich ein Stations-Badge (alle Zeilen einer Gruppe teilen sich dieselbe Station, da sie über `productId` gruppiert sind). */
 		supervision?: boolean;
 		/** Nur noch für "zurückholen" bei zuletzt fertig/storniert -- der Abschluss selbst läuft über onPrint. */
@@ -474,6 +484,14 @@
 		return sortiereGruppen(groupByProduct(effectiveOpen), sortMode);
 	});
 	let totalItems = $derived(summary.reduce((sum, entry) => sum + entry.qty, 0));
+	/**
+	 * Kiosk-Gesamtansicht ohne einen einzigen offenen Posten (Feedback
+	 * Weihnachtsfeier 2026-12-19): die ganze Fläche wird grün mit großem
+	 * "Alles erledigt", damit man es aus der Entfernung sieht. Nur bei
+	 * verlässlichem Stand, siehe `standVerlaesslich`. Sobald wieder etwas
+	 * hereinkommt, ist `summary` nicht mehr leer und die Ansicht normal.
+	 */
+	let allesErledigt = $derived(!interactive && standVerlaesslich && summary.length === 0);
 
 	/**
 	 * Zwei verwandte, aber getrennte "nicht sofort" -Verzögerungen für die
@@ -770,7 +788,7 @@
 	{/if}
 {/snippet}
 
-<div class="panel">
+<div class="panel" class:alles-erledigt={allesErledigt}>
 	<div class="panel-header">
 		{#if !interactive}
 			<!-- Kiosk-Kopf als echte Zeile über die volle Breite (hands-on
@@ -825,7 +843,15 @@
 		{/if}
 
 		<div class="kiosk-fit" bind:this={kioskFitEl}>
-		{#if summary.length === 0}
+		{#if allesErledigt}
+			<div class="erledigt" data-testid="alles-erledigt" role="status">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M20 6 9 17l-5-5" />
+				</svg>
+				<p class="erledigt-titel">{t('ausgabe.allesErledigt')}</p>
+				<p class="erledigt-text">{t('ausgabe.nichtsOffen')}</p>
+			</div>
+		{:else if summary.length === 0}
 			<p class="empty" class:big={!interactive}>{t('ausgabe.nichtsOffen')}</p>
 		{:else}
 			<div
@@ -1495,6 +1521,53 @@
 
 	.empty.big {
 		font-size: 2.2rem;
+	}
+
+	/* "Alles erledigt" in der Kiosk-Gesamtansicht (Feedback Weihnachtsfeier
+	   2026-12-19): ganze Fläche grün, Haken und Text so groß, dass man es
+	   quer durch die Küche sieht. Die Kopfzeile (Uhr) und "Zuletzt fertig"
+	   bleiben, liegen aber mit auf Grün. */
+	/* Feste Farben statt --color-ok: dessen Dunkelmodus-Wert ist ein helles
+	   Grün, auf dem weiße Schrift kaum lesbar wäre. */
+	.panel.alles-erledigt {
+		background: #1f7a3d;
+		color: #fff;
+	}
+
+	.panel.alles-erledigt :global(.clock-hint),
+	.panel.alles-erledigt :global(.history-hint),
+	.panel.alles-erledigt :global(.muted) {
+		color: inherit;
+		opacity: 0.85;
+	}
+
+	.erledigt {
+		height: 100%;
+		min-height: 50vh;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-2);
+		text-align: center;
+	}
+
+	.erledigt svg {
+		width: min(30vh, 40vw);
+		height: min(30vh, 40vw);
+	}
+
+	.erledigt-titel {
+		margin: 0;
+		font-size: clamp(3rem, 9vw, 8rem);
+		font-weight: 800;
+		line-height: 1.05;
+	}
+
+	.erledigt-text {
+		margin: 0;
+		font-size: clamp(1.5rem, 3vw, 2.6rem);
+		opacity: 0.9;
 	}
 
 	.rows {

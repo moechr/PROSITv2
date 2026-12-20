@@ -479,6 +479,7 @@ export const en: Texte = {
 	'ausgabe.nieBonTitel': 'No ticket was ever created for this item — print it here now.',
 	'ausgabe.wirdGesendetKurz': 'sending…',
 	'ausgabe.bonZuAlt': 'Ticket too old — reprint',
+	'ausgabe.allesErledigt': 'All done',
 	'ausgabe.keinBon': 'no ticket — print now',
 	'ausgabe.nichtGedruckt': 'not printed',
 	'ausgabe.bonDrucken': 'Print ticket and complete',
