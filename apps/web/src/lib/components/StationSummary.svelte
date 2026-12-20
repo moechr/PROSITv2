@@ -1534,6 +1534,14 @@
 		color: #fff;
 	}
 
+	/* `scroll-shadows` (global) malt dem Körper einen eigenen hellen
+	   Hintergrund samt Schatten-Verlauf -- im Browser gesehen: ohne das blieb
+	   die Mitte weiß mit weißer Schrift. */
+	.panel.alles-erledigt .panel-body {
+		background: transparent;
+	}
+
+	.panel.alles-erledigt :global(.clock),
 	.panel.alles-erledigt :global(.clock-hint),
 	.panel.alles-erledigt :global(.history-hint),
 	.panel.alles-erledigt :global(.muted) {
