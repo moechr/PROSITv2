@@ -175,11 +175,26 @@ describe('Von selbst aktuell bleiben', () => {
 	});
 
 	it('erkennt einen angefangenen Warenkorb, aber keinen leeren', () => {
+		const entwurf = (zeilen: unknown[], geaendertAm = Date.now()) =>
+			JSON.stringify({ v: 2, person: 'p', eventId: 'e', geaendertAm, zeilen });
 		expect(eingabeLaeuft()).toBe(false);
-		localStorage.setItem('prosit-cart-draft-tisch-7', JSON.stringify([]));
+		localStorage.setItem('prosit-cart-draft-tisch-7', entwurf([]));
 		expect(eingabeLaeuft()).toBe(false);
-		localStorage.setItem('prosit-cart-draft-tisch-7', JSON.stringify([{ lineId: 'l1', qty: 1 }]));
+		localStorage.setItem('prosit-cart-draft-tisch-7', entwurf([{ lineId: 'l1', qty: 1 }]));
 		expect(eingabeLaeuft()).toBe(true);
+	});
+
+	it('lässt sich von einem liegengebliebenen alten Entwurf nicht aufhalten', () => {
+		// Befund Weihnachtsfeier 2026-12-19: ein vergessener Warenkorb blockierte
+		// sonst jedes automatische Update. Ebenso das alte Format ohne Zeitstempel.
+		const vorZweiStunden = Date.now() - 2 * 60 * 60_000;
+		localStorage.setItem(
+			'prosit-cart-draft-tisch-7',
+			JSON.stringify({ v: 2, person: 'p', eventId: 'e', geaendertAm: vorZweiStunden, zeilen: [{ lineId: 'l1' }] })
+		);
+		expect(eingabeLaeuft()).toBe(false);
+		localStorage.setItem('prosit-cart-draft-tisch-8', JSON.stringify([{ lineId: 'l1', qty: 1 }]));
+		expect(eingabeLaeuft()).toBe(false);
 	});
 });
 

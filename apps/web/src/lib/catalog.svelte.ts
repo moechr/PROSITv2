@@ -4,6 +4,7 @@ import { apiBase } from './api';
 import { fetchWithTimeout } from './fetchWithTimeout';
 import { friendlyError } from './friendlyError';
 import { subscribeToEvents } from './sse';
+import { entwuerfeLoeschen } from './warenkorbEntwurf';
 
 const BACKOFF_BASE_MS = 1500;
 const BACKOFF_MAX_MS = 20000;
@@ -216,6 +217,12 @@ export interface EventSettings {
 	 * erst anzeigt, statt Besucher in eine 403-Meldung laufen zu lassen.
 	 */
 	publicDemoEnabled: boolean;
+	/**
+	 * Welches Fest gerade läuft (`GET /event` -> `id`). Angefangene Warenkörbe
+	 * hängen daran (warenkorbEntwurf.ts): die Tisch-IDs überleben "Nächstes
+	 * Fest vorbereiten", ein Entwurf vom Vorfest darf trotzdem nicht auftauchen.
+	 */
+	eventId: string | null;
 }
 
 const DEFAULT_EVENT_SETTINGS: EventSettings = {
@@ -235,7 +242,8 @@ const DEFAULT_EVENT_SETTINGS: EventSettings = {
 	productPickerMode: 'kacheln',
 	rundgangEnabled: true,
 	returnToTablesAfterOrder: true,
-	publicDemoEnabled: false
+	publicDemoEnabled: false,
+	eventId: null
 };
 
 /**
@@ -263,6 +271,16 @@ class Catalog {
 
 	async init() {
 		if (!browser) return;
+		// Fest vom letzten Start -- für festWechselPruefen(), auch wenn der Cache
+		// sonst nur bei einem gescheiterten Kaltstart gelesen wird.
+		if (this.letzteEventId === null) {
+			try {
+				const raw = localStorage.getItem(CACHE_KEY);
+				this.letzteEventId = raw ? ((JSON.parse(raw) as { eventSettings?: { eventId?: string | null } }).eventSettings?.eventId ?? null) : null;
+			} catch {
+				// Kein/kaputter Cache -- dann greift nur die Prüfung je Entwurf.
+			}
+		}
 
 		// Nur einmal anhängen, auch wenn init() erneut aufgerufen wird (z. B. bei
 		// Root-Layout-Remounts) — sonst summieren sich Listener bei jedem Aufruf.
@@ -341,8 +359,10 @@ class Catalog {
 				rundgangEnabled: event.rundgangEnabled,
 				// `?? true`: ein Server ohne Migration 0057 liefert das Feld nicht.
 				returnToTablesAfterOrder: event.returnToTablesAfterOrder ?? true,
-				publicDemoEnabled: event.publicDemoEnabled
+				publicDemoEnabled: event.publicDemoEnabled,
+				eventId: (event as unknown as { id?: string }).id ?? null
 			};
+			this.festWechselPruefen();
 			this.error = null;
 			this.loaded = true;
 			this.stale = false;
@@ -405,8 +425,10 @@ class Catalog {
 				rundgangEnabled: event.rundgangEnabled,
 				// `?? true`: ein Server ohne Migration 0057 liefert das Feld nicht.
 				returnToTablesAfterOrder: event.returnToTablesAfterOrder ?? true,
-				publicDemoEnabled: event.publicDemoEnabled
+				publicDemoEnabled: event.publicDemoEnabled,
+				eventId: (event as unknown as { id?: string }).id ?? null
 			};
+			this.festWechselPruefen();
 			this.persistCache();
 		} catch {
 			// Verbindung kurz weg/Server nicht erreichbar — kein eigener Retry
@@ -446,6 +468,17 @@ class Catalog {
 		}
 	}
 
+	/**
+	 * Neues Fest seit dem letzten bekannten Stand? Dann sind alle angefangenen
+	 * Warenkörbe auf diesem Gerät von gestern (warenkorbEntwurf.ts).
+	 */
+	private letzteEventId: string | null = null;
+	private festWechselPruefen() {
+		const neu = this.eventSettings.eventId;
+		if (browser && neu && this.letzteEventId && neu !== this.letzteEventId) entwuerfeLoeschen();
+		if (neu) this.letzteEventId = neu;
+	}
+
 	private persistCache() {
 		if (!browser) return;
 		try {
@@ -482,6 +515,7 @@ class Catalog {
 			this.stations = cached.stations;
 			// Über die Vorgaben gelegt: ein Cache von vor einem neuen Feld kennt es nicht.
 			this.eventSettings = { ...DEFAULT_EVENT_SETTINGS, ...cached.eventSettings };
+			this.letzteEventId = this.eventSettings.eventId;
 			this.loaded = true;
 			this.stale = true;
 		} catch {

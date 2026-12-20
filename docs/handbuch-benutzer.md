@@ -326,6 +326,13 @@ an **Meine Bestellungen**.
 Ist der Rücksprung in der Verwaltung ausgeschaltet, bleibt die App am Tisch und springt nach oben
 zur Bestätigung **„Gerade abgeschickt"**.
 
+**Tisch verlassen, ohne abzuschicken?** Liegt noch etwas im Warenkorb, fragt die App nach:
+**Abschicken**, **Verwerfen** oder **Zurück zum Tisch**. Ein angefangener Warenkorb übersteht ein
+Neuladen der App (bis etwa 15 Minuten still). Ist er älter, steht oben am Tisch „Angefangener
+Warenkorb von 19:42 …" mit **Übernehmen** / **Verwerfen** — er landet nicht mehr unbemerkt in einer
+neuen Bestellung. Beim Abmelden, beim Wechsel der Person und bei einem neuen Fest werden
+angefangene Warenkörbe gelöscht.
+
 **Gelb-schwarzer Streifen „ÜBUNG" (oder „DEMO") oben und ein gestreifter Rahmen?** Dann bist du in
 der Übungs- oder Vorführ-App. **Was du dort bestellst, kommt nicht in der Küche an.** Am Fest die
 richtige App öffnen.

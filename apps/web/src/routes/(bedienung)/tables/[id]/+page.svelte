@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { betrag, t, tischName } from '$lib/i18n/index.svelte';
+	import { betrag, t, tischName, uhrzeit } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import { page } from '$app/stores';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { browser } from '$app/environment';
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import Button from '$lib/components/Button.svelte';
@@ -40,7 +40,6 @@
 	import { startPolling } from '$lib/poll';
 	import { subscribeToEvents } from '$lib/sse';
 	import { scrollLock } from '$lib/scrollLock';
-	import { modal } from '$lib/modal';
 	import { swipeTabs } from '$lib/swipeTabs';
 	import type { ServerOrder } from '$lib/orderstate/orderStatus';
 	import { session } from '$lib/session.svelte';
@@ -52,6 +51,8 @@
 	} from '$lib/waiterHistory.svelte';
 	import { persistStaffPreferences } from '$lib/auth';
 	import { nachAbschluss, type AbschlussArt } from '$lib/nachAbschluss.svelte';
+	import { ENTWURF_PRAEFIX, entwurfBewerten, entwurfErstellen } from '$lib/warenkorbEntwurf';
+	import { modal } from '$lib/modal';
 
 	let tableId = $derived($page.params.id ?? '');
 	let table = $derived.by(() => {
@@ -108,6 +109,13 @@
 		const bezahlt = imDialogBezahlt;
 		zahlungNachSenden = false;
 		imDialogBezahlt = false;
+		// Aus der Verlassen-Rückfrage abgeschickt: dorthin, wohin es eigentlich gehen sollte.
+		if (zielNachSenden) {
+			const ziel = zielNachSenden;
+			zielNachSenden = null;
+			goto(ziel);
+			return;
+		}
 		if (nachSenden || bezahlt) zurueckZurTischliste(bezahlt ? 'bezahlt' : 'gesendet');
 	}
 
@@ -278,26 +286,83 @@
 			.join(' · ')
 	);
 
-	const CART_DRAFT_PREFIX = 'prosit-cart-draft-';
+	/**
+	 * Gespiegelter Warenkorb, seit dem Befund zur Weihnachtsfeier 2026-12-19
+	 * ("Artikel im Warenkorb, die ich nicht bestellt habe") mit Person, Fest
+	 * und Zeitpunkt -- siehe lib/warenkorbEntwurf.ts. Frisch (Neuladen, App
+	 * neu gestartet): still geladen wie bisher. Älter: nur angeboten
+	 * (`alterEntwurf`). Fremd: verworfen.
+	 */
+	function entwurfKontext() {
+		return { person: session.entwurfPerson, eventId: catalog.eventSettings.eventId, jetzt: Date.now() };
+	}
+
+	let alterEntwurf = $state<{ zeilen: CartLine[]; geaendertAm: number } | null>(null);
 
 	function loadCartDraft(id: string): CartLine[] {
+		alterEntwurf = null;
 		if (!browser) return [];
 		try {
-			const raw = localStorage.getItem(CART_DRAFT_PREFIX + id);
-			return raw ? (JSON.parse(raw) as CartLine[]) : [];
+			const b = entwurfBewerten(localStorage.getItem(ENTWURF_PRAEFIX + id), entwurfKontext());
+			if (b.art === 'frisch') return b.zeilen;
+			if (b.art === 'alt') alterEntwurf = { zeilen: b.zeilen, geaendertAm: b.geaendertAm };
+			// Alt oder fremd: aus dem Speicher -- der alte steht jetzt nur noch
+			// im Angebot oben; wer den Tisch ohne Entscheidung verlässt, hat ihn
+			// gesehen und nicht gewollt.
+			if (b.art !== 'keiner') localStorage.removeItem(ENTWURF_PRAEFIX + id);
 		} catch {
-			return [];
+			// Gesperrter Speicher -- dann eben ohne Entwurf.
 		}
+		return [];
 	}
 
 	function saveCartDraft(id: string, lines: CartLine[]) {
 		if (!browser) return;
 		try {
-			if (lines.length === 0) localStorage.removeItem(CART_DRAFT_PREFIX + id);
-			else localStorage.setItem(CART_DRAFT_PREFIX + id, JSON.stringify(lines));
+			if (lines.length === 0) localStorage.removeItem(ENTWURF_PRAEFIX + id);
+			else localStorage.setItem(ENTWURF_PRAEFIX + id, JSON.stringify(entwurfErstellen(lines, entwurfKontext())));
 		} catch {
 			// Speicher voll/gesperrt — Entwurf übersteht einen Reload dann eben nicht, kein Absturz.
 		}
+	}
+
+	function alterEntwurfUebernehmen() {
+		if (!alterEntwurf) return;
+		cart = [...alterEntwurf.zeilen, ...cart];
+		alterEntwurf = null;
+	}
+
+	/**
+	 * Tisch mit nicht leerem Warenkorb verlassen? Erst nachfragen (Befund
+	 * Weihnachtsfeier 2026-12-19): Bisher ging der Zurück-Knopf wortlos, und
+	 * der Entwurf blieb unbemerkt liegen. Fängt jeden Weg weg von diesem Tisch
+	 * ab (Zurück-Knopf, Menü, Wischgeste/Zurück des Browsers) -- nur nicht das
+	 * Neuladen/Schließen der Seite (`leave`): dafür ist der gespiegelte
+	 * Entwurf ja da. Nicht während des geführten Rundgangs, der selbst
+	 * zwischen den Seiten blättert.
+	 */
+	let verlassenZiel = $state<string | null>(null);
+	/** Ziel, das nach dem Abschicken aus der Rückfrage angesteuert wird. */
+	let zielNachSenden: string | null = null;
+
+	beforeNavigate((nav) => {
+		if (cart.length === 0 || nav.type === 'leave' || !nav.to || rundgang.aktiv) return;
+		if (nav.to.route.id === nav.from?.route.id && nav.to.params?.id === tableId) return;
+		nav.cancel();
+		verlassenZiel = nav.to.url.pathname + nav.to.url.search;
+	});
+
+	function verlassenVerwerfen() {
+		const ziel = verlassenZiel;
+		verlassenZiel = null;
+		cart = [];
+		if (ziel) goto(ziel);
+	}
+
+	async function verlassenAbschicken() {
+		zielNachSenden = verlassenZiel;
+		verlassenZiel = null;
+		await sendOrder();
 	}
 
 	let cart = $state<CartLine[]>([]);
@@ -517,6 +582,11 @@
 		if (catalog.eventSettings.sofortabrechnungEnabled) {
 			zahlungNachSenden = true;
 			paymentOpen = true;
+		} else if (zielNachSenden) {
+			const ziel = zielNachSenden;
+			zielNachSenden = null;
+			if (table) nachAbschluss.melden('gesendet', `${table.roomLabel} · ${table.displayName}`);
+			goto(ziel);
 		} else {
 			zurueckZurTischliste('gesendet');
 		}
@@ -802,6 +872,23 @@
 
 	<div class="scroll-region scroll-shadows">
 
+	{#if alterEntwurf}
+		<!-- Angefangener Warenkorb von früher (Befund Weihnachtsfeier
+		     2026-12-19): nicht mehr still geladen, sondern angeboten. -->
+		<div class="alter-entwurf" role="status" data-testid="alter-entwurf">
+			<p>
+				{t('tisch.alterEntwurf', {
+					uhrzeit: uhrzeit(alterEntwurf.geaendertAm),
+					anzahl: countUnits(alterEntwurf.zeilen)
+				})}
+			</p>
+			<div class="alter-entwurf-knoepfe">
+				<button onclick={() => (alterEntwurf = null)}>{t('tisch.alterEntwurfVerwerfen')}</button>
+				<button class="primaer" onclick={alterEntwurfUebernehmen}>{t('tisch.alterEntwurfUebernehmen')}</button>
+			</div>
+		</div>
+	{/if}
+
 	<!-- Direkt unter dem Tischnamen statt unter der langen Artikelliste
 	     (hands-on gemeldet, 2026-08-13: "das gerade abgeschickt feld
 	     verschwindet und es muss gescrollt werden, bis man es ganz sieht").
@@ -1038,6 +1125,20 @@
 		<MixSheet product={mixFuer} onConfirm={mixUebernehmen} onClose={() => (mixFuer = null)} />
 	{/if}
 
+	{#if verlassenZiel}
+		<div class="modal-root" use:modal={{ onClose: () => (verlassenZiel = null) }}>
+			<div class="verlassen-backdrop" onclick={() => (verlassenZiel = null)} role="presentation"></div>
+			<div class="verlassen-popup" role="alertdialog" aria-modal="true" aria-labelledby="verlassen-text" data-testid="verlassen-rueckfrage">
+				<p id="verlassen-text">{t('tisch.verlassenFrage', { anzahl: cartCount })}</p>
+				<div class="verlassen-knoepfe">
+					<button class="primaer" onclick={verlassenAbschicken}>{t('tisch.verlassenAbschicken')}</button>
+					<button class="gefahr" onclick={verlassenVerwerfen}>{t('tisch.verlassenVerwerfen')}</button>
+					<button onclick={() => (verlassenZiel = null)}>{t('tisch.verlassenZurueck')}</button>
+				</div>
+			</div>
+		</div>
+	{/if}
+
 	{#if paymentOpen}
 		<PaymentDialog
 			{tableId}
@@ -1165,6 +1266,90 @@
 {/if}
 
 <style>
+	/* Angebot eines älteren Warenkorbs (Befund Weihnachtsfeier 2026-12-19). */
+	.alter-entwurf {
+		margin: var(--space-2) var(--space-3);
+		padding: var(--space-3);
+		border-radius: var(--radius);
+		background: var(--color-warn-bg);
+		color: var(--color-warn);
+		border: 2px solid var(--color-warn);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	.alter-entwurf p {
+		margin: 0;
+		font-weight: 600;
+	}
+
+	.alter-entwurf-knoepfe,
+	.verlassen-knoepfe {
+		display: flex;
+		gap: var(--space-2);
+	}
+
+	.alter-entwurf-knoepfe button,
+	.verlassen-knoepfe button {
+		flex: 1;
+		min-height: var(--tap-min);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font-weight: 600;
+		font-size: 1rem;
+		cursor: pointer;
+	}
+
+	.alter-entwurf-knoepfe .primaer,
+	.verlassen-knoepfe .primaer {
+		border: none;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+	}
+
+	.verlassen-knoepfe .gefahr {
+		border-color: var(--color-crit);
+		color: var(--color-crit);
+	}
+
+	/* Rückfrage beim Verlassen: zentriert über allem, wie die Bezahl-Rückfrage
+	   im Zahldialog (z-index über Kopfzeile 45 und Warenkorb-Sheet). */
+	.verlassen-backdrop {
+		position: fixed;
+		inset: 0;
+		background: rgb(0 0 0 / 40%);
+		z-index: 60;
+	}
+
+	.verlassen-popup {
+		position: fixed;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		z-index: 61;
+		width: min(92vw, 26rem);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
+		padding: var(--space-4);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+		box-shadow: 0 4px 24px rgb(0 0 0 / 25%);
+	}
+
+	.verlassen-popup p {
+		margin: 0;
+		font-weight: 600;
+		font-size: 1.15rem;
+	}
+
+	.verlassen-knoepfe {
+		flex-direction: column;
+	}
+
 	.missing {
 		padding: var(--space-4);
 	}

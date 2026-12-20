@@ -419,6 +419,15 @@ export const en: Texte = {
 	'tisch.warenkorbSchliessen': 'Close cart',
 	'tisch.offen': (p: { betrag: string }) => `${p.betrag} open`,
 	'tisch.geradeAbgeschickt': 'Just sent',
+	'tisch.alterEntwurf': (p: { uhrzeit: string; anzahl: number }) =>
+		`Unsent cart started at ${p.uhrzeit} (${p.anzahl} ${p.anzahl === 1 ? 'item' : 'items'}).`,
+	'tisch.alterEntwurfUebernehmen': 'Use it',
+	'tisch.alterEntwurfVerwerfen': 'Discard',
+	'tisch.verlassenFrage': (p: { anzahl: number }) =>
+		`${p.anzahl === 1 ? '1 item is' : `${p.anzahl} items are`} in the cart and not sent yet. Discard the cart?`,
+	'tisch.verlassenAbschicken': 'Send',
+	'tisch.verlassenVerwerfen': 'Discard',
+	'tisch.verlassenZurueck': 'Back to the table',
 	'tisch.verwerfen': 'Discard',
 	'tisch.alleBestellungen': 'View all orders →',
 	'tisch.nichtsAusgewaehlt': 'Nothing selected yet.',

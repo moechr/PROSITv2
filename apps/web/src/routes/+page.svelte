@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { entwuerfeLoeschen } from '$lib/warenkorbEntwurf';
 	import { onDestroy, onMount } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { apiBase } from '$lib/api';
@@ -331,6 +332,9 @@
 			loggingIn = false;
 		}
 
+		// Personenwechsel: angefangene Warenkörbe der vorigen Person weg
+		// (Befund Weihnachtsfeier 2026-12-19, siehe warenkorbEntwurf.ts).
+		if (session.entwurfPerson !== (person?.id ?? name)) entwuerfeLoeschen();
 		session.currentUser = name;
 		session.staffId = person?.id ?? null;
 		session.allowedViews = person?.allowedViews ?? [];

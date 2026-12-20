@@ -417,6 +417,15 @@ export const de = {
 	'tisch.warenkorbSchliessen': 'Warenkorb schließen',
 	'tisch.offen': (p: { betrag: string }) => `${p.betrag} offen`,
 	'tisch.geradeAbgeschickt': 'Gerade abgeschickt',
+	'tisch.alterEntwurf': (p: { uhrzeit: string; anzahl: number }) =>
+		`Angefangener Warenkorb von ${p.uhrzeit} (${p.anzahl} Artikel) – nicht abgeschickt.`,
+	'tisch.alterEntwurfUebernehmen': 'Übernehmen',
+	'tisch.alterEntwurfVerwerfen': 'Verwerfen',
+	'tisch.verlassenFrage': (p: { anzahl: number }) =>
+		`Im Warenkorb ${p.anzahl === 1 ? 'liegt 1 Artikel' : `liegen ${p.anzahl} Artikel`}, noch nicht abgeschickt. Warenkorb verwerfen?`,
+	'tisch.verlassenAbschicken': 'Abschicken',
+	'tisch.verlassenVerwerfen': 'Verwerfen',
+	'tisch.verlassenZurueck': 'Zurück zum Tisch',
 	'tisch.verwerfen': 'Verwerfen',
 	'tisch.alleBestellungen': 'Alle Bestellungen ansehen →',
 	'tisch.nichtsAusgewaehlt': 'Noch nichts ausgewählt.',
