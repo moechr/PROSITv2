@@ -151,3 +151,42 @@ Danach Leader zurück auf den gewünschten Knoten schalten (N4-Ablauf).
 | N3 | neu | | | | |
 | N4 | neu | | | | |
 | L5 | neu | | | | |
+
+## Ergebnis 18.12.2026 (v0.1.0, ein Handy: Galaxy A5, Android 7)
+
+**Vorher (vip-Image ohne Wächter):**
+
+- V1 wach, prosit-c → prosit-a: Handy gut 3 s nach dem Auslösen beim neuen Leader. Bestanden.
+- V2 gesperrt, prosit-a → prosit-b: **B1 nachgestellt.** Nach dem Wecken holte das Handy
+  über 7 Minuten lang weiter Antworten von prosit-a (schreibgeschützt), ARP-Zeile für die
+  VIP blieb auf prosit-a „REACHABLE“. prosit-a hatte die VIP nicht mehr; conntrack leitete
+  die alte Verbindung weiter in den Container. Ohne Eingriff wäre das so geblieben.
+
+**Wächter eingebaut** (`knoten.sh build vip`, altes Image als `prosit-vip-manager:vor-waechter`,
+Neustart vip auf prosit-a, prosit-c, zuletzt Leader prosit-b):
+
+- Auf prosit-a beendete der Wächter beim Start 5 alte Verbindungen; das festhängende Handy
+  war 20 s später beim Leader prosit-b.
+- Neustart vip auf dem Leader: Handy merkte keine Lücke, Rundruf erreichte 6 Geräte.
+
+**Zufallsserie mit Wächter** (`infra/vip-zufallsserie.sh`, 12 Läufe, Zustand und Zeiten
+gewürfelt, Leader reihum über alle drei Knoten): **12 von 12 bestanden.**
+
+| Zustand | Läufe | Handy beim neuen Leader |
+|---|---|---|
+| wach | 5 | 4,7–9,1 s nach dem Umschalten |
+| aus (Bildschirm) | 3 | 22,5–35,5 s nach dem Umschalten, noch im Schlaf; nach dem Wecken keine Lücke |
+| doze (Tiefschlaf) | 4 | 15,6–17,1 s nach dem Wecken |
+
+Auf dem jeweils alten Leader blieb nie eine umgeleitete Verbindung zur VIP übrig.
+Das Skript wertete 4 Läufe zunächst falsch (alte Marke aus der abgebrochenen ersten Serie;
+„aus“-Läufe, in denen das Handy den Leader schon im Schlaf fand). Beides ist im Skript behoben,
+die Zahlen oben sind aus dem Handy-Protokoll nachgeprüft.
+
+**T4 als Ausschalten gelaufen** (statt Kabelziehen: prosit-c meldete „Power key pressed short“ und
+fuhr sauber herunter). prosit-a hatte die VIP nach 2 s, das Handy eine Lücke von 3,3 s, das Notebook
+über die VIP keine. prosit-c kam nach knapp 2 Minuten als Replik zurück, holte die VIP nicht, sein
+Wächter beendete 7 alte Verbindungen.
+
+Noch offen: echtes Kabelziehen am Leader (alter Leader lebt weiter, entspricht Z3 der lokalen Übung),
+Test mit einem neueren Android-Handy. Christoph am 18.12.: reicht so für das Fest.

@@ -269,18 +269,19 @@ class Handy {
 			}
 		}
 		await this.page.bringToFront();
-		await this.page.evaluate(() => {
-			const w = window as unknown as { __vip?: { log: unknown[] } };
-			if (w.__vip) return;
-			const log: unknown[] = [];
-			w.__vip = { log };
+		// Als Text, nicht als Funktion: tsx/esbuild baut sonst __name-Aufrufe ein,
+		// die es im Chrome des Handys nicht gibt.
+		await this.page.evaluate(`(() => {
+			if (window.__vip) return;
+			const log = [];
+			window.__vip = { log };
 			const frage = async () => {
 				const t = Date.now();
 				const ab = new AbortController();
 				const zeit = setTimeout(() => ab.abort(), 3000);
 				try {
 					const r = await fetch('/api/health', { cache: 'no-store', signal: ab.signal });
-					const j = (await r.json()) as { gestartetAm: number; lage: string };
+					const j = await r.json();
 					log.push({ t, ok: r.ok, gestartetAm: j.gestartetAm, lage: j.lage });
 				} catch (e) {
 					log.push({ t, ok: false, fehler: e instanceof Error ? e.name + ': ' + e.message : String(e) });
@@ -290,14 +291,14 @@ class Handy {
 				setTimeout(frage, 500);
 			};
 			void frage();
-		});
+		})()`);
 		notiere(`${this.name}: fragt jetzt alle 0,5 s ${URL_}/api/health`);
 	}
 
 	/** Holt die Antworten ab. Bei dunklem Bildschirm steht Chrome; dann kommt eben nichts. */
 	async abholen(): Promise<void> {
 		const neu = await mitFrist(
-			this.page!.evaluate(() => (window as unknown as { __vip: { log: unknown[] } }).__vip.log.splice(0)) as Promise<Antwort[]>,
+			this.page!.evaluate('window.__vip.log.splice(0)') as Promise<Antwort[]>,
 			3000
 		);
 		for (const r of neu ?? []) this.auswerten(r);

@@ -39,22 +39,27 @@ erst auf sein Kommando). Vorbereitet, noch nicht committet:
 - `apps/server/src/index.ts`: Der Server schreibt beim Start „PROSIT v0.1.0 gestartet“ ins Log.
 
 - [ ] Vorher: keine Sicherung und kein langer Bericht auf dem Leader
-- [ ] Letzten Rollout-Commit machen, **dann** den Tag setzen:
+- [x] Letzten Rollout-Commit machen, **dann** den Tag setzen:
   `git tag -a v0.1.0 -m "Stand Weihnachtsfeier 19.12.2026"`. Nicht nach GitHub pushen ohne
   Rückfrage (Repo ist öffentlich).
-- [ ] Bundle mit Tag: `git bundle create prosit-v0.1.0.bundle <basis>..feature/cluster v0.1.0`
-- [ ] Auf jedem Knoten: `git fetch <bundle> feature/cluster 'refs/tags/v0.1.0:refs/tags/v0.1.0'`,
+- [x] Bundle mit Tag (2026-12-18, Basis `920c29c`): `git bundle create prosit-v0.1.0.bundle <basis>..feature/cluster v0.1.0`
+- [x] Auf prosit-a und prosit-c (prosit-b war aus): `git fetch <bundle> feature/cluster 'refs/tags/v0.1.0:refs/tags/v0.1.0'`,
   `git checkout -B feature/cluster FETCH_HEAD` geht dann nicht mehr (zwei Refs geholt), deshalb
   `git checkout -B feature/cluster v0.1.0`. `git describe --tags --dirty` muss `v0.1.0` zeigen;
   steht `-dirty` dahinter, hat der Knoten lokale Änderungen (`git status` ansehen).
-- [ ] `knoten.sh build server web` auf allen drei Knoten.
+- [x] `knoten.sh build server web` auf prosit-a und prosit-c.
   **Nie ein nacktes `knoten.sh up -d`:** Auch Patroni hängt am Tag (`prosit-patroni:v0.1.0`),
   compose würde es neu bauen und Patroni neu starten. Immer nur `--no-deps server web`.
-- [ ] `patronictl list`: Leader feststellen
-- [ ] `knoten.sh up -d --no-deps server web` zuerst auf dem Leader, dann auf den beiden anderen
+- [x] `patronictl list`: Leader war prosit-c
+- [x] `knoten.sh up -d --no-deps server web` zuerst auf dem Leader, dann auf den beiden anderen
+  (am 18.12. versehentlich umgekehrt: erst prosit-a, dann Leader prosit-c; ohne Folgen)
 - [ ] Prüfen nach Abschnitt 4 der Ausroll-Anleitung, dazu 0056 im Log
-- [ ] Version: `knoten.sh ps` zeigt `prosit-server:v0.1.0` und `prosit-web:v0.1.0`,
+  (0056 auf prosit-c angewendet ✔, Health über VIP ok ✔, Bestellen/Kassieren noch nicht)
+- [x] prosit-b nachgezogen (18.12., v0.1.0, Health ok): Bundle, `checkout -B feature/cluster v0.1.0`,
+  `build server web`, `up -d --no-deps server web`
+- [x] Version: `knoten.sh ps` zeigt `prosit-server:v0.1.0` und `prosit-web:v0.1.0`,
   `/api/health` liefert `"gitSha": "v0.1.0"`, im Server-Log steht „PROSIT v0.1.0 gestartet“
+  (prosit-a und prosit-c ✔; Handänderung `Caddyfile.ha` auf prosit-a liegt in `git stash`)
 - [ ] Verwaltungsgeräte: PWA neu laden
 - [ ] Erst danach die Schalter „Gedruckter Bon gilt als erledigt“ und „nur eine Auswahl“ setzen
 - [ ] Bedienung und Ausgabe kurz auf die neuen Begriffe hinweisen
@@ -93,7 +98,7 @@ Begriffe und Schalter vorher üben kann. Die Zugangssperre ist schon in master (
 
 ## 3. Entscheidung offen
 
-- [ ] **VIP-Wächter (Befund B1)**: einspielen und testen bis spätestens 18.12., oder bis nach dem
+- [x] **VIP-Wächter (Befund B1)**: am 18.12. eingespielt und getestet (siehe unten). Ursprünglich: einspielen und testen bis spätestens 18.12., oder bis nach dem
   Fest liegen lassen. Liegt er nicht drauf: am Festtag kein geplanter Switchover; hängt ein Handy
   nach einem Leaderwechsel, WLAN aus und wieder an. Testablauf und Rückweg siehe unten.
 - [ ] **Buchstaben-Suche ohne Umlaut-Tasten** (`e1cbc4f` auf `feature/verwaltung-mobil`): nur
@@ -108,6 +113,11 @@ kurzer Aussetzer (Z4) bestanden. Der alte Knoten antwortet nach dem Anstecken ni
 vereinzelte 2-s-Zeitüberschreitungen nach Z3 (3 von 7 Läufen mit Wächter, 0 von 3 ohne). Die
 Mitschrift zeigt ein voll ausgelastetes Notebook und eine unsaubere Nachstellung, keinen Bezug zum
 Wächter; ausschließen lässt es sich nur am Cluster. Siehe Befund B1 in `docs/lasttest/plan-2026-12-cluster.md`.
+
+**Stand 18.12.2026: Wächter auf allen drei Knoten eingebaut und am Cluster getestet.** Ohne
+Wächter hing ein gesperrtes Handy nach dem Umschalten über 7 Minuten am alten Leader (B1 nachgestellt);
+mit Wächter 12 von 12 Zufallsläufen bestanden. Einzelheiten im Ergebnis-Abschnitt von
+[plan-2026-12-cluster-termin.md](lasttest/plan-2026-12-cluster-termin.md). Schritte 1–4 sind erledigt.
 
 1. Vorher auf jedem Knoten das alte Image sichern, denn der Neubau überschreibt den Namen:
    `docker tag prosit-vip-manager:5.1.0 prosit-vip-manager:vor-waechter`

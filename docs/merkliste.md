@@ -52,6 +52,23 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
   Namens eintragen.“ Dasselbe für die anderen häufigen Fehler
   (Verbindung abgelehnt, Zeitüberschreitung, kein Papier …).
 
+- [ ] **Druckaufträge ganz löschen können, bis in die Warteschlange des Rechners**
+  Anlass (19.12.2026, Festtag-Tests): Der Küchendrucker (EPSON TM-T70II per USB an
+  prosit-b, über den Druck-Agenten) hing; 109 Test-Bons lagen danach in der
+  CUPS-Warteschlange von prosit-b. Für PROSIT galten sie als gedruckt, weil der Agent
+  sie schon an CUPS übergeben hatte. Leeren ging nur per ssh mit
+  `sudo cancel -a EPSON_TM-T70II_890000`; am Windows-Küchen-PC wäre es der Spooler.
+  Gewünscht in der Verwaltung, je Drucker:
+  - „Wartende Aufträge löschen“ für die PROSIT-Warteschlange (wartend und verfallen),
+    mit Anzahl und Rückfrage.
+  - „Warteschlange am Gerät leeren“: Der Agent bekommt den Befehl und leert die
+    Warteschlange des Betriebssystems (Linux: `cancel -a <Drucker>`, Windows:
+    `Get-PrintJob | Remove-PrintJob`). Dafür braucht der Agent das Recht dazu,
+    ohne allgemeines sudo.
+  - Anzeige, wie viele Aufträge im Gerät stecken, damit man den Stau überhaupt sieht.
+  Dazu: Der Lasttest sollte echte Drucker sicher aussparen können. Mit
+  `--drucker aus` gingen die Test-Bons trotzdem an die echten Drucker der Ausgabestellen.
+
 ## Verwaltung
 
 - [ ] **Speisekarten-Einstellung übersichtlicher aufbauen**
@@ -77,6 +94,18 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
   und Räume sind gequetscht, die Reiterleiste ist kaum bedienbar.
   Befund und Lösungsansätze: [konzept-verwaltung-mobil.md](konzept-verwaltung-mobil.md)
   Erst nach der Weihnachtsfeier 2026, zusammen mit dem Speisekarten-Umbau.
+
+- [ ] **Auswertung nach Bereichen gruppieren**
+  Gewünscht (Christoph, 2026-12-20): Die Auswertung soll nach den einzelnen
+  Bereichen gruppiert sein.
+  Heute (`apps/web/src/routes/(verwaltung)/verwaltung/auswertung/+page.svelte`):
+  Erlös gibt es je Kategorie und je Artikel. Mengen, Restmengen und
+  Durchlaufzeiten sind aber je eine lange flache Liste über alle Artikel;
+  Kategorie bzw. Ausgabestelle steht nur als Spalte daneben.
+  Idee: Diese Listen in Abschnitte je Bereich aufteilen, mit Zwischensumme
+  je Abschnitt, auf- und zuklappbar.
+  Offen: Was ein „Bereich“ ist, die Ausgabestelle (Grill, Küche, Ausschank …)
+  oder die Kategorie, und ob man zwischen beidem umschalten können soll.
 
 ## Bedienung
 
