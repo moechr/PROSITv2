@@ -395,6 +395,8 @@ export const de = {
 	'tische.betragOffen': 'Betrag offen',
 	'tische.nochOffen': (p: { betrag: string }) => `Noch offen: ${p.betrag}`,
 
+	'tische.abschlussGesendet': (p: { tisch: string }) => `Abgeschickt: ${p.tisch}`,
+	'tische.abschlussBezahlt': (p: { tisch: string }) => `Kassiert: ${p.tisch}`,
 	// ------------------------------------------- Tisch (Bestellen)
 	'tisch.stornierenFehler': 'Stornieren fehlgeschlagen',
 	'tisch.bearbeitenFehler': 'Bearbeiten fehlgeschlagen',
@@ -884,6 +886,8 @@ export const de = {
 	'event.buchstabensuche': 'Buchstaben-Suche',
 	'event.produktauswahlHinweis': 'Die Buchstaben-Suche zeigt beim Tippen nur noch Buchstaben an, die zu einem Artikel führen können -- gedacht für lange Speisekarten, bei denen die Kategorie-Kacheln viel Wischen brauchen. Der jeweils andere Weg bleibt über den Umschalter im Kopf jederzeit erreichbar.',
 	'event.zubereitungsdauer': 'Geschätzte Zubereitungsdauer an der Artikel-Kachel zeigen',
+	'event.zurueckZurTischliste': 'Nach dem Abschicken zurück zur Tischauswahl',
+	'event.zurueckZurTischlisteHinweis': 'Nach dem Abschicken einer Bestellung (bei Sofortabrechnung nach dem Abkassieren) springt die Bedienung zurück zur Tischliste bzw. zum Zahlenfeld. So bestellt niemand am nächsten Tisch versehentlich weiter auf den vorigen. Ausschalten nur, wenn meist mehrere Runden hintereinander an denselben Tisch gehen.',
 	'event.zubereitungsdauerHinweis': 'Nur bei Artikeln, für die sich schon ein Mittelwert gebildet hat ("dauert normalerweise ~X Min"). Wer danach gefragt wird, wird es beim Bestellen gefragt, nicht erst hinterher -- die Statusansicht zeigt die Schätzung weiterhin unabhängig von dieser Einstellung.',
 	'event.preisAnpassen': 'Preis pro Position darf angepasst werden',
 	'event.preisAnpassenHinweis': 'Erlaubt der Bedienung/Kasse, den Preis einer einzelnen Position abweichend vom Listenpreis einzutragen (z. B. Kulanz, Sonderpreis). Bei aus wird das Preisfeld beim Bearbeiten gar nicht erst angezeigt, nicht nur gesperrt.',

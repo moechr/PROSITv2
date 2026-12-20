@@ -201,6 +201,14 @@ export interface EventSettings {
 	 */
 	rundgangEnabled: boolean;
 	/**
+	 * Nach dem Abschicken (und bei Sofortabrechnung nach dem Abkassieren)
+	 * zurück zur Tischliste bzw. zum Zahlenfeld (Migration 0057, Feedback
+	 * Weihnachtsfeier 2026-12-19: wer auf dem abgeschlossenen Tisch stehen
+	 * blieb, bestellte am nächsten Tisch versehentlich weiter auf den alten).
+	 * Default an.
+	 */
+	returnToTablesAfterOrder: boolean;
+	/**
 	 * Reine Server-Umgebungsvariable (`PUBLIC_DEMO`, Ebene 12, öffentliche
 	 * Vorführung, siehe auth/requireAuth.ts), kein DB-Feld. Der eigentliche
 	 * Schutz sitzt serverseitig -- hier nur, damit die Verwaltung die
@@ -226,6 +234,7 @@ const DEFAULT_EVENT_SETTINGS: EventSettings = {
 	priceOverrideEnabled: false,
 	productPickerMode: 'kacheln',
 	rundgangEnabled: true,
+	returnToTablesAfterOrder: true,
 	publicDemoEnabled: false
 };
 
@@ -330,6 +339,8 @@ class Catalog {
 				priceOverrideEnabled: event.priceOverrideEnabled,
 				productPickerMode: event.productPickerMode,
 				rundgangEnabled: event.rundgangEnabled,
+				// `?? true`: ein Server ohne Migration 0057 liefert das Feld nicht.
+				returnToTablesAfterOrder: event.returnToTablesAfterOrder ?? true,
 				publicDemoEnabled: event.publicDemoEnabled
 			};
 			this.error = null;
@@ -392,6 +403,8 @@ class Catalog {
 				priceOverrideEnabled: event.priceOverrideEnabled,
 				productPickerMode: event.productPickerMode,
 				rundgangEnabled: event.rundgangEnabled,
+				// `?? true`: ein Server ohne Migration 0057 liefert das Feld nicht.
+				returnToTablesAfterOrder: event.returnToTablesAfterOrder ?? true,
 				publicDemoEnabled: event.publicDemoEnabled
 			};
 			this.persistCache();
@@ -467,7 +480,8 @@ class Catalog {
 			this.categories = cached.categories ?? [];
 			this.rooms = cached.rooms;
 			this.stations = cached.stations;
-			this.eventSettings = cached.eventSettings ?? DEFAULT_EVENT_SETTINGS;
+			// Über die Vorgaben gelegt: ein Cache von vor einem neuen Feld kennt es nicht.
+			this.eventSettings = { ...DEFAULT_EVENT_SETTINGS, ...cached.eventSettings };
 			this.loaded = true;
 			this.stale = true;
 		} catch {

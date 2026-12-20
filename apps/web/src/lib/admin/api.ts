@@ -744,6 +744,8 @@ export interface AdminEvent {
 	productPickerMode: 'kacheln' | 'suche';
 	/** Geführter Rundgang in der Bedienung (Migration 0051), siehe catalog.svelte.ts's EventSettings für die volle Begründung. Default an. */
 	rundgangEnabled: boolean;
+	/** Nach dem Abschicken bzw. Abkassieren zurück zur Tischliste (Migration 0057), siehe catalog.svelte.ts's EventSettings. Default an. */
+	returnToTablesAfterOrder: boolean;
 	/**
 	 * Reine Server-Umgebungsvariable (`DEMO_MODE`, siehe routes/demo.ts),
 	 * kein DB-Feld und keine Verwaltungs-Einstellung -- deshalb hier

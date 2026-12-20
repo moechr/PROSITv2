@@ -70,7 +70,9 @@ export const importEventConfigSchema = z.object({
 		/** Optional mit Default 'kacheln' (= bisheriges Verhalten), wie die anderen -- aeltere Sicherungen kennen das Feld nicht (Migration 0045). */
 		productPickerMode: z.enum(['kacheln', 'suche']).default('kacheln'),
 		/** Optional mit Default AN (= Verhalten der Migration 0051), wie die anderen -- aeltere Sicherungen kennen das Feld nicht. */
-		rundgangEnabled: z.boolean().default(true)
+		rundgangEnabled: z.boolean().default(true),
+		/** Optional mit Default AN (= Verhalten der Migration 0057), wie die anderen -- aeltere Sicherungen kennen das Feld nicht. */
+		returnToTablesAfterOrder: z.boolean().default(true)
 	}),
 	categories: z.array(z.object({ name: z.string().min(1), sortOrder: z.number().int() })),
 	products: z.array(
@@ -233,7 +235,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 		        tip_as_change_enabled = $4, grace_hold_enabled = $5, keep_unprinted_visible = $6,
 		        confirm_before_payment = $7, direktverkauf_enabled = $8, allow_oversell = $9,
 		        prioritize_direktverkauf = $10, table_entry_mode = $11, show_prep_time_on_menu = $12,
-		        price_override_enabled = $13, product_picker_mode = $14, rundgang_enabled = $15
+		        price_override_enabled = $13, product_picker_mode = $14, rundgang_enabled = $15,
+		        return_to_tables_after_order = $16
 		 where id = $1`,
 		[
 			eventId,
@@ -250,7 +253,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 			data.event.showPrepTimeOnMenu,
 			data.event.priceOverrideEnabled,
 			data.event.productPickerMode,
-			data.event.rundgangEnabled
+			data.event.rundgangEnabled,
+			data.event.returnToTablesAfterOrder
 		]
 	);
 

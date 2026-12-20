@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { exportEventConfig, type EventConfigPayload } from './exportEventConfig.js';
-import { importEventConfig, UnknownReferenceError } from './importEventConfig.js';
+import { importEventConfig, importEventConfigSchema, UnknownReferenceError } from './importEventConfig.js';
 
 describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', () => {
 	const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -299,6 +299,39 @@ describe.skipIf(!process.env.DATABASE_URL)('Event-Konfiguration Export/Import', 
 		expect(rows[0].product_picker_mode).toBe('suche');
 		await pool.query("update events set product_picker_mode = 'kacheln' where id = $1", [eventId]);
 	});
+	it('nimmt "zurück zur Tischliste" mit -- auch wenn es vom Standard (an) abweicht', async () => {
+		// Migration 0057, Feedback Weihnachtsfeier 2026-12-19. Dieselbe Falle wie
+		// darüber: der Standard ist AN, "vergessen" sähe also aus wie "übertragen",
+		// prüfte der Test nur den Default.
+		await pool.query('update events set return_to_tables_after_order = false where id = $1', [eventId]);
+		const gesichert = await exportEventConfig(pool, eventId);
+		expect(gesichert!.event.returnToTablesAfterOrder).toBe(false);
+
+		await pool.query('update events set return_to_tables_after_order = true where id = $1', [eventId]);
+		const client = await pool.connect();
+		try {
+			await client.query('begin');
+			await importEventConfig(client, eventId, gesichert!);
+			await client.query('commit');
+		} finally {
+			client.release();
+		}
+
+		const { rows } = await pool.query<{ return_to_tables_after_order: boolean }>(
+			'select return_to_tables_after_order from events where id = $1',
+			[eventId]
+		);
+		expect(rows[0].return_to_tables_after_order).toBe(false);
+		await pool.query('update events set return_to_tables_after_order = true where id = $1', [eventId]);
+	});
+
+	it('liest ältere Sicherungen ohne "zurück zur Tischliste" mit Standard AN', async () => {
+		const gesichert = await exportEventConfig(pool, eventId);
+		const alt = structuredClone(gesichert!) as unknown as { event: Record<string, unknown> };
+		delete alt.event.returnToTablesAfterOrder;
+		expect(importEventConfigSchema.parse(alt).event.returnToTablesAfterOrder).toBe(true);
+	});
+
 	it('nimmt das Mixgetränk-Kennzeichen mit -- sonst kommt es als Kombigericht zurück', async () => {
 		/**
 		 * Genau wie beim Tischauswahl-Modus darüber merkt der allgemeine

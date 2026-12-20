@@ -51,6 +51,7 @@
 		waiterHistory
 	} from '$lib/waiterHistory.svelte';
 	import { persistStaffPreferences } from '$lib/auth';
+	import { nachAbschluss, type AbschlussArt } from '$lib/nachAbschluss.svelte';
 
 	let tableId = $derived($page.params.id ?? '');
 	let table = $derived.by(() => {
@@ -74,6 +75,41 @@
 	$effect(() => {
 		if ($page.url.searchParams.get('pay') === '1') paymentOpen = true;
 	});
+
+	/**
+	 * Zurück zur Tischliste bzw. zum Zahlenfeld, sobald der Tisch abgeschlossen
+	 * ist (Feedback Weihnachtsfeier 2026-12-19, Event-Einstellung
+	 * `returnToTablesAfterOrder`, Default an): Bedienungen gingen zum nächsten
+	 * Tisch und bestellten versehentlich weiter auf den alten, weil die App auf
+	 * dem gerade abgeschlossenen Tisch stehen blieb.
+	 *
+	 * "Abgeschlossen" heißt: ohne Sofortabrechnung das Abschicken; mit
+	 * Sofortabrechnung das Schließen des danach aufgehenden Zahldialogs
+	 * (bezahlt oder bewusst weggetippt -- die Bestellung ist in beiden Fällen
+	 * raus). Ein von Hand geöffneter Zahldialog führt nur zurück, wenn darin
+	 * auch kassiert wurde; wer nur nachschaut, bleibt am Tisch.
+	 *
+	 * Nicht während des geführten Rundgangs: der erklärt nach dem Abschicken
+	 * gerade die Tischseite weiter.
+	 */
+	let zahlungNachSenden = false;
+	let imDialogBezahlt = false;
+
+	function zurueckZurTischliste(art: AbschlussArt) {
+		if (!catalog.eventSettings.returnToTablesAfterOrder || rundgang.aktiv || !table) return;
+		// Roh gespeichert, übersetzt wird erst beim Anzeigen (tischName).
+		nachAbschluss.melden(art, `${table.roomLabel} · ${table.displayName}`);
+		goto('/tables');
+	}
+
+	function zahldialogGeschlossen() {
+		paymentOpen = false;
+		const nachSenden = zahlungNachSenden;
+		const bezahlt = imDialogBezahlt;
+		zahlungNachSenden = false;
+		imDialogBezahlt = false;
+		if (nachSenden || bezahlt) zurueckZurTischliste(bezahlt ? 'bezahlt' : 'gesendet');
+	}
 
 	// catalog.categories ist beim ersten Render evtl. noch leer (Fetch läuft im
 	// Root-Layout) — activeCategory zieht nach, sobald Daten da sind. Hält
@@ -478,7 +514,12 @@
 		// statt eines Tisch-Flags): derselbe Zahldialog, den es sonst nur manuell
 		// aus der Statusansicht gibt, poppt hier automatisch auf, bevor die
 		// Bedienung zum nächsten Tisch/Stand weiterzieht.
-		if (catalog.eventSettings.sofortabrechnungEnabled) paymentOpen = true;
+		if (catalog.eventSettings.sofortabrechnungEnabled) {
+			zahlungNachSenden = true;
+			paymentOpen = true;
+		} else {
+			zurueckZurTischliste('gesendet');
+		}
 	}
 
 	let tableOrders = $derived(outbox.orders.filter((o) => o.tableId === tableId));
@@ -998,7 +1039,14 @@
 	{/if}
 
 	{#if paymentOpen}
-		<PaymentDialog {tableId} onClose={() => (paymentOpen = false)} onPaid={reloadStatus} />
+		<PaymentDialog
+			{tableId}
+			onClose={zahldialogGeschlossen}
+			onPaid={() => {
+				imDialogBezahlt = true;
+				reloadStatus();
+			}}
+		/>
 	{/if}
 
 	{#if ersatzFuer}

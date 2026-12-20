@@ -397,6 +397,8 @@ export const en: Texte = {
 	'tische.betragOffen': 'amount open',
 	'tische.nochOffen': (p: { betrag: string }) => `Still open: ${p.betrag}`,
 
+	'tische.abschlussGesendet': (p: { tisch: string }) => `Sent: ${p.tisch}`,
+	'tische.abschlussBezahlt': (p: { tisch: string }) => `Paid: ${p.tisch}`,
 	// ------------------------------------------- Tisch (Bestellen)
 	'tisch.stornierenFehler': 'Void failed',
 	'tisch.bearbeitenFehler': 'Edit failed',
@@ -886,6 +888,8 @@ export const en: Texte = {
 	'event.buchstabensuche': 'Letter search',
 	'event.produktauswahlHinweis': 'While typing, the letter search only shows letters that can still lead to a product -- meant for long menus where the category tiles need a lot of swiping. The other way stays available at any time via the switch in the header.',
 	'event.zubereitungsdauer': 'Show estimated preparation time on the product tile',
+	'event.zurueckZurTischliste': 'Return to table selection after sending',
+	'event.zurueckZurTischlisteHinweis': 'After sending an order (with instant billing: after taking payment) the waiter app returns to the table list or number pad, so nobody accidentally keeps ordering for the previous table at the next one. Turn off only if several rounds usually go to the same table in a row.',
 	'event.zubereitungsdauerHinweis': 'Only for products that already have an average ("usually takes ~X min"). If guests ask, they ask while ordering, not afterwards -- the status view keeps showing the estimate regardless of this setting.',
 	'event.preisAnpassen': 'Price per item may be changed',
 	'event.preisAnpassenHinweis': 'Lets waiters/POS enter a price for a single item that differs from the list price (e.g. goodwill, special price). When off, the price field is not shown at all while editing, not just locked.',

@@ -70,9 +70,20 @@ async function einstellungenZuruecksetzen(token: string) {
 		// Sofortabrechnung geht nach dem Senden sofort der Zahldialog auf und
 		// sperrt (lib/modal.ts) alles dahinter. Specs, die einen davon
 		// brauchen, schalten ihn wie bisher selbst ein.
+		//
+		// Ebenso "zurück zur Tischliste" (Migration 0057, Default an): Die
+		// Suite prüft nach dem Senden fast überall die Tischseite selbst
+		// ("Gerade abgeschickt", Status, Zahldialog). Den Rücksprung prüft
+		// zurueck-zur-tischliste.spec.ts eigens.
 		const event = await ctx.get(`${API_BASE}/event`).then((r) => r.json());
 		await ctx.patch(`${API_BASE}/event`, {
-			data: { ...event, sofortabrechnungEnabled: false, confirmBeforePayment: false, graceHoldEnabled: false }
+			data: {
+				...event,
+				sofortabrechnungEnabled: false,
+				confirmBeforePayment: false,
+				graceHoldEnabled: false,
+				returnToTablesAfterOrder: false
+			}
 		});
 	} finally {
 		await ctx.dispose();
