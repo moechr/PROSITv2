@@ -970,15 +970,19 @@ der Festbetrieb ist: `uebung`, `demo`, `entwicklung` oder `test` (ein unbekannte
 
 Der Server meldet die Art in `GET /health` (`instanz`, `src/instanz.ts`); die Web-App liest sie mit
 der ohnehin laufenden HA-Abfrage mit, merkt sie sich im Gerät (auch ein Start ohne Netz zeigt sie)
-und zeigt in **jeder** Ansicht einen gelb-schwarzen Streifen „ÜBUNG – Bestellungen gehen nicht an
-die Küche", einen Rahmen um den ganzen Bildschirm und den Namen vor dem Fenstertitel.
+und markiert dann **jede** Ansicht, ohne dass sich Höhen oder Abstände verschieben: Die Kopfzeile
+(`header.topbar`) bekommt einen gelb-schwarzen Warnband-Hintergrund mit der Plakette „ÜBUNG –
+Bestellungen gehen nicht an die Küche" an ihrer Unterkante (`tokens.css`, `:root[data-instanz]`),
+dazu ein gestreifter Rahmen um den ganzen Bildschirm und der Name vor dem Fenstertitel. Ansichten
+ohne Kopfzeile (Anmeldung) zeigen die Plakette unten auf dem Rahmen
+(`InstanzMarkierung.svelte`).
 
 Derselbe Wert als Build-Arg des Web-Images (`PROSIT_INSTANZ`, siehe `apps/web/vite.config.ts`)
 benennt die installierte App um („PROSIT Übung") und färbt sie anders. Gesetzt in
 `docker-compose.cloud-training.yml` (uebung), `docker-compose.demo.yml`, `docker-compose.cloud.yml`,
 `docker-compose.cloud-test.yml` (demo) und `docker-compose.cluster-uebung.yml` (uebung). Eine schon
-installierte Übungs-App behält ihren alten Namen, bis sie neu hinzugefügt wird; der Streifen kommt
-aber sofort.
+installierte Übungs-App behält ihren alten Namen, bis sie neu hinzugefügt wird; die Markierung
+kommt aber sofort.
 
 ### Logs
 

@@ -7,10 +7,14 @@
 	 * Unübersehbare Markierung jeder Instanz, die nicht der Festbetrieb ist
 	 * (Feedback Weihnachtsfeier 2026-12-19, siehe instanz.svelte.ts).
 	 *
-	 * Drei Teile, weil jeder für sich eine Lücke hätte:
-	 * - Der Streifen oben trägt den Text -- aber er scrollt mit weg.
-	 * - Der Rahmen um den ganzen Bildschirm bleibt immer stehen, auch in der
-	 *   Kiosk-Ansicht, auf dem Zahlenfeld und in jedem Dialog. Er liegt über
+	 * Drei Teile, keiner verschiebt die Höhe der Ansicht (ausdrücklich
+	 * gewünscht -- ein eigener Streifen oben im Seitenfluss war der erste
+	 * Entwurf und schob alles nach unten):
+	 * - Die Kopfzeile jeder Ansicht (`header.topbar`) bekommt Warnband-Optik
+	 *   und eine Plakette "ÜBUNG – Bestellungen gehen nicht an die Küche"
+	 *   (global in tokens.css, gesteuert über `data-instanz` am <html>).
+	 * - Der Rahmen um den ganzen Bildschirm bleibt immer stehen, auch auf der
+	 *   Anmeldeseite, in der Kiosk-Ansicht und in jedem Dialog. Er liegt über
 	 *   allem, fängt aber keinen Tipp ab.
 	 * - Der Fenstertitel (und die Farbe der Statusleiste) unterscheidet die
 	 *   Übungs-App auch im App-Umschalter des Handys von der echten.
@@ -25,6 +29,10 @@
 
 	$effect(() => {
 		if (!browser || !art) return;
+		const wurzel = document.documentElement;
+		wurzel.dataset.instanz = art;
+		// Als CSS-String für die Plakette an der Kopfzeile (tokens.css).
+		wurzel.style.setProperty('--instanz-text', JSON.stringify(`${name} – ${t('instanz.hinweis')}`));
 		const praefix = `${name} · `;
 		const markieren = () => {
 			if (!document.title.startsWith(praefix)) document.title = praefix + (document.title || 'PROSIT');
@@ -40,6 +48,8 @@
 		if (themaMeta) themaMeta.content = MARKIERUNG_FARBE;
 
 		return () => {
+			delete wurzel.dataset.instanz;
+			wurzel.style.removeProperty('--instanz-text');
 			beobachter.disconnect();
 			if (document.title.startsWith(praefix)) document.title = document.title.slice(praefix.length);
 			if (themaMeta && themaVorher) themaMeta.content = themaVorher;
@@ -48,36 +58,25 @@
 </script>
 
 {#if art}
-	<div class="instanz-streifen" role="alert" data-testid="instanz-markierung" data-instanz={art}>
-		<strong>{name}</strong> – {t('instanz.hinweis')}
+	<!-- Für Screenreader und Tests; sichtbar ist der Text an der Kopfzeile. -->
+	<p class="nur-vorlesen" role="alert" data-testid="instanz-markierung" data-instanz={art}>
+		{name} – {t('instanz.hinweis')}
+	</p>
+	<div class="instanz-rahmen" aria-hidden="true">
+		<!-- Auf Seiten ohne Kopfzeile (Anmeldung) steht der Text unten am Rahmen. -->
+		<span class="rahmen-plakette">{name} – {t('instanz.hinweis')}</span>
 	</div>
-	<div class="instanz-rahmen" aria-hidden="true"></div>
 {/if}
 
 <style>
-	/* Warnband-Optik (gelb/schwarz schräg gestreift): nichts sonst in der App
-	   sieht so aus, auch keine der Warnfarben (warn/crit), mit denen es sonst
-	   verwechselt würde. */
-	.instanz-streifen {
-		position: relative;
-		z-index: 1000;
-		padding: var(--space-2) var(--space-3);
-		padding-top: calc(var(--space-2) + env(safe-area-inset-top, 0px));
-		text-align: center;
-		font-weight: 700;
-		font-size: 1rem;
-		line-height: 1.3;
-		color: #000;
-		background: repeating-linear-gradient(-45deg, #f5b700 0 18px, #ffd54a 18px 36px);
-		border-bottom: 4px solid #000;
-	}
-
-	.instanz-streifen strong {
-		display: inline-block;
-		padding: 0 0.4em;
-		background: #000;
-		color: #ffd54a;
-		letter-spacing: 0.08em;
+	.nur-vorlesen {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
 	}
 
 	.instanz-rahmen {
@@ -87,5 +86,26 @@
 		pointer-events: none;
 		border: 6px solid transparent;
 		border-image: repeating-linear-gradient(-45deg, #000 0 12px, #f5b700 12px 24px) 6;
+	}
+
+	/* Unten mittig auf dem Rahmen, nur dort, wo keine Kopfzeile die Plakette
+	   schon trägt. Liegt über dem Inhalt, verschiebt aber nichts. */
+	.rahmen-plakette {
+		position: absolute;
+		left: 50%;
+		bottom: -6px;
+		transform: translateX(-50%);
+		white-space: nowrap;
+		padding: 2px 10px;
+		border-radius: 999px 999px 0 0;
+		background: #000;
+		color: #ffd54a;
+		font-size: 0.75rem;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+	}
+
+	:global(body:has(header.topbar)) .rahmen-plakette {
+		display: none;
 	}
 </style>

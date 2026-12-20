@@ -333,7 +333,7 @@ Warenkorb von 19:42 …" mit **Übernehmen** / **Verwerfen** — er landet nicht
 neuen Bestellung. Beim Abmelden, beim Wechsel der Person und bei einem neuen Fest werden
 angefangene Warenkörbe gelöscht.
 
-**Gelb-schwarzer Streifen „ÜBUNG" (oder „DEMO") oben und ein gestreifter Rahmen?** Dann bist du in
+**Kopfzeile gelb-schwarz gestreift, Schild „ÜBUNG" (oder „DEMO") und ein gestreifter Rahmen?** Dann bist du in
 der Übungs- oder Vorführ-App. **Was du dort bestellst, kommt nicht in der Küche an.** Am Fest die
 richtige App öffnen.
 
