@@ -81,7 +81,7 @@ erst auf sein Kommando). Vorbereitet, noch nicht committet:
 Damit Sicherungen und das VdK-Profil zwischen Fest und Übung passen, und die Bedienung die neuen
 Begriffe und Schalter vorher üben kann. Die Zugangssperre ist schon in master (`9321117`).
 
-- [x] Skript auf den VPS: `scp infra/uebung-ausrollen.sh ubuntu@92.5.182.80:` (Schlüssel aus
+- [x] Skript auf den VPS: `scp infra/uebung-ausrollen.sh ubuntu@prosit-training.moehome.de:` (Schlüssel aus
   `Z:\DATEN\Projekte\BestellsystemPROSIT\OracleVPS\`)
 - [x] Probelauf ohne Änderung: `NUR_PRUEFEN=1 sh ~/uebung-ausrollen.sh <ziel>`. Am 17.12. für
   `69129a3` geprüft: Quelle `~/prosit` (master) hat den Stand, `0056` wird ersetzt, 9 GB frei.
