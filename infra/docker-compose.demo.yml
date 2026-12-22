@@ -27,8 +27,19 @@
 # Download, Logs, Personal-/Geräteverwaltung, Drucker-Konfiguration) und
 # startet den automatischen Datenreset (`admin/scheduledDemoReset.ts`) --
 # ohne PUBLIC_DEMO bleibt alles wie bisher.
+
+# Container-Logs begrenzen: Ohne das schreibt Docker sie ohne Ende weiter
+# (Patroni allein über 1 MB in wenigen Stunden). Wirkt, sobald der Container
+# neu angelegt wird, also beim nächsten Einspielen.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
 services:
   postgres:
+    logging: *logging
     image: postgres:17-alpine
     restart: unless-stopped
     # `synchronous_commit=off`: real gemessene Ursache für die "lange
@@ -61,6 +72,7 @@ services:
       retries: 10
 
   server:
+    logging: *logging
     build:
       context: ../apps/server
     restart: unless-stopped
@@ -118,6 +130,7 @@ services:
         condition: service_healthy
 
   web:
+    logging: *logging
     build:
       context: ../apps/web
       args:
@@ -142,6 +155,7 @@ services:
       PORT: 5183
 
   caddy:
+    logging: *logging
     image: caddy:2-alpine
     restart: unless-stopped
     environment:

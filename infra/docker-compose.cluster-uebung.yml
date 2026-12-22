@@ -1,3 +1,12 @@
+# Container-Logs begrenzen: Ohne das schreibt Docker sie ohne Ende weiter
+# (Patroni allein über 1 MB in wenigen Stunden). Wirkt, sobald der Container
+# neu angelegt wird, also beim nächsten Einspielen.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
 # PROSIT -- Drei-Knoten-Cluster auf EINEM Rechner (Übung, docs/konzept-cluster.md
 # Schritt 3). Jeder "Knoten" ist ein Satz aus etcd, Postgres mit Patroni und
 # Server. Getrennte Rechner gibt es hier nicht, also auch keine VIP: Der
@@ -46,22 +55,26 @@ x-server: &server
 
 services:
   etcd1:
+    logging: *logging
     <<: *etcd
     hostname: etcd1
     command: ['etcd', '--name', 'etcd1', '--initial-advertise-peer-urls', 'http://etcd1:2380', '--advertise-client-urls', 'http://etcd1:2379']
     volumes: [etcd1:/etcd-data]
   etcd2:
+    logging: *logging
     <<: *etcd
     hostname: etcd2
     command: ['etcd', '--name', 'etcd2', '--initial-advertise-peer-urls', 'http://etcd2:2380', '--advertise-client-urls', 'http://etcd2:2379']
     volumes: [etcd2:/etcd-data]
   etcd3:
+    logging: *logging
     <<: *etcd
     hostname: etcd3
     command: ['etcd', '--name', 'etcd3', '--initial-advertise-peer-urls', 'http://etcd3:2380', '--advertise-client-urls', 'http://etcd3:2379']
     volumes: [etcd3:/etcd-data]
 
   pg1:
+    logging: *logging
     <<: *patroni
     build: { context: ./cluster, dockerfile: Dockerfile.patroni }
     hostname: pg1
@@ -69,12 +82,14 @@ services:
     volumes: [pg1:/var/lib/postgresql/data]
     depends_on: [etcd1, etcd2, etcd3]
   pg2:
+    logging: *logging
     <<: *patroni
     hostname: pg2
     environment: { <<: *patroni-env, KNOTEN_NAME: pg2, KNOTEN_ADRESSE: pg2 }
     volumes: [pg2:/var/lib/postgresql/data]
     depends_on: [etcd1, etcd2, etcd3]
   pg3:
+    logging: *logging
     <<: *patroni
     hostname: pg3
     environment: { <<: *patroni-env, KNOTEN_NAME: pg3, KNOTEN_ADRESSE: pg3 }
@@ -82,17 +97,20 @@ services:
     depends_on: [etcd1, etcd2, etcd3]
 
   server1:
+    logging: *logging
     <<: *server
     build: { context: ../apps/server }
     environment: { <<: *server-env, DATABASE_URL: 'postgres://prosit:uebung-app@pg1:5432/prosit' }
     ports: ['127.0.0.1:3101:3000']
     depends_on: [pg1]
   server2:
+    logging: *logging
     <<: *server
     environment: { <<: *server-env, DATABASE_URL: 'postgres://prosit:uebung-app@pg2:5432/prosit' }
     ports: ['127.0.0.1:3102:3000']
     depends_on: [pg2]
   server3:
+    logging: *logging
     <<: *server
     environment: { <<: *server-env, DATABASE_URL: 'postgres://prosit:uebung-app@pg3:5432/prosit' }
     ports: ['127.0.0.1:3103:3000']

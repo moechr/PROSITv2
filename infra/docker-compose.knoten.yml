@@ -15,8 +15,19 @@
 # DATABASE_URL zeigt immer auf die LOKALE Datenbank: Die VIP liegt auf dem
 # Leader, also bekommt nur dessen Server Anfragen, und dessen Datenbank ist
 # der Primary.
+
+# Container-Logs begrenzen: Ohne das schreibt Docker sie ohne Ende weiter
+# (Patroni allein über 1 MB in wenigen Stunden). Wirkt, sobald der Container
+# neu angelegt wird, also beim nächsten Einspielen.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
 services:
   etcd:
+    logging: *logging
     image: quay.io/coreos/etcd:v3.5.21
     profiles: [kandidat]
     restart: unless-stopped
@@ -39,6 +50,7 @@ services:
       - etcd-data:/etcd-data
 
   patroni:
+    logging: *logging
     build:
       context: ./cluster
       dockerfile: Dockerfile.patroni
@@ -60,6 +72,7 @@ services:
     shm_size: 256m
 
   vip:
+    logging: *logging
     build:
       context: ./cluster
       dockerfile: Dockerfile.vip
@@ -79,6 +92,7 @@ services:
       - --interval=1000
 
   server:
+    logging: *logging
     build:
       context: ../apps/server
     image: prosit-server:${GIT_SHA:-lokal}
@@ -107,6 +121,7 @@ services:
       - server-logs:/app/logs
 
   web:
+    logging: *logging
     build:
       context: ../apps/web
       args:
@@ -121,6 +136,7 @@ services:
       PORT: 5183
 
   caddy:
+    logging: *logging
     image: caddy:2-alpine
     profiles: [kandidat]
     restart: unless-stopped

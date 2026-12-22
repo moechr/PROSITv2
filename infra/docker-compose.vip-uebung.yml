@@ -17,6 +17,15 @@
 #   VIP_IMAGE=prosit-vip-manager:5.1.0 sh infra/vip-drill.sh
 name: prosit-vip-uebung
 
+# Container-Logs begrenzen: Ohne das schreibt Docker sie ohne Ende weiter
+# (Patroni allein über 1 MB in wenigen Stunden). Wirkt, sobald der Container
+# neu angelegt wird, also beim nächsten Einspielen.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
 x-knoten: &knoten
   image: docker:29-dind
   privileged: true
@@ -33,6 +42,7 @@ x-knoten: &knoten
 
 services:
   etcd:
+    logging: *logging
     image: quay.io/coreos/etcd:v3.5.21
     environment:
       ETCD_NAME: etcd
@@ -41,16 +51,19 @@ services:
     networks: { lan: { ipv4_address: 10.99.0.5 } }
 
   knoten-a:
+    logging: *logging
     <<: *knoten
     hostname: knoten-a
     networks: { lan: { ipv4_address: 10.99.0.11 } }
 
   knoten-b:
+    logging: *logging
     <<: *knoten
     hostname: knoten-b
     networks: { lan: { ipv4_address: 10.99.0.12 } }
 
   client:
+    logging: *logging
     build: { context: ./vip-uebung, dockerfile: Dockerfile.client }
     image: prosit-vip-uebung-client
     profiles: [geraet]

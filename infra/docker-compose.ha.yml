@@ -18,9 +18,20 @@
 #
 # Start: `docker compose -f infra/docker-compose.ha.yml --env-file infra/.env.ha up -d --build`
 # Übung: `sh infra/ha-drill.sh`
+
+# Container-Logs begrenzen: Ohne das schreibt Docker sie ohne Ende weiter
+# (Patroni allein über 1 MB in wenigen Stunden). Wirkt, sobald der Container
+# neu angelegt wird, also beim nächsten Einspielen.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
 services:
   # ---------------------------------------------------------------- Knoten A
   postgres-a:
+    logging: *logging
     image: postgres:17-alpine
     restart: unless-stopped
     # Symmetrisch zu postgres-b (Ebene 10, echter Vorfall 2026-09-05): WELCHE
@@ -70,6 +81,7 @@ services:
       retries: 10
 
   server-a:
+    logging: *logging
     build:
       context: ../apps/server
     restart: unless-stopped
@@ -139,6 +151,7 @@ services:
         condition: service_healthy
 
   web-a:
+    logging: *logging
     build:
       context: ../apps/web
       args:
@@ -160,6 +173,7 @@ services:
       PORT: 5183
 
   caddy-a:
+    logging: *logging
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
@@ -192,6 +206,7 @@ services:
 
   # ---------------------------------------------------------------- Knoten B
   postgres-b:
+    logging: *logging
     image: postgres:17-alpine
     restart: unless-stopped
     # Symmetrisch zu postgres-a (siehe dortiger Kommentar, echter Vorfall
@@ -239,6 +254,7 @@ services:
       retries: 30
 
   server-b:
+    logging: *logging
     build:
       context: ../apps/server
     restart: unless-stopped
@@ -296,6 +312,7 @@ services:
         condition: service_healthy
 
   web-b:
+    logging: *logging
     build:
       context: ../apps/web
       args:
@@ -308,6 +325,7 @@ services:
       PORT: 5183
 
   caddy-b:
+    logging: *logging
     image: caddy:2-alpine
     restart: unless-stopped
     environment:

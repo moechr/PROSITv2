@@ -21,8 +21,18 @@
 #          --env-file infra/.env.cloud-training exec training-server npm run migrate
 name: prosit-training
 
+# Container-Logs begrenzen: Ohne das schreibt Docker sie ohne Ende weiter
+# (Patroni allein über 1 MB in wenigen Stunden). Wirkt, sobald der Container
+# neu angelegt wird, also beim nächsten Einspielen.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
 services:
   training-postgres:
+    logging: *logging
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
@@ -38,6 +48,7 @@ services:
       retries: 10
 
   training-server:
+    logging: *logging
     build:
       context: ../apps/server
     restart: unless-stopped
@@ -60,6 +71,7 @@ services:
         condition: service_healthy
 
   training-web:
+    logging: *logging
     build:
       context: ../apps/web
       args:
