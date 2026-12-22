@@ -333,7 +333,7 @@ Warenkorb von 19:42 …" mit **Übernehmen** / **Verwerfen** — er landet nicht
 neuen Bestellung. Beim Abmelden, beim Wechsel der Person und bei einem neuen Fest werden
 angefangene Warenkörbe gelöscht.
 
-**Kopfzeile gelb-schwarz gestreift, Schild „ÜBUNG" (oder „DEMO") und ein gestreifter Rahmen?** Dann bist du in
+**Kopfzeile gelb-schwarz gestreift, Schild „ÜBUNG – Kein Produktivsystem" (oder „DEMO") und ein gestreifter Rahmen?** Dann bist du in
 der Übungs- oder Vorführ-App. **Was du dort bestellst, kommt nicht in der Küche an.** Am Fest die
 richtige App öffnen.
 
@@ -609,7 +609,7 @@ damit ein hängender Aufruf nicht wie eine leere Seite aussieht.
 
 ![Speisekarte in der Verwaltung](bilder/14-speisekarte-verwaltung.png)
 
-Kategorien und Artikel anlegen, Preise pflegen, Reihenfolge festlegen. Unter **Zuordnung** legst du
+Kategorien und Artikel anlegen, Preise pflegen, Reihenfolge festlegen (am gepunkteten Griff links ziehen). Unter **Zuordnung** legst du
 fest, welche Ausgabestelle welchen Artikel herstellt — daraus ergibt sich, wo eine Bestellung
 auftaucht.
 

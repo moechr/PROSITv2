@@ -32,7 +32,7 @@
 	}
 	const ALLE_GRUPPEN: { label: TextSchluessel; bereiche: Bereich[] }[] = [
 		{
-			label: 'verwaltung.gruppe.amFest',
+			label: 'verwaltung.gruppe.betrieb',
 			bereiche: [
 				{ href: '/verwaltung/speisekarte', label: 'verwaltung.reiter.speisekarte', hinweis: 'verwaltung.kachel.speisekarte' },
 				{ href: '/verwaltung/auswertung', label: 'verwaltung.reiter.auswertung', hinweis: 'verwaltung.kachel.auswertung' },
@@ -41,7 +41,7 @@
 			]
 		},
 		{
-			label: 'verwaltung.gruppe.vorbereitung',
+			label: 'verwaltung.gruppe.einrichtung',
 			bereiche: [
 				{ href: '/verwaltung/zuordnung', label: 'verwaltung.reiter.zuordnung', hinweis: 'verwaltung.kachel.zuordnung' },
 				{ href: '/verwaltung/stationen', label: 'verwaltung.reiter.stationen', hinweis: 'verwaltung.kachel.stationen' },
@@ -111,7 +111,7 @@
 
 		<ZertifikatHinweis />
 
-		<div class="body" class:mit-hilfe={!!hilfeSpalte.inhalt}>
+		<div class="body" class:mit-hilfe={hilfeSpalte.eintraege.length > 0}>
 			<nav class="bereiche" class:offen={uebersicht} aria-label={t('verwaltung.bereiche')}>
 				{#each gruppen as g (g.label)}
 					<section class="gruppe">
@@ -141,7 +141,7 @@
 			</div>
 
 			<!-- Erklärtext der Seite, ab 1280 px rechts daneben (Seitenkopf.svelte). -->
-			{#if hilfeSpalte.inhalt}
+			{#if hilfeSpalte.eintraege.length > 0}
 				<aside class="hilfe-spalte" aria-label={t('hilfe.titel')}>
 					<h2>
 						<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -150,7 +150,11 @@
 						</svg>
 						{t('hilfe.titel')}
 					</h2>
-					{@render hilfeSpalte.inhalt()}
+					{#each hilfeSpalte.eintraege as eintrag (eintrag)}
+						{#if eintrag.titel}<h3>{eintrag.titel}</h3>{/if}
+						{#if eintrag.text}<p>{eintrag.text}</p>{/if}
+						{@render eintrag.inhalt?.()}
+					{/each}
 				</aside>
 			{/if}
 		</div>
@@ -214,7 +218,7 @@
 	@media (max-width: 767px) {
 		.bereiche {
 			display: none;
-			padding: 0 var(--space-4) var(--space-4);
+			padding: var(--space-4);
 		}
 
 		.bereiche.offen {
@@ -340,6 +344,10 @@
 			display: block;
 			padding: var(--space-4) var(--space-4) var(--space-4) var(--space-4);
 			border-left: 1px solid var(--color-border);
+			/* Lange Texte für sich scrollen, sonst wäre ihr Ende nur am
+			   Seitenende zu erreichen. */
+			max-height: 100vh;
+			overflow-y: auto;
 			font-size: 0.85rem;
 			line-height: 1.5;
 			color: var(--color-text-muted);
@@ -354,6 +362,13 @@
 			font-weight: 700;
 			text-transform: uppercase;
 			letter-spacing: 0.05em;
+		}
+
+		.hilfe-spalte h3 {
+			margin: var(--space-4) 0 var(--space-1);
+			font-size: 0.85rem;
+			font-weight: 700;
+			color: var(--color-text);
 		}
 
 		.hilfe-spalte :global(p) {

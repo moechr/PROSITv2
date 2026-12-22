@@ -200,6 +200,29 @@ export async function moveProduct(id: string, direction: 'up' | 'down'): Promise
 	);
 }
 
+/** Ganze Reihenfolge einer Kategorie auf einmal (Ziehen am Anfasser). */
+export async function orderProducts(categoryId: string | null, ids: string[]): Promise<void> {
+	await ok(
+		await authFetch(`${apiBase}/products/order`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ categoryId, ids })
+		}),
+		t('speisekarte.sortierenFehler')
+	);
+}
+
+export async function orderCategories(ids: string[]): Promise<void> {
+	await ok(
+		await authFetch(`${apiBase}/categories/order`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ ids })
+		}),
+		t('speisekarte.kategorieVerschiebenFehler')
+	);
+}
+
 /** Sortiert alle Produkte einer Kategorie (bzw. `null` = ohne Kategorie) in einem Rutsch alphabetisch. */
 export async function sortProductsAlphabetically(categoryId: string | null): Promise<void> {
 	await ok(
@@ -955,6 +978,7 @@ export interface QuantityRow {
 	productId: string;
 	productName: string;
 	categoryName: string;
+	stationName: string | null;
 	qty: number;
 }
 
@@ -968,6 +992,7 @@ export interface CashierTotal {
 export interface ThroughputRow {
 	productId: string;
 	productName: string;
+	categoryName: string;
 	stationName: string | null;
 	avgPrepSeconds: number;
 }
@@ -976,6 +1001,7 @@ export interface StockRow {
 	productId: string;
 	productName: string;
 	categoryName: string;
+	stationName: string | null;
 	stock: number;
 }
 

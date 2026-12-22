@@ -365,7 +365,12 @@
 						     verfehlt oder versehentlich trifft. -->
 						<button class="room-name" onclick={() => startEditRoom(room.id, room.label)} aria-label={t('speisekarte.umbenennen', { name: room.label })}>
 							<h3>{room.label}</h3>
-							<span class="chevron" aria-hidden="true">›</span>
+							<span class="bearbeiten" aria-hidden="true">
+								<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+									<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+								</svg>
+								{t('raeume.bearbeiten')}
+							</span>
 						</button>
 					{/if}
 				</div>
@@ -529,18 +534,20 @@
 
 	.room-head h3 {
 		margin: 0;
-		font-size: 0.95rem;
+		font-size: 1.05rem;
 	}
 
 	.room-name {
 		flex: 1;
 		display: flex;
 		align-items: center;
-		gap: var(--space-2);
+		gap: var(--space-3);
+		min-width: 0;
 		min-height: var(--tap-min);
-		padding: 0;
-		border: none;
-		background: none;
+		padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		background: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
 		color: inherit;
 		font: inherit;
 		text-align: left;
@@ -549,6 +556,25 @@
 
 	.room-name h3 {
 		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	/* Sieht aus wie ein Knopf, weil es einer ist: Vorher stand am Raumnamen
+	   nur ein dünner Pfeil, dass man ihn umbenennen kann, sah niemand. */
+	.bearbeiten {
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: 2.25rem;
+		padding: 0 var(--space-3);
+		border: 1px solid var(--color-accent);
+		border-radius: var(--radius-sm);
+		background: var(--color-surface);
+		color: var(--color-accent);
+		font-size: 0.85rem;
+		font-weight: 600;
 	}
 
 	.chevron {
@@ -598,9 +624,13 @@
 	}
 
 	@media (hover: hover) {
-		.table-row:hover,
-		.room-name:hover h3 {
+		.table-row:hover {
 			color: var(--color-accent);
+		}
+
+		.room-name:hover .bearbeiten {
+			background: var(--color-accent);
+			color: var(--color-accent-contrast);
 		}
 	}
 

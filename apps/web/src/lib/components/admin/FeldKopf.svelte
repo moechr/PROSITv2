@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { untrack } from 'svelte';
 	import { t } from '$lib/i18n/index.svelte';
+	import { hilfeSpalte } from '$lib/hilfe.svelte';
 
 	/**
 	 * Beschriftung eines Formularfelds mit seinem Erklärtext, nach demselben
@@ -8,14 +10,26 @@
 	 * ⓘ und klappt direkt unter der Beschriftung auf, ab 1280 px ist er immer
 	 * sichtbar -- dort ist Platz, am Handy würde er die Felder auseinander-
 	 * schieben. Warnungen gehören nicht hierher, die bleiben sichtbar.
+	 *
+	 * Mit `abschnitt` (Überschrift eines ganzen Abschnitts statt eines Felds)
+	 * steht der Text ab 1280 px in der rechten Hilfespalte statt im Inhalt.
 	 */
-	let { hilfe, children }: { hilfe: string; children: Snippet } = $props();
+	let { hilfe, abschnitt, children }: { hilfe: string; abschnitt?: string; children: Snippet } = $props();
+
+	let kopf = $state<HTMLElement>();
+	$effect(() => {
+		const stelle = kopf;
+		if (!abschnitt || !stelle) return;
+		const eintrag = { titel: abschnitt, text: hilfe, stelle };
+		const abmelden = untrack(() => hilfeSpalte.anmelden(eintrag));
+		return () => untrack(abmelden);
+	});
 
 	let offen = $state(false);
 	const id = `feldhilfe-${Math.random().toString(36).slice(2, 8)}`;
 </script>
 
-<div class="feldkopf">
+<div class="feldkopf" class:spalte={!!abschnitt} bind:this={kopf}>
 	<span class="beschriftung">{@render children()}</span>
 	<button
 		type="button"
@@ -32,7 +46,7 @@
 		</svg>
 	</button>
 </div>
-<p class="feldhilfe" class:offen {id}>{hilfe}</p>
+<p class="feldhilfe" class:offen class:spalte={!!abschnitt} {id}>{hilfe}</p>
 
 <style>
 	.feldkopf {
@@ -99,6 +113,14 @@
 			padding: 0;
 			background: none;
 			color: var(--color-text-muted);
+		}
+
+		.feldkopf.spalte {
+			margin-bottom: var(--space-2);
+		}
+
+		.feldhilfe.spalte {
+			display: none;
 		}
 	}
 </style>

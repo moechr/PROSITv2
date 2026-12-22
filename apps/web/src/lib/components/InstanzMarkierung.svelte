@@ -11,7 +11,7 @@
 	 * gewünscht -- ein eigener Streifen oben im Seitenfluss war der erste
 	 * Entwurf und schob alles nach unten):
 	 * - Die Kopfzeile jeder Ansicht (`header.topbar`) bekommt Warnband-Optik
-	 *   und eine Plakette "ÜBUNG – Bestellungen gehen nicht an die Küche"
+	 *   und eine Plakette "ÜBUNG – Kein Produktivsystem"
 	 *   (global in tokens.css, gesteuert über `data-instanz` am <html>).
 	 * - Der Rahmen um den ganzen Bildschirm bleibt immer stehen, auch auf der
 	 *   Anmeldeseite, in der Kiosk-Ansicht und in jedem Dialog. Er liegt über

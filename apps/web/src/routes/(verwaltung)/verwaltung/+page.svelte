@@ -565,7 +565,7 @@
      ohne Aufgabe. -->
 {#if instances.some((i) => i.transport === 'agent') || agents.length > 0}
 	<section>
-		<FeldKopf hilfe={t('drucker.agentenHinweis')}><h2 class="im-kopf">{t('drucker.agenten')}</h2></FeldKopf>
+		<FeldKopf abschnitt={t('drucker.agenten')} hilfe={t('drucker.agentenHinweis')}><h2 class="im-kopf">{t('drucker.agenten')}</h2></FeldKopf>
 
 		{#if agentError}
 			<p class="error">{agentError}</p>
@@ -645,7 +645,7 @@
 
 {#if catalog.eventSettings.direktverkaufEnabled}
 	<section>
-		<FeldKopf hilfe={t('drucker.posHinweis')}><h2 class="im-kopf">{t('drucker.posTitel')}</h2></FeldKopf>
+		<FeldKopf abschnitt={t('drucker.posTitel')} hilfe={t('drucker.posHinweis')}><h2 class="im-kopf">{t('drucker.posTitel')}</h2></FeldKopf>
 
 		{#if posError}
 			<p class="error">{posError}</p>

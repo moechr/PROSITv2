@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { t } from '$lib/i18n/index.svelte';
+	import { untrack } from 'svelte';
 	import { hilfeSpalte } from '$lib/hilfe.svelte';
 
 	/**
@@ -26,19 +27,19 @@
 	} = $props();
 
 	let offen = $state(false);
+	let kopf = $state<HTMLElement>();
 	const id = `hilfe-${Math.random().toString(36).slice(2, 8)}`;
 
 	$effect(() => {
 		const inhalt = children;
-		if (!inhalt || nurHier) return;
-		hilfeSpalte.inhalt = inhalt;
-		return () => {
-			if (hilfeSpalte.inhalt === inhalt) hilfeSpalte.inhalt = null;
-		};
+		const stelle = kopf;
+		if (!inhalt || nurHier || !stelle) return;
+		const abmelden = untrack(() => hilfeSpalte.anmelden({ inhalt, stelle }));
+		return () => untrack(abmelden);
 	});
 </script>
 
-<div class="kopf" class:spalte={!!children && !nurHier}>
+<div class="kopf" bind:this={kopf} class:spalte={!!children && !nurHier}>
 	<h2>{titel}</h2>
 	{#if aktion}<span class="aktion">{@render aktion()}</span>{/if}
 	{#if children}

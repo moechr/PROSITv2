@@ -216,21 +216,21 @@
 		<p>
 			{t('stationen.hinweis')}
 		</p>
+		<dl class="modes">
+			<dt>{t('stationen.keinBon')}</dt>
+			<dd>{t('stationen.keinBonErklaerung')}</dd>
+			<dt>{t('stationen.bonAbschluss')}</dt>
+			<dd>{t('stationen.bonAbschlussErklaerung')}</dd>
+			<dt>{t('stationen.modus.eingang')}</dt>
+			<dd>
+				{t('stationen.eingangA')} <strong>{t('stationen.eingangStornierung')}</strong> {t('stationen.eingangB')}
+				<strong>{t('stationen.eingangStornoBon')}</strong>
+				{t('stationen.eingangC')}
+			</dd>
+			<dt>{t('stationen.schliesstAbKurz')}</dt>
+			<dd>{t('stationen.schliesstAbErklaerung')}</dd>
+		</dl>
 	</Seitenkopf>
-	<dl class="modes">
-		<dt>{t('stationen.keinBon')}</dt>
-		<dd>{t('stationen.keinBonErklaerung')}</dd>
-		<dt>{t('stationen.bonAbschluss')}</dt>
-		<dd>{t('stationen.bonAbschlussErklaerung')}</dd>
-		<dt>{t('stationen.modus.eingang')}</dt>
-		<dd>
-			{t('stationen.eingangA')} <strong>{t('stationen.eingangStornierung')}</strong> {t('stationen.eingangB')}
-			<strong>{t('stationen.eingangStornoBon')}</strong>
-			{t('stationen.eingangC')}
-		</dd>
-		<dt>{t('stationen.schliesstAbKurz')}</dt>
-		<dd>{t('stationen.schliesstAbErklaerung')}</dd>
-	</dl>
 
 	{#if error}
 		<p class="error">{error}</p>
@@ -313,12 +313,10 @@
 		margin-bottom: var(--space-6);
 	}
 
-	/* Die drei Modi als Begriffsliste statt als Fließtext: sie sind eine
+	/* Die Modi als Begriffsliste (im Hilfetext der Seite) statt als Fließtext: sie sind eine
 	   Auswahl, und man sucht darin den einen Eintrag, den man gerade meint. */
 	.modes {
-		margin: 0 0 var(--space-4);
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
+		margin: 0;
 	}
 
 	.modes dt {

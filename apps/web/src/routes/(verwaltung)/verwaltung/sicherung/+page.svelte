@@ -469,7 +469,7 @@
 {/if}
 
 <section>
-	<FeldKopf hilfe={t('sicherung.exportHinweis')}><h2 class="im-kopf">{t('sicherung.exportTitel')}</h2></FeldKopf>
+	<FeldKopf abschnitt={t('sicherung.exportTitel')} hilfe={t('sicherung.exportHinweis')}><h2 class="im-kopf">{t('sicherung.exportTitel')}</h2></FeldKopf>
 	{#if exportError}
 		<p class="error">{exportError}</p>
 	{/if}
@@ -599,7 +599,7 @@
 </section>
 
 <section>
-	<FeldKopf hilfe={t('sicherung.dbHinweis')}><h2 class="im-kopf">{t('sicherung.dbTitel')}</h2></FeldKopf>
+	<FeldKopf abschnitt={t('sicherung.dbTitel')} hilfe={t('sicherung.dbHinweis')}><h2 class="im-kopf">{t('sicherung.dbTitel')}</h2></FeldKopf>
 	{#if dbBackupError}
 		<p class="error">{dbBackupError}</p>
 	{/if}
@@ -644,7 +644,7 @@
 </section>
 
 <section>
-	<FeldKopf hilfe={t('sicherung.diagnoseHinweis')}><h2 class="im-kopf">{t('sicherung.diagnoseTitel')}</h2></FeldKopf>
+	<FeldKopf abschnitt={t('sicherung.diagnoseTitel')} hilfe={t('sicherung.diagnoseHinweis')}><h2 class="im-kopf">{t('sicherung.diagnoseTitel')}</h2></FeldKopf>
 	{#if diagnoseError}
 		<p class="error">{diagnoseError}</p>
 	{/if}
@@ -654,7 +654,7 @@
 </section>
 
 <section>
-	<FeldKopf hilfe={t('sicherung.protokollHinweis')}><h2 class="im-kopf">{t('sicherung.protokollTitel')}</h2></FeldKopf>
+	<FeldKopf abschnitt={t('sicherung.protokollTitel')} hilfe={t('sicherung.protokollHinweis')}><h2 class="im-kopf">{t('sicherung.protokollTitel')}</h2></FeldKopf>
 	{#if actionLogError}
 		<p class="error">{actionLogError}</p>
 	{/if}
@@ -664,7 +664,7 @@
 </section>
 
 <section>
-	<FeldKopf hilfe={t('sicherung.debugHinweis')}><h2 class="im-kopf">{t('sicherung.debugTitel')}</h2></FeldKopf>
+	<FeldKopf abschnitt={t('sicherung.debugTitel')} hilfe={t('sicherung.debugHinweis')}><h2 class="im-kopf">{t('sicherung.debugTitel')}</h2></FeldKopf>
 	{#if logError}
 		<p class="error">{logError}</p>
 	{/if}

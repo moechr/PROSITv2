@@ -34,7 +34,7 @@ Empfehlung: **nicht auf Desktop beschränken, sondern nach Aufgabe trennen.**
   anlegen, Personal, Festprofil, Sicherung): macht man in Ruhe am Rechner.
   Auf dem Desktop optimieren, auf dem Handy nur lesbar und für kleine
   Korrekturen bedienbar.
-- **Am Fest** (Bestand ändern, Artikel ausverkauft setzen, Preis korrigieren,
+- **Betrieb** (Bestand ändern, Artikel ausverkauft setzen, Preis korrigieren,
   Drucker oder Gerät neu zuordnen, Auswertung ansehen): passiert vor Ort mit
   dem Handy in der Hand. Das muss auf dem Handy erstklassig gehen.
 
@@ -47,8 +47,8 @@ Handy abdecken.
 ### 1. Navigation
 
 - **Handy:** Statt der Reiterleiste eine Startseite „Verwaltung“ mit Kacheln
-  in drei Gruppen: *Am Fest* (Bestand & Ausverkauft, Auswertung, Geräte,
-  Drucker), *Vorbereitung* (Speisekarte, Zuordnung, Ausgabestellen,
+  in drei Gruppen: *Betrieb* (Bestand & Ausverkauft, Auswertung, Geräte,
+  Drucker), *Einrichtung* (Speisekarte, Zuordnung, Ausgabestellen,
   Bon-Layout, Räume & Tische, Personal, Event), *System* (Sicherung). Auf den
   Unterseiten oben ein Zurück-Pfeil mit dem Seitennamen.
 - **Desktop:** Seitenleiste links mit denselben drei Gruppen, Inhalt rechts.
@@ -63,6 +63,9 @@ Handy abdecken.
 - **Sortieren als eigener Modus:** Knopf „Reihenfolge ändern“ je Kategorie,
   erst dann erscheinen Ziehgriffe oder ↑↓. Im Normalbetrieb braucht niemand
   die Pfeile, sie kosten aber auf jeder Zeile 96 px.
+  *Geändert 2026-12-22:* Der Ziehgriff steht jetzt immer links an Artikeln
+  und Kategorien, hinter dem Knopf fand ihn niemand. Im Modus bleiben die
+  Pfeile und „A→Z“.
 - **Zweizeilig auf dem Handy:** oben der Name in voller Breite (umbrechen
   statt abschneiden), darunter Preis, Bestand und Hinweise wie „keine
   Ausgabestelle“.

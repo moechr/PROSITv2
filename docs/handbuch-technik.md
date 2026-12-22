@@ -972,7 +972,7 @@ Der Server meldet die Art in `GET /health` (`instanz`, `src/instanz.ts`); die We
 der ohnehin laufenden HA-Abfrage mit, merkt sie sich im Gerät (auch ein Start ohne Netz zeigt sie)
 und markiert dann **jede** Ansicht, ohne dass sich Höhen oder Abstände verschieben: Die Kopfzeile
 (`header.topbar`) bekommt einen gelb-schwarzen Warnband-Hintergrund mit der Plakette „ÜBUNG –
-Bestellungen gehen nicht an die Küche" an ihrer Unterkante (`tokens.css`, `:root[data-instanz]`),
+Kein Produktivsystem" an ihrer Unterkante (`tokens.css`, `:root[data-instanz]`),
 dazu ein gestreifter Rahmen um den ganzen Bildschirm und der Name vor dem Fenstertitel. Ansichten
 ohne Kopfzeile (Anmeldung) zeigen die Plakette unten auf dem Rahmen
 (`InstanzMarkierung.svelte`).

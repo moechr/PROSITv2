@@ -103,7 +103,7 @@ const manifest = {
 	name: instanzName ? `PROSIT ${instanzName.toUpperCase()}` : 'PROSIT',
 	short_name: instanzName ? `PROSIT ${instanzName}` : 'PROSIT',
 	description: instanzName
-		? `${instanzName} – Bestellungen gehen nicht an die Küche`
+		? `${instanzName} – Kein Produktivsystem`
 		: 'Robustes Bestellsystem für Vereinsfeste',
 	theme_color: appFarbe,
 	background_color: appFarbe,

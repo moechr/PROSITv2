@@ -11,6 +11,8 @@
 		fetchProductsAdmin,
 		moveCategory,
 		moveProduct,
+		orderCategories,
+		orderProducts,
 		renameCategory,
 		sortProductsAlphabetically,
 		updateProduct,
@@ -21,6 +23,9 @@
 	import { friendlyError } from '$lib/friendlyError';
 	import { scrollLock } from '$lib/scrollLock';
 	import { modal } from '$lib/modal';
+	import Anfasser from '$lib/components/admin/Anfasser.svelte';
+	import { ZiehListe } from '$lib/ziehListe.svelte';
+	import { onDestroy } from 'svelte';
 
 	/**
 	 * Speisekarten-Verwaltung (Ebene 11, aus dem OrderSprinter-Abgleich,
@@ -283,6 +288,50 @@
 		}
 	}
 
+	/**
+	 * Umsortieren am Anfasser, immer sichtbar (gewünscht 2026-12-22: hinter
+	 * dem Knopf "Reihenfolge" fand es niemand). Die neue Folge steht sofort
+	 * da; geht das Speichern schief, holt der Fehlerfall den Serverstand.
+	 * Nacheinander gespeichert, damit bei schnellem Umsortieren die letzte
+	 * Folge gewinnt.
+	 */
+	let ordnen: Promise<void> = Promise.resolve();
+
+	const artikelZiehen = new ZiehListe((ids) => {
+		const b = aktuell;
+		if (b.kind !== 'kategorie') return;
+		const rang = new Map(ids.map((id, i) => [id, i]));
+		const sortiert = products.filter((p) => rang.has(p.id)).sort((x, y) => rang.get(x.id)! - rang.get(y.id)!);
+		products = [...products.filter((p) => !rang.has(p.id)), ...sortiert];
+		ordnen = ordnen.then(async () => {
+			try {
+				await orderProducts(b.id, ids);
+				error = null;
+			} catch (err) {
+				await load();
+				error = friendlyError(err, t('speisekarte.sortierenFehler'));
+			}
+		});
+	});
+
+	const kategorienZiehen = new ZiehListe((ids) => {
+		catalog.categories = ids.map((id) => catalog.categories.find((c) => c.id === id)).filter((c): c is Category => !!c);
+		ordnen = ordnen.then(async () => {
+			try {
+				await orderCategories(ids);
+				categoryError = '';
+			} catch (err) {
+				categoryError = friendlyError(err, t('speisekarte.kategorieVerschiebenFehler'));
+				await catalog.refreshCatalog();
+			}
+		});
+	});
+
+	onDestroy(() => {
+		artikelZiehen.aufraeumen();
+		kategorienZiehen.aufraeumen();
+	});
+
 	// Schneller Bestands-Editor (Zahl antippen, mit
 	// dem ohnehin vorhandenen NumericKeypad statt eines vollen
 	// Bearbeiten-Dialogs nur fürs Nachjustieren des Bestands während des
@@ -434,7 +483,10 @@
 				{/if}
 				<ul class="nav-list">
 					{#each catalog.categories as cat, i (cat.id)}
-						<li class="nav-row">
+						<li class="nav-row" class:zieht={kategorienZiehen.aktiv === cat.id} data-zieh-id={cat.id} style={kategorienZiehen.stil(cat.id)}>
+							{#if catalog.categories.length > 1}
+								<Anfasser liste={kategorienZiehen} id={cat.id} ids={catalog.categories.map((c) => c.id)} name={cat.name} />
+							{/if}
 							{#if sortingCategories}
 								<span class="nav-label sorting">{cat.name}</span>
 								<button
@@ -658,7 +710,18 @@
 	     bleibt nur, was man am Fest schnell braucht: der Bestand -- oder im
 	     Modus "Reihenfolge" die Pfeile. Der Name bricht um statt abgeschnitten
 	     zu werden; Preis und Hinweise stehen darunter. -->
-	<li class="product-row" class:sorting={!!moveInfo} class:selected={editing !== null && editing !== 'new' && editing.id === product.id}>
+	<li
+		class="product-row"
+		class:sorting={!!moveInfo}
+		class:ziehbar={aktuell.kind === 'kategorie' && listItems.length > 1}
+		class:zieht={artikelZiehen.aktiv === product.id}
+		data-zieh-id={product.id}
+		style={artikelZiehen.stil(product.id)}
+		class:selected={editing !== null && editing !== 'new' && editing.id === product.id}
+	>
+		{#if aktuell.kind === 'kategorie' && listItems.length > 1}
+			<Anfasser liste={artikelZiehen} id={product.id} ids={listItems.map((p) => p.id)} name={product.name} />
+		{/if}
 		<button class="row-main" onclick={() => (editing = product)} aria-label={t('tisch.zeileBearbeiten', { name: product.name })}>
 			<span class="name">{product.name}</span>
 			<span class="meta">
@@ -892,6 +955,18 @@
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-sm);
+	}
+
+	.product-row.zieht,
+	.nav-row.zieht {
+		box-shadow: 0 4px 14px rgb(0 0 0 / 25%);
+		border-radius: var(--radius-sm);
+		background: var(--color-surface);
+	}
+
+	/* Neben dem Anfasser braucht der Name links keinen eigenen Abstand. */
+	.product-row.ziehbar .row-main {
+		padding-left: var(--space-1);
 	}
 
 	/* Die ganze linke Fläche ist der Bearbeiten-Knopf. */

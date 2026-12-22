@@ -190,7 +190,7 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
   - offen: Bildschirmfotos in docs/bilder und Handbücher zeigen noch die
     alte Reiterleiste und Speisekarte.
 
-- [ ] **Auswertung nach Bereichen gruppieren**
+- [x] **Auswertung nach Bereichen gruppieren**
   Gewünscht (Christoph, 2026-12-20): Die Auswertung soll nach den einzelnen
   Bereichen gruppiert sein.
   Heute (`apps/web/src/routes/(verwaltung)/verwaltung/auswertung/+page.svelte`):
@@ -201,6 +201,10 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
   je Abschnitt, auf- und zuklappbar.
   Offen: Was ein „Bereich“ ist, die Ausgabestelle (Grill, Küche, Ausschank …)
   oder die Kategorie, und ob man zwischen beidem umschalten können soll.
+  - erledigt 2026-12-22: umschaltbar zwischen Kategorie und Ausgabestelle,
+    für Mengen, Restmengen und Durchlaufzeiten. Je Bereich ein Stand
+    (Stückzahl, Zahl der knappen Artikel, längste Dauer), einzeln oder alle
+    zusammen zuklappbar.
 
 ## Bedienung
 

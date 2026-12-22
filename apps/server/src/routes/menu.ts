@@ -278,6 +278,35 @@ export function registerMenuRoutes(app: FastifyInstance) {
 		}
 	});
 
+	/**
+	 * Ganze Reihenfolge auf einmal, fürs Ziehen am Anfasser. Bewusst
+	 * nachsichtig: Was in `ids` fehlt (auf einem anderen Gerät gerade erst
+	 * angelegt), bleibt in seiner bisherigen Folge dahinter; fremde ids
+	 * bewirken nichts.
+	 */
+	app.post('/categories/order', async (request, reply) => {
+		const body = z.object({ ids: z.array(z.string().uuid()).min(1).max(1000) }).safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		await pool.query(
+			`with ranked as (
+				select id, row_number() over (order by array_position($2::uuid[], id) nulls last, sort_order, name) - 1 as rn
+				from categories
+				where event_id = $1
+			)
+			update categories c set sort_order = ranked.rn
+			from ranked
+			where c.id = ranked.id`,
+			[eventId, body.data.ids]
+		);
+		eventBus.publish({ type: 'menu' });
+		return reply.send({ ok: true });
+	});
+
 	/** `products.category_id … on delete set null` -- betroffene Produkte werden "ohne Kategorie" statt dass das Löschen blockiert, kein Vorab-Check nötig (anders als beim Löschen einer noch als Zutat verwendeten Produkt-Zeile weiter unten). */
 	app.delete('/categories/:id', async (request, reply) => {
 		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
@@ -905,6 +934,32 @@ export function registerMenuRoutes(app: FastifyInstance) {
 			from ranked
 			where p.id = ranked.id`,
 			[eventId, body.data.categoryId]
+		);
+		eventBus.publish({ type: 'menu' });
+		return reply.send({ ok: true });
+	});
+
+	/** Wie `/categories/order`, innerhalb einer Kategorie (`null` = ohne Kategorie). */
+	app.post('/products/order', async (request, reply) => {
+		const body = z
+			.object({ categoryId: z.string().uuid().nullable(), ids: z.array(z.string().uuid()).min(1).max(1000) })
+			.safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const eventId = await currentEventId(pool);
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		await pool.query(
+			`with ranked as (
+				select id, row_number() over (order by array_position($3::uuid[], id) nulls last, sort_order, name) - 1 as rn
+				from products
+				where event_id = $1 and category_id is not distinct from $2
+			)
+			update products p set sort_order = ranked.rn
+			from ranked
+			where p.id = ranked.id`,
+			[eventId, body.data.categoryId, body.data.ids]
 		);
 		eventBus.publish({ type: 'menu' });
 		return reply.send({ ok: true });
