@@ -1,5 +1,4 @@
 import { browser } from '$app/environment';
-import type { TextSchluessel } from '$lib/i18n/de';
 
 /**
  * Übung, Demo, Entwicklung -- oder Festbetrieb? (Feedback Weihnachtsfeier
@@ -19,14 +18,6 @@ export type InstanzArt = 'uebung' | 'demo' | 'entwicklung' | 'test';
 
 const ARTEN: readonly InstanzArt[] = ['uebung', 'demo', 'entwicklung', 'test'];
 const SPEICHER = 'prosit-instanz';
-
-/** Kurzname für Streifen und Fenstertitel. */
-export const INSTANZ_NAME: Record<InstanzArt, TextSchluessel> = {
-	uebung: 'instanz.uebung',
-	demo: 'instanz.demo',
-	entwicklung: 'instanz.entwicklung',
-	test: 'instanz.test'
-};
 
 /** Liest einen Wert vom Server oder aus dem Speicher -- alles Unbekannte ist "Festbetrieb". */
 export function instanzAus(wert: unknown): InstanzArt | null {

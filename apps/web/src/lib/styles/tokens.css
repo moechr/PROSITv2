@@ -335,16 +335,37 @@ button {
 
 /* Übung/Demo/Entwicklung statt Festbetrieb (Feedback Weihnachtsfeier
    2026-12-19, siehe lib/instanz.svelte.ts und InstanzMarkierung.svelte):
-   Die Kopfzeile jeder Ansicht bekommt Warnband-Optik (gelb, schräg
-   gestreift) statt eines eigenen Streifens -- ausdrücklich gewünscht,
-   damit sich keine Höhe verschiebt. Nur Hintergrund und Text-Plakette,
-   die Plakette liegt absolut über der Unterkante und belegt keinen Platz. */
+   Die Kopfzeile jeder Ansicht ist violett getönt und trägt eine Plakette.
+   Violett, weil es sonst nirgends einen Zustand bedeutet. Der erste Stand
+   (gelb-schwarzes Warnband samt Rahmen) war zu grell (2026-12-22). Kein
+   eigener Streifen, damit sich keine Höhe verschiebt: Die Plakette liegt
+   absolut über der Unterkante und belegt keinen Platz. */
+:root[data-instanz] {
+	--instanz-kopf: #cecbf6;
+	--instanz-plakette: #534ab7;
+	--instanz-schrift: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root[data-instanz]:not([data-theme='light']) {
+		--instanz-kopf: #3c3489;
+		--instanz-plakette: #afa9ec;
+		--instanz-schrift: #26215c;
+	}
+}
+
+:root[data-instanz][data-theme='dark'] {
+	--instanz-kopf: #3c3489;
+	--instanz-plakette: #afa9ec;
+	--instanz-schrift: #26215c;
+}
+
 :root[data-instanz] header.topbar {
 	/* Alle Kopfzeilen sind statisch positioniert (der feste Kopf ist jeweils
 	   ihr Elternelement) -- `relative` ändert an ihnen nichts außer dem
 	   Bezugspunkt für die Plakette. */
 	position: relative;
-	background: repeating-linear-gradient(-45deg, #f5b700 0 16px, #ffd54a 16px 32px) !important;
+	background: var(--instanz-kopf) !important;
 }
 
 :root[data-instanz] header.topbar::after {
@@ -352,18 +373,20 @@ button {
 	position: absolute;
 	left: 50%;
 	bottom: 0;
-	transform: translate(-50%, 50%);
+	/* Überwiegend im unteren Rand der Kopfzeile: bei 50 % streifte sie den
+	   Tischnamen darunter. */
+	transform: translate(-50%, 30%);
 	z-index: 50;
 	pointer-events: none;
 	white-space: nowrap;
 	max-width: calc(100vw - 24px);
 	overflow: hidden;
 	text-overflow: ellipsis;
-	padding: 1px 8px;
+	padding: 1px 10px;
 	border-radius: 999px;
-	background: #000;
-	color: #ffd54a;
+	background: var(--instanz-plakette);
+	color: var(--instanz-schrift);
 	font-size: 0.7rem;
 	font-weight: 700;
-	letter-spacing: 0.04em;
+	letter-spacing: 0.02em;
 }

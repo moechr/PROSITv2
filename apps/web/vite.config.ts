@@ -97,7 +97,7 @@ const INSTANZ_NAMEN: Record<string, string> = {
 };
 const instanzBau = (process.env.PROSIT_INSTANZ ?? '').trim().toLowerCase();
 const instanzName = ['', 'fest', 'produktiv'].includes(instanzBau) ? null : (INSTANZ_NAMEN[instanzBau] ?? 'Test');
-const appFarbe = instanzName ? '#8a6400' : '#0f5c4f';
+const appFarbe = instanzName ? '#534ab7' : '#0f5c4f';
 
 const manifest = {
 	name: instanzName ? `PROSIT ${instanzName.toUpperCase()}` : 'PROSIT',

@@ -69,10 +69,6 @@ export const de = {
 	'ha.ohneReserve.lage': '⚠ Notbetrieb: Der Ersatzserver fehlt —',
 	'ha.ohneReserve.aktion': 'bitte den Admin holen.',
 	'ha.ohneReserve.folge': 'Bestellen, Kassieren und Drucken laufen ganz normal weiter.',
-	'instanz.uebung': 'ÜBUNG',
-	'instanz.demo': 'DEMO',
-	'instanz.entwicklung': 'ENTWICKLUNG',
-	'instanz.test': 'TEST',
 	'instanz.hinweis': 'Kein Produktivsystem',
 
 	// ------------------------------------------- Zertifikat (Verwaltung)

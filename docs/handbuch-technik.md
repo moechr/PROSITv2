@@ -971,10 +971,10 @@ der Festbetrieb ist: `uebung`, `demo`, `entwicklung` oder `test` (ein unbekannte
 Der Server meldet die Art in `GET /health` (`instanz`, `src/instanz.ts`); die Web-App liest sie mit
 der ohnehin laufenden HA-Abfrage mit, merkt sie sich im Gerät (auch ein Start ohne Netz zeigt sie)
 und markiert dann **jede** Ansicht, ohne dass sich Höhen oder Abstände verschieben: Die Kopfzeile
-(`header.topbar`) bekommt einen gelb-schwarzen Warnband-Hintergrund mit der Plakette „ÜBUNG –
-Kein Produktivsystem" an ihrer Unterkante (`tokens.css`, `:root[data-instanz]`),
-dazu ein gestreifter Rahmen um den ganzen Bildschirm und der Name vor dem Fenstertitel. Ansichten
-ohne Kopfzeile (Anmeldung) zeigen die Plakette unten auf dem Rahmen
+(`header.topbar`) ist violett getönt und trägt an ihrer Unterkante die Plakette „Kein
+Produktivsystem" (`tokens.css`, `:root[data-instanz]`), derselbe Text steht vor dem Fenstertitel.
+Welche Art es ist, zeigt die Oberfläche nicht. Ansichten ohne Kopfzeile (Anmeldung) zeigen die
+Plakette unten am Bildschirmrand
 (`InstanzMarkierung.svelte`).
 
 Derselbe Wert als Build-Arg des Web-Images (`PROSIT_INSTANZ`, siehe `apps/web/vite.config.ts`)

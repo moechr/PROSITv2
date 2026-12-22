@@ -1,39 +1,40 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import { t } from '$lib/i18n/index.svelte';
-	import { instanz, INSTANZ_NAME } from '$lib/instanz.svelte';
+	import { instanz } from '$lib/instanz.svelte';
 
 	/**
-	 * Unübersehbare Markierung jeder Instanz, die nicht der Festbetrieb ist
+	 * Markierung jeder Instanz, die nicht der Festbetrieb ist
 	 * (Feedback Weihnachtsfeier 2026-12-19, siehe instanz.svelte.ts).
 	 *
 	 * Drei Teile, keiner verschiebt die Höhe der Ansicht (ausdrücklich
 	 * gewünscht -- ein eigener Streifen oben im Seitenfluss war der erste
 	 * Entwurf und schob alles nach unten):
-	 * - Die Kopfzeile jeder Ansicht (`header.topbar`) bekommt Warnband-Optik
-	 *   und eine Plakette "ÜBUNG – Kein Produktivsystem"
-	 *   (global in tokens.css, gesteuert über `data-instanz` am <html>).
-	 * - Der Rahmen um den ganzen Bildschirm bleibt immer stehen, auch auf der
-	 *   Anmeldeseite, in der Kiosk-Ansicht und in jedem Dialog. Er liegt über
-	 *   allem, fängt aber keinen Tipp ab.
+	 * - Die Kopfzeile jeder Ansicht (`header.topbar`) ist violett getönt und
+	 *   trägt die Plakette "Kein Produktivsystem" (global in tokens.css,
+	 *   gesteuert über `data-instanz` am <html>).
+	 * - Ansichten ohne Kopfzeile (Anmeldung) zeigen dieselbe Plakette unten
+	 *   am Bildschirmrand. Sie fängt keinen Tipp ab.
 	 * - Der Fenstertitel (und die Farbe der Statusleiste) unterscheidet die
 	 *   Übungs-App auch im App-Umschalter des Handys von der echten.
+	 *
+	 * Welche Art es ist (Übung, Demo, Test), steht bewusst nicht mehr da: Für
+	 * die Bedienung zählt nur, dass es nicht die echte ist.
 	 *
 	 * Festbetrieb (`art === null`): nichts davon, nicht einmal ein leeres
 	 * Element.
 	 */
 	let art = $derived(instanz.art);
-	let name = $derived(art ? t(INSTANZ_NAME[art]) : '');
 
-	const MARKIERUNG_FARBE = '#e0a100';
+	const MARKIERUNG_FARBE = '#534ab7';
 
 	$effect(() => {
 		if (!browser || !art) return;
 		const wurzel = document.documentElement;
 		wurzel.dataset.instanz = art;
 		// Als CSS-String für die Plakette an der Kopfzeile (tokens.css).
-		wurzel.style.setProperty('--instanz-text', JSON.stringify(`${name} – ${t('instanz.hinweis')}`));
-		const praefix = `${name} · `;
+		wurzel.style.setProperty('--instanz-text', JSON.stringify(t('instanz.hinweis')));
+		const praefix = `${t('instanz.hinweis')} · `;
 		const markieren = () => {
 			if (!document.title.startsWith(praefix)) document.title = praefix + (document.title || 'PROSIT');
 		};
@@ -60,12 +61,10 @@
 {#if art}
 	<!-- Für Screenreader und Tests; sichtbar ist der Text an der Kopfzeile. -->
 	<p class="nur-vorlesen" role="alert" data-testid="instanz-markierung" data-instanz={art}>
-		{name} – {t('instanz.hinweis')}
+		{t('instanz.hinweis')}
 	</p>
-	<div class="instanz-rahmen" aria-hidden="true">
-		<!-- Auf Seiten ohne Kopfzeile (Anmeldung) steht der Text unten am Rahmen. -->
-		<span class="rahmen-plakette">{name} – {t('instanz.hinweis')}</span>
-	</div>
+	<!-- Auf Seiten ohne Kopfzeile (Anmeldung) steht der Text unten am Rand. -->
+	<span class="rand-plakette" aria-hidden="true">{t('instanz.hinweis')}</span>
 {/if}
 
 <style>
@@ -79,33 +78,26 @@
 		white-space: nowrap;
 	}
 
-	.instanz-rahmen {
+	/* Nur dort, wo keine Kopfzeile die Plakette schon trägt. Liegt über dem
+	   Inhalt, verschiebt aber nichts. */
+	.rand-plakette {
 		position: fixed;
-		inset: 0;
-		z-index: 2147483000;
-		pointer-events: none;
-		border: 6px solid transparent;
-		border-image: repeating-linear-gradient(-45deg, #000 0 12px, #f5b700 12px 24px) 6;
-	}
-
-	/* Unten mittig auf dem Rahmen, nur dort, wo keine Kopfzeile die Plakette
-	   schon trägt. Liegt über dem Inhalt, verschiebt aber nichts. */
-	.rahmen-plakette {
-		position: absolute;
 		left: 50%;
-		bottom: -6px;
+		bottom: 0;
+		z-index: 2147483000;
 		transform: translateX(-50%);
+		pointer-events: none;
 		white-space: nowrap;
-		padding: 2px 10px;
-		border-radius: 999px 999px 0 0;
-		background: #000;
-		color: #ffd54a;
+		padding: 3px 14px calc(3px + env(safe-area-inset-bottom));
+		border-radius: 10px 10px 0 0;
+		background: var(--instanz-plakette);
+		color: var(--instanz-schrift);
 		font-size: 0.75rem;
 		font-weight: 700;
-		letter-spacing: 0.04em;
+		letter-spacing: 0.02em;
 	}
 
-	:global(body:has(header.topbar)) .rahmen-plakette {
+	:global(body:has(header.topbar)) .rand-plakette {
 		display: none;
 	}
 </style>

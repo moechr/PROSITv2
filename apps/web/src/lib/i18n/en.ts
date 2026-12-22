@@ -77,10 +77,6 @@ export const en: Texte = {
 	'ha.ohneReserve.lage': '⚠ Emergency mode: the backup server is missing —',
 	'ha.ohneReserve.aktion': 'please fetch the admin.',
 	'ha.ohneReserve.folge': 'Ordering, payment and printing carry on as normal.',
-	'instanz.uebung': 'PRACTICE',
-	'instanz.demo': 'DEMO',
-	'instanz.entwicklung': 'DEVELOPMENT',
-	'instanz.test': 'TEST',
 	'instanz.hinweis': 'Not a live system',
 
 	// ------------------------------------------- Zertifikat (Verwaltung)
