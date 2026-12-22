@@ -131,6 +131,9 @@ services:
       # von GET /print-agent-bundle.tar.gz (Auto-Provisionierung, Ebene 11,
       # siehe docker-compose.demo.yml für die ausführliche Begründung).
       - ../apps/print-agent:/print-agent-source:ro
+      # Logs (Debug-Log, Transaktionsprotokoll) überleben so einen Neuaufbau des
+      # Containers; vorher waren sie nach jedem Einspielen leer (2026-12-16).
+      - prosit-ha-a-server-logs:/app/logs
     depends_on:
       postgres-a:
         condition: service_healthy
@@ -285,6 +288,9 @@ services:
       # Siehe server-a oben -- gleichermaßen nötig, falls dieser Knoten per
       # Failover zum aktiven wird.
       - ../apps/print-agent:/print-agent-source:ro
+      # Logs (Debug-Log, Transaktionsprotokoll) überleben so einen Neuaufbau des
+      # Containers; vorher waren sie nach jedem Einspielen leer (2026-12-16).
+      - prosit-ha-b-server-logs:/app/logs
     depends_on:
       postgres-b:
         condition: service_healthy
@@ -330,6 +336,8 @@ services:
       - web-b
 
 volumes:
+  prosit-ha-a-server-logs:
+  prosit-ha-b-server-logs:
   prosit-ha-a-postgres-data:
   prosit-ha-a-caddy-data:
   prosit-ha-a-caddy-config:

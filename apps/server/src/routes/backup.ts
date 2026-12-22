@@ -16,6 +16,7 @@ import { readCombinedActionLog } from '../logging/actionLog.js';
 import { readCombinedServerLog } from '../logging/fileLog.js';
 import { fehlertext, meldung } from '../i18n/meldungen.js';
 import { runMigrations } from '../migrations.js';
+import { ortsZeitDateiname } from '../zeit.js';
 
 /** Obergrenze für eine hochgeladene Restore-Datei -- ein Fest-Datenbestand als reines SQL ist dafür großzügig bemessen, ohne dem Server unbegrenzten Speicherverbrauch zu erlauben. */
 const DATABASE_RESTORE_BODY_LIMIT = 500 * 1024 * 1024;
@@ -175,7 +176,7 @@ export function registerBackupRoutes(app: FastifyInstance) {
 		// gleicher Dateiname, eine würde die andere beim Speichern kommentarlos
 		// überschreiben. Doppelpunkte sind unter Windows in Dateinamen
 		// verboten, deshalb "-" statt ":".
-		const timeStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+		const timeStamp = ortsZeitDateiname();
 		reply.header('Content-Type', 'application/sql');
 		reply.header('Content-Disposition', `attachment; filename="prosit-db-backup-${timeStamp}.sql"`);
 		return reply.send(dump.child.stdout);
@@ -246,7 +247,7 @@ export function registerBackupRoutes(app: FastifyInstance) {
 	 * nicht in der Mitte abgeschnitten wird.
 	 */
 	app.get('/server-log', async (_request, reply) => {
-		const timeStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+		const timeStamp = ortsZeitDateiname();
 		reply.header('Content-Type', 'text/plain; charset=utf-8');
 		reply.header('Content-Disposition', `attachment; filename="prosit-server-log-${timeStamp}.log"`);
 		return reply.send(readCombinedServerLog());
@@ -259,7 +260,7 @@ export function registerBackupRoutes(app: FastifyInstance) {
 	 * unabhängige Downloads, kein Grund für einen gemeinsamen Endpunkt.
 	 */
 	app.get('/action-log', async (_request, reply) => {
-		const timeStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+		const timeStamp = ortsZeitDateiname();
 		reply.header('Content-Type', 'text/plain; charset=utf-8');
 		reply.header('Content-Disposition', `attachment; filename="prosit-action-log-${timeStamp}.log"`);
 		return reply.send(readCombinedActionLog());

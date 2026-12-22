@@ -5,9 +5,9 @@ import { expect, test } from './fixtures';
  * produktzordnung ist noch etwas komisch... ein produkt ohne kategorie
  * sollte noch separat auftauchen damit es zugeordnet werden kann"): ein
  * Produkt ganz ohne Kategorie UND ohne Ausgabestelle landet in einer eigenen
- * Übersicht oben auf der Speisekarten-Seite, mit Dropdowns direkt in der
- * Zeile statt eines vollen Bearbeiten-Dialogs -- verschwindet aus dieser
- * Übersicht erst, wenn BEIDE Lücken geschlossen sind.
+ * Übersicht auf der Speisekarten-Seite, mit Knöpfen direkt in der Karte
+ * statt eines vollen Bearbeiten-Dialogs -- erledigt erst, wenn BEIDE
+ * Lücken geschlossen sind.
  */
 
 const API_BASE = 'http://localhost:3000';
@@ -44,22 +44,25 @@ test('Speisekarte: Produkt ohne Kategorie/Station taucht in "Zuordnung offen" au
 	await page.getByRole('link', { name: 'Speisekarte' }).click();
 	await page.waitForURL('**/verwaltung/speisekarte');
 
-	const assignRow = page.locator('.assign-row').filter({ hasText: PRODUCT_NAME });
-	await expect(assignRow).toBeVisible();
-	await assignRow.getByLabel('Kategorie').selectOption({ label: 'Beilage' });
+	// Eigener Bereich "Zuordnung offen" (Speisekarten-Mockup, 2026-12-14):
+	// Karten mit Knöpfen statt Auswahllisten, Antippen speichert sofort.
+	await page.locator('.sk-nav').getByRole('button', { name: /^Zuordnung offen/ }).click();
+	const card = page.locator('.assign-card').filter({ hasText: PRODUCT_NAME });
+	await expect(card).toBeVisible();
+	await card.getByRole('group', { name: `Kategorie von ${PRODUCT_NAME}` }).getByRole('button', { name: 'Beilage' }).click();
 
-	// Kategorie ist jetzt gesetzt -- die Zeile bleibt (Station fehlt noch),
-	// aber das Kategorie-Dropdown darin ist weg.
-	await expect(assignRow).toBeVisible();
-	await expect(assignRow.getByLabel('Kategorie')).toHaveCount(0);
-	await expect(assignRow.getByLabel('Ausgabestelle')).toBeVisible();
+	// Kategorie gesetzt, Ausgabestelle fehlt noch: Karte noch offen.
+	await expect(card.getByRole('group', { name: `Kategorie von ${PRODUCT_NAME}` }).getByRole('button', { name: 'Beilage' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(card).not.toHaveClass(/fertig/);
 
-	await assignRow.getByLabel('Ausgabestelle').selectOption({ label: 'Theke' });
+	await card.getByRole('group', { name: `Ausgabestelle von ${PRODUCT_NAME}` }).getByRole('button', { name: 'Theke' }).click();
 
-	// Beide Lücken geschlossen -- Zeile verschwindet komplett aus "Zuordnung offen".
-	await expect(page.locator('.assign-row').filter({ hasText: PRODUCT_NAME })).toHaveCount(0);
+	// Beide Lücken geschlossen: Karte bleibt zum Korrigieren stehen, ist aber erledigt.
+	await expect(card).toHaveClass(/fertig/);
+	await expect(card.getByText('zugeordnet')).toBeVisible();
 
-	// Taucht stattdessen normal in der zugeordneten Kategorie auf, ohne "keine Station"-Badge.
+	// Taucht normal in der zugeordneten Kategorie auf, ohne "keine Ausgabestelle"-Hinweis.
+	await page.locator('.sk-nav').getByRole('button', { name: /^Beilage/ }).click();
 	const normalRow = page.locator('.product-row').filter({ hasText: PRODUCT_NAME });
 	await expect(normalRow).toBeVisible();
 	await expect(normalRow.locator('.no-station-badge')).toHaveCount(0);

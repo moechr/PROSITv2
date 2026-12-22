@@ -1,4 +1,5 @@
 import { createRotatingFileLog } from './rotatingFile.js';
+import { ortsZeit } from '../zeit.js';
 
 /**
  * Transaktions-/Handlungsprotokoll: WER hat WAS getan (Ebene 11, hands-on
@@ -59,7 +60,7 @@ export function logAction(type: ActionType, fields: ActionLogFields = {}): void 
 	if (fields.amount != null) parts.push(`${fields.amount.toFixed(2)} €`);
 	if (fields.detail) parts.push(fields.detail);
 
-	const line = `${new Date().toISOString()} ${parts.join(' · ')}\n`;
+	const line = `${ortsZeit()} ${parts.join(' · ')}\n`;
 	actionLog.append(line);
 }
 

@@ -5,6 +5,7 @@
 	import { page } from '$app/stores';
 	import { goto, replaceState } from '$app/navigation';
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
+	import DruckFehlerHilfe from '$lib/components/DruckFehlerHilfe.svelte';
 	import GridCubeSpinner from '$lib/components/GridCubeSpinner.svelte';
 	import StationOpenOrders from '$lib/components/StationOpenOrders.svelte';
 	import StationSummary from '$lib/components/StationSummary.svelte';
@@ -527,6 +528,7 @@
 			<div class="printer-alarm-text">
 				<strong>{t('station.druckerProblem', { name: printerStatus.name })}</strong>
 				{printerStatus.lastError}
+				<DruckFehlerHilfe fehler={printerStatus.lastError} />
 				{#if printerStatus.affectedJobs > 0}
 					<span class="printer-alarm-count">
 						{t('station.alsGedruckt', { anzahl: printerStatus.affectedJobs })}

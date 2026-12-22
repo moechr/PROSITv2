@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seitenkopf from '$lib/components/admin/Seitenkopf.svelte';
 	import { t } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import { catalog } from '$lib/catalog.svelte';
@@ -197,15 +198,16 @@
 {:else}
 
 <section>
-	<h2>{t('verwaltung.reiter.personal')}</h2>
-	<p class="hint">
-		{t('personal.hinweisA')} <strong>{t('personal.rolle')}</strong>
-		{t('personal.hinweisB')}
-		<strong>{t('ansicht.kasse')}</strong> {t('personal.und')} <strong>{t('ansicht.verwaltung')}</strong>.
-	</p>
-	<p class="hint">
-		{t('personal.schutzHinweis')}
-	</p>
+	<Seitenkopf titel={t('verwaltung.reiter.personal')}>
+		<p>
+			{t('personal.hinweisA')} <strong>{t('personal.rolle')}</strong>
+			{t('personal.hinweisB')}
+			<strong>{t('ansicht.kasse')}</strong> {t('personal.und')} <strong>{t('ansicht.verwaltung')}</strong>.
+		</p>
+		<p>
+			{t('personal.schutzHinweis')}
+		</p>
+	</Seitenkopf>
 
 	{#if error}
 		<p class="error">{error}</p>
@@ -245,33 +247,45 @@
 								<button type="submit" disabled={savingEdit}>{t('speichern.speichern')}</button>
 								<button type="button" class="cancel" onclick={() => (editing = null)}>{t('allgemein.abbrechen')}</button>
 							</div>
+							<!-- Seltene Aktionen erst hier statt als vier Knöpfe in jeder
+							     Zeile: auf dem Handy blieb dort für den Namen kaum Platz
+							     (docs/konzept-verwaltung-mobil.md). -->
+							<div class="more-actions">
+								<button
+									type="button"
+									class="cancel"
+									onclick={() => ((pinFuer = person.id), (pinWert = ''))}
+									aria-label={t('personal.pinSetzenFuer', { name: person.name })}
+								>
+									{person.pinSet ? t('personal.pinAendern') : t('personal.pinFestlegen')}
+								</button>
+								<!-- Nur sinnvoll, wenn diese Person überhaupt angemeldet sein
+								     kann -- ohne Freigaben gibt es nichts zu beenden. -->
+								{#if person.allowedViews.length > 0}
+									<button
+										type="button"
+										class="cancel"
+										onclick={() => abmelden(person)}
+										disabled={abmeldenBusy === person.id}
+										aria-label={t('personal.abmeldenAria', { name: person.name })}
+										title={t('personal.abmeldenTitel')}
+									>
+										{t('personal.ueberallAbmelden')}
+									</button>
+								{/if}
+								<button type="button" class="danger" onclick={() => removeStaff(person)}>
+									{t('speisekarte.loeschen', { name: person.name })}
+								</button>
+							</div>
 						</form>
 					{:else}
-						<div class="staff-row">
-							<div class="staff-head">
+						<!-- Zeile antippen = bearbeiten. -->
+						<button class="staff-row" onclick={() => startEdit(person)} aria-label={t('tisch.zeileBearbeiten', { name: person.name })}>
+							<span class="staff-head">
 								<span class="name">{person.name}</span>
-								<div class="row-actions">
-									<button class="icon-btn" onclick={() => startEdit(person)} aria-label={t('tisch.zeileBearbeiten', { name: person.name })}>✎</button>
-									<button
-										class="icon-btn"
-										onclick={() => ((pinFuer = person.id), (pinWert = ''))}
-										aria-label={t('personal.pinSetzenFuer', { name: person.name })}>PIN</button
-									>
-									<!-- Nur sinnvoll, wenn diese Person überhaupt angemeldet sein
-									     kann -- ohne Freigaben gibt es nichts zu beenden. -->
-									{#if person.allowedViews.length > 0}
-										<button
-											class="icon-btn"
-											onclick={() => abmelden(person)}
-											disabled={abmeldenBusy === person.id}
-											aria-label={t('personal.abmeldenAria', { name: person.name })}
-											title={t('personal.abmeldenTitel')}>⎋</button
-										>
-									{/if}
-									<button class="icon-btn remove" onclick={() => removeStaff(person)} aria-label={t('speisekarte.loeschen', { name: person.name })}>✕</button>
-								</div>
-							</div>
-							<div class="staff-meta">
+								<span class="row-chevron" aria-hidden="true">›</span>
+							</span>
+							<span class="staff-meta">
 								{#if person.allowedViews.length === 0}
 									<span class="gesperrt">{t('personal.gesperrt')}</span>
 								{:else}
@@ -284,31 +298,31 @@
 								<span class="pin-status" class:gesetzt={person.pinSet}>
 									{person.pinSet ? t('personal.pinGesetzt') : t('personal.keinPin')}
 								</span>
-							</div>
-						</div>
+							</span>
+						</button>
+					{/if}
 
-						{#if pinFuer === person.id}
-							<!-- Der bestehende PIN wird nie angezeigt: Der Server kennt nur
-							     seinen Hash. Setzen heißt deshalb immer "neu vergeben". -->
-							<form class="pin-form" onsubmit={(e) => (e.preventDefault(), pinSpeichern(person, pinWert.trim() || null))}>
-								<input
-									type="password"
-									inputmode="numeric"
-									autocomplete="off"
-									bind:value={pinWert}
-									placeholder={person.pinSet ? t('personal.neuerPin') : t('personal.pinFestlegen')}
-									aria-label={t('personal.pinFuer', { name: person.name })}
-								/>
-								<button type="submit" disabled={pinBusy || !pinWert.trim()}>{t('personal.setzen')}</button>
-								{#if person.pinSet}
-									<button type="button" class="cancel" disabled={pinBusy} onclick={() => pinSpeichern(person, null)}>
-										{t('personal.pinEntfernen')}
-									</button>
-								{/if}
+					{#if pinFuer === person.id}
+						<!-- Der bestehende PIN wird nie angezeigt: Der Server kennt nur
+						     seinen Hash. Setzen heißt deshalb immer "neu vergeben". -->
+						<form class="pin-form" onsubmit={(e) => (e.preventDefault(), pinSpeichern(person, pinWert.trim() || null))}>
+							<input
+								type="password"
+								inputmode="numeric"
+								autocomplete="off"
+								bind:value={pinWert}
+								placeholder={person.pinSet ? t('personal.neuerPin') : t('personal.pinFestlegen')}
+								aria-label={t('personal.pinFuer', { name: person.name })}
+							/>
+							<button type="submit" disabled={pinBusy || !pinWert.trim()}>{t('personal.setzen')}</button>
+							{#if person.pinSet}
+								<button type="button" class="cancel" disabled={pinBusy} onclick={() => pinSpeichern(person, null)}>
+									{t('personal.pinEntfernen')}
+								</button>
+							{/if}
 								<button type="button" class="cancel" onclick={() => (pinFuer = null)}>{t('allgemein.abbrechen')}</button>
 							</form>
 						{/if}
-					{/if}
 				</li>
 			{/each}
 			{#if staff.length === 0}
@@ -348,17 +362,6 @@
 		margin-bottom: var(--space-6);
 	}
 
-	h2 {
-		font-size: 1.05rem;
-		margin: 0 0 var(--space-2);
-	}
-
-	.hint {
-		margin: 0 0 var(--space-3);
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
-	}
-
 	.muted {
 		color: var(--color-text-muted);
 	}
@@ -393,10 +396,20 @@
 	   Listen-Titel), Zeile 2 ist immer Badges+PIN-Status (wie Metadaten) --
 	   für sich genommen darf jede der beiden frei umbrechen, ohne dass das
 	   Ergebnis von Karte zu Karte unterschiedlich aussieht. */
+	/* Die ganze Karte ist der Bearbeiten-Knopf (docs/konzept-verwaltung-mobil.md). */
 	.staff-row {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
+		width: 100%;
+		min-height: var(--tap-min);
+		padding: var(--space-2) 0;
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
 	}
 
 	.staff-head {
@@ -409,9 +422,13 @@
 		font-weight: 600;
 		flex: 1;
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+	}
+
+	.row-chevron {
+		color: var(--color-text-muted);
+		font-size: 1.3rem;
+		line-height: 1;
 	}
 
 	.staff-meta {
@@ -437,25 +454,71 @@
 		gap: var(--space-1);
 	}
 
-	.row-actions {
-		display: flex;
-		align-items: center;
-		gap: var(--space-1);
-		flex-shrink: 0;
-	}
-
-	.icon-btn {
-		border: none;
-		background: none;
-		cursor: pointer;
-		min-height: var(--tap-min);
-		min-width: var(--tap-min);
-		font-size: 1rem;
+	.pin-status,
+	.gesperrt {
+		font-size: 0.8rem;
 		color: var(--color-text-muted);
 	}
 
-	.icon-btn.remove {
+	.pin-status.gesetzt {
+		color: var(--color-ok);
+		font-weight: 600;
+	}
+
+	.gesperrt {
 		color: var(--color-crit);
+		font-weight: 600;
+	}
+
+	/* Freigaben als Reihe von Häkchen mit Text daneben statt darüber. */
+	.views {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2) var(--space-4);
+		width: 100%;
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+	}
+
+	.views legend {
+		padding: 0 var(--space-1);
+		font-size: 0.8rem;
+		font-weight: 600;
+		color: var(--color-text-muted);
+	}
+
+	.views label {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: var(--tap-min);
+		cursor: pointer;
+	}
+
+	.views input[type='checkbox'] {
+		width: 1.2em;
+		height: 1.2em;
+		accent-color: var(--color-accent);
+	}
+
+	.warnung {
+		width: 100%;
+		margin: 0;
+		color: var(--color-warn);
+		font-weight: 600;
+		font-size: 0.85rem;
+	}
+
+	/* Handy: Name und Rolle in voller Breite untereinander. */
+	@media (max-width: 639px) {
+		.edit-form input[type='text'],
+		.edit-form select,
+		.add-form input[type='text'],
+		.add-form select {
+			flex: 1 1 100%;
+		}
 	}
 
 	.edit-form {
@@ -498,6 +561,56 @@
 		background: none;
 		border: 1px solid var(--color-border);
 		color: var(--color-text-muted);
+	}
+
+	.more-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		width: 100%;
+		padding-top: var(--space-3);
+		border-top: 1px solid var(--color-border);
+	}
+
+	.more-actions button,
+	.pin-form button {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		background: none;
+		color: var(--color-text);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.more-actions .danger {
+		margin-left: auto;
+		border-color: var(--color-crit);
+		color: var(--color-crit);
+	}
+
+	.pin-form {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
+	}
+
+	.pin-form input {
+		flex: 1 1 100%;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		font: inherit;
+	}
+
+	.pin-form button[type='submit'] {
+		border: none;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
 	}
 
 	.add-form {

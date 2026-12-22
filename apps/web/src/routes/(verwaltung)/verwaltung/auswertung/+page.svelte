@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Seitenkopf from '$lib/components/admin/Seitenkopf.svelte';
+	import FeldKopf from '$lib/components/admin/FeldKopf.svelte';
 	import { betrag, t, uhrzeit } from '$lib/i18n/index.svelte';
 	import { downloadOrdersCsv, fetchReportSummary, type ReportSummary } from '$lib/admin/api';
 	import GridCubeSpinner from '$lib/components/GridCubeSpinner.svelte';
@@ -74,20 +76,21 @@
 </svelte:head>
 
 <section class="head-section">
-	<div class="head-row">
-		<h2>{t('verwaltung.reiter.auswertung')}</h2>
-		<button class="reload" onclick={load} disabled={loading}>
-			{#if loading}
-				<GridCubeSpinner /> {t('allgemein.laedt')}
-			{:else}
-				{t('auswertung.neuLaden')}
-			{/if}
-		</button>
-	</div>
-	<p class="hint">
-		{t('auswertung.hinweis')}
-		{#if loadedAt}<span class="loaded-at">{t('auswertung.zuletztGeladen', { zeit: uhrzeit(loadedAt, true) })}</span>{/if}
-	</p>
+	<Seitenkopf titel={t('verwaltung.reiter.auswertung')}>
+		{#snippet aktion()}
+			<button class="reload" onclick={load} disabled={loading}>
+				{#if loading}
+					<GridCubeSpinner /> {t('allgemein.laedt')}
+				{:else}
+					{t('auswertung.neuLaden')}
+				{/if}
+			</button>
+		{/snippet}
+		<p>{t('auswertung.hinweis')}</p>
+	</Seitenkopf>
+	{#if loadedAt}
+		<p class="hint loaded-at">{t('auswertung.zuletztGeladen', { zeit: uhrzeit(loadedAt, true) })}</p>
+	{/if}
 	{#if error}
 		<p class="error">{error}</p>
 	{/if}
@@ -171,8 +174,7 @@
 	</section>
 
 	<section>
-		<h3>{t('auswertung.durchlaufzeiten')}</h3>
-		<p class="hint">{t('auswertung.durchlaufHinweis')}</p>
+		<FeldKopf hilfe={t('auswertung.durchlaufHinweis')}><h3 class="im-kopf">{t('auswertung.durchlaufzeiten')}</h3></FeldKopf>
 		{#if summary.throughput.length === 0}
 			<p class="muted">{t('auswertung.keineAbgeschlossenen')}</p>
 		{:else}
@@ -192,10 +194,7 @@
 	</section>
 
 	<section>
-		<h3>{t('auswertung.vorhersage')}</h3>
-		<p class="hint">
-			{t('auswertung.vorhersageHinweis')}
-		</p>
+		<FeldKopf hilfe={t('auswertung.vorhersageHinweis')}><h3 class="im-kopf">{t('auswertung.vorhersage')}</h3></FeldKopf>
 		{#if !summary.waitEstimateAccuracy}
 			<p class="muted">{t('auswertung.keineAusgewerteten')}</p>
 		{:else}
@@ -243,10 +242,7 @@
 	</section>
 
 	<section>
-		<h3>{t('auswertung.rohdaten')}</h3>
-		<p class="hint">
-			{t('auswertung.rohdatenHinweis')}
-		</p>
+		<FeldKopf hilfe={t('auswertung.rohdatenHinweis')}><h3 class="im-kopf">{t('auswertung.rohdaten')}</h3></FeldKopf>
 		{#if csvError}
 			<p class="error">{csvError}</p>
 		{/if}
@@ -271,14 +267,14 @@
 		margin-bottom: var(--space-2);
 	}
 
-	h2 {
-		font-size: 1.05rem;
-		margin: 0;
-	}
-
 	h3 {
 		font-size: 0.95rem;
 		margin: 0 0 var(--space-2);
+	}
+
+	/* In der Kopfzeile mit ⓘ sorgt FeldKopf für den Abstand. */
+	h3.im-kopf {
+		margin: 0;
 	}
 
 	.hint {
@@ -288,7 +284,7 @@
 	}
 
 	.loaded-at {
-		margin-left: var(--space-2);
+		margin-top: calc(-1 * var(--space-1));
 	}
 
 	.muted {

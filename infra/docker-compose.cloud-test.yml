@@ -56,6 +56,9 @@ services:
       CORS_ORIGIN: ${CORS_ORIGIN:-}
     volumes:
       - ../apps/print-agent:/print-agent-source:ro
+      # Logs (Debug-Log, Transaktionsprotokoll) überleben so einen Neuaufbau des
+      # Containers; vorher waren sie nach jedem Einspielen leer (2026-12-16).
+      - prosit-test-server-logs:/app/logs
     depends_on:
       test-postgres:
         condition: service_healthy
@@ -73,6 +76,7 @@ services:
       PORT: 5183
 
 volumes:
+  prosit-test-server-logs:
   prosit-test-postgres-data:
 
 networks:

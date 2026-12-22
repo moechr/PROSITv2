@@ -199,6 +199,8 @@ const GESCHUETZTE_LESEZUGRIFFE: RegExp[] = [
 	/^\/server-log$/,
 	/^\/action-log$/,
 	/^\/backup-status$/,
+	/^\/server-zustand$/,
+	/^\/diagnosepaket$/,
 	/^\/devices$/,
 	// Zählt ggf. zehntausende Positionen (Rückfrage beim Einschalten von
 	// "Gedruckter Bon gilt als erledigt"): teuer, und nur die Verwaltung braucht sie.
@@ -269,6 +271,8 @@ const NUR_VERWALTUNG: RegExp[] = [
 	/^\/server-log$/,
 	/^\/action-log$/,
 	/^\/backup-status$/,
+	/^\/server-zustand$/,
+	/^\/diagnosepaket$/,
 	/^\/backup-now$/,
 	/^\/naechstes-fest$/,
 	// Geräteprofile sind reine Einrichtung -- Anlegen, Ändern, Löschen und das

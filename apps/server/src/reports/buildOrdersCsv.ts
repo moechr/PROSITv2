@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { ortsZeit } from '../zeit.js';
 
 /**
  * Rohdaten-Export als CSV, eine Zeile pro Bestellposition (Ebene 11):
@@ -61,9 +62,9 @@ function csvField(value: string | number | null | undefined): string {
 	return text;
 }
 
-/** ISO-8601 -- Excel erkennt das direkt als Datum/Uhrzeit, keine Umrechnung nötig. */
+/** Ortszeit "2026-12-16 16:52:03" -- Excel erkennt das als Datum/Uhrzeit, und es ist die Uhrzeit vom Fest statt UTC. */
 function isoOrEmpty(date: Date | null): string {
-	return date ? date.toISOString() : '';
+	return date ? ortsZeit(date) : '';
 }
 
 export async function buildOrdersCsv(pool: Pool, eventId: string): Promise<string> {

@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { getPool } from '../db.js';
 import { buildOrdersCsv } from '../reports/buildOrdersCsv.js';
 import { buildReportSummary } from '../reports/buildReportSummary.js';
+import { ortsDatum } from '../zeit.js';
 
 /** Dieselbe "das aktuelle Event"-Konvention wie in menu.ts/admin.ts/backup.ts -- siehe dortige Begründung. */
 async function currentEventId(pool: ReturnType<typeof getPool>): Promise<string | null> {
@@ -32,7 +33,7 @@ export function registerReportRoutes(app: FastifyInstance) {
 		if (!eventId) return reply.code(404).send({ error: 'no_event' });
 
 		const csv = await buildOrdersCsv(pool, eventId);
-		const dateStamp = new Date().toISOString().slice(0, 10);
+		const dateStamp = ortsDatum();
 		reply.header('Content-Type', 'text/csv; charset=utf-8');
 		reply.header('Content-Disposition', `attachment; filename="prosit-bestellungen-${dateStamp}.csv"`);
 		return reply.send(csv);

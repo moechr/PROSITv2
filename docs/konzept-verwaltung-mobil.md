@@ -119,3 +119,11 @@ Falls die Speisekarte schon zur Weihnachtsfeier am Handy gebraucht wird
 Zeile auf schmalen Bildschirmen umbrechen zu lassen (Name oben, Knöpfe
 darunter). Das ist eine reine CSS-Änderung in
 `speisekarte/+page.svelte`, ohne Migration und ohne Serveränderung.
+
+## Stand der Umsetzung (2026-12-16)
+
+Auf Branch `feature/verwaltung-mobil` umgesetzt: Punkte 1 bis 6. Abweichend
+vom Vorschlag oben stehen Erklärtexte ab 1280 px in einer rechten Spalte
+„So funktioniert's“ (Mockup „Verwaltung – Hilfetexte“), darunter hinter
+einem ⓘ. Feldhinweise im Bon-Layout, in der Auswertung, bei Drucker und
+Sicherung genauso per ⓘ; Warnungen bleiben immer sichtbar.

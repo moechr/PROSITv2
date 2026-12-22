@@ -1,3 +1,4 @@
+import { lokalesDatum } from '$lib/zeitstempel';
 import { t } from '$lib/i18n/index.svelte';
 import { apiBase } from '../api';
 import { clockSync } from '../clockSync.svelte';
@@ -1014,7 +1015,7 @@ export async function downloadOrdersCsv(): Promise<void> {
 	const res = await ok(await authFetch(`${apiBase}/reports/orders.csv`), t('auswertung.rohdatenFehler'));
 	const blob = await res.blob();
 	const disposition = res.headers.get('Content-Disposition') ?? '';
-	const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-bestellungen-${new Date().toISOString().slice(0, 10)}.csv`;
+	const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-bestellungen-${lokalesDatum()}.csv`;
 	const url = URL.createObjectURL(blob);
 	const a = document.createElement('a');
 	a.href = url;

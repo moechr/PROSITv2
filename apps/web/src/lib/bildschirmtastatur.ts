@@ -11,7 +11,8 @@
 import type { Sprache } from './i18n/sprache';
 
 export type Textfeld = HTMLInputElement | HTMLTextAreaElement;
-export type Anordnung = 'buchstaben' | 'ziffern';
+/** buchstaben: QWERTZ mit Zahlenreihe; zeichen: Sonderzeichen; ziffern: Ziffernblock für PIN & Co. */
+export type Anordnung = 'buchstaben' | 'zeichen' | 'ziffern';
 
 /** Eingabefelder, in die man tippt. Checkbox, Datei, Farbe usw. brauchen keine Tastatur. */
 const TIPP_TYPEN = new Set(['text', 'search', 'password', 'email', 'tel', 'url', 'number']);
@@ -71,6 +72,32 @@ export const BUCHSTABEN_REIHEN_EN: string[][] = [
 export function buchstabenReihen(sprache: Sprache): string[][] {
 	return sprache === 'en' ? BUCHSTABEN_REIHEN_EN : BUCHSTABEN_REIHEN;
 }
+
+/**
+ * Zahlenreihe über den Buchstaben, wie auf einer echten Tastatur (hands-on
+ * gewünscht, 2026-12-16: "die Zahlen wie im normalen Tastatur-Layout").
+ * Mit Umschalt kommen dieselben Zeichen wie auf der jeweiligen echten
+ * Tastatur -- deutsch !"§$%&/()=, englisch !@#$%^&*().
+ */
+export const ZAHLEN_REIHE = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+const ZAHLEN_UMSCHALT_DE = ['!', '"', '§', '$', '%', '&', '/', '(', ')', '='];
+const ZAHLEN_UMSCHALT_EN = ['!', '@', '#', '$', '%', '^', '&', '*', '(', ')'];
+
+export function zahlenUmschalt(sprache: Sprache): string[] {
+	return sprache === 'en' ? ZAHLEN_UMSCHALT_EN : ZAHLEN_UMSCHALT_DE;
+}
+
+/**
+ * Alle übrigen Zeichen einer echten Tastatur auf einer eigenen Ebene ("#+="),
+ * damit auch E-Mail-Adressen, Drucker-Adressen und Passwörter am Kiosk
+ * eingebbar sind. Was es schon auf der Buchstabenebene gibt (, . -), fehlt
+ * hier nicht, damit man für ein Komma nicht zurückwechseln muss.
+ */
+export const SONDERZEICHEN_REIHEN: string[][] = [
+	['@', '€', '#', '&', '*', '+', '=', '%', "'", '"'],
+	['_', '/', '\\', ':', ';', '!', '?', '(', ')', '§'],
+	['<', '>', '[', ']', '{', '}', '|', '~', '^', '$']
+];
 
 export const ZIFFERN_REIHEN: string[][] = [
 	['1', '2', '3'],

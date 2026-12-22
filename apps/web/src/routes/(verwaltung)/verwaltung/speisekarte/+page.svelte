@@ -134,6 +134,75 @@
 	}
 
 	let editing = $state<AdminProduct | 'new' | null>(null);
+	let neuArt = $state<'komponente' | undefined>(undefined);
+	let editKey = $derived(editing === 'new' ? `neu-${neuArt ?? ''}` : (editing?.id ?? ''));
+
+	function neu(art?: 'komponente') {
+		neuArt = art;
+		editing = 'new';
+	}
+
+	/**
+	 * Bereiche nach dem Speisekarten-Mockup (2026-12-14): eine Kategorie,
+	 * alle Zutaten oder "Zuordnung offen". Ohne Wahl die erste Kategorie.
+	 */
+	type Bereich = { kind: 'offen' } | { kind: 'kategorie'; id: string } | { kind: 'zutaten' };
+	let bereich = $state<Bereich | null>(null);
+	let aktuell = $derived.by((): Bereich => {
+		const b = bereich;
+		if (b && (b.kind !== 'kategorie' || catalog.categories.some((c) => c.id === b.id))) return b;
+		const first = catalog.categories[0];
+		return first ? { kind: 'kategorie', id: first.id } : { kind: 'zutaten' };
+	});
+	/** Nur auf dem Handy: Übersicht oder Liste. */
+	let listOpen = $state(false);
+
+	/**
+	 * In "Zuordnung offen" bleiben erledigte Karten sichtbar, bis man den
+	 * Bereich verlässt -- so lässt sich ein Vertipper gleich korrigieren.
+	 */
+	let offenIds = $state<string[]>([]);
+	let offenListe = $derived(
+		offenIds.map((id) => products.find((p) => p.id === id)).filter((p): p is AdminProduct => !!p)
+	);
+
+	function zeige(b: Bereich) {
+		if (b.kind === 'offen') offenIds = needsAssignment.map((p) => p.id);
+		bereich = b;
+		listOpen = true;
+		sortingCategory = null;
+		renamingId = null;
+		// Handy: die Liste ersetzt die Übersicht, also von oben anfangen.
+		if (window.matchMedia('(max-width: 1023px)').matches) window.scrollTo({ top: 0 });
+	}
+
+	let listItems = $derived.by(() => {
+		const b = aktuell;
+		if (b.kind === 'kategorie') return orderableProducts.filter((p) => p.categoryId === b.id);
+		if (b.kind === 'zutaten') return components;
+		return [];
+	});
+
+	let listTitel = $derived.by(() => {
+		const b = aktuell;
+		if (b.kind === 'kategorie') return catalog.categoryLabel(b.id);
+		if (b.kind === 'zutaten') return t('speisekarte.komponenten');
+		return t('speisekarte.zuordnungOffen');
+	});
+
+	function anzahlIn(categoryId: string): number {
+		return orderableProducts.filter((p) => p.categoryId === categoryId).length;
+	}
+
+	/** Ab 1280 px steht der Editor als Spalte rechts statt als Vollbild. */
+	let wide = $state(false);
+	$effect(() => {
+		const mq = window.matchMedia('(min-width: 1280px)');
+		wide = mq.matches;
+		const onChange = () => (wide = mq.matches);
+		mq.addEventListener('change', onChange);
+		return () => mq.removeEventListener('change', onChange);
+	});
 
 	async function handleSave(input: ProductInput) {
 		if (editing === 'new') {
@@ -144,15 +213,31 @@
 		await load();
 	}
 
-	async function remove(product: AdminProduct) {
-		if (!confirm(t('speisekarte.wirklichLoeschen', { name: product.name }))) return;
+	/**
+	 * Löschen sitzt im Bearbeiten-Dialog, nicht mehr als eigener Knopf in
+	 * jeder Zeile (docs/konzept-verwaltung-mobil.md): auf dem Handy kostete
+	 * er Platz, den der Name brauchte, und am Fest tippt man ihn so nicht
+	 * mehr aus Versehen an. Der Fehler wird geworfen, damit der Dialog ihn
+	 * anzeigen kann und offen bleibt.
+	 */
+	async function remove(product: AdminProduct): Promise<boolean> {
+		if (!confirm(t('speisekarte.wirklichLoeschen', { name: product.name }))) return false;
 		try {
 			await deleteProduct(product.id);
-			await load();
 		} catch (err) {
-			error = friendlyError(err, t('speisekarte.produktLoeschenFehler'));
+			throw new Error(friendlyError(err, t('speisekarte.produktLoeschenFehler')));
 		}
+		await load();
+		return true;
 	}
+
+	/**
+	 * Reihenfolge ändern als eigener Modus je Kategorie: Die Pfeile brauchte
+	 * im Normalbetrieb niemand, sie kosteten aber auf jeder Zeile zwei
+	 * Knopfbreiten -- auf dem Handy blieb für den Namen nichts übrig.
+	 */
+	let sortingCategory = $state<string | null>(null);
+	let sortingCategories = $state(false);
 
 	// Sortierung innerhalb einer Kategorie (Ebene 11, hands-on gemeldet,
 	// 2026-08-08: "die sortierung der speisekarte sollte auch innerhalb einer
@@ -228,6 +313,7 @@
 	// Drag&Drop, reicht für die bei einem Vereinsfest üblichen paar Kategorien.
 	let categoryError = $state('');
 	let newCategoryName = $state('');
+	let addingCategory = $state(false);
 	let renamingId = $state<string | null>(null);
 	let renameText = $state('');
 	let categoryBusy = $state(new Set<string>());
@@ -238,6 +324,7 @@
 		try {
 			await createCategory(name);
 			newCategoryName = '';
+			addingCategory = false;
 			categoryError = '';
 			await catalog.refreshCatalog();
 		} catch (err) {
@@ -301,163 +388,262 @@
 	<title>{t('speisekarte.seitentitel')}</title>
 </svelte:head>
 
-<section class="categories-section">
-	<h2>{t('speisekarte.kategorien')}</h2>
-	{#if categoryError}
-		<p class="error">{categoryError}</p>
-	{/if}
-	{#if catalog.categories.length === 0}
-		<p class="muted">{t('speisekarte.keineKategorien')}</p>
-	{:else}
-		<ul class="category-list">
-			{#each catalog.categories as cat, i (cat.id)}
-				<li class="category-row">
-					{#if renamingId === cat.id}
-						<input
-							type="text"
-							class="rename-input"
-							bind:value={renameText}
-							onkeydown={(e) => e.key === 'Enter' && confirmRename(cat.id)}
-						/>
-						<button class="icon-btn" onclick={() => confirmRename(cat.id)} aria-label={t('allgemein.uebernehmen')}>✓</button>
-						<button class="icon-btn" onclick={() => (renamingId = null)} aria-label={t('allgemein.abbrechen')}>✕</button>
-					{:else}
-						<span class="cat-name">{cat.name}</span>
-						<div class="cat-actions">
-							<button
-								class="icon-btn"
-								disabled={i === 0 || categoryBusy.has(cat.id)}
-								onclick={() => move(cat.id, 'up')}
-								aria-label={t('speisekarte.nachOben', { name: cat.name })}
-							>
-								↑
-							</button>
-							<button
-								class="icon-btn"
-								disabled={i === catalog.categories.length - 1 || categoryBusy.has(cat.id)}
-								onclick={() => move(cat.id, 'down')}
-								aria-label={t('speisekarte.nachUnten', { name: cat.name })}
-							>
-								↓
-							</button>
-							<button class="icon-btn" onclick={() => startRename(cat)} aria-label={t('speisekarte.umbenennen', { name: cat.name })}>✎</button>
-							<button class="icon-btn remove" onclick={() => removeCategory(cat)} aria-label={t('speisekarte.loeschen', { name: cat.name })}>✕</button>
-						</div>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-	{/if}
-	<form class="add-category" onsubmit={(e) => (e.preventDefault(), addCategory())}>
-		<input type="text" placeholder={t('speisekarte.neueKategorie')} bind:value={newCategoryName} />
-		<button type="submit">{t('verwaltung.hinzufuegen')}</button>
-	</form>
-</section>
+<!-- Aufbau nach dem Speisekarten-Mockup (2026-12-14): links die Bereiche,
+     in der Mitte die Liste des gewählten Bereichs, rechts der Editor. Auf
+     dem Handy dieselben Bereiche nacheinander: erst die Übersicht, dann die
+     Liste, der Editor als Vollbild. Zutaten stehen damit nicht mehr mitten
+     zwischen den Gerichten. -->
+<div class="sk-head">
+	<h2>{t('verwaltung.reiter.speisekarte')}</h2>
+	<div class="sk-head-actions">
+		<button class="add" onclick={() => neu()}>{t('speisekarte.neuesProdukt')}</button>
+		<button class="add secondary" onclick={() => neu('komponente')}>{t('speisekarte.neueZutat')}</button>
+	</div>
+</div>
 
-{#if needsAssignment.length > 0}
-	<section class="assign-section">
-		<div class="head-row">
-			<h2>{t('speisekarte.zuordnungOffen')}</h2>
-			<span class="hint">{t('speisekarte.ohneZuordnung', { anzahl: needsAssignment.length })}</span>
-		</div>
-		<ul class="product-list">
-			{#each needsAssignment as product (product.id)}
-				<li class="assign-row">
-					<span class="name">{product.name}</span>
-					<span class="price">{betrag(product.price)}</span>
-					{#if product.categoryId === null}
-						<label class="assign-field">
-							<span>{t('speisekarte.kategorie')}</span>
-							<select
-								value=""
-								disabled={assignBusy.has(product.id)}
-								onchange={(e) => quickAssign(product, { categoryId: e.currentTarget.value || null })}
-							>
-								<option value="" disabled>{t('speisekarte.waehlen')}</option>
-								{#each catalog.categories as c (c.id)}
-									<option value={c.id}>{c.name}</option>
-								{/each}
-							</select>
-						</label>
-					{/if}
-					{#if product.stationId === null}
-						<label class="assign-field">
-							<span>{t('ansicht.station')}</span>
-							<select
-								value=""
-								disabled={assignBusy.has(product.id)}
-								onchange={(e) => quickAssign(product, { stationId: e.currentTarget.value || null })}
-							>
-								<option value="" disabled>{t('speisekarte.waehlen')}</option>
-								{#each catalog.stations as s (s.id)}
-									<option value={s.id}>{s.name}</option>
-								{/each}
-							</select>
-						</label>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-	</section>
+{#if error}
+	<p class="error">{error}</p>
 {/if}
 
-<!-- Eigener, von der Kategorie-Gruppierung getrennter Abschnitt (hands-on
-     gemeldet, 2026-08-08: "die Komponenten sind übergeordnet ... darf
-     nichts mit der Speisekarte zu tun haben") -- Komponenten (reine
-     Zutaten-Bausteine für Kombigerichte) tauchen bewusst nicht in der nach
-     Kategorien gruppierten Speisekarte weiter unten auf. -->
-<section class="components-section">
-	<div class="head-row">
-		<h2>{t('speisekarte.komponenten')}</h2>
-		<span class="hint">{t('speisekarte.komponentenHinweis')}</span>
-	</div>
-	{#if components.length === 0}
-		<p class="muted">{t('speisekarte.keineKomponenten')}</p>
-	{:else}
-		<ul class="product-list">
-			{#each components as product (product.id)}
-				{@render productRow(product)}
-			{/each}
-		</ul>
-	{/if}
-</section>
+{#if loading}
+	<Loading />
+{:else}
+	<div class="sk-grid" class:list-open={listOpen} class:has-editor={wide}>
+		<nav class="sk-nav" aria-label={t('speisekarte.bereiche')}>
+			{#if needsAssignment.length > 0 || aktuell.kind === 'offen'}
+				<button class="nav-item offen" class:active={aktuell.kind === 'offen'} onclick={() => zeige({ kind: 'offen' })}>
+					<span class="nav-label">{t('speisekarte.zuordnungOffen')}</span>
+					<span class="count warn">{needsAssignment.length}</span>
+				</button>
+			{/if}
 
-<section>
-	<div class="head-row">
-		<h2>{t('verwaltung.reiter.speisekarte')}</h2>
-		<button class="add" onclick={() => (editing = 'new')}>{t('speisekarte.neuesProdukt')}</button>
-	</div>
-
-	{#if error}
-		<p class="error">{error}</p>
-	{/if}
-
-	{#if loading}
-		<Loading />
-	{:else if orderableProducts.length === 0}
-		<p class="muted">{t('speisekarte.keineProdukte')}</p>
-	{:else}
-		{#each groups as group (group.categoryId ?? 'none')}
-			<div class="category-card">
-				<div class="head-row">
-					<h3>{catalog.categoryLabel(group.categoryId)}</h3>
-					<button
-						class="sort-alpha"
-						disabled={sortBusy.has(group.categoryId ?? 'none') || group.items.length < 2}
-						onclick={() => sortAlphabetical(group.categoryId)}
-					>
-						{t('speisekarte.azSortieren')}
-					</button>
+			<div class="nav-group">
+				<div class="nav-group-head">
+					<h3>{t('speisekarte.kategorien')}</h3>
+					{#if catalog.categories.length > 1}
+						<button class="mode-toggle" class:active={sortingCategories} onclick={() => (sortingCategories = !sortingCategories)}>
+							{sortingCategories ? t('speisekarte.reihenfolgeFertig') : t('speisekarte.reihenfolge')}
+						</button>
+					{/if}
 				</div>
-				<ul class="product-list">
-					{#each group.items as product, i (product.id)}
-						{@render productRow(product, { index: i, total: group.items.length })}
+				{#if categoryError}
+					<p class="error">{categoryError}</p>
+				{/if}
+				{#if catalog.categories.length === 0}
+					<p class="muted small">{t('speisekarte.keineKategorien')}</p>
+				{/if}
+				<ul class="nav-list">
+					{#each catalog.categories as cat, i (cat.id)}
+						<li class="nav-row">
+							{#if sortingCategories}
+								<span class="nav-label sorting">{cat.name}</span>
+								<button
+									class="icon-btn"
+									disabled={i === 0 || categoryBusy.has(cat.id)}
+									onclick={() => move(cat.id, 'up')}
+									aria-label={t('speisekarte.nachOben', { name: cat.name })}
+								>
+									↑
+								</button>
+								<button
+									class="icon-btn"
+									disabled={i === catalog.categories.length - 1 || categoryBusy.has(cat.id)}
+									onclick={() => move(cat.id, 'down')}
+									aria-label={t('speisekarte.nachUnten', { name: cat.name })}
+								>
+									↓
+								</button>
+							{:else}
+								<button
+									class="nav-item"
+									class:active={aktuell.kind === 'kategorie' && aktuell.id === cat.id}
+									onclick={() => zeige({ kind: 'kategorie', id: cat.id })}
+								>
+									<span class="nav-label">{cat.name}</span>
+									<span class="count">{anzahlIn(cat.id)}</span>
+								</button>
+							{/if}
+						</li>
 					{/each}
 				</ul>
+				{#if addingCategory}
+					<form class="add-category" onsubmit={(e) => (e.preventDefault(), addCategory())}>
+						<!-- svelte-ignore a11y_autofocus -->
+						<input
+							type="text"
+							placeholder={t('speisekarte.neueKategorie')}
+							aria-label={t('speisekarte.neueKategorie')}
+							bind:value={newCategoryName}
+							autofocus
+						/>
+						<div class="add-category-actions">
+							<button type="submit" class="text-btn primary">{t('verwaltung.hinzufuegen')}</button>
+							<button type="button" class="text-btn" onclick={() => ((addingCategory = false), (newCategoryName = ''))}>
+								{t('allgemein.abbrechen')}
+							</button>
+						</div>
+					</form>
+				{:else}
+					<button class="nav-add" onclick={() => (addingCategory = true)}>{t('speisekarte.plusKategorie')}</button>
+				{/if}
 			</div>
-		{/each}
-	{/if}
-</section>
+
+			<div class="nav-group">
+				<div class="nav-group-head">
+					<h3>{t('speisekarte.komponenten')}</h3>
+				</div>
+				<button class="nav-item" class:active={aktuell.kind === 'zutaten'} onclick={() => zeige({ kind: 'zutaten' })}>
+					<span class="nav-label">{t('speisekarte.alleZutaten')}</span>
+					<span class="count">{components.length}</span>
+				</button>
+				<p class="muted small">{t('speisekarte.komponentenHinweis')}</p>
+			</div>
+		</nav>
+
+		<section class="sk-list" aria-label={listTitel}>
+			<button class="back" onclick={() => (listOpen = false)}>‹ {t('speisekarte.uebersicht')}</button>
+
+			{#if aktuell.kind === 'offen'}
+				<div class="list-head">
+					<h3>{t('speisekarte.zuordnungOffen')}</h3>
+				</div>
+				<p class="hint">{t('speisekarte.zuordnungHinweis')}</p>
+				{#if offenListe.length === 0}
+					<p class="muted">{t('speisekarte.allesZugeordnet')}</p>
+				{/if}
+				<ul class="assign-list">
+					{#each offenListe as product (product.id)}
+						{@const fertig = product.categoryId !== null && product.stationId !== null}
+						<li class="assign-card" class:fertig>
+							<div class="assign-title">
+								<span class="name">{product.name}</span>
+								<span class="price">{betrag(product.price)}</span>
+								{#if fertig}
+									<span class="done-badge">{t('speisekarte.zugeordnet')}</span>
+								{/if}
+							</div>
+							<div class="chip-label">{t('speisekarte.kategorie')}</div>
+							<div class="chips" role="group" aria-label={t('speisekarte.kategorieVon', { name: product.name })}>
+								{#each catalog.categories as c (c.id)}
+									<button
+										class="chip"
+										class:on={product.categoryId === c.id}
+										aria-pressed={product.categoryId === c.id}
+										disabled={assignBusy.has(product.id)}
+										onclick={() => quickAssign(product, { categoryId: c.id })}
+									>
+										{c.name}
+									</button>
+								{/each}
+							</div>
+							<div class="chip-label">{t('ansicht.station')}</div>
+							<div class="chips" role="group" aria-label={t('speisekarte.stationVon', { name: product.name })}>
+								{#each catalog.stations as st (st.id)}
+									<button
+										class="chip"
+										class:on={product.stationId === st.id}
+										aria-pressed={product.stationId === st.id}
+										disabled={assignBusy.has(product.id)}
+										onclick={() => quickAssign(product, { stationId: st.id })}
+									>
+										{st.name}
+									</button>
+								{/each}
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<div class="list-head">
+					{#if aktuell.kind === 'kategorie' && renamingId === aktuell.id}
+						{@const cat = catalog.categories.find((c) => c.id === renamingId)}
+						{#if cat}
+							<!-- Umbenennen und Löschen in einem: Löschen braucht man selten. -->
+							<div class="rename-box">
+								<input
+									type="text"
+									class="rename-input"
+									bind:value={renameText}
+									aria-label={t('speisekarte.umbenennen', { name: cat.name })}
+									onkeydown={(e) => e.key === 'Enter' && confirmRename(cat.id)}
+								/>
+								<div class="rename-actions">
+									<button class="text-btn primary" onclick={() => confirmRename(cat.id)}>{t('allgemein.uebernehmen')}</button>
+									<button class="text-btn" onclick={() => (renamingId = null)}>{t('allgemein.abbrechen')}</button>
+									<button class="text-btn danger" onclick={() => removeCategory(cat)}>{t('speisekarte.loeschen', { name: cat.name })}</button>
+								</div>
+							</div>
+						{/if}
+					{:else}
+						<h3>{listTitel}</h3>
+						<div class="sort-tools">
+							{#if aktuell.kind === 'kategorie'}
+								{@const catId = aktuell.id}
+								{#if sortingCategory === catId}
+									<button class="sort-alpha" disabled={sortBusy.has(catId)} onclick={() => sortAlphabetical(catId)}>
+										{t('speisekarte.azSortieren')}
+									</button>
+								{/if}
+								{#if listItems.length > 1}
+									<button
+										class="mode-toggle"
+										class:active={sortingCategory === catId}
+										onclick={() => (sortingCategory = sortingCategory === catId ? null : catId)}
+									>
+										{sortingCategory === catId ? t('speisekarte.reihenfolgeFertig') : t('speisekarte.reihenfolge')}
+									</button>
+								{/if}
+								{#if sortingCategory !== catId}
+									{@const cat = catalog.categories.find((c) => c.id === catId)}
+									{#if cat}
+										<button class="mode-toggle" onclick={() => startRename(cat)}>{t('speisekarte.kategorieUmbenennen')}</button>
+									{/if}
+								{/if}
+							{/if}
+						</div>
+					{/if}
+				</div>
+				{#if aktuell.kind === 'zutaten'}
+					<p class="hint">{t('speisekarte.zutatenHinweis')}</p>
+				{/if}
+				{#if listItems.length === 0}
+					<p class="muted">{aktuell.kind === 'zutaten' ? t('speisekarte.keineKomponenten') : t('speisekarte.keineProdukte')}</p>
+				{:else}
+					<ul class="product-list">
+						{#each listItems as product, i (product.id)}
+							{@render productRow(
+								product,
+								aktuell.kind === 'kategorie' && sortingCategory === aktuell.id ? { index: i, total: listItems.length } : undefined
+							)}
+						{/each}
+					</ul>
+				{/if}
+			{/if}
+		</section>
+
+		{#if wide}
+			<aside class="sk-editor" aria-label={t('speisekarte.editor')}>
+				{#if editing}
+					{#key editKey}
+						<ProductEditor
+							inline
+							product={editing === 'new' ? null : editing}
+							{products}
+							stations={catalog.stations}
+							categories={catalog.categories}
+							initialType={editing === 'new' ? neuArt : undefined}
+							onSave={handleSave}
+							onDelete={editing === 'new' ? undefined : () => remove(editing as AdminProduct)}
+							onClose={() => (editing = null)}
+						/>
+					{/key}
+				{:else}
+					<p class="editor-empty">{t('speisekarte.editorLeer')}</p>
+				{/if}
+			</aside>
+		{/if}
+	</div>
+{/if}
 
 {#snippet productRow(product: AdminProduct, moveInfo?: { index: number; total: number })}
 	{@const variant = stockVariant(product.stock)}
@@ -468,33 +654,30 @@
 	     Sicherheit vortäuscht. Real vorgefunden (2026-08-12): "Schnitzel mit
 	     Pommes" stand auf 12, obwohl der Wert nie geprüft wurde. -->
 	{@const stockUnused = product.ingredientIds.length > 0}
-	<li class="product-row">
-		<span class="name">{product.name}</span>
-		{#if !product.isPseudo && product.stationId === null}
-			<span class="no-station-badge" title={t('speisekarte.keineStationTitel')}>
-				{t('speisekarte.keineStation')}
+	<!-- Zeile antippen = bearbeiten (docs/konzept-verwaltung-mobil.md). Rechts
+	     bleibt nur, was man am Fest schnell braucht: der Bestand -- oder im
+	     Modus "Reihenfolge" die Pfeile. Der Name bricht um statt abgeschnitten
+	     zu werden; Preis und Hinweise stehen darunter. -->
+	<li class="product-row" class:sorting={!!moveInfo} class:selected={editing !== null && editing !== 'new' && editing.id === product.id}>
+		<button class="row-main" onclick={() => (editing = product)} aria-label={t('tisch.zeileBearbeiten', { name: product.name })}>
+			<span class="name">{product.name}</span>
+			<span class="meta">
+				<!-- Zutaten bestellt niemand direkt, ihr Preis sagt hier nichts. -->
+				{#if !product.isPseudo}
+					<span class="price">{betrag(product.price)}</span>
+				{/if}
+				{#if !product.isPseudo && product.stationId === null}
+					<span class="no-station-badge" title={t('speisekarte.keineStationTitel')}>
+						{t('speisekarte.keineStation')}
+					</span>
+				{/if}
+				{#if stockUnused}
+					<span class="derived-badge" title={t('speisekarte.ausZutatenTitel', { anzahl: product.ingredientIds.length })}>
+						{t('speisekarte.ausZutaten')}
+					</span>
+				{/if}
 			</span>
-		{/if}
-		<span class="price">{betrag(product.price)}</span>
-		{#if stockUnused}
-			<span
-				class="stock-badge variant-derived"
-				title={t('speisekarte.ausZutatenTitel', { anzahl: product.ingredientIds.length })}
-			>
-				{t('speisekarte.ausZutaten')}
-			</span>
-		{:else}
-			<button
-				class="stock-badge variant-{variant}"
-				onclick={() => {
-					stockEditTarget = product;
-					stockError = '';
-				}}
-				aria-label={t('speisekarte.bestandAendern')}
-			>
-				{variant === 'unlimited' ? '∞' : product.stock}
-			</button>
-		{/if}
+		</button>
 		{#if moveInfo}
 			<button
 				class="icon-btn"
@@ -512,24 +695,30 @@
 			>
 				↓
 			</button>
+		{:else if !stockUnused}
+			<button
+				class="stock-badge variant-{variant}"
+				onclick={() => {
+					stockEditTarget = product;
+					stockError = '';
+				}}
+				aria-label={t('speisekarte.bestandVon', { name: product.name })}
+			>
+				{variant === 'unlimited' ? '∞' : product.stock}
+			</button>
 		{/if}
-		<button class="icon-btn" onclick={() => (editing = product)} aria-label={t('tisch.zeileBearbeiten', { name: product.name })}>
-			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-				<path d="M12 20h9" />
-				<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-			</svg>
-		</button>
-		<button class="icon-btn remove" onclick={() => remove(product)} aria-label={t('speisekarte.loeschen', { name: product.name })}>✕</button>
 	</li>
 {/snippet}
 
-{#if editing}
+{#if editing && !wide}
 	<ProductEditor
 		product={editing === 'new' ? null : editing}
+		initialType={editing === 'new' ? neuArt : undefined}
 		{products}
 		stations={catalog.stations}
 		categories={catalog.categories}
 		onSave={handleSave}
+		onDelete={editing === 'new' ? undefined : () => remove(editing as AdminProduct)}
 		onClose={() => (editing = null)}
 	/>
 {/if}
@@ -549,60 +738,11 @@
 {/if}
 
 <style>
-	.categories-section,
-	.components-section,
-	.assign-section {
-		margin-bottom: var(--space-6);
-		padding-bottom: var(--space-4);
-		border-bottom: 1px solid var(--color-border);
-	}
 
-	/* Auffällig statt neutral wie die übrigen Abschnitte (hands-on gemeldet,
-	   2026-08-08) -- soll ins Auge fallen, nicht nur "eine Sektion unter
-	   vielen" sein, blendet sich aber komplett aus, sobald nichts mehr offen
-	   ist (siehe `{#if needsAssignment.length > 0}` im Markup). */
-	.assign-section {
-		padding: var(--space-3);
-		border: 1px solid var(--color-warn);
-		border-radius: var(--radius);
-		background: var(--color-warn-bg);
-	}
 
-	.assign-section .hint {
-		color: var(--color-warn);
-		font-weight: 600;
-	}
 
-	.assign-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2) var(--space-3);
-		padding: var(--space-2) var(--space-3);
-		background: var(--color-surface);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-sm);
-	}
 
-	.assign-field {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: 0.8rem;
-		font-weight: 600;
-		color: var(--color-text-muted);
-	}
 
-	.assign-field select {
-		min-height: var(--tap-min);
-		padding: 0 var(--space-2);
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-border);
-		background: var(--color-bg);
-		color: var(--color-text);
-		font: inherit;
-		font-weight: 500;
-	}
 
 	.no-station-badge {
 		flex-shrink: 0;
@@ -623,10 +763,6 @@
 		margin-bottom: var(--space-3);
 	}
 
-	.head-row .hint {
-		font-size: 0.8rem;
-		color: var(--color-text-muted);
-	}
 
 	h2 {
 		font-size: 1.05rem;
@@ -671,85 +807,72 @@
 		font-weight: 600;
 	}
 
-	.category-list {
-		list-style: none;
-		margin: 0 0 var(--space-3);
-		padding: 0;
+
+
+
+
+	.cat-name {
+		font-weight: 600;
+		overflow-wrap: anywhere;
+	}
+
+	.row-chevron {
+		color: var(--color-text-muted);
+		font-size: 1.3rem;
+		line-height: 1;
+	}
+
+	.rename-box {
+		flex: 1;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
+		padding: var(--space-2);
 	}
 
-	.category-row {
+	.rename-actions {
 		display: flex;
-		align-items: center;
+		flex-wrap: wrap;
 		gap: var(--space-2);
-		padding: var(--space-2) var(--space-3);
+	}
+
+	.text-btn {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
 		background: var(--color-surface);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-sm);
-	}
-
-	.cat-name {
-		flex: 1;
-		font-weight: 600;
-	}
-
-	.cat-actions {
-		display: flex;
-		gap: var(--space-1);
-	}
-
-	.rename-input {
-		flex: 1;
-		min-height: var(--tap-min);
-		padding: 0 var(--space-3);
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-border);
+		color: var(--color-text);
 		font: inherit;
-	}
-
-	.add-category {
-		display: flex;
-		gap: var(--space-2);
-	}
-
-	.add-category input {
-		flex: 1;
-		min-height: var(--tap-min);
-		padding: 0 var(--space-3);
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-border);
-		font: inherit;
-	}
-
-	.add-category button {
-		min-height: var(--tap-min);
-		padding: 0 var(--space-4);
-		border-radius: var(--radius-sm);
-		border: none;
-		background: var(--color-accent);
-		color: var(--color-accent-contrast);
 		font-weight: 600;
 		cursor: pointer;
 	}
 
-	.category-card {
-		margin-bottom: var(--space-4);
+	.text-btn.primary {
+		border-color: var(--color-accent);
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
 	}
 
-	.category-card h3 {
-		font-size: 0.85rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--color-text-muted);
-		margin: 0;
+	.text-btn.danger {
+		margin-left: auto;
+		border-color: var(--color-crit);
+		color: var(--color-crit);
 	}
 
-	.category-card .head-row {
-		margin-bottom: var(--space-2);
+	.rename-input {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		font: inherit;
 	}
+
+
+
+
+
+
 
 	.product-list {
 		list-style: none;
@@ -762,21 +885,79 @@
 
 	.product-row {
 		display: flex;
-		align-items: center;
+		align-items: stretch;
 		gap: var(--space-2);
-		padding: var(--space-2) var(--space-3);
+		padding: 0 var(--space-2) 0 0;
+		overflow: hidden;
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-sm);
 	}
 
-	.name {
+	/* Die ganze linke Fläche ist der Bearbeiten-Knopf. */
+	.row-main {
 		flex: 1;
 		min-width: 0;
+		min-height: var(--tap-min);
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: center;
+		gap: 0.15em;
+		padding: var(--space-2) var(--space-3);
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	/* Hover nur mit Maus: Auf dem iPhone blieb die Hervorhebung nach dem
+	   Antippen an der Zeile hängen und endete als Kasten mitten in der Karte.
+	   Zum Antippen reicht kurzes Aufhellen der ganzen linken Fläche. */
+	@media (hover: hover) {
+		.row-main:hover {
+			background: var(--color-bg);
+		}
+	}
+
+	.row-main:active {
+		background: var(--color-bg);
+	}
+
+	.product-row > .stock-badge,
+	.product-row > .icon-btn {
+		align-self: center;
+	}
+
+	.name {
 		font-weight: 600;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+	}
+
+	.meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1) var(--space-2);
+		font-size: 0.85rem;
+	}
+
+	/* Auf dem Desktop ist Platz: Name links, Preis und Hinweise daneben in
+	   einer Zeile statt darunter. */
+	@media (min-width: 640px) {
+		.row-main {
+			flex-direction: row;
+			align-items: center;
+			justify-content: space-between;
+			gap: var(--space-3);
+		}
+
+		.meta {
+			flex-wrap: nowrap;
+			font-size: 0.9rem;
+		}
 	}
 
 	.price {
@@ -785,29 +966,56 @@
 		color: var(--color-text-muted);
 	}
 
-	.stock-badge {
-		flex-shrink: 0;
-		min-width: 2.4em;
-		height: 1.9em;
-		padding: 0 0.5em;
-		border-radius: 999px;
-		border: none;
-		font-weight: 700;
-		font-size: 0.85rem;
-		cursor: pointer;
-	}
-
 	/* Kein Knopf, sondern eine Auskunft: hier gibt es nichts einzustellen.
 	   Bewusst als Text statt Zahl -- eine Zahl wuerde wieder so aussehen, als
 	   koennte man sie pflegen. */
-	.stock-badge.variant-derived {
+	.derived-badge {
+		padding: 0.1em 0.5em;
+		border-radius: 999px;
+		border: 1px dashed var(--color-border);
 		background: var(--color-bg);
 		color: var(--color-text-muted);
-		border: 1px dashed var(--color-border);
-		font-size: 0.75em;
-		cursor: default;
-		display: inline-flex;
-		align-items: center;
+		font-size: 0.75rem;
+		font-weight: 700;
+		white-space: nowrap;
+	}
+
+	.sort-tools {
+		display: flex;
+		gap: var(--space-2);
+	}
+
+	.mode-toggle {
+		flex-shrink: 0;
+		min-height: 2.2em;
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text-muted);
+		font-size: 0.8rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.mode-toggle.active {
+		border-color: var(--color-accent);
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+	}
+
+	/* Schnellknopf fürs Fest: groß genug zum Treffen, auch wenn die Zahl
+	   klein ist. */
+	.stock-badge {
+		flex-shrink: 0;
+		min-width: 3.2em;
+		min-height: 2.6em;
+		padding: 0 0.6em;
+		border-radius: 999px;
+		border: none;
+		font-weight: 700;
+		font-size: 0.95rem;
+		cursor: pointer;
 	}
 
 	.stock-badge.variant-unlimited {
@@ -850,11 +1058,6 @@
 		cursor: not-allowed;
 	}
 
-	.icon-btn.remove {
-		color: var(--color-crit);
-		font-weight: 700;
-	}
-
 	.backdrop {
 		position: fixed;
 		inset: 0;
@@ -895,5 +1098,347 @@
 		font-weight: 600;
 		font-size: 0.95rem;
 		cursor: pointer;
+	}
+	.sk-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-3);
+		margin-bottom: var(--space-4);
+	}
+
+	.sk-head h2 {
+		margin: 0;
+	}
+
+	.sk-head-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+
+	.add.secondary {
+		border: 1px solid var(--color-accent);
+		background: var(--color-surface);
+		color: var(--color-accent);
+	}
+
+	/* Handy: Übersicht ODER Liste, nicht beides untereinander. */
+	.sk-grid {
+		display: block;
+	}
+
+	.sk-grid .sk-list,
+	.sk-grid .back {
+		display: none;
+	}
+
+	.sk-grid.list-open .sk-nav {
+		display: none;
+	}
+
+	.sk-grid.list-open .sk-list {
+		display: block;
+	}
+
+	.sk-grid.list-open .back {
+		display: inline-flex;
+	}
+
+	/* Neben der Seitenleiste der Verwaltung: ab 1024 px Bereiche und Liste
+	   nebeneinander, ab 1280 px zusätzlich der Editor. Darunter wie am Handy. */
+	@media (min-width: 1024px) {
+		.sk-grid {
+			display: grid;
+			grid-template-columns: 14rem minmax(0, 1fr);
+			gap: var(--space-4);
+			align-items: start;
+		}
+
+		.sk-grid .sk-nav,
+		.sk-grid.list-open .sk-nav,
+		.sk-grid .sk-list {
+			display: block;
+		}
+
+		.sk-grid.list-open .back {
+			display: none;
+		}
+	}
+
+	@media (min-width: 1280px) {
+		.sk-grid.has-editor {
+			grid-template-columns: 14rem minmax(0, 1fr) 22rem;
+		}
+	}
+
+	.sk-nav {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.nav-group {
+		margin-top: var(--space-4);
+	}
+
+	.nav-group-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		margin-bottom: var(--space-2);
+	}
+
+	.nav-group-head h3,
+	.list-head h3 {
+		margin: 0;
+		font-size: 0.8rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		color: var(--color-text-muted);
+	}
+
+	.list-head h3 {
+		font-size: 1rem;
+		text-transform: none;
+		letter-spacing: 0;
+		color: var(--color-text);
+	}
+
+	.nav-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+
+	.nav-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+
+	.nav-item {
+		flex: 1;
+		width: 100%;
+		min-width: 0;
+		min-height: var(--tap-min);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+		font-weight: 600;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.nav-item.active {
+		border-color: var(--color-accent);
+		background: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
+	}
+
+	/* Handy: In der Übersicht ist noch nichts geöffnet, also nichts markieren. */
+	@media (max-width: 1023px) {
+		.nav-item.active {
+			border-color: var(--color-border);
+			background: var(--color-surface);
+		}
+	}
+
+	.nav-item.offen {
+		border-color: var(--color-warn);
+		background: var(--color-warn-bg);
+	}
+
+	.nav-label {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.nav-label.sorting {
+		flex: 1;
+		padding-left: var(--space-3);
+		font-weight: 600;
+	}
+
+	.count {
+		flex-shrink: 0;
+		min-width: 1.8em;
+		padding: 0.1em 0.5em;
+		border-radius: 999px;
+		background: var(--color-bg);
+		color: var(--color-text-muted);
+		font-size: 0.8rem;
+		text-align: center;
+	}
+
+	.count.warn {
+		background: var(--color-warn);
+		color: var(--color-surface);
+	}
+
+	.nav-add {
+		width: 100%;
+		min-height: var(--tap-min);
+		margin-top: var(--space-1);
+		border-radius: var(--radius-sm);
+		border: 1px dashed var(--color-border);
+		background: none;
+		color: var(--color-accent);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.add-category {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
+	}
+
+	.add-category input {
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border);
+		font: inherit;
+	}
+
+	.add-category-actions {
+		display: flex;
+		gap: var(--space-2);
+	}
+
+	.small {
+		font-size: 0.8rem;
+		margin: var(--space-2) 0 0;
+	}
+
+	.back {
+		align-items: center;
+		min-height: var(--tap-min);
+		margin-bottom: var(--space-2);
+		padding: 0 var(--space-2) 0 0;
+		border: none;
+		background: none;
+		color: var(--color-accent);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.list-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		margin-bottom: var(--space-3);
+	}
+
+	.hint {
+		margin: 0 0 var(--space-3);
+		font-size: 0.85rem;
+		color: var(--color-text-muted);
+	}
+
+	.product-row.selected {
+		border-color: var(--color-accent);
+		box-shadow: 0 0 0 1px var(--color-accent);
+	}
+
+	.sk-editor {
+		position: sticky;
+		top: var(--space-3);
+	}
+
+	.editor-empty {
+		margin: 0;
+		padding: var(--space-5) var(--space-4);
+		border: 1px dashed var(--color-border);
+		border-radius: var(--radius);
+		color: var(--color-text-muted);
+		text-align: center;
+	}
+
+	.assign-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+	}
+
+	.assign-card {
+		padding: var(--space-3);
+		border: 1px solid var(--color-warn);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+	}
+
+	.assign-card.fertig {
+		border-color: var(--color-border);
+		opacity: 0.75;
+	}
+
+	.assign-title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1) var(--space-3);
+		margin-bottom: var(--space-2);
+	}
+
+	.done-badge {
+		padding: 0.1em 0.6em;
+		border-radius: 999px;
+		background: var(--color-ok-bg);
+		color: var(--color-ok);
+		font-size: 0.75rem;
+		font-weight: 700;
+	}
+
+	.chip-label {
+		margin: var(--space-2) 0 var(--space-1);
+		font-size: 0.75rem;
+		font-weight: 700;
+		color: var(--color-text-muted);
+	}
+
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+
+	.chip {
+		min-height: 2.6em;
+		padding: 0 var(--space-3);
+		border-radius: 999px;
+		border: 1px solid var(--color-border);
+		background: var(--color-bg);
+		color: var(--color-text);
+		font: inherit;
+		font-size: 0.9rem;
+		cursor: pointer;
+	}
+
+	.chip.on {
+		border-color: var(--color-accent);
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		font-weight: 600;
 	}
 </style>

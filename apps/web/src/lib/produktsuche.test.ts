@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALPHABET, aktivePraefixe, passtZuPraefix, segmente, vorkommendeBuchstaben, woerter } from './produktsuche';
+import { ALPHABET, QWERTZ_ROWS, aktivePraefixe, passtZuPraefix, segmente, vorkommendeBuchstaben, woerter } from './produktsuche';
 
 /**
  * Aus dem Mockup übertragene Wort-/Buchstabenlogik (Migration 0045) --
@@ -125,5 +125,32 @@ describe('segmente()', () => {
 
 	it('ohne Präfix bleibt der ganze Name unmarkiert in einem Segment', () => {
 		expect(segmente('Bier 0,5l', '')).toEqual([{ text: 'Bier 0,5l', treffer: false }]);
+	});
+});
+
+describe('Umlaute ohne eigene Tasten', () => {
+	it('Ä, Ö, Ü zählen als A, O, U, ß als SS', () => {
+		expect(passtZuPraefix(woerter('Würstchen'), 'WU')).toBe(true);
+		expect(passtZuPraefix(woerter('Öl-Brezel'), 'OL')).toBe(true);
+		expect(passtZuPraefix(woerter('Käsespätzle'), 'KAS')).toBe(true);
+		expect(passtZuPraefix(woerter('Weißbier'), 'WEISS')).toBe(true);
+	});
+
+	it('ausgeschriebene Umlaute werden genauso gefunden', () => {
+		expect(passtZuPraefix(woerter('Wuerstchen'), 'WUR')).toBe(true);
+		expect(passtZuPraefix(woerter('Wuerstchen'), 'WUE')).toBe(true);
+		expect(passtZuPraefix(woerter('Bauer-Brot'), 'BAUE')).toBe(true);
+	});
+
+	it('das Alphabet und die QWERTZ-Reihen haben keine Umlaute mehr, keine Reihe hat mehr als zehn Tasten', () => {
+		expect(ALPHABET.some((b) => 'ÄÖÜ'.includes(b))).toBe(false);
+		expect(Math.max(...QWERTZ_ROWS.map((r) => r.length))).toBe(10);
+		expect(vorkommendeBuchstaben([woerter('Würstchen mit Öl')]).has('Ü')).toBe(false);
+	});
+
+	it('die Hervorhebung kennt dieselbe Umwandlung', () => {
+		const teile = segmente('Currywurst mit Würstchen', 'WUR');
+		expect(teile.find((t) => t.text === 'Würstchen')?.treffer).toBe(true);
+		expect(teile.find((t) => t.text === 'Currywurst')?.treffer).toBe(false);
 	});
 });

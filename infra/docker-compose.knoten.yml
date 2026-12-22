@@ -91,6 +91,8 @@ services:
       PORT: 3000
       AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?AUTH_TOKEN_SECRET muss gesetzt sein}
       PROSIT_HA: 'true'
+      # Für die Server-Ampel in der Verwaltung: welcher Knoten antwortet.
+      KNOTEN_NAME: ${KNOTEN_NAME:-}
       BACKUP_DIR: /backups
       BACKUP_INTERVAL_MINUTES: ${BACKUP_INTERVAL_MINUTES:-60}
       BACKUP_KEEP: ${BACKUP_KEEP:-48}
@@ -100,6 +102,9 @@ services:
     volumes:
       - ${BACKUP_DIR:-./backups}:/backups
       - ../apps/print-agent:/print-agent-source:ro
+      # Logs (Debug-Log, Transaktionsprotokoll) überleben so einen Neuaufbau des
+      # Containers; vorher waren sie nach jedem Einspielen leer (2026-12-16).
+      - server-logs:/app/logs
 
   web:
     build:
@@ -131,6 +136,7 @@ services:
     depends_on: [server, web]
 
 volumes:
+  server-logs: {}
   etcd-data: {}
   pg-data: {}
   caddy-data: {}

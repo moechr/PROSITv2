@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seitenkopf from '$lib/components/admin/Seitenkopf.svelte';
 	import { t, tischName } from '$lib/i18n/index.svelte';
 	import { catalog, type Table } from '$lib/catalog.svelte';
 	import Loading from '$lib/components/Loading.svelte';
@@ -243,10 +244,11 @@
 </svelte:head>
 
 <section>
-	<h2>{t('verwaltung.reiter.raeume')}</h2>
-	<p class="hint">
-		{t('raeume.hinweis')}
-	</p>
+	<Seitenkopf titel={t('verwaltung.reiter.raeume')}>
+		<p>
+			{t('raeume.hinweis')}
+		</p>
+	</Seitenkopf>
 
 	{#if error}
 		<p class="error">{error}</p>
@@ -269,14 +271,14 @@
 				{#if catalog.rooms.length === 0}
 					<p class="muted">{t('raeume.erstRaum')}</p>
 				{:else}
-					<div class="create-fields">
+					<div class="create-fields tisch-fields">
 						<select bind:value={newTableRoomId} aria-label={t('raeume.raum')}>
 							{#each catalog.rooms as r (r.id)}
 								<option value={r.id}>{r.label}</option>
 							{/each}
 						</select>
 						<input type="number" min="1" placeholder={t('tische.tischnummer')} bind:value={newTableNumber} aria-label={t('tische.tischnummer')} />
-						<input type="text" placeholder={t('raeume.aliasBeispiel')} bind:value={newTableAlias} aria-label={t('raeume.alias')} />
+						<input type="text" class="alias" placeholder={t('raeume.aliasBeispiel')} bind:value={newTableAlias} aria-label={t('raeume.alias')} />
 						<button type="submit" disabled={addingTable}>{t('raeume.plusTisch')}</button>
 					</div>
 				{/if}
@@ -351,15 +353,20 @@
 					{#if editingRoom === room.id}
 						<form class="inline-form" onsubmit={(e) => (e.preventDefault(), saveRoom(room.id))}>
 							<input type="text" bind:value={editRoomLabel} aria-label={t('raeume.raumname')} />
-							<button type="submit">{t('speichern.speichern')}</button>
-							<button type="button" class="cancel" onclick={() => (editingRoom = null)}>{t('allgemein.abbrechen')}</button>
+							<div class="edit-actions">
+								<button type="button" class="loeschen" onclick={() => removeRoom(room.id, room.label)}>{t('allgemein.loeschen')}</button>
+								<button type="button" class="cancel" onclick={() => (editingRoom = null)}>{t('allgemein.abbrechen')}</button>
+								<button type="submit">{t('speichern.speichern')}</button>
+							</div>
 						</form>
 					{:else}
-						<h3>{room.label}</h3>
-						<div class="room-actions">
-							<button class="icon-btn" onclick={() => startEditRoom(room.id, room.label)} aria-label={t('speisekarte.umbenennen', { name: room.label })}>✎</button>
-							<button class="icon-btn remove" onclick={() => removeRoom(room.id, room.label)} aria-label={t('speisekarte.loeschen', { name: room.label })}>✕</button>
-						</div>
+						<!-- Wie bei Personal: Zeile antippen öffnet Bearbeiten, Löschen
+						     steckt darin -- keine kleinen ✎/✕ mehr, die man am Handy
+						     verfehlt oder versehentlich trifft. -->
+						<button class="room-name" onclick={() => startEditRoom(room.id, room.label)} aria-label={t('speisekarte.umbenennen', { name: room.label })}>
+							<h3>{room.label}</h3>
+							<span class="chevron" aria-hidden="true">›</span>
+						</button>
 					{/if}
 				</div>
 
@@ -376,18 +383,16 @@
 										{/each}
 									</select>
 									<div class="edit-actions">
-										<button type="submit" disabled={savingTable}>{t('speichern.speichern')}</button>
+										<button type="button" class="loeschen" onclick={() => removeTable(table)}>{t('allgemein.loeschen')}</button>
 										<button type="button" class="cancel" onclick={() => (editingTable = null)}>{t('allgemein.abbrechen')}</button>
+										<button type="submit" disabled={savingTable}>{t('speichern.speichern')}</button>
 									</div>
 								</form>
 							{:else}
-								<div class="table-row">
+								<button class="table-row" onclick={() => startEditTable(table, room.id)} aria-label={t('tisch.zeileBearbeiten', { name: table.displayName })}>
 									<span class="name">{tischName(table.displayName)}</span>
-									<div class="row-actions">
-										<button class="icon-btn" onclick={() => startEditTable(table, room.id)} aria-label={t('tisch.zeileBearbeiten', { name: table.displayName })}>✎</button>
-										<button class="icon-btn remove" onclick={() => removeTable(table)} aria-label={t('speisekarte.loeschen', { name: table.displayName })}>✕</button>
-									</div>
-								</div>
+									<span class="chevron" aria-hidden="true">›</span>
+								</button>
 							{/if}
 						</li>
 					{/each}
@@ -406,17 +411,6 @@
 <style>
 	section {
 		margin-bottom: var(--space-6);
-	}
-
-	h2 {
-		font-size: 1.05rem;
-		margin: 0 0 var(--space-2);
-	}
-
-	.hint {
-		margin: 0 0 var(--space-3);
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
 	}
 
 	.muted {
@@ -504,6 +498,21 @@
 		cursor: pointer;
 	}
 
+	/* Handy: Raum und Nummer teilen sich eine Zeile, der Alias bekommt die
+	   ganze Breite, damit Platzhalter wie "Tischnummer" nicht abgeschnitten
+	   werden (docs/konzept-verwaltung-mobil.md). */
+	@media (max-width: 639px) {
+		.tisch-fields select,
+		.tisch-fields input[type='number'] {
+			flex: 1 1 9rem;
+		}
+
+		.tisch-fields .alias,
+		.tisch-fields button[type='submit'] {
+			flex: 1 1 100%;
+		}
+	}
+
 	.room-block {
 		margin-bottom: var(--space-4);
 		padding-bottom: var(--space-3);
@@ -523,9 +532,30 @@
 		font-size: 0.95rem;
 	}
 
-	.room-actions {
+	.room-name {
+		flex: 1;
 		display: flex;
-		gap: var(--space-1);
+		align-items: center;
+		gap: var(--space-2);
+		min-height: var(--tap-min);
+		padding: 0;
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.room-name h3 {
+		flex: 1;
+	}
+
+	.chevron {
+		flex-shrink: 0;
+		font-size: 1.3rem;
+		line-height: 1;
+		color: var(--color-text-muted);
 	}
 
 	.table-list {
@@ -538,16 +568,40 @@
 	}
 
 	.table-item {
-		padding: var(--space-2) var(--space-3);
+		overflow: hidden;
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-sm);
+	}
+
+	.table-item:has(form) {
+		padding: var(--space-2) var(--space-3);
 	}
 
 	.table-row {
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
+		width: 100%;
+		min-height: var(--tap-min);
+		padding: var(--space-2) var(--space-3);
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.table-row:active {
+		background: var(--color-bg);
+	}
+
+	@media (hover: hover) {
+		.table-row:hover,
+		.room-name:hover h3 {
+			color: var(--color-accent);
+		}
 	}
 
 	.name {
@@ -559,25 +613,16 @@
 		white-space: nowrap;
 	}
 
-	.row-actions {
-		display: flex;
-		align-items: center;
-		gap: var(--space-1);
-		flex-shrink: 0;
-	}
-
-	.icon-btn {
-		border: none;
-		background: none;
-		cursor: pointer;
+	.loeschen {
+		margin-right: auto;
 		min-height: var(--tap-min);
-		min-width: var(--tap-min);
-		font-size: 1rem;
-		color: var(--color-text-muted);
-	}
-
-	.icon-btn.remove {
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-crit);
+		background: none;
 		color: var(--color-crit);
+		font-weight: 600;
+		cursor: pointer;
 	}
 
 	.inline-form,
@@ -609,7 +654,7 @@
 	.edit-actions {
 		display: flex;
 		gap: var(--space-2);
-		margin-left: auto;
+		width: 100%;
 	}
 
 	button[type='submit'] {
