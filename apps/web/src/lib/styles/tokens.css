@@ -335,29 +335,29 @@ button {
 
 /* Übung/Demo/Entwicklung statt Festbetrieb (Feedback Weihnachtsfeier
    2026-12-19, siehe lib/instanz.svelte.ts und InstanzMarkierung.svelte):
-   Die Kopfzeile jeder Ansicht ist violett getönt und trägt eine Plakette.
-   Violett, weil es sonst nirgends einen Zustand bedeutet. Der erste Stand
+   Die Kopfzeile jeder Ansicht ist apricot getönt und trägt eine Plakette.
+   Der erste Stand
    (gelb-schwarzes Warnband samt Rahmen) war zu grell (2026-12-22). Kein
    eigener Streifen, damit sich keine Höhe verschiebt: Die Plakette liegt
    absolut über der Unterkante und belegt keinen Platz. */
 :root[data-instanz] {
-	--instanz-kopf: #cecbf6;
-	--instanz-plakette: #534ab7;
+	--instanz-kopf: #f5c4b3;
+	--instanz-plakette: #993c1d;
 	--instanz-schrift: #fff;
 }
 
 @media (prefers-color-scheme: dark) {
 	:root[data-instanz]:not([data-theme='light']) {
-		--instanz-kopf: #3c3489;
-		--instanz-plakette: #afa9ec;
-		--instanz-schrift: #26215c;
+		--instanz-kopf: #712b13;
+		--instanz-plakette: #f0997b;
+		--instanz-schrift: #4a1b0c;
 	}
 }
 
 :root[data-instanz][data-theme='dark'] {
-	--instanz-kopf: #3c3489;
-	--instanz-plakette: #afa9ec;
-	--instanz-schrift: #26215c;
+	--instanz-kopf: #712b13;
+	--instanz-plakette: #f0997b;
+	--instanz-schrift: #4a1b0c;
 }
 
 :root[data-instanz] header.topbar {

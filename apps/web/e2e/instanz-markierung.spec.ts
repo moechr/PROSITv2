@@ -36,7 +36,7 @@ test('Demo: Kopfzeile getönt, "Kein Produktivsystem" ohne Namen der Instanz', a
 
 	await zurVerwaltung(page);
 	await expect(page.locator('.rand-plakette')).toBeHidden();
-	await expect.poll(() => kopf(page)).toEqual({ farbe: 'rgb(206, 203, 246)', text: '"Kein Produktivsystem"' });
+	await expect.poll(() => kopf(page)).toEqual({ farbe: 'rgb(245, 196, 179)', text: '"Kein Produktivsystem"' });
 });
 
 test('Festbetrieb: keine Markierung', async ({ page }) => {

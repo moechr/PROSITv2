@@ -10,7 +10,7 @@
 	 * Drei Teile, keiner verschiebt die Höhe der Ansicht (ausdrücklich
 	 * gewünscht -- ein eigener Streifen oben im Seitenfluss war der erste
 	 * Entwurf und schob alles nach unten):
-	 * - Die Kopfzeile jeder Ansicht (`header.topbar`) ist violett getönt und
+	 * - Die Kopfzeile jeder Ansicht (`header.topbar`) ist apricot getönt und
 	 *   trägt die Plakette "Kein Produktivsystem" (global in tokens.css,
 	 *   gesteuert über `data-instanz` am <html>).
 	 * - Ansichten ohne Kopfzeile (Anmeldung) zeigen dieselbe Plakette unten
@@ -26,7 +26,7 @@
 	 */
 	let art = $derived(instanz.art);
 
-	const MARKIERUNG_FARBE = '#534ab7';
+	const MARKIERUNG_FARBE = '#993c1d';
 
 	$effect(() => {
 		if (!browser || !art) return;
