@@ -67,6 +67,14 @@ test('Minus an der Kachel: Menge korrigieren, ohne den Bon zu öffnen', async ({
 
 	await minus.click();
 	await expect(leiste).toContainText('2 Stück');
+
+	// Sagt in Worten, was passiert ist, und macht es ungeschehen.
+	const hinweis = page.locator('.weniger-hinweis');
+	await expect(hinweis).toContainText('1× Bier 0,5l entfernt');
+	await hinweis.getByRole('button', { name: 'Rückgängig' }).click();
+	await expect(leiste).toContainText('3 Stück');
+	await minus.click();
+	await expect(leiste).toContainText('2 Stück');
 	await minus.click();
 	await minus.click();
 

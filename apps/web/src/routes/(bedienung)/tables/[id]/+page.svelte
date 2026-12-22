@@ -1904,6 +1904,9 @@
 		top: calc(var(--safe-top) + 4.5rem);
 		left: var(--space-3);
 		right: var(--space-3);
+		/* Am Desktop nicht über die ganze Breite: Text und Knopf gehören zusammen. */
+		max-width: 32rem;
+		margin-inline: auto;
 		z-index: 60;
 		display: flex;
 		align-items: center;
@@ -1934,9 +1937,9 @@
 	.weniger-text {
 		flex: 1;
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		/* Umbrechen statt abschneiden: "entfernt" steht am Ende. */
+		overflow-wrap: anywhere;
+		line-height: 1.25;
 	}
 
 	.weniger-rueckgaengig {
