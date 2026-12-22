@@ -351,6 +351,11 @@ solange in der Outbox. Trotzdem nicht während des Betriebs.
 
 Die Handys und Kiosk-Geräte ziehen nach, sobald dort niemand mitten in einer Eingabe ist.
 
+**Geräte mit USB-Drucker** brauchen einen Schritt mehr: Der Druck-Agent dort aktualisiert sich nicht
+selbst. Aufbaufenster öffnen, die Einrichtung aus [Abschnitt 6](#6-kiosk-geräte-und-drucker) noch einmal
+ausführen, neu starten. Mit einem älteren Agenten wird weiter gedruckt, es fehlt nur Neues, etwa das
+Leeren der Warteschlange aus der Verwaltung.
+
 **Wann aktualisieren:** vor der Generalprobe, nicht danach.
 
 ## 11. Nach dem Fest

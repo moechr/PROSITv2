@@ -32,6 +32,7 @@ export type ActionType =
 	| 'bearbeitet'
 	| 'fertig'
 	| 'nachdruck'
+	| 'druckauftraege_geloescht'
 	| 'bezahlt';
 
 export interface ActionLogFields {

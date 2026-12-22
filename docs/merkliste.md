@@ -91,7 +91,7 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
     nimmt die Daten auch ohne Papier an und meldet nichts zurück. Ginge nur
     über eine Statusabfrage an den Drucker (ESC/POS DLE EOT).
 
-- [ ] **Druckaufträge ganz löschen können, bis in die Warteschlange des Rechners**
+- [x] **Druckaufträge ganz löschen können, bis in die Warteschlange des Rechners**
   Anlass (19.12.2026, Festtag-Tests): Der Küchendrucker (EPSON TM-T70II per USB an
   prosit-b, über den Druck-Agenten) hing; 109 Test-Bons lagen danach in der
   CUPS-Warteschlange von prosit-b. Für PROSIT galten sie als gedruckt, weil der Agent
@@ -105,8 +105,13 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
     `Get-PrintJob | Remove-PrintJob`). Dafür braucht der Agent das Recht dazu,
     ohne allgemeines sudo.
   - Anzeige, wie viele Aufträge im Gerät stecken, damit man den Stau überhaupt sieht.
-  Dazu: Der Lasttest sollte echte Drucker sicher aussparen können. Mit
-  `--drucker aus` gingen die Test-Bons trotzdem an die echten Drucker der Ausgabestellen.
+  - erledigt 2026-12-22: beide Knöpfe und die Anzahl in Verwaltung › Drucker. Gegen echtes
+    CUPS geprüft. Offen: an einem Windows-Rechner und an einem echten hängenden Drucker
+    ausprobieren. Stationen brauchen dafür den neuen Druck-Agenten.
+
+- [ ] **Lasttest: echte Drucker sicher aussparen**
+  Mit `--drucker aus` gingen die Test-Bons trotzdem an die echten Drucker der Ausgabestellen
+  (Festtag-Tests 2026-12-19).
 
 ## Verwaltung
 
@@ -223,7 +228,7 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
 
 ## Installation
 
-- [ ] **Docker-Logs der Container begrenzen** (nach dem 19.12.)
+- [x] **Docker-Logs der Container begrenzen**
   Gefunden 2026-12-16: Docker schreibt jede Ausgabe von Server, Patroni usw.
   zusätzlich in sein eigenes Container-Log, ohne Größengrenze (kein
   `logging:` in den Compose-Dateien, keine `daemon.json`). Bei der VdK-Feier
@@ -234,6 +239,8 @@ Offene Punkte, die noch nicht eingeplant sind. Erledigtes wird gestrichen oder e
     Einspielen. Alternativ einmal in `/etc/docker/daemon.json` per
     knoten-setup.sh.
   - Die Plattenanzeige der Server-Ampel würde ein Volllaufen melden.
+  - erledigt 2026-12-22: höchstens 3 × 10 MB je Container in allen Compose-Dateien (`x-logging`).
+    Wirkt, sobald ein Container neu angelegt wird.
 
 - [ ] **Zeitzone bei der Installation einstellbar machen**
   Gefragt 2026-12-16. Heute steht Europe/Berlin fest an mehreren Stellen:

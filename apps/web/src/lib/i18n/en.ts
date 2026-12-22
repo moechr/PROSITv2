@@ -763,6 +763,20 @@ export const en: Texte = {
 	'druckFehler.usbNichtGefunden': 'The print agent\'s computer does not know a printer with this name. Check USB cable and power, and enter the name exactly as shown in the computer\'s printer settings.',
 	'druckFehler.usbFehler': 'The computer found the printer but printing was aborted. Is it switched on, paper loaded, lid closed? If in doubt, unplug and replug the USB cable.',
 	'drucker.zuletztAktiv': (p: { seit: string }) => `Last active: ${p.seit}`,
+	'drucker.imGeraet': (p: { anzahl: number }) => `${p.anzahl} on the printer’s computer`,
+	'drucker.wartendeLoeschen': (p: { anzahl: number }) => `Delete unprinted tickets (${p.anzahl})`,
+	'drucker.wartendeLoeschenFrage': (p: { anzahl: number; name: string }) =>
+		`Delete ${p.anzahl === 1 ? 'one unprinted ticket' : `${p.anzahl} unprinted tickets`} of “${p.name}”?\n\nThey will no longer be printed automatically. The orders are kept, and single tickets can still be printed at the station.`,
+	'drucker.wartendeLoeschenFehler': 'Unprinted tickets could not be deleted',
+	'drucker.geraetLeeren': (p: { anzahl: number }) => `Clear queue on the computer (${p.anzahl})`,
+	'drucker.geraetLeerenFrage': (p: { anzahl: number; name: string }) =>
+		`Clear the queue on the computer for “${p.name}” (${p.anzahl} ${p.anzahl === 1 ? 'job' : 'jobs'})?\n\nThese tickets will no longer be printed. PROSIT already counts them as printed. If the station still needs any, use “Reprint” there.`,
+	'drucker.geraetLeerenFehler': 'The queue on the computer could not be cleared',
+	'drucker.geraetLeerenLaeuft': 'The printer’s computer is clearing its queue, this takes up to 20 seconds …',
+	'drucker.geraetLeerenKeineAntwort': 'The printer’s computer did not respond. Is the print agent running there?',
+	'drucker.geraetLeerenFertig': (p: { entfernt: number }) => `Queue on the computer cleared (${p.entfernt} removed).`,
+	'drucker.geraetLeerenRest': (p: { entfernt: number; uebrig: number; fehler: string | null }) =>
+		`${p.entfernt} removed, ${p.uebrig} remaining.${p.fehler ? ` Message: ${p.fehler}` : ''}`,
 	'drucker.wartend': (p: { anzahl: number }) => `${p.anzahl} waiting`,
 	'drucker.zuAlt': (p: { anzahl: number }) => `${p.anzahl} too old, not printed`,
 	'drucker.agentAktiv': (p: { seit: string }) => `active · last ${p.seit}`,

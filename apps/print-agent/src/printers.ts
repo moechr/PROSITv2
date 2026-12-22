@@ -371,3 +371,68 @@ export async function queueStatus(): Promise<PrinterQueueStatus[]> {
 	]);
 	return parseLinuxQueue(status, jobs);
 }
+
+/**
+ * Auftragsnummern eines Druckers aus `lpstat -o` ("Drucker-42 benutzer ...").
+ *
+ * Bewusst nur die Nummer: `cancel` hält "Drucker-2" für einen DRUCKER, wenn es
+ * einen dieses Namens gibt (CUPS nennt den zweiten gleichen gern so), und
+ * bräche dann dessen Auftrag ab -- gefunden im Test gegen echtes CUPS.
+ */
+export function parseLinuxJobIds(jobsOut: string, printerName: string): string[] {
+	const ids: string[] = [];
+	for (const line of jobsOut.split(/\r?\n/)) {
+		const kennung = line.trim().split(/\s+/)[0] ?? '';
+		const nummer = kennung.slice(printerName.length + 1);
+		// Nicht nur auf den Anfang prüfen: "Theke" darf "Theke-2-17" nicht erwischen.
+		if (kennung.startsWith(`${printerName}-`) && /^\d+$/.test(nummer)) ids.push(nummer);
+	}
+	return ids;
+}
+
+/** Wie `windowsRawPrintScript` eigene Funktion, damit der Aufbau ohne Drucker prüfbar ist. */
+export function windowsLeerenScript(printerName: string): string {
+	const name = `'${printerName.replace(/'/g, "''")}'`;
+	// Ein Auftrag, der sich nicht löschen lässt, soll die übrigen nicht
+	// aufhalten -- der Fehler kommt danach.
+	return [
+		"$ErrorActionPreference = 'Stop'",
+		'[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+		'$fehler = $null',
+		`foreach ($job in @(Get-PrintJob -PrinterName ${name})) {`,
+		'  try { Remove-PrintJob -InputObject $job } catch { $fehler = $_ }',
+		'}',
+		'if ($fehler) { throw $fehler }'
+	].join('\n');
+}
+
+/**
+ * Leert die Warteschlange eines Druckers im Betriebssystem.
+ *
+ * Linux bewusst Auftrag für Auftrag statt `cancel -a`: Das Leeren einer ganzen
+ * Warteschlange erlaubt CUPS nur Verwaltern, die EIGENEN Aufträge darf jeder
+ * abbrechen. Die Bons hat dieser Agent selbst abgeschickt, er kommt also ohne
+ * sudo aus. Unter Windows gilt dasselbe für den Ersteller eines Auftrags.
+ */
+export async function leereWarteschlange(printerName: string): Promise<void> {
+	try {
+		if (process.platform === 'win32') {
+			await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', windowsLeerenScript(printerName)], {
+				windowsHide: true,
+				maxBuffer: 1024 * 1024,
+				encoding: 'utf8'
+			});
+			return;
+		}
+		const { stdout } = await run('lpstat', ['-o', printerName], { maxBuffer: 1024 * 1024 });
+		// Einzeln: `cancel` hört beim ersten Fehlschlag auf, und ein schon
+		// fertiger oder fremder Auftrag soll die übrigen nicht aufhalten.
+		let fehler: unknown = null;
+		for (const nummer of parseLinuxJobIds(stdout, printerName)) {
+			await run('cancel', [nummer], { maxBuffer: 1024 * 1024 }).catch((err: unknown) => (fehler = err));
+		}
+		if (fehler) throw fehler;
+	} catch (err) {
+		throw new Error(extractToolError(err));
+	}
+}

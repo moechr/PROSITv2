@@ -2,12 +2,12 @@ import { createInterface } from 'node:readline/promises';
 import { hostname } from 'node:os';
 import { defaultConfigPath, loadConfig, saveConfig, type AgentConfig, type PrinterMapping } from './config.js';
 import { listPrinters } from './printers.js';
-import { ackJob, fetchAgentConfig, fetchJobs, listRemotePrinters, pair, reportLocalPrinters, reportPrinterState } from './server.js';
+import { ackJob, fetchAgentConfig, fetchJobs, listRemotePrinters, pair, reportLocalPrinters, reportPrinterState, reportQueues } from './server.js';
 import { runPrinterLoop, writeToTarget, type Deps } from './runner.js';
 import { addLogEntry, counters } from './log.js';
 import { recordFailure, recordSuccess, healthSnapshot } from './health.js';
 import { assertNotSimulatedOffline, simulationSignal } from './simulate.js';
-import { queueStatus } from './printers.js';
+import { leereWarteschlange, queueStatus } from './printers.js';
 import { watchQueues } from './queueWatch.js';
 import { startUi } from './ui.js';
 
@@ -261,7 +261,9 @@ async function cmdRun(): Promise<void> {
 						console.log(`${new Date().toLocaleTimeString('de-DE')} [${printer}] ${message}`);
 					},
 					report: (printInstanceId, state, detail) =>
-						reportPrinterState(config.serverUrl, config.token, printInstanceId, state, detail)
+						reportPrinterState(config.serverUrl, config.token, printInstanceId, state, detail),
+					reportQueues: (queues) => reportQueues(config.serverUrl, config.token, queues),
+					leeren: leereWarteschlange
 				},
 				gen.signal,
 				QUEUE_WATCH_MS,

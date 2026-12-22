@@ -185,3 +185,28 @@ export async function reportPrinterState(
 		body: JSON.stringify({ state, detail })
 	});
 }
+
+export interface WarteschlangenMeldung {
+	printInstanceId: string;
+	jobs: number;
+	geleert?: { auftrag: string; entfernt: number; uebrig: number; fehler: string | null };
+}
+
+export interface LeerenAuftrag {
+	printInstanceId: string;
+	auftrag: string;
+}
+
+/**
+ * Meldet, wie viele Aufträge im Drucksystem dieses Rechners stecken. Zurück
+ * kommt, welche Warteschlange die Verwaltung geleert haben möchte.
+ */
+export async function reportQueues(serverUrl: string, token: string, queues: WarteschlangenMeldung[]): Promise<LeerenAuftrag[]> {
+	const res = await request(serverUrl, '/print-agents/me/queues', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		token,
+		body: JSON.stringify({ queues })
+	});
+	return ((await res.json()) as { leeren: LeerenAuftrag[] }).leeren;
+}

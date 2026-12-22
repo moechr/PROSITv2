@@ -162,6 +162,8 @@ const GESPERRT_IM_OEFFENTLICHEN_DEMO: { method: string | null; pfad: RegExp; gru
 	{ method: 'POST', pfad: /^\/print-instances$/, grund: 'neue Druckerinstanz anlegen' },
 	{ method: 'POST', pfad: /^\/print-instances\/[^/]+\/test-print$/, grund: 'löst sofort eine echte TCP-Verbindung aus' },
 	{ method: 'DELETE', pfad: /^\/print-instances\/[^/]+$/, grund: 'Drucker-Verwaltung, siehe oben' },
+	{ method: 'DELETE', pfad: /^\/print-instances\/[^/]+\/jobs$/, grund: 'löscht die Bons anderer Besucher' },
+	{ method: 'POST', pfad: /^\/print-instances\/[^/]+\/geraet-leeren$/, grund: 'Drucker-Verwaltung, siehe oben' },
 	{ method: 'POST', pfad: /^\/print-agents\/pairing-code$/, grund: 'stellt einen Kopplungscode für einen echten Agenten aus' },
 	{ method: 'DELETE', pfad: /^\/print-agents\/[^/]+$/, grund: 'Agent-Verwaltung, siehe oben' },
 	// `DELETE /print-jobs/:id` ist unabhängig von alldem schon heute OHNE

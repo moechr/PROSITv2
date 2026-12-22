@@ -623,6 +623,23 @@ Gegenstelle die Verbindung schließt. Viele Bondrucker schicken kein zeitnahes F
 `close` zählen, liefe jeder Druck in die Zeitüberschreitung, der Auftrag würde als fehlgeschlagen
 gewertet und **doppelt** gedruckt.
 
+### Hängende Aufträge löschen
+
+`printing/druckstau.ts` (Migration 0058). Ein Bon kann an zwei Stellen feststecken:
+
+- **In PROSITs Warteschlange:** `DELETE /print-instances/:id/jobs?bis=<ms>` löscht alle ungedruckten
+  Aufträge (wartend und verfallen). `bis` ist der Moment der Rückfrage; ein Bon, der währenddessen
+  dazukommt, bleibt stehen.
+- **Im Drucksystem des Agent-Rechners:** Dort gilt der Bon für PROSIT schon als gedruckt. Der Agent
+  meldet alle 20 s die Zahl der Aufträge (`POST /print-agents/me/queues`, `print_instances.geraet_jobs`)
+  und bekommt in der Antwort den Wunsch zum Leeren (`POST /print-instances/:id/geraet-leeren`). Er
+  leert, zählt nach und meldet das Ergebnis. Ein Wunsch gilt nur 2 Minuten, damit ein erst am nächsten
+  Morgen eingeschalteter Rechner nicht frische Bons wegwirft.
+
+Der Agent braucht dafür kein sudo: Unter Linux bricht er seine Aufträge einzeln ab (`cancel <Nummer>`),
+denn `cancel -a` erlaubt CUPS nur Verwaltern. Aufträge anderer Benutzer bleiben stehen und werden als
+Rest gemeldet. Unter Windows läuft es über `Get-PrintJob | Remove-PrintJob`.
+
 ### Der Print-Agent
 
 `apps/print-agent` ist ein kleiner Node-Prozess für Drucker, die nur lokal erreichbar sind (USB). Er

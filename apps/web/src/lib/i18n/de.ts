@@ -761,6 +761,20 @@ export const de = {
 	'druckFehler.usbNichtGefunden': 'Den Drucker mit diesem Namen kennt der Rechner des Druck-Agenten nicht. USB-Kabel und Strom prüfen und den Namen genau so eintragen, wie er in den Druckereinstellungen des Rechners steht.',
 	'druckFehler.usbFehler': 'Der Rechner hat den Drucker gefunden, das Drucken aber abgebrochen. Ist er eingeschaltet, Papier drin, Deckel zu? Im Zweifel USB-Kabel einmal ab- und wieder anstecken.',
 	'drucker.zuletztAktiv': (p: { seit: string }) => `Zuletzt aktiv: ${p.seit}`,
+	'drucker.imGeraet': (p: { anzahl: number }) => `${p.anzahl} im Rechner am Drucker`,
+	'drucker.wartendeLoeschen': (p: { anzahl: number }) => `Ungedruckte Bons löschen (${p.anzahl})`,
+	'drucker.wartendeLoeschenFrage': (p: { anzahl: number; name: string }) =>
+		`${p.anzahl === 1 ? 'Einen ungedruckten Bon' : `${p.anzahl} ungedruckte Bons`} von „${p.name}“ löschen?\n\nSie kommen dann nicht mehr von selbst heraus. Die Bestellungen bleiben erhalten, und an der Ausgabestelle lässt sich ein einzelner Bon weiterhin drucken.`,
+	'drucker.wartendeLoeschenFehler': 'Ungedruckte Bons konnten nicht gelöscht werden',
+	'drucker.geraetLeeren': (p: { anzahl: number }) => `Warteschlange am Rechner leeren (${p.anzahl})`,
+	'drucker.geraetLeerenFrage': (p: { anzahl: number; name: string }) =>
+		`Warteschlange am Rechner für „${p.name}“ leeren (${p.anzahl} ${p.anzahl === 1 ? 'Auftrag' : 'Aufträge'})?\n\nDiese Bons kommen dann nicht mehr heraus. PROSIT zählt sie schon als gedruckt. Was die Ausgabestelle noch braucht, dort über „Nachdruck“ holen.`,
+	'drucker.geraetLeerenFehler': 'Warteschlange am Rechner konnte nicht geleert werden',
+	'drucker.geraetLeerenLaeuft': 'Der Rechner am Drucker leert seine Warteschlange, das dauert bis zu 20 Sekunden …',
+	'drucker.geraetLeerenKeineAntwort': 'Der Rechner am Drucker hat nicht geantwortet. Läuft dort der Druck-Agent?',
+	'drucker.geraetLeerenFertig': (p: { entfernt: number }) => `Warteschlange am Rechner geleert (${p.entfernt} entfernt).`,
+	'drucker.geraetLeerenRest': (p: { entfernt: number; uebrig: number; fehler: string | null }) =>
+		`${p.entfernt} entfernt, ${p.uebrig} noch da.${p.fehler ? ` Meldung: ${p.fehler}` : ''}`,
 	'drucker.wartend': (p: { anzahl: number }) => `${p.anzahl} wartend`,
 	'drucker.zuAlt': (p: { anzahl: number }) => `${p.anzahl} zu alt, nicht gedruckt`,
 	'drucker.agentAktiv': (p: { seit: string }) => `aktiv · zuletzt ${p.seit}`,

@@ -744,6 +744,18 @@ Hier steht, **ob die Drucker leben**. Je Drucker:
 Mit **Testdruck** schickst du einen Beispielbon — der schnellste Weg zu prüfen, ob Papier, Kabel und
 Einstellung stimmen. **Warteschlange anzeigen** zeigt, was ansteht.
 
+Hängen Bons fest, die niemand mehr braucht, gibt es zwei Knöpfe. Beide fragen vorher nach und nennen
+die Anzahl:
+
+- **Ungedruckte Bons löschen** — wirft weg, was noch nicht an den Drucker ging (wartend und zu alt).
+  Die Bestellungen bleiben erhalten.
+- **Warteschlange am Rechner leeren** — für Drucker mit Druck-Agent. Dort stecken Bons, die der Rechner
+  schon angenommen, aber nicht gedruckt hat („109 im Rechner am Drucker"). Es dauert bis zu 20 Sekunden,
+  danach steht das Ergebnis daneben.
+
+Danach kommen diese Bons nicht mehr von selbst heraus. Was die Ausgabestelle noch braucht, druckt sie
+dort neu.
+
 Der Testbon trägt ganz oben einen schwarzen Balken **TESTDRUCK** und unten noch einmal den Hinweis,
 dazu den Namen und die Adresse des Druckers, von dem er kommt. Dazwischen steht ein Beispielbon im
 echten Layout („Currywurst mit Pommes, Tisch 7") — der ist **kein Auftrag** und wird nicht zubereitet

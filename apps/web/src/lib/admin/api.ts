@@ -53,6 +53,17 @@ export interface PrintInstance {
 	 * der Nachdruck an der Ausgabestelle reiht sie wieder ein.
 	 */
 	expiredJobs: number;
+	/**
+	 * Aufträge, die im Drucksystem des Agent-Rechners stecken. Für PROSIT
+	 * gelten sie schon als gedruckt. `null` = keine frische Meldung.
+	 */
+	geraetJobs: number | null;
+	/** Stand von "Warteschlange am Gerät leeren" (Server: printing/druckstau.ts). */
+	geraetLeeren:
+		| { stand: 'laeuft' }
+		| { stand: 'keine_antwort' }
+		| { stand: 'fertig'; entfernt: number; uebrig: number; fehler: string | null }
+		| null;
 }
 
 /** Gekoppelter lokaler Druck-Agent (Ebene 8, Stufe 2). */
@@ -389,6 +400,23 @@ export async function fetchPrintInstances(): Promise<PrintInstance[]> {
 	const res = await ok(await authFetch(`${apiBase}/print-instances`), t('drucker.ladenFehler'));
 	const data = (await res.json()) as { printInstances: PrintInstance[] };
 	return data.printInstances;
+}
+
+/** Löscht alle ungedruckten Bons dieses Druckers, die bis `bis` (Serverzeit) eingereiht waren. */
+export async function deleteWaitingJobs(id: string, bis: number): Promise<number> {
+	const res = await ok(
+		await authFetch(`${apiBase}/print-instances/${id}/jobs?bis=${Math.round(bis)}`, { method: 'DELETE' }),
+		t('drucker.wartendeLoeschenFehler')
+	);
+	return ((await res.json()) as { geloescht: number }).geloescht;
+}
+
+/** Bittet den Druck-Agenten, die Warteschlange seines Rechners zu leeren. */
+export async function clearDeviceQueue(id: string): Promise<void> {
+	await ok(
+		await authFetch(`${apiBase}/print-instances/${id}/geraet-leeren`, { method: 'POST' }),
+		t('drucker.geraetLeerenFehler')
+	);
 }
 
 export async function createPrintInstance(name: string): Promise<PrintInstance> {

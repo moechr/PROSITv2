@@ -1,5 +1,6 @@
 import type { PrinterMapping } from './config.js';
-import { queueStatus, type PrinterQueueStatus } from './printers.js';
+import type { PrinterQueueStatus } from './printers.js';
+import type { LeerenAuftrag, WarteschlangenMeldung } from './server.js';
 
 /**
  * Überwacht die Warteschlange des Betriebssystems (hands-on gefragt,
@@ -29,6 +30,64 @@ export interface QueueWatchDeps {
 	 * eine Zusatzleistung, der Druckbetrieb haengt nicht daran.
 	 */
 	report?: (printInstanceId: string, state: 'ok' | 'error', detail: string | null) => Promise<void>;
+	/**
+	 * Meldet die Zahl der wartenden Aufträge und holt damit die Bitte der
+	 * Verwaltung ab, eine Warteschlange zu leeren (Festtag-Tests 2026-12-19:
+	 * 109 Bons steckten hier fest, weg bekam man sie nur per ssh).
+	 */
+	reportQueues?: (queues: WarteschlangenMeldung[]) => Promise<LeerenAuftrag[]>;
+	/** Leert die Warteschlange eines lokalen Druckers. */
+	leeren?: (printer: string) => Promise<void>;
+}
+
+/** Die Zahlen je Server-Drucker. Datei- und tcp-Ziele haben keine Warteschlange im System. */
+export function warteschlangenMeldung(current: PrinterQueueStatus[], mappings: PrinterMapping[]): WarteschlangenMeldung[] {
+	const meldungen: WarteschlangenMeldung[] = [];
+	for (const m of mappings) {
+		const printer = current.find((p) => m.target === `os:${p.name}`);
+		if (printer) meldungen.push({ printInstanceId: m.printInstanceId, jobs: printer.jobs });
+	}
+	return meldungen;
+}
+
+/**
+ * Zahlen melden, gewünschte Warteschlangen leeren, Ergebnis melden. Liefert
+ * den Stand nach dem Leeren. Gemeldet wird, was danach wirklich noch dasteht,
+ * nicht der Rückgabewert des Werkzeugs.
+ */
+export async function meldenUndLeeren(
+	current: PrinterQueueStatus[],
+	mappings: PrinterMapping[],
+	deps: QueueWatchDeps
+): Promise<PrinterQueueStatus[]> {
+	if (!deps.reportQueues) return current;
+	const auftraege = await deps.reportQueues(warteschlangenMeldung(current, mappings));
+	if (auftraege.length === 0 || !deps.leeren) return current;
+
+	const fehler = new Map<string, string>();
+	for (const { printInstanceId, auftrag } of auftraege) {
+		const name = mappings.find((m) => m.printInstanceId === printInstanceId)?.target.slice('os:'.length);
+		if (!name) continue;
+		await deps.leeren(name).catch((err: Error) => fehler.set(auftrag, err.message.slice(0, 300)));
+	}
+
+	const danach = await deps.fetch();
+	const ergebnis = warteschlangenMeldung(danach, mappings).map((m) => {
+		const auftrag = auftraege.find((a) => a.printInstanceId === m.printInstanceId)?.auftrag;
+		if (!auftrag) return m;
+		const mapping = mappings.find((x) => x.printInstanceId === m.printInstanceId)!;
+		const vorher = current.find((p) => mapping.target === `os:${p.name}`)?.jobs ?? 0;
+		const entfernt = Math.max(0, vorher - m.jobs);
+		deps.log(
+			`Warteschlange auf Wunsch der Verwaltung geleert: ${entfernt} entfernt, ${m.jobs} übrig${
+				fehler.has(auftrag) ? ` (${fehler.get(auftrag)})` : ''
+			}`,
+			mapping.printInstanceName
+		);
+		return { ...m, geleert: { auftrag, entfernt, uebrig: m.jobs, fehler: fehler.get(auftrag) ?? null } };
+	});
+	await deps.reportQueues(ergebnis);
+	return danach;
 }
 
 export interface QueueIssue {
@@ -102,7 +161,11 @@ export async function watchQueues(
 	let previous = new Map<string, string>();
 	while (!signal.aborted) {
 		try {
-			const current = await deps.fetch();
+			let current = await deps.fetch();
+			// Vor dem Vergleich: Nach dem Leeren soll kein Stau mehr gemeldet
+			// werden. Kennt der Server die Meldung nicht (älterer Stand) oder ist
+			// er weg, läuft die Überwachung ohne sie weiter.
+			current = await meldenUndLeeren(current, getMappings(), deps).catch(() => current);
 			const { issues, next } = diffQueueState(current, getMappings(), previous);
 			previous = next;
 			const mappings = getMappings();

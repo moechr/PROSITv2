@@ -11,7 +11,9 @@
 	import {
 		ackPrintJob,
 		assignStationPrinter,
+		clearDeviceQueue,
 		createPrintInstance,
+		deleteWaitingJobs,
 		deletePrintInstance,
 		fetchEvent,
 		fetchNextPrintJobs,
@@ -268,6 +270,73 @@
 		}
 	}
 
+	/**
+	 * Nur die Betriebszahlen nachziehen: Eine gerade umgestellte Anbindung
+	 * (Netzwerk gewählt, Adresse noch leer) steht nur hier und darf dabei
+	 * nicht verloren gehen.
+	 */
+	async function refreshCounts(): Promise<void> {
+		const frisch = new Map((await fetchPrintInstances()).map((i) => [i.id, i]));
+		instances = instances.map((i) => {
+			const neu = frisch.get(i.id);
+			if (!neu) return i;
+			const { pendingJobs, expiredJobs, geraetJobs, geraetLeeren, lastError, lastErrorAt, lastSeenAt } = neu;
+			return { ...i, pendingJobs, expiredJobs, geraetJobs, geraetLeeren, lastError, lastErrorAt, lastSeenAt };
+		});
+	}
+
+	// Während der Agent leert, zügig nachsehen; sonst reicht ein ruhiger Takt.
+	let leerenLaeuft = $derived(instances.some((i) => i.geraetLeeren?.stand === 'laeuft'));
+	$effect(() => {
+		const timer = setInterval(() => refreshCounts().catch(() => {}), leerenLaeuft ? 3000 : 15_000);
+		return () => clearInterval(timer);
+	});
+
+	let aufraeumen = $state(new Set<string>());
+	let aufraeumFehler = $state<Record<string, string>>({});
+
+	/** Klammer um beide Löschwege: frische Zahlen, Rückfrage, Sperre gegen Doppeltipp, Fehler am Drucker. */
+	async function mitAufraeumen(id: string, fehlertext: string, tun: () => Promise<void>) {
+		if (aufraeumen.has(id)) return;
+		aufraeumen = new Set([...aufraeumen, id]);
+		const { [id]: _alt, ...rest } = aufraeumFehler;
+		aufraeumFehler = rest;
+		try {
+			await tun();
+		} catch (err) {
+			aufraeumFehler = { ...aufraeumFehler, [id]: friendlyError(err, fehlertext) };
+		} finally {
+			aufraeumen = new Set([...aufraeumen].filter((x) => x !== id));
+		}
+	}
+
+	function deleteWaiting(id: string) {
+		return mitAufraeumen(id, t('drucker.wartendeLoeschenFehler'), async () => {
+			// Zeitpunkt VOR dem Nachladen: Was danach eingereiht wird, stand
+			// nicht in der Rückfrage und bleibt deshalb stehen.
+			const bis = clockSync.now();
+			await refreshCounts();
+			const drucker = instances.find((i) => i.id === id);
+			const anzahl = (drucker?.pendingJobs ?? 0) + (drucker?.expiredJobs ?? 0);
+			if (!drucker || anzahl === 0) return;
+			if (!confirm(t('drucker.wartendeLoeschenFrage', { anzahl, name: drucker.name }))) return;
+			await deleteWaitingJobs(id, bis);
+			await refreshCounts();
+			if (expandedQueue === id) await refreshQueue(id);
+		});
+	}
+
+	function clearDevice(id: string) {
+		return mitAufraeumen(id, t('drucker.geraetLeerenFehler'), async () => {
+			await refreshCounts();
+			const drucker = instances.find((i) => i.id === id);
+			if (!drucker?.geraetJobs) return;
+			if (!confirm(t('drucker.geraetLeerenFrage', { anzahl: drucker.geraetJobs, name: drucker.name }))) return;
+			await clearDeviceQueue(id);
+			await refreshCounts();
+		});
+	}
+
 	load();
 	loadAgents();
 
@@ -486,10 +555,50 @@
 								{t('drucker.zuAlt', { anzahl: instance.expiredJobs })}
 							</span>
 						{/if}
+						{#if instance.geraetJobs}
+							<span class="status-expired">{t('drucker.imGeraet', { anzahl: instance.geraetJobs })}</span>
+						{/if}
 						{#if testPrintNotice[instance.id]?.ok}
 							<span class="status-ok">{testPrintNotice[instance.id].text}</span>
 						{/if}
 					</p>
+					<!-- Festhängende Bons loswerden: einmal hier im Server, einmal in der
+					     Warteschlange des Rechners, an dem der Drucker hängt. -->
+					{#if instance.pendingJobs + instance.expiredJobs > 0 || instance.geraetJobs || instance.geraetLeeren || aufraeumFehler[instance.id]}
+						<div class="aufraeumen">
+							{#if instance.pendingJobs + instance.expiredJobs > 0}
+								<button class="loeschen" disabled={aufraeumen.has(instance.id)} onclick={() => deleteWaiting(instance.id)}>
+									{t('drucker.wartendeLoeschen', { anzahl: instance.pendingJobs + instance.expiredJobs })}
+								</button>
+							{/if}
+							{#if instance.geraetJobs && instance.geraetLeeren?.stand !== 'laeuft'}
+								<button class="loeschen" disabled={aufraeumen.has(instance.id)} onclick={() => clearDevice(instance.id)}>
+									{t('drucker.geraetLeeren', { anzahl: instance.geraetJobs })}
+								</button>
+							{/if}
+							{#if instance.geraetLeeren}
+								{@const leeren = instance.geraetLeeren}
+								<span class="leeren-stand" role="status">
+									{#if leeren.stand === 'laeuft'}
+										{t('drucker.geraetLeerenLaeuft')}
+									{:else if leeren.stand === 'keine_antwort'}
+										{t('drucker.geraetLeerenKeineAntwort')}
+									{:else if leeren.uebrig > 0 || leeren.fehler}
+										{t('drucker.geraetLeerenRest', {
+											entfernt: leeren.entfernt,
+											uebrig: leeren.uebrig,
+											fehler: leeren.fehler
+										})}
+									{:else}
+										{t('drucker.geraetLeerenFertig', { entfernt: leeren.entfernt })}
+									{/if}
+								</span>
+							{/if}
+							{#if aufraeumFehler[instance.id]}
+								<span class="leeren-stand status-error" role="alert">{aufraeumFehler[instance.id]}</span>
+							{/if}
+						</div>
+					{/if}
 					<!-- Druckfehler als roter Kasten (gewünscht 2026-12-16: "den Fehler
 					     besser kennzeichnen, sonst geht das unter"), gleiche Optik wie
 					     der Druckerhinweis an der Ausgabestelle. Rohmeldung zum
@@ -804,6 +913,35 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
+	}
+
+	.aufraeumen {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
+	}
+
+	.loeschen {
+		border: 1px solid var(--color-crit);
+		background: none;
+		color: var(--color-crit);
+		border-radius: var(--radius-sm);
+		padding: 0.4em 0.8em;
+		font-size: 0.85rem;
+		font-weight: 600;
+		cursor: pointer;
+		min-height: var(--tap-min);
+	}
+
+	.loeschen:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+
+	.leeren-stand {
+		font-size: 0.85rem;
 	}
 
 	.queue-toggle {

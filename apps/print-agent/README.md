@@ -158,6 +158,11 @@ Bricht ein Druck ab, wird der Job **nicht** bestätigt — er bleibt in der
 Warteschlange und wird erneut versucht. Ein fehlender Bon fällt an der
 Ausgabe sonst erst auf, wenn der Gast schon davorsteht.
 
+Hängt der Drucker, kann die Verwaltung die Warteschlange dieses Rechners leeren
+lassen („Warteschlange am Rechner leeren"). Der Agent bricht dafür seine eigenen
+Aufträge ab und braucht keine Sonderrechte; Aufträge anderer Programme bleiben
+unter Linux stehen.
+
 ## Tests
 
 ```bash
