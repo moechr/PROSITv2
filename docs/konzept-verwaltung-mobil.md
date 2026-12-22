@@ -1,8 +1,8 @@
 # Verwaltung auf Handy und Desktop – Befund und Lösungsansätze
 
 Stand 2026-12-16. Umsetzung erst nach der Weihnachtsfeier (19.12.2026),
-zusammen mit dem Umbau der Speisekarten-Einstellung (siehe
-[merkliste.md](merkliste.md), Mockup vom 14.12.).
+zusammen mit dem Umbau der Speisekarten-Einstellung
+(Mockup vom 14.12.).
 
 ## Befund
 

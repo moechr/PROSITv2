@@ -52,8 +52,7 @@ nichts am Internet.
 
 **Server.** Ein kleiner x86-Rechner (NUC o. Ä.) mit Ubuntu 24.04 oder Debian 12, 4 GB RAM,
 SSD. Wichtig ist eine **Uhr mit Pufferbatterie**: Die meisten NUCs haben eine, ein Raspberry Pi
-ohne RTC-Modul nicht, und er startet ohne Internet mit falscher Zeit. Gemessene Last: siehe
-[docs/lasttest](lasttest/).
+ohne RTC-Modul nicht, und er startet ohne Internet mit falscher Zeit.
 
 **Netz.** Ein eigener Router oder Access Point fürs Fest, bei großer Fläche mehrere mit gleicher
 SSID. Ein zweiter Access Point (unter 150 €) löst Reichweitenprobleme besser als jede Software.
