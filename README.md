@@ -126,34 +126,11 @@ Getränke gehen an die Theke, das Schnitzel an die Küche, die Bratwurstsemmel a
 <img src="docs/film/festbetrieb.gif" alt="Zwei Bedienungen bestellen gleichzeitig, Theke, Küche und Grill erhalten jeweils nur ihre Positionen und drucken eigene Bons." width="820">
 </div>
 
-## Aufbau
+## So arbeitet PROSIT
 
-Ein Server im Fest-WLAN versorgt alle Geräte. Gestrichelte Teile sind optional.
+Eine Bestellung für Tisch 4 auf ihrem Weg vom Handy bis zum Bon. Gestrichelte Teile sind optional.
 
-```mermaid
-flowchart LR
-    H["Handys<br/>Bedienung"]
-    K["Tablet oder PC<br/>POS-Kasse"]
-    S["<b>Festserver</b><br/>App · Datenbank · Bondruck"]
-    ST["Stationen<br/>Theke · Küche · Grill"]
-    ND["Netzwerkdrucker"]
-    UD["USB-Drucker"]
-    NB["Notebook<br/>Zentrale"]
-    HA["Zweiter Server"]
-    B["USB-Stick"]
-
-    H <-->|WLAN| S
-    K <--> S
-    S <-->|live| ST
-    S --> ND
-    ST -->|Druck-Agent| UD
-    NB -.->|Festprofil| S
-    S -.->|Replikation| HA
-    S -.->|Sicherung| B
-
-    classDef kern fill:#0f5c4d,stroke:#0f5c4d,color:#ffffff
-    class S kern
-```
+<img src="docs/bilder/schaubild.svg" alt="Schaubild: Eine Bestellung geht vom Handy über den Festserver aufgeteilt an Theke, Küche und Grill. Jede Station druckt ihren Bon, der Status kommt aufs Handy zurück. Am Server hängen außerdem POS-Kasse, Verwaltung und Datensicherung, optional ein zweiter Server und die Zentrale am Notebook." width="100%">
 
 ## Installation
 

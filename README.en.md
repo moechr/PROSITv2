@@ -128,34 +128,11 @@ Drinks go to the bar, the schnitzel to the kitchen, the sausage roll to the gril
 <img src="docs/film/festbetrieb.gif" alt="Two waitstaff order at the same time; bar, kitchen and grill each get only their lines and print their own tickets." width="820">
 </div>
 
-## Architecture
+## How PROSIT works
 
-One server on the festival Wi-Fi serves all devices. Dashed parts are optional.
+An order for table 4 on its way from the phone to the ticket. Dashed parts are optional.
 
-```mermaid
-flowchart LR
-    H["Phones<br/>waitstaff"]
-    K["Tablet or PC<br/>POS till"]
-    S["<b>Festival server</b><br/>app · database · printing"]
-    ST["Stations<br/>bar · kitchen · grill"]
-    ND["Network printer"]
-    UD["USB printer"]
-    NB["Laptop<br/>control centre"]
-    HA["Second server"]
-    B["USB stick"]
-
-    H <-->|Wi-Fi| S
-    K <--> S
-    S <-->|live| ST
-    S --> ND
-    ST -->|print agent| UD
-    NB -.->|festival profile| S
-    S -.->|replication| HA
-    S -.->|backup| B
-
-    classDef kern fill:#0f5c4d,stroke:#0f5c4d,color:#ffffff
-    class S kern
-```
+<img src="docs/bilder/schaubild.en.svg" alt="Diagram: an order goes from the phone via the festival server, split up, to bar, kitchen and grill. Every station prints its ticket, and the status returns to the phone. The server also connects the POS till, administration and backup, optionally a second server and the laptop control centre." width="100%">
 
 ## Installation
 
