@@ -28,6 +28,7 @@ export interface QuantityRow {
 	productId: string;
 	productName: string;
 	categoryName: string;
+	stationName: string | null;
 	qty: number;
 }
 
@@ -41,6 +42,7 @@ export interface CashierTotal {
 export interface ThroughputRow {
 	productId: string;
 	productName: string;
+	categoryName: string;
 	stationName: string | null;
 	avgPrepSeconds: number;
 }
@@ -49,6 +51,7 @@ export interface StockRow {
 	productId: string;
 	productName: string;
 	categoryName: string;
+	stationName: string | null;
 	stock: number;
 }
 
@@ -114,14 +117,16 @@ export async function buildReportSummary(pool: Pool, eventId: string): Promise<R
 			[eventId]
 		),
 		// Verkaufte Mengen (bestellt, nicht storniert) -- unabhängig vom Bezahlstatus, "was ging über den Tresen".
-		pool.query<{ product_id: string; product_name: string; category_name: string | null; qty: string }>(
-			`select p.id as product_id, p.name as product_name, c.name as category_name, sum(ol.qty) as qty
+		pool.query<{ product_id: string; product_name: string; category_name: string | null; station_name: string | null; qty: string }>(
+			`select p.id as product_id, p.name as product_name, c.name as category_name, s.name as station_name, sum(ol.qty) as qty
 			 from order_lines ol
 			 join orders o on o.id = ol.order_id
 			 join products p on p.id = ol.product_id
 			 left join categories c on c.id = p.category_id
+			 left join lateral (select ps.station_id from product_stations ps where ps.product_id = p.id order by ps.station_id limit 1) station on true
+			 left join stations s on s.id = station.station_id
 			 where o.event_id = $1 and ol.result = 'gebucht' and ol.status <> 'storniert'
-			 group by p.id, p.name, c.name
+			 group by p.id, p.name, c.name, s.name
 			 order by qty desc`,
 			[eventId]
 		),
@@ -136,20 +141,23 @@ export async function buildReportSummary(pool: Pool, eventId: string): Promise<R
 			[eventId]
 		),
 		// Durchlaufzeiten: bereits vorhandener Live-Mittelwert pro Produkt, nur zusammengetragen mit der (ersten) zugeordneten Station.
-		pool.query<{ product_id: string; product_name: string; station_name: string | null; avg_prep_seconds: string }>(
-			`select p.id as product_id, p.name as product_name, s.name as station_name, p.avg_prep_seconds
+		pool.query<{ product_id: string; product_name: string; category_name: string | null; station_name: string | null; avg_prep_seconds: string }>(
+			`select p.id as product_id, p.name as product_name, c.name as category_name, s.name as station_name, p.avg_prep_seconds
 			 from products p
-			 left join lateral (select ps.station_id from product_stations ps where ps.product_id = p.id limit 1) station on true
+			 left join categories c on c.id = p.category_id
+			 left join lateral (select ps.station_id from product_stations ps where ps.product_id = p.id order by ps.station_id limit 1) station on true
 			 left join stations s on s.id = station.station_id
 			 where p.event_id = $1 and not p.is_pseudo and p.avg_prep_seconds is not null
 			 order by p.avg_prep_seconds desc`,
 			[eventId]
 		),
 		// Restmengen: nur Produkte mit tatsächlicher Bestandsführung (stock is not null), knappstes zuerst.
-		pool.query<{ product_id: string; product_name: string; category_name: string | null; stock: number }>(
-			`select p.id as product_id, p.name as product_name, c.name as category_name, p.stock
+		pool.query<{ product_id: string; product_name: string; category_name: string | null; station_name: string | null; stock: number }>(
+			`select p.id as product_id, p.name as product_name, c.name as category_name, s.name as station_name, p.stock
 			 from products p
 			 left join categories c on c.id = p.category_id
+			 left join lateral (select ps.station_id from product_stations ps where ps.product_id = p.id order by ps.station_id limit 1) station on true
+			 left join stations s on s.id = station.station_id
 			 where p.event_id = $1 and not p.is_pseudo and p.stock is not null
 			 order by p.stock asc`,
 			[eventId]
@@ -207,6 +215,7 @@ export async function buildReportSummary(pool: Pool, eventId: string): Promise<R
 			productId: r.product_id,
 			productName: r.product_name,
 			categoryName: fallback(r.category_name, 'Ohne Kategorie'),
+			stationName: r.station_name,
 			qty: Number(r.qty)
 		})),
 		cashierTotals: cashierRows.rows.map((r) => ({
@@ -218,6 +227,7 @@ export async function buildReportSummary(pool: Pool, eventId: string): Promise<R
 		throughput: throughputRows.rows.map((r) => ({
 			productId: r.product_id,
 			productName: r.product_name,
+			categoryName: fallback(r.category_name, 'Ohne Kategorie'),
 			stationName: r.station_name,
 			avgPrepSeconds: Number(r.avg_prep_seconds)
 		})),
@@ -225,6 +235,7 @@ export async function buildReportSummary(pool: Pool, eventId: string): Promise<R
 			productId: r.product_id,
 			productName: r.product_name,
 			categoryName: fallback(r.category_name, 'Ohne Kategorie'),
+			stationName: r.station_name,
 			stock: r.stock
 		})),
 		waitEstimateAccuracy:

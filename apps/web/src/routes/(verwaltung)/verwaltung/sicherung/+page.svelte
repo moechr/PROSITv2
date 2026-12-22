@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { lokalerDateiStempel, lokalesDatum } from '$lib/zeitstempel';
+	import FeldKopf from '$lib/components/admin/FeldKopf.svelte';
 	import { gebietsschema, t } from '$lib/i18n/index.svelte';
 	import { onMount } from 'svelte';
 	import { apiBase } from '$lib/api';
@@ -47,7 +49,7 @@
 			const data = await fetchEventConfigExport();
 			const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
 			const url = URL.createObjectURL(blob);
-			const dateStamp = new Date().toISOString().slice(0, 10);
+			const dateStamp = lokalesDatum();
 			const safeName = data.event.name.replace(/[^a-zA-Z0-9-_]+/g, '-');
 			const a = document.createElement('a');
 			a.href = url;
@@ -146,7 +148,7 @@
 			const disposition = res.headers.get('Content-Disposition') ?? '';
 			// Fallback nur, falls Content-Disposition mal nicht lesbar ist (CORS) --
 			// mit Uhrzeit, gleiche Formatierung wie der vom Server vorgeschlagene Name.
-			const fallbackStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+			const fallbackStamp = lokalerDateiStempel();
 			const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-db-backup-${fallbackStamp}.sql`;
 			const url = URL.createObjectURL(blob);
 			const a = document.createElement('a');
@@ -237,7 +239,7 @@
 			if (!res.ok) throw new Error(`${t('sicherung.logFehlerStatus')} (${res.status})`);
 			const blob = await res.blob();
 			const disposition = res.headers.get('Content-Disposition') ?? '';
-			const fallbackStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+			const fallbackStamp = lokalerDateiStempel();
 			const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-server-log-${fallbackStamp}.log`;
 			const url = URL.createObjectURL(blob);
 			const a = document.createElement('a');
@@ -249,6 +251,36 @@
 			logError = err instanceof Error ? err.message : t('sicherung.logFehler');
 		} finally {
 			logLoading = false;
+		}
+	}
+
+	/**
+	 * Diagnosepaket (Merkliste "Server-Infos", 2026-12-16, siehe
+	 * apps/server/src/routes/diagnose.ts): alles zum Nachvollziehen einer
+	 * Störung in einer ZIP-Datei. Gleiches Download-Muster wie die Logs.
+	 */
+	let diagnoseLoading = $state(false);
+	let diagnoseError = $state<string | null>(null);
+
+	async function downloadDiagnose() {
+		diagnoseLoading = true;
+		diagnoseError = null;
+		try {
+			const res = await fetch(`${apiBase}/diagnosepaket`, { headers: authHeaders() });
+			if (!res.ok) throw new Error(`${t('sicherung.logFehlerStatus')} (${res.status})`);
+			const blob = await res.blob();
+			const disposition = res.headers.get('Content-Disposition') ?? '';
+			const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-diagnose-${lokalerDateiStempel()}.zip`;
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = filename;
+			a.click();
+			URL.revokeObjectURL(url);
+		} catch (err) {
+			diagnoseError = err instanceof Error ? err.message : t('sicherung.logFehler');
+		} finally {
+			diagnoseLoading = false;
 		}
 	}
 
@@ -269,7 +301,7 @@
 			if (!res.ok) throw new Error(`${t('sicherung.logFehlerStatus')} (${res.status})`);
 			const blob = await res.blob();
 			const disposition = res.headers.get('Content-Disposition') ?? '';
-			const fallbackStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+			const fallbackStamp = lokalerDateiStempel();
 			const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-action-log-${fallbackStamp}.log`;
 			const url = URL.createObjectURL(blob);
 			const a = document.createElement('a');
@@ -437,10 +469,7 @@
 {/if}
 
 <section>
-	<h2>{t('sicherung.exportTitel')}</h2>
-	<p class="hint">
-		{t('sicherung.exportHinweis')}
-	</p>
+	<FeldKopf abschnitt={t('sicherung.exportTitel')} hilfe={t('sicherung.exportHinweis')}><h2 class="im-kopf">{t('sicherung.exportTitel')}</h2></FeldKopf>
 	{#if exportError}
 		<p class="error">{exportError}</p>
 	{/if}
@@ -570,10 +599,7 @@
 </section>
 
 <section>
-	<h2>{t('sicherung.dbTitel')}</h2>
-	<p class="hint">
-		{t('sicherung.dbHinweis')}
-	</p>
+	<FeldKopf abschnitt={t('sicherung.dbTitel')} hilfe={t('sicherung.dbHinweis')}><h2 class="im-kopf">{t('sicherung.dbTitel')}</h2></FeldKopf>
 	{#if dbBackupError}
 		<p class="error">{dbBackupError}</p>
 	{/if}
@@ -618,10 +644,17 @@
 </section>
 
 <section>
-	<h2>{t('sicherung.protokollTitel')}</h2>
-	<p class="hint">
-		{t('sicherung.protokollHinweis')}
-	</p>
+	<FeldKopf abschnitt={t('sicherung.diagnoseTitel')} hilfe={t('sicherung.diagnoseHinweis')}><h2 class="im-kopf">{t('sicherung.diagnoseTitel')}</h2></FeldKopf>
+	{#if diagnoseError}
+		<p class="error">{diagnoseError}</p>
+	{/if}
+	<button class="primary" onclick={downloadDiagnose} disabled={diagnoseLoading}>
+		{diagnoseLoading ? t('sicherung.wirdGeladen') : t('sicherung.diagnoseHerunterladen')}
+	</button>
+</section>
+
+<section>
+	<FeldKopf abschnitt={t('sicherung.protokollTitel')} hilfe={t('sicherung.protokollHinweis')}><h2 class="im-kopf">{t('sicherung.protokollTitel')}</h2></FeldKopf>
 	{#if actionLogError}
 		<p class="error">{actionLogError}</p>
 	{/if}
@@ -631,10 +664,7 @@
 </section>
 
 <section>
-	<h2>{t('sicherung.debugTitel')}</h2>
-	<p class="hint">
-		{t('sicherung.debugHinweis')}
-	</p>
+	<FeldKopf abschnitt={t('sicherung.debugTitel')} hilfe={t('sicherung.debugHinweis')}><h2 class="im-kopf">{t('sicherung.debugTitel')}</h2></FeldKopf>
 	{#if logError}
 		<p class="error">{logError}</p>
 	{/if}
@@ -653,6 +683,10 @@
 	h2 {
 		font-size: 1.05rem;
 		margin: 0 0 var(--space-2);
+	}
+
+	h2.im-kopf {
+		margin: 0;
 	}
 
 	.hint {

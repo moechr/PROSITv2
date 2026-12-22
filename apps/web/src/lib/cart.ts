@@ -146,6 +146,39 @@ export function removeUnit(cart: CartLine[], productId: string): CartLine[] {
 	return cart.map((l) => (l.lineId === ziel.lineId ? { ...l, qty: l.qty - 1 } : l));
 }
 
+/**
+ * Ändert die Zusammenstellung einer bestehenden Zeile (gemeldet 2026-12-16:
+ * zusammengestellte Artikel ließen sich im Warenkorb nicht mehr ändern).
+ * scope 'one' wie im Bearbeiten-Dialog: Bei mehreren Einheiten wird nur eine
+ * abgespalten, der Rest bleibt wie er war. Gibt es danach schon eine gleiche
+ * Zeile, werden beide zusammengeführt statt doppelt geführt.
+ */
+export function setMix(
+	cart: CartLine[],
+	lineId: string,
+	components: NonNullable<CartLine['components']>,
+	note: string,
+	scope: 'one' | 'all' = 'all'
+): CartLine[] {
+	const ziel = cart.find((l) => l.lineId === lineId);
+	if (!ziel) return cart;
+	if (scope === 'one' && ziel.qty > 1) {
+		const rest = cart.map((l) => (l.lineId === lineId ? { ...l, qty: l.qty - 1 } : l));
+		const einzeln = { ...newLine(ziel.productId, ziel.name, ziel.basePrice, 1, '', ziel.priceOverride ?? null), components };
+		return setMix([...rest, einzeln], einzeln.lineId, components, note);
+	}
+	const mix = mixSchluessel(components);
+	const gleich = cart.find(
+		(l) => l.lineId !== lineId && sameVariant(l, ziel.productId, note, ziel.priceOverride ?? null, mix)
+	);
+	if (gleich) {
+		return cart
+			.filter((l) => l.lineId !== lineId)
+			.map((l) => (l.lineId === gleich.lineId ? { ...l, qty: l.qty + ziel.qty } : l));
+	}
+	return cart.map((l) => (l.lineId === lineId ? { ...l, components, note: note || undefined } : l));
+}
+
 export function removeLine(cart: CartLine[], lineId: string): CartLine[] {
 	return cart.filter((l) => l.lineId !== lineId);
 }

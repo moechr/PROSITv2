@@ -317,8 +317,25 @@ Bestellung trotzdem sicher — sie geht raus, sobald wieder Verbindung da ist. D
 Der Knopf sperrt sich währenddessen selbst und heißt kurz **„Wird gesendet …"**. Ein zweiter Tipp
 kann also keine zweite, gleiche Bestellung auslösen.
 
-Direkt nach dem Senden springt die Ansicht nach oben zur Bestätigung **„Gerade abgeschickt"** —
-damit du siehst, dass es geklappt hat, ohne suchen zu müssen.
+Danach springt die App **zurück zur Tischauswahl** (Liste oder Zahlenfeld), unten steht kurz
+**„Abgeschickt: Tisch …"**. So bestellst du am nächsten Tisch nicht aus Versehen weiter auf den
+vorigen. Mit **Sofortabrechnung** geht zuerst der Zahldialog auf; zurück geht es, sobald du kassiert
+oder den Dialog geschlossen hast. Ob ein Auftrag wirklich angekommen ist, zeigt weiterhin das Zeichen
+an **Meine Bestellungen**.
+
+Ist der Rücksprung in der Verwaltung ausgeschaltet, bleibt die App am Tisch und springt nach oben
+zur Bestätigung **„Gerade abgeschickt"**.
+
+**Tisch verlassen, ohne abzuschicken?** Liegt noch etwas im Warenkorb, fragt die App nach:
+**Abschicken**, **Verwerfen** oder **Zurück zum Tisch**. Ein angefangener Warenkorb übersteht ein
+Neuladen der App (bis etwa 15 Minuten still). Ist er älter, steht oben am Tisch „Angefangener
+Warenkorb von 19:42 …" mit **Übernehmen** / **Verwerfen** — er landet nicht mehr unbemerkt in einer
+neuen Bestellung. Beim Abmelden, beim Wechsel der Person und bei einem neuen Fest werden
+angefangene Warenkörbe gelöscht.
+
+**Apricotfarbene Kopfzeile mit dem Schild „Kein Produktivsystem"?** Dann bist du in
+der Übungs- oder Vorführ-App. **Was du dort bestellst, kommt nicht in der Küche an.** Am Fest die
+richtige App öffnen.
 
 ## 9. Meine Bestellungen
 
@@ -464,6 +481,11 @@ Die Ansicht hat zwei Listen:
 
 Sortieren lässt sich nach **Wartezeit**, **Anzahl** oder **Name**.
 
+In der reinen Gesamtansicht (großer Bildschirm) wird die ganze Fläche **grün mit „Alles erledigt"**,
+sobald nichts mehr offen ist — erkennbar auch quer durch die Küche. Kommt wieder etwas herein,
+erscheint die Liste wie gewohnt. Ohne Verbindung zum Server bleibt es beim schlichten „Nichts offen."
+statt grün, damit kein falsches „erledigt" erscheint.
+
 Bei einem Artikel mit **Zutaten nach Wahl** stehen die gewählten **Zutaten** unter dem Namen — das ist deine
 Arbeitsanweisung. Eine Anmerkung des Gastes steht kursiv darunter.
 
@@ -587,7 +609,7 @@ damit ein hängender Aufruf nicht wie eine leere Seite aussieht.
 
 ![Speisekarte in der Verwaltung](bilder/14-speisekarte-verwaltung.png)
 
-Kategorien und Artikel anlegen, Preise pflegen, Reihenfolge festlegen. Unter **Zuordnung** legst du
+Kategorien und Artikel anlegen, Preise pflegen, Reihenfolge festlegen (am gepunkteten Griff links ziehen). Unter **Zuordnung** legst du
 fest, welche Ausgabestelle welchen Artikel herstellt — daraus ergibt sich, wo eine Bestellung
 auftaucht.
 
@@ -692,6 +714,7 @@ Diese Schalter gelten **event-weit**, für alle Tische und Geräte gleichzeitig:
 | Direktverkauf (Bon-Verkauf) | Blendet die POS-Kasse ein. |
 | Direktverkäufe zuerst abarbeiten | Direktverkäufe gehen an der Ausgabe vor Tischbestellungen. |
 | Tischauswahl öffnet mit | Tischliste oder Zahlenfeld als Standard. |
+| Nach dem Abschicken zurück zur Tischauswahl | Nach dem Senden (bei Sofortabrechnung nach dem Kassieren) zurück zur Tischliste bzw. zum Zahlenfeld. **Default an.** Gegen das versehentliche Weiterbestellen auf den vorigen Tisch. |
 | Geschätzte Zubereitungsdauer zeigen | Blendet an der Artikel-Kachel eine grobe Wartezeit ein. |
 | Preis pro Position darf angepasst werden | Blendet beim Bearbeiten einer Position ein Preisfeld ein (z. B. für Kulanz/Sonderpreis). Aus: das Feld fehlt komplett, nicht nur gesperrt. |
 | Ausverkauftes trotzdem bestellbar | Bucht trotz zu geringem Bestand — der Bestand läuft ins Negative als Hinweis für die Nachzählung. |
@@ -720,6 +743,18 @@ Hier steht, **ob die Drucker leben**. Je Drucker:
 
 Mit **Testdruck** schickst du einen Beispielbon — der schnellste Weg zu prüfen, ob Papier, Kabel und
 Einstellung stimmen. **Warteschlange anzeigen** zeigt, was ansteht.
+
+Hängen Bons fest, die niemand mehr braucht, gibt es zwei Knöpfe. Beide fragen vorher nach und nennen
+die Anzahl:
+
+- **Ungedruckte Bons löschen** — wirft weg, was noch nicht an den Drucker ging (wartend und zu alt).
+  Die Bestellungen bleiben erhalten.
+- **Warteschlange am Rechner leeren** — für Drucker mit Druck-Agent. Dort stecken Bons, die der Rechner
+  schon angenommen, aber nicht gedruckt hat („109 im Rechner am Drucker"). Es dauert bis zu 20 Sekunden,
+  danach steht das Ergebnis daneben.
+
+Danach kommen diese Bons nicht mehr von selbst heraus. Was die Ausgabestelle noch braucht, druckt sie
+dort neu.
 
 Der Testbon trägt ganz oben einen schwarzen Balken **TESTDRUCK** und unten noch einmal den Hinweis,
 dazu den Namen und die Adresse des Druckers, von dem er kommt. Dazwischen steht ein Beispielbon im

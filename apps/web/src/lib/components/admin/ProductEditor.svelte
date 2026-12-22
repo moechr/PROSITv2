@@ -18,7 +18,10 @@
 		stations,
 		categories,
 		onSave,
-		onClose
+		onDelete,
+		onClose,
+		inline = false,
+		initialType
 	}: {
 		product: AdminProduct | null;
 		/** Für die Zutaten-Auswahl -- ohne das Produkt selbst (kann nicht eigene Zutat sein). */
@@ -26,8 +29,36 @@
 		stations: Station[];
 		categories: Category[];
 		onSave: (input: ProductInput) => Promise<void>;
+		/**
+		 * Löschen sitzt hier statt als Knopf in jeder Listenzeile
+		 * (docs/konzept-verwaltung-mobil.md). Liefert false, wenn die Rückfrage
+		 * abgelehnt wurde; ein Fehler wird im Dialog angezeigt.
+		 */
+		onDelete?: () => Promise<boolean>;
 		onClose: () => void;
+		/**
+		 * Auf dem Desktop steht der Editor als rechte Spalte neben der Liste
+		 * statt als Vollbild-Dialog (Speisekarten-Mockup, 2026-12-14).
+		 */
+		inline?: boolean;
+		/** Neuanlage mit schon gewählter Art, z. B. über „+ Neue Zutat“. */
+		initialType?: ProductType;
 	} = $props();
+
+	let deleting = $state(false);
+
+	async function loeschen() {
+		if (!onDelete) return;
+		deleting = true;
+		error = '';
+		try {
+			if (await onDelete()) onClose();
+		} catch (err) {
+			error = err instanceof Error ? err.message : String(err);
+		} finally {
+			deleting = false;
+		}
+	}
 
 	/**
 	 * Bei Neuanlage erst den Typ wählen lassen, bevor überhaupt Felder
@@ -81,6 +112,9 @@
 	// svelte-ignore state_referenced_locally
 	let mixSingle = $state(product?.mixSingle ?? false);
 
+	// svelte-ignore state_referenced_locally
+	if (product === null && initialType) chooseType(initialType);
+
 	/**
 	 * Sobald mindestens eine Zutat gesetzt ist, ist der eigene Bestand
 	 * wirkungslos -- siehe Hinweis beim Bestandsfeld. Reagiert live auf das
@@ -92,9 +126,19 @@
 	let saving = $state(false);
 
 	let otherProducts = $derived(products.filter((p) => p.id !== product?.id));
-	/** Zutaten-Auswahl nur zeigen, wenn sie auch etwas bedeutet: beim Bearbeiten immer (der bisherige Typ ist offen), bei Neuanlage nur im Kombigericht-Zweig. */
+	/**
+	 * Zutaten-Auswahl nur zeigen, wenn sie auch etwas bedeutet: beim
+	 * Bearbeiten (der bisherige Typ ist offen), bei Neuanlage nur im
+	 * Kombigericht-Zweig. Nie bei einer Zutat: Eine Zutat ist das Blatt, an
+	 * dem der Bestand gezählt wird. Bekäme sie selbst Zutaten, buchte der
+	 * Server nur noch deren Bestand (bookOrder.ts, resolveLeafIngredientIds),
+	 * ihr eigener stünde wirkungslos in der Liste (2026-12-16). Hat eine Zutat
+	 * aus früheren Ständen schon welche, bleibt die Auswahl zum Entfernen da.
+	 */
 	let showIngredients = $derived(
-		product !== null || creationType === 'kombigericht' || creationType === 'zusammenstellbar'
+		(isPseudo
+			? (product?.ingredientIds.length ?? 0) > 0
+			: product !== null || creationType === 'kombigericht' || creationType === 'zusammenstellbar')
 	);
 	/**
 	 * Kategorie/Ausgabestelle sind der Speisekarte vorbehalten, Komponenten
@@ -158,7 +202,8 @@
 				isPseudo,
 				isMixable,
 				mixSingle: isMixable && mixSingle,
-				ingredientIds: [...ingredientIds]
+				// Ausgeblendete Auswahl darf nichts mitschicken.
+				ingredientIds: showIngredients ? [...ingredientIds] : []
 			});
 			onClose();
 		} catch (err) {
@@ -169,9 +214,20 @@
 	}
 </script>
 
-<div class="modal-root" use:modal={{ onClose: onClose }}>
-<div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
-<div class="sheet scroll-shadows">
+{#if inline}
+	<div class="sheet inline">
+		{@render inhalt()}
+	</div>
+{:else}
+	<div class="modal-root" use:modal={{ onClose: onClose }}>
+		<div class="backdrop" use:scrollLock onclick={onClose} role="presentation"></div>
+		<div class="sheet scroll-shadows">
+			{@render inhalt()}
+		</div>
+	</div>
+{/if}
+
+{#snippet inhalt()}
 	{#if showTypeStep}
 		<h2>{t('produktEditor.neuesProdukt')}</h2>
 		<p class="type-hint">{t('produktEditor.wasAnlegen')}</p>
@@ -199,7 +255,9 @@
 			<button class="cancel" onclick={onClose}>{t('allgemein.abbrechen')}</button>
 		</div>
 	{:else}
-		<h2>{product ? t('produktEditor.bearbeiten') : t('produktEditor.neuesProdukt')}</h2>
+		<h2>
+			{#if isPseudo}{product ? t('produktEditor.zutatBearbeiten') : t('produktEditor.neueZutat')}{:else}{product ? t('produktEditor.bearbeiten') : t('produktEditor.neuesProdukt')}{/if}
+		</h2>
 		{#if !product}
 			<button class="back-link" onclick={() => (creationType = null)}>{t('produktEditor.andererTyp')}</button>
 		{/if}
@@ -303,9 +361,13 @@
 			<button class="cancel" onclick={onClose} disabled={saving}>{t('allgemein.abbrechen')}</button>
 			<button class="apply" onclick={save} disabled={saving}>{saving ? t('produktEditor.speichert') : t('speichern.speichern')}</button>
 		</div>
+		{#if product && onDelete}
+			<button class="delete" onclick={loeschen} disabled={saving || deleting}>
+				{t('speisekarte.loeschen', { name: product.name })}
+			</button>
+		{/if}
 	{/if}
-</div>
-</div>
+{/snippet}
 
 <style>
 	.backdrop {
@@ -330,6 +392,14 @@
 		padding-top: calc(var(--space-5) + var(--safe-top));
 		padding-bottom: calc(var(--space-5) + var(--safe-bottom));
 		z-index: 41;
+	}
+
+	.sheet.inline {
+		position: static;
+		overflow: visible;
+		padding: var(--space-4);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
 	}
 
 	h2 {
@@ -499,5 +569,26 @@
 		border: none;
 		background: var(--color-accent);
 		color: var(--color-accent-contrast);
+	}
+
+	/* Abgesetzt unter Speichern/Abbrechen, damit man ihn nicht aus Versehen
+	   statt "Speichern" trifft. */
+	.delete {
+		display: block;
+		width: 100%;
+		min-height: var(--tap-min);
+		margin-top: var(--space-6);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-crit);
+		background: var(--color-surface);
+		color: var(--color-crit);
+		font-weight: 600;
+		font-size: 0.95rem;
+		cursor: pointer;
+	}
+
+	.delete:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
 	}
 </style>

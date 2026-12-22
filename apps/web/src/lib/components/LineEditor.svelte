@@ -10,6 +10,7 @@
 		mayChangePrice = false,
 		onApply,
 		onRemove,
+		onZutaten,
 		onClose
 	}: {
 		line: CartLine;
@@ -18,6 +19,8 @@
 		/** scope 'one' wirkt nur auf eine Einheit der Zeile, 'all' auf alle. */
 		onApply: (changes: { qty: number; note: string; priceOverride: number | null }, scope: 'one' | 'all') => void;
 		onRemove: () => void;
+		/** Nur bei zusammengestellten Artikeln: öffnet die Zusammenstellung zum Ändern. */
+		onZutaten?: (scope: 'one' | 'all') => void;
 		onClose: () => void;
 	} = $props();
 
@@ -108,6 +111,12 @@
 			<span aria-hidden="true">&times;</span> {t('allgemein.abbrechen')}
 		</button>
 	</div>
+	{#if line.components && line.components.length > 0 && onZutaten}
+		<div class="zutaten">
+			<span class="zutaten-liste">{line.components.map((c) => (c.qty > 1 ? c.qty + '× ' + c.name : c.name)).join(', ')}</span>
+			<button class="zutaten-aendern" onclick={() => onZutaten(splitOne && line.qty > 1 ? 'one' : 'all')}>{t('position.zutatenAendern')}</button>
+		</div>
+	{/if}
 	<p class="unit-price">
 		{t('position.proStueck', { preis: betrag(effectiveUnitPrice) })}
 		{#if line.priceOverride != null || priceText.trim() !== ''}
@@ -276,6 +285,36 @@
 		background: none;
 		color: var(--color-text-muted);
 		font-size: 0.85rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.zutaten {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		margin-bottom: var(--space-3);
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg);
+	}
+
+	.zutaten-liste {
+		flex: 1;
+		min-width: 0;
+		text-align: left;
+		font-size: 0.9rem;
+	}
+
+	.zutaten-aendern {
+		flex-shrink: 0;
+		min-height: var(--tap-min);
+		padding: 0 var(--space-3);
+		border: 1px solid var(--color-accent);
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--color-accent);
+		font: inherit;
 		font-weight: 600;
 		cursor: pointer;
 	}

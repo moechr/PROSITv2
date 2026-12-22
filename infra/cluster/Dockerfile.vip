@@ -3,10 +3,15 @@
 # Setzt die virtuelle IP auf genau den Rechner, dessen Patroni laut etcd die
 # Leader-Sperre hält. Ersetzt keepalived samt vrrp-check/vrrp-notify: Es gibt
 # keine zweite Wahl mehr, die VIP folgt dem Leader-Schlüssel.
+#
+# Gestartet wird vip-manager über vip-waechter.sh (Befund B1): Der beendet
+# beim Abgeben der VIP die Verbindungen dorthin, lehnt danach eintreffende
+# Pakete an die VIP ab und ruft beim Übernehmen alle Geräte im Netz per ARP an.
 FROM debian:trixie-slim
 ARG VIP_MANAGER_VERSION=5.1.0
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends ca-certificates curl iproute2 iputils-arping \
+		conntrack iptables arp-scan \
 	&& curl -fsSL "https://github.com/cybertec-postgresql/vip-manager/releases/download/v${VIP_MANAGER_VERSION}/vip-manager_${VIP_MANAGER_VERSION}_Linux_x86_64.tar.gz" \
 		| tar -xz -C /tmp \
 	&& install -m 755 /tmp/vip-manager_*/vip-manager /usr/local/bin/vip-manager \
@@ -15,4 +20,6 @@ RUN apt-get update \
 # vip-manager setzt die Adresse mit `ip address add` und meldet sie per
 # arping im Netz an; ohne iproute2 scheitert er mit "ip: not found"
 # (prosit-b, 2026-12-11).
-ENTRYPOINT ["/usr/local/bin/vip-manager"]
+COPY vip-waechter.sh /usr/local/bin/vip-waechter.sh
+RUN chmod 755 /usr/local/bin/vip-waechter.sh
+ENTRYPOINT ["/usr/local/bin/vip-waechter.sh"]

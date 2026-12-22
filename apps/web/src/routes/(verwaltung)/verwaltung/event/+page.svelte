@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seitenkopf from '$lib/components/admin/Seitenkopf.svelte';
 	import { t } from '$lib/i18n/index.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import Loading from '$lib/components/Loading.svelte';
@@ -41,6 +42,7 @@
 	let priceOverrideEnabled = $state(false);
 	let productPickerMode = $state<'kacheln' | 'suche'>('kacheln');
 	let rundgangEnabled = $state(true);
+	let returnToTablesAfterOrder = $state(true);
 
 	/**
 	 * Alle Werte des Formulars in einer Zeichenkette -- Vergleichsgrundlage für
@@ -65,7 +67,8 @@
 			showPrepTimeOnMenu,
 			priceOverrideEnabled,
 			productPickerMode,
-			rundgangEnabled
+			rundgangEnabled,
+			returnToTablesAfterOrder
 		])
 	);
 	let gespeicherterStand = $state('');
@@ -89,6 +92,7 @@
 			priceOverrideEnabled = event.priceOverrideEnabled;
 			productPickerMode = event.productPickerMode;
 			rundgangEnabled = event.rundgangEnabled;
+			returnToTablesAfterOrder = event.returnToTablesAfterOrder;
 			gespeicherterStand = aktuellerStand;
 			error = null;
 		} catch (err) {
@@ -128,7 +132,8 @@
 			showPrepTimeOnMenu,
 			priceOverrideEnabled,
 			productPickerMode,
-			rundgangEnabled
+			rundgangEnabled,
+			returnToTablesAfterOrder
 		};
 		try {
 			await saveEvent(patch);
@@ -150,8 +155,9 @@
 </svelte:head>
 
 <section>
-	<h2>{t('verwaltung.reiter.event')}</h2>
-	<p class="hint">{t('event.hinweis')}</p>
+	<Seitenkopf titel={t('verwaltung.reiter.event')}>
+		<p>{t('event.hinweis')}</p>
+	</Seitenkopf>
 
 	{#if error}
 		<p class="error">{error}</p>
@@ -264,6 +270,19 @@
 					</div>
 					<p class="field-hint">
 						{t('event.tischauswahlHinweis')}
+					</p>
+				</div>
+
+				<div class="toggle">
+					<!-- Feedback Weihnachtsfeier 2026-12-19 (Migration 0057): wer auf
+					     dem gerade abgeschlossenen Tisch stehen blieb, bestellte am
+					     nächsten Tisch versehentlich weiter auf den alten. -->
+					<label class="checkbox-field">
+						<input type="checkbox" bind:checked={returnToTablesAfterOrder} />
+						{t('event.zurueckZurTischliste')}
+					</label>
+					<p class="field-hint">
+						{t('event.zurueckZurTischlisteHinweis')}
 					</p>
 				</div>
 

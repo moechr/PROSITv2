@@ -16,11 +16,14 @@ import { registerDirektverkaufRoutes } from './routes/direktverkauf.js';
 import { registerEventRoutes } from './routes/events.js';
 import { registerMenuRoutes } from './routes/menu.js';
 import { registerMesswerteRoutes } from './routes/messwerte.js';
+import { registerServerZustandRoutes } from './routes/serverZustand.js';
+import { registerDiagnoseRoutes } from './routes/diagnose.js';
 import { registerProvisioningRoutes } from './routes/provisioning.js';
 import { registerOrderRoutes } from './routes/orders.js';
 import { registerOrderStatusRoutes } from './routes/orderStatus.js';
 import { registerPrintingRoutes } from './routes/printing.js';
 import { registerReportRoutes } from './routes/reports.js';
+import { instanzArt } from './instanz.js';
 
 /**
  * Getrennt von index.ts, damit Tests eine Instanz bauen können, ohne einen
@@ -186,7 +189,10 @@ export async function buildApp() {
 			// ohnehin: Jeder, der die Seite aufruft, bekommt es mitgeliefert.
 			zertifikat: zertifikatStand(),
 			gestartetAm,
-			gitSha: process.env.GIT_SHA || null
+			gitSha: process.env.GIT_SHA || null,
+			// Übung/Demo/Entwicklung statt Festbetrieb (siehe instanz.ts) --
+			// `null` = Festbetrieb. Die Web-App markiert danach jede Ansicht.
+			instanz: instanzArt()
 		};
 	});
 
@@ -208,6 +214,8 @@ export async function buildApp() {
 	registerReportRoutes(app);
 	registerDirektverkaufRoutes(app);
 	registerMesswerteRoutes(app);
+	registerServerZustandRoutes(app);
+	registerDiagnoseRoutes(app);
 
 	// Nur auf einer Demo-/Vorführinstanz registriert (siehe routes/demo.ts) --
 	// auf einer echten Festival-Instanz existiert /demo/reset strukturell

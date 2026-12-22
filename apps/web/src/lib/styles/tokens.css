@@ -332,3 +332,61 @@ button {
 .modal-root [tabindex='-1']:focus {
 	outline: none;
 }
+
+/* Übung/Demo/Entwicklung statt Festbetrieb (Feedback Weihnachtsfeier
+   2026-12-19, siehe lib/instanz.svelte.ts und InstanzMarkierung.svelte):
+   Die Kopfzeile jeder Ansicht ist apricot getönt und trägt eine Plakette.
+   Der erste Stand
+   (gelb-schwarzes Warnband samt Rahmen) war zu grell (2026-12-22). Kein
+   eigener Streifen, damit sich keine Höhe verschiebt: Die Plakette liegt
+   absolut über der Unterkante und belegt keinen Platz. */
+:root[data-instanz] {
+	--instanz-kopf: #f5c4b3;
+	--instanz-plakette: #993c1d;
+	--instanz-schrift: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root[data-instanz]:not([data-theme='light']) {
+		--instanz-kopf: #712b13;
+		--instanz-plakette: #f0997b;
+		--instanz-schrift: #4a1b0c;
+	}
+}
+
+:root[data-instanz][data-theme='dark'] {
+	--instanz-kopf: #712b13;
+	--instanz-plakette: #f0997b;
+	--instanz-schrift: #4a1b0c;
+}
+
+:root[data-instanz] header.topbar {
+	/* Alle Kopfzeilen sind statisch positioniert (der feste Kopf ist jeweils
+	   ihr Elternelement) -- `relative` ändert an ihnen nichts außer dem
+	   Bezugspunkt für die Plakette. */
+	position: relative;
+	background: var(--instanz-kopf) !important;
+}
+
+:root[data-instanz] header.topbar::after {
+	content: var(--instanz-text);
+	position: absolute;
+	left: 50%;
+	bottom: 0;
+	/* Überwiegend im unteren Rand der Kopfzeile: bei 50 % streifte sie den
+	   Tischnamen darunter. */
+	transform: translate(-50%, 30%);
+	z-index: 50;
+	pointer-events: none;
+	white-space: nowrap;
+	max-width: calc(100vw - 24px);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	padding: 1px 10px;
+	border-radius: 999px;
+	background: var(--instanz-plakette);
+	color: var(--instanz-schrift);
+	font-size: 0.7rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+}

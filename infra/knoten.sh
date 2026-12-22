@@ -9,7 +9,9 @@ cd "$(dirname "$0")/.."
 [ -s infra/.env.knoten ] || { echo "infra/.env.knoten fehlt -- erst: sudo sh infra/knoten-setup.sh" >&2; exit 1; }
 DATEIEN="-f infra/docker-compose.knoten.yml"
 [ -e /dev/watchdog ] && DATEIEN="$DATEIEN -f infra/docker-compose.knoten-watchdog.yml"
-GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || true)"
+# Stand als Tag (v0.1.0, v0.1.0-3-gabc1234, mit -dirty bei lokalen Änderungen),
+# wie update.sh und server-setup.sh. Ohne Tag bleibt es der kurze Hash.
+GIT_SHA="$(git describe --tags --always --dirty 2>/dev/null || true)"
 export GIT_SHA
 # shellcheck disable=SC2086
 exec docker compose $DATEIEN --env-file infra/.env.knoten -p prosit-knoten "$@"

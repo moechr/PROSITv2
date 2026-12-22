@@ -13,6 +13,7 @@
 	import { session } from '$lib/session.svelte';
 	import { subscribeToEvents } from '$lib/sse';
 	import { swipeTabs } from '$lib/swipeTabs';
+	import { ABSCHLUSS_ANZEIGE_MS, nachAbschluss } from '$lib/nachAbschluss.svelte';
 	import {
 		offeneRueckerstattungen,
 		offeneZubereitung,
@@ -21,6 +22,22 @@
 	} from '$lib/waiterHistory.svelte';
 
 	let activeRoomId = $state('');
+
+	/**
+	 * Bestätigung nach dem Rücksprung von der Tischseite (siehe
+	 * nachAbschluss.svelte.ts) -- einmal beim Öffnen gelesen, dann nach
+	 * Ablauf von selbst weg.
+	 */
+	let abschluss = $state(nachAbschluss.aktuell());
+	$effect(() => {
+		if (!abschluss) return;
+		const rest = Math.max(0, abschluss.at + ABSCHLUSS_ANZEIGE_MS - Date.now());
+		const timer = setTimeout(() => {
+			abschluss = null;
+			nachAbschluss.verwerfen();
+		}, rest);
+		return () => clearTimeout(timer);
+	});
 	let quickJumpError = $state('');
 
 	/**
@@ -287,6 +304,17 @@
 	{/if}
 </div>
 
+{#if abschluss}
+	<div class="abschluss" role="status" data-testid="abschluss-hinweis">
+		<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<path d="M20 6 9 17l-5-5" />
+		</svg>
+		{abschluss.art === 'bezahlt'
+			? t('tische.abschlussBezahlt', { tisch: tischName(abschluss.tischName) })
+			: t('tische.abschlussGesendet', { tisch: tischName(abschluss.tischName) })}
+	</div>
+{/if}
+
 <div class="scroll-region scroll-shadows">
 <!-- Einmaliges Angebot "Zeig mir, wie eine Bestellung läuft" -- siehe
      RundgangAngebot.svelte. Im scrollenden Bereich, damit es keinen festen
@@ -386,6 +414,27 @@
 </div>
 
 <style>
+	/* Bestätigung nach dem Rücksprung (Feedback Weihnachtsfeier 2026-12-19):
+	   unten fest, damit sie in Liste UND Zahlenfeld gleich sichtbar ist, ohne
+	   den Inhalt zu verschieben. */
+	.abschluss {
+		position: fixed;
+		left: var(--space-3);
+		right: var(--space-3);
+		bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+		z-index: 30;
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding: var(--space-3);
+		border-radius: var(--radius);
+		background: #1f7a3d;
+		color: #fff;
+		font-weight: 600;
+		box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+		pointer-events: none;
+	}
+
 	.sticky-head {
 		position: sticky;
 		top: 0;

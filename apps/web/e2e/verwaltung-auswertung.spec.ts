@@ -57,6 +57,16 @@ test('Auswertung: eine bezahlte Bestellung taucht in Mengen/Erlös/Kasseneingän
 	const mengenSection = page.locator('section', { has: page.getByRole('heading', { name: 'Mengen', exact: true }) });
 	await expect(mengenSection.getByRole('row', { name: new RegExp(PRODUCT) })).toBeVisible({ timeout: 10000 });
 
+	// Nach Bereich gruppiert: erst Kategorie, umschaltbar auf Ausgabestelle,
+	// und jeder Bereich lässt sich zuklappen.
+	await expect(mengenSection.getByRole('button', { name: /^›?\s*Getränke/ })).toBeVisible();
+	await page.getByRole('group', { name: 'Gruppieren nach' }).getByRole('button', { name: 'Ausgabestelle' }).click();
+	const theke = mengenSection.getByRole('button', { name: /Theke.*×/ });
+	await theke.click();
+	await expect(mengenSection.getByRole('row', { name: new RegExp(PRODUCT) })).toHaveCount(0);
+	await theke.click();
+	await expect(mengenSection.getByRole('row', { name: new RegExp(PRODUCT) })).toBeVisible();
+
 	const kasseSection = page.locator('section', { has: page.getByRole('heading', { name: 'Kasseneingänge pro Bedienung', exact: true }) });
 	await expect(kasseSection.getByRole('row', { name: /Christoph/ })).toBeVisible();
 

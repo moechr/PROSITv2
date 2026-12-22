@@ -19,8 +19,19 @@
 #
 # Start: `docker compose -f infra/docker-compose.cloud.yml --env-file infra/.env.cloud up -d --build`
 # (siehe infra/.env.cloud.example für die nötigen Werte).
+
+# Container-Logs begrenzen: Ohne das schreibt Docker sie ohne Ende weiter
+# (Patroni allein über 1 MB in wenigen Stunden). Wirkt, sobald der Container
+# neu angelegt wird, also beim nächsten Einspielen.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
 services:
   postgres:
+    logging: *logging
     image: postgres:17-alpine
     restart: unless-stopped
     # `synchronous_commit=off` -- dieselbe Abwägung wie in
@@ -42,6 +53,7 @@ services:
       retries: 10
 
   server:
+    logging: *logging
     build:
       context: ../apps/server
     restart: unless-stopped
@@ -53,6 +65,9 @@ services:
       # gebaute Token an, die Anmeldung wäre eine Attrappe.
       AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?AUTH_TOKEN_SECRET muss gesetzt sein}
       DEMO_MODE: 'true'
+      # Markiert jede Ansicht als DEMO (Feedback Weihnachtsfeier 2026-12-19,
+      # siehe apps/server/src/instanz.ts).
+      PROSIT_INSTANZ: demo
       # Anders als in docker-compose.demo.yml Standard TRUE, nicht leer: Der
       # ganze Zweck dieser Datei ist eine öffentlich erreichbare Instanz --
       # ein vergessenes PUBLIC_DEMO in der .env-Datei soll nicht bedeuten,
@@ -70,11 +85,15 @@ services:
       # von GET /print-agent-bundle.tar.gz (Auto-Provisionierung, Ebene 11,
       # siehe docker-compose.demo.yml für die ausführliche Begründung).
       - ../apps/print-agent:/print-agent-source:ro
+      # Logs (Debug-Log, Transaktionsprotokoll) überleben so einen Neuaufbau des
+      # Containers; vorher waren sie nach jedem Einspielen leer (2026-12-16).
+      - prosit-cloud-server-logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
 
   web:
+    logging: *logging
     build:
       context: ../apps/web
       args:
@@ -84,11 +103,14 @@ services:
         # hier ganz normal auf dem Standardport 443.
         VITE_API_BASE_URL: https://${CLOUD_DOMAIN}/api
         GIT_SHA: ${GIT_SHA:-}
+        # Name/Farbe der installierten App, siehe apps/web/vite.config.ts.
+        PROSIT_INSTANZ: demo
     restart: unless-stopped
     environment:
       PORT: 5183
 
   caddy:
+    logging: *logging
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
@@ -117,6 +139,7 @@ services:
       - training
 
 volumes:
+  prosit-cloud-server-logs:
   prosit-cloud-postgres-data:
   prosit-cloud-caddy-data:
   prosit-cloud-caddy-config:

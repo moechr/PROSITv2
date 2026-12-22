@@ -5,6 +5,7 @@
 	import '$lib/styles/tokens.css';
 	import ConnectionBanner from '$lib/components/ConnectionBanner.svelte';
 	import HaBanner from '$lib/components/HaBanner.svelte';
+	import InstanzMarkierung from '$lib/components/InstanzMarkierung.svelte';
 	import Bildschirmtastatur from '$lib/components/Bildschirmtastatur.svelte';
 	import BroadcastToast from '$lib/components/BroadcastToast.svelte';
 	import { broadcast } from '$lib/broadcast.svelte';
@@ -201,6 +202,10 @@
 <!-- Über dem Verbindungs-Streifen: Der hier meldet einen Zustand, der NICHT
      von selbst weggeht und jemanden erfordert -- der darunter einen, der sich
      meist von selbst erledigt. -->
+<!-- Ganz oben: Übung/Demo/Entwicklung statt Festbetrieb (Feedback
+     Weihnachtsfeier 2026-12-19) -- vor allem anderen, weil es entscheidet, ob
+     irgendetwas hier überhaupt in der Küche ankommt. -->
+<InstanzMarkierung />
 <HaBanner />
 <ConnectionBanner />
 <BroadcastToast />

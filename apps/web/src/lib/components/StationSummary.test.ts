@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import { catalog } from '../catalog.svelte';
 import StationSummary from './StationSummary.svelte';
@@ -135,5 +135,59 @@ describe('StationSummary: Direktverkauf in einer gemischten Produktgruppe', () =
 
 		expect(await screen.findByText('2×')).toBeTruthy();
 		expect(screen.queryByText(/Direktverkauf/)).toBeNull();
+	});
+});
+
+/**
+ * Feedback Weihnachtsfeier 2026-12-19: An der Ausgabestelle (Gesamtansicht)
+ * soll "nichts offen" aus der Entfernung erkennbar sein -- ganze Fläche grün,
+ * großes "Alles erledigt". Aber nur, wenn der Stand verlässlich ist: ohne
+ * Verbindung wäre ein grünes Feld eine falsche Entwarnung.
+ */
+describe('StationSummary: Alles erledigt (Kiosk-Gesamtansicht)', () => {
+	// Die Kiosk-Ansicht passt ihr Raster per ResizeObserver an -- jsdom hat keinen.
+	beforeAll(() => {
+		globalThis.ResizeObserver ??= class {
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		} as unknown as typeof ResizeObserver;
+	});
+	afterEach(() => {
+		catalog.eventSettings = { ...EINSTELLUNGEN_VORHER };
+	});
+
+	function kiosk(lines: StationLine[], standVerlaesslich = true) {
+		return render(StationSummary, {
+			props: { open: lines, now: Date.now(), interactive: false, standVerlaesslich }
+		});
+	}
+
+	it('zeigt die grüne Fläche, wenn nichts offen ist', () => {
+		const { container } = kiosk([]);
+		expect(screen.getByTestId('alles-erledigt')).toBeTruthy();
+		expect(screen.getByText('Alles erledigt')).toBeTruthy();
+		expect(container.querySelector('.panel.alles-erledigt')).not.toBeNull();
+	});
+
+	it('zeigt normal an, sobald etwas offen ist', async () => {
+		const { container } = kiosk([line({ id: 'tisch-1', direkt: false, ordered: 1000 })]);
+		expect(await screen.findByText('Bier 0,5l')).toBeTruthy();
+		expect(screen.queryByTestId('alles-erledigt')).toBeNull();
+		expect(container.querySelector('.panel.alles-erledigt')).toBeNull();
+	});
+
+	it('bleibt beim schlichten Hinweis, solange der Stand nicht verlässlich ist', () => {
+		const { container } = kiosk([], false);
+		expect(screen.queryByTestId('alles-erledigt')).toBeNull();
+		expect(container.querySelector('.panel.alles-erledigt')).toBeNull();
+		expect(screen.getByText('Nichts offen.')).toBeTruthy();
+	});
+
+	it('färbt die bedienbare Ansicht (Beides) nicht ein', () => {
+		const { container } = render(StationSummary, {
+			props: { open: [], now: Date.now(), interactive: true, onSetStatus: () => {}, onPrint: async () => true }
+		});
+		expect(container.querySelector('.panel.alles-erledigt')).toBeNull();
 	});
 });

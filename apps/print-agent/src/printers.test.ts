@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { extractToolError, parseLinuxPrinters, parseWindowsPrinters, windowsRawPrintScript } from './printers.js';
+import {
+	extractToolError,
+	parseLinuxJobIds,
+	parseLinuxPrinters,
+	parseWindowsPrinters,
+	windowsLeerenScript,
+	windowsRawPrintScript
+} from './printers.js';
 
 /**
  * Die Ausgabe-Auswertung ist bewusst von der Ausführung getrennt: so lässt
@@ -91,5 +98,16 @@ describe('extractToolError', () => {
 
 	it('liefert auch bei völlig leerer Ausgabe etwas Lesbares', () => {
 		expect(extractToolError({ stderr: '   ' })).toBeTruthy();
+	});
+});
+
+describe('Warteschlange leeren', () => {
+	it('nimmt nur Aufträge genau dieses Druckers', () => {
+		const ausgabe = 'Theke-17 prosit 1024 Mo\nTheke-2-18 prosit 1024 Mo\nTheke2-19 prosit 1024 Mo\nTheke-20 prosit 1024 Mo\n';
+		expect(parseLinuxJobIds(ausgabe, 'Theke')).toEqual(['17', '20']);
+	});
+
+	it('bettet den Windows-Druckernamen als Literal ein', () => {
+		expect(windowsLeerenScript("Küche's $(x)")).toContain("-PrinterName 'Küche''s $(x)'");
 	});
 });

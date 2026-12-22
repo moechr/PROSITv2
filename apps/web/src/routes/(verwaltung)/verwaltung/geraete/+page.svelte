@@ -1,4 +1,6 @@
 <script lang="ts">
+	import FeldKopf from '$lib/components/admin/FeldKopf.svelte';
+	import Seitenkopf from '$lib/components/admin/Seitenkopf.svelte';
 	import { datumUhrzeit, t } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import { catalog } from '$lib/catalog.svelte';
@@ -358,13 +360,14 @@
 	<OeffentlicheDemoGesperrt />
 {:else}
 
-<h2>{t('geraete.titel')}</h2>
-<p class="hint">
-	{t('geraete.hinweis1')}
-</p>
-<p class="hint">
-	{t('geraete.hinweis2')}
-</p>
+<Seitenkopf titel={t('geraete.titel')}>
+	<p>
+		{t('geraete.hinweis1')}
+	</p>
+	<p>
+		{t('geraete.hinweis2')}
+	</p>
+</Seitenkopf>
 
 {#if error}
 	<p class="error">{error}</p>
@@ -430,10 +433,7 @@
 
 {#if zugeordnetOffline.length > 0}
 	<section class="fehlend">
-		<h3>{t('geraete.fehlendTitel')}</h3>
-		<p class="hint">
-			{t('geraete.fehlendHinweis')}
-		</p>
+		<FeldKopf abschnitt={t('geraete.fehlendTitel')} hilfe={t('geraete.fehlendHinweis')}><h3 class="im-kopf">{t('geraete.fehlendTitel')}</h3></FeldKopf>
 		<!-- Eigene Klasse statt `.devices`: Das ist eine ANDERE Liste (was fehlt,
 		     nicht wer da ist). Über denselben Namen zählten Tests und Blick
 		     beides zusammen. -->
@@ -461,10 +461,7 @@
 {/if}
 
 <section class="provisionierung">
-	<h3>{t('geraete.provTitel')}</h3>
-	<p class="hint">
-		{t('geraete.provHinweis')}
-	</p>
+	<FeldKopf abschnitt={t('geraete.provTitel')} hilfe={t('geraete.provHinweis')}><h3 class="im-kopf">{t('geraete.provTitel')}</h3></FeldKopf>
 
 	<div class="aufbaufenster" class:offen={provisioningUntil !== null}>
 		{#if provisioningUntil !== null}
@@ -681,10 +678,7 @@
 </section>
 
 <section class="eigenes-geraet">
-	<h3>{t('geraete.nameTitel')}</h3>
-	<p class="hint">
-		{t('geraete.nameHinweis')}
-	</p>
+	<FeldKopf abschnitt={t('geraete.nameTitel')} hilfe={t('geraete.nameHinweis')}><h3 class="im-kopf">{t('geraete.nameTitel')}</h3></FeldKopf>
 	<div class="namensfeld">
 		<input type="text" bind:value={eigenerName} placeholder={t('geraete.nameBeispiel')} aria-label={t('geraete.geraetename')} />
 		<button onclick={nameSpeichern}>{t('speichern.speichern')}</button>
@@ -697,14 +691,13 @@
 {/if}
 
 <style>
-	h2 {
-		margin: 0 0 var(--space-2);
-		font-size: 1.1rem;
-	}
-
 	h3 {
 		margin: 0 0 var(--space-1);
 		font-size: 1rem;
+	}
+
+	h3.im-kopf {
+		margin: 0;
 	}
 
 	.hint,

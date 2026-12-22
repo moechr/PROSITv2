@@ -1,3 +1,4 @@
+import { lokalesDatum } from '$lib/zeitstempel';
 import { t } from '$lib/i18n/index.svelte';
 import { apiBase } from '../api';
 import { clockSync } from '../clockSync.svelte';
@@ -52,6 +53,17 @@ export interface PrintInstance {
 	 * der Nachdruck an der Ausgabestelle reiht sie wieder ein.
 	 */
 	expiredJobs: number;
+	/**
+	 * Aufträge, die im Drucksystem des Agent-Rechners stecken. Für PROSIT
+	 * gelten sie schon als gedruckt. `null` = keine frische Meldung.
+	 */
+	geraetJobs: number | null;
+	/** Stand von "Warteschlange am Gerät leeren" (Server: printing/druckstau.ts). */
+	geraetLeeren:
+		| { stand: 'laeuft' }
+		| { stand: 'keine_antwort' }
+		| { stand: 'fertig'; entfernt: number; uebrig: number; fehler: string | null }
+		| null;
 }
 
 /** Gekoppelter lokaler Druck-Agent (Ebene 8, Stufe 2). */
@@ -196,6 +208,29 @@ export async function moveProduct(id: string, direction: 'up' | 'down'): Promise
 			body: JSON.stringify({ direction })
 		}),
 		t('speisekarte.produktVerschiebenFehler')
+	);
+}
+
+/** Ganze Reihenfolge einer Kategorie auf einmal (Ziehen am Anfasser). */
+export async function orderProducts(categoryId: string | null, ids: string[]): Promise<void> {
+	await ok(
+		await authFetch(`${apiBase}/products/order`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ categoryId, ids })
+		}),
+		t('speisekarte.sortierenFehler')
+	);
+}
+
+export async function orderCategories(ids: string[]): Promise<void> {
+	await ok(
+		await authFetch(`${apiBase}/categories/order`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ ids })
+		}),
+		t('speisekarte.kategorieVerschiebenFehler')
 	);
 }
 
@@ -365,6 +400,23 @@ export async function fetchPrintInstances(): Promise<PrintInstance[]> {
 	const res = await ok(await authFetch(`${apiBase}/print-instances`), t('drucker.ladenFehler'));
 	const data = (await res.json()) as { printInstances: PrintInstance[] };
 	return data.printInstances;
+}
+
+/** Löscht alle ungedruckten Bons dieses Druckers, die bis `bis` (Serverzeit) eingereiht waren. */
+export async function deleteWaitingJobs(id: string, bis: number): Promise<number> {
+	const res = await ok(
+		await authFetch(`${apiBase}/print-instances/${id}/jobs?bis=${Math.round(bis)}`, { method: 'DELETE' }),
+		t('drucker.wartendeLoeschenFehler')
+	);
+	return ((await res.json()) as { geloescht: number }).geloescht;
+}
+
+/** Bittet den Druck-Agenten, die Warteschlange seines Rechners zu leeren. */
+export async function clearDeviceQueue(id: string): Promise<void> {
+	await ok(
+		await authFetch(`${apiBase}/print-instances/${id}/geraet-leeren`, { method: 'POST' }),
+		t('drucker.geraetLeerenFehler')
+	);
 }
 
 export async function createPrintInstance(name: string): Promise<PrintInstance> {
@@ -744,6 +796,8 @@ export interface AdminEvent {
 	productPickerMode: 'kacheln' | 'suche';
 	/** Geführter Rundgang in der Bedienung (Migration 0051), siehe catalog.svelte.ts's EventSettings für die volle Begründung. Default an. */
 	rundgangEnabled: boolean;
+	/** Nach dem Abschicken bzw. Abkassieren zurück zur Tischliste (Migration 0057), siehe catalog.svelte.ts's EventSettings. Default an. */
+	returnToTablesAfterOrder: boolean;
 	/**
 	 * Reine Server-Umgebungsvariable (`DEMO_MODE`, siehe routes/demo.ts),
 	 * kein DB-Feld und keine Verwaltungs-Einstellung -- deshalb hier
@@ -952,6 +1006,7 @@ export interface QuantityRow {
 	productId: string;
 	productName: string;
 	categoryName: string;
+	stationName: string | null;
 	qty: number;
 }
 
@@ -965,6 +1020,7 @@ export interface CashierTotal {
 export interface ThroughputRow {
 	productId: string;
 	productName: string;
+	categoryName: string;
 	stationName: string | null;
 	avgPrepSeconds: number;
 }
@@ -973,6 +1029,7 @@ export interface StockRow {
 	productId: string;
 	productName: string;
 	categoryName: string;
+	stationName: string | null;
 	stock: number;
 }
 
@@ -1012,7 +1069,7 @@ export async function downloadOrdersCsv(): Promise<void> {
 	const res = await ok(await authFetch(`${apiBase}/reports/orders.csv`), t('auswertung.rohdatenFehler'));
 	const blob = await res.blob();
 	const disposition = res.headers.get('Content-Disposition') ?? '';
-	const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-bestellungen-${new Date().toISOString().slice(0, 10)}.csv`;
+	const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-bestellungen-${lokalesDatum()}.csv`;
 	const url = URL.createObjectURL(blob);
 	const a = document.createElement('a');
 	a.href = url;

@@ -623,6 +623,23 @@ Gegenstelle die Verbindung schließt. Viele Bondrucker schicken kein zeitnahes F
 `close` zählen, liefe jeder Druck in die Zeitüberschreitung, der Auftrag würde als fehlgeschlagen
 gewertet und **doppelt** gedruckt.
 
+### Hängende Aufträge löschen
+
+`printing/druckstau.ts` (Migration 0058). Ein Bon kann an zwei Stellen feststecken:
+
+- **In PROSITs Warteschlange:** `DELETE /print-instances/:id/jobs?bis=<ms>` löscht alle ungedruckten
+  Aufträge (wartend und verfallen). `bis` ist der Moment der Rückfrage; ein Bon, der währenddessen
+  dazukommt, bleibt stehen.
+- **Im Drucksystem des Agent-Rechners:** Dort gilt der Bon für PROSIT schon als gedruckt. Der Agent
+  meldet alle 20 s die Zahl der Aufträge (`POST /print-agents/me/queues`, `print_instances.geraet_jobs`)
+  und bekommt in der Antwort den Wunsch zum Leeren (`POST /print-instances/:id/geraet-leeren`). Er
+  leert, zählt nach und meldet das Ergebnis. Ein Wunsch gilt nur 2 Minuten, damit ein erst am nächsten
+  Morgen eingeschalteter Rechner nicht frische Bons wegwirft.
+
+Der Agent braucht dafür kein sudo: Unter Linux bricht er seine Aufträge einzeln ab (`cancel <Nummer>`),
+denn `cancel -a` erlaubt CUPS nur Verwaltern. Aufträge anderer Benutzer bleiben stehen und werden als
+Rest gemeldet. Unter Windows läuft es über `Get-PrintJob | Remove-PrintJob`.
+
 ### Der Print-Agent
 
 `apps/print-agent` ist ein kleiner Node-Prozess für Drucker, die nur lokal erreichbar sind (USB). Er
@@ -959,6 +976,30 @@ unabhängig von `PUBLIC_DEMO` nutzbar) schränkt CORS auf die öffentliche Domai
 
 Die Verwaltung blendet Personal/Drucker/Geräte/Sicherung aus der Reiterleiste aus, wenn
 `GET /event` `publicDemoEnabled: true` meldet -- reine Höflichkeit, der Schutz sitzt serverseitig.
+
+### Übung, Demo, Entwicklung markieren
+
+`PROSIT_INSTANZ` (Feedback Weihnachtsfeier 2026-12-19: eine Bedienung hatte die Übungsinstanz als
+App auf dem Handy und bestellte den ganzen Abend dorthin) kennzeichnet eine Instanz, die **nicht**
+der Festbetrieb ist: `uebung`, `demo`, `entwicklung` oder `test` (ein unbekannter Wert gilt als
+`test`). **Ohne Variable = Festbetrieb, keine Markierung** -- an den Festknoten wird nichts gesetzt.
+`PUBLIC_DEMO=true` gilt auch ohne Angabe als `demo`.
+
+Der Server meldet die Art in `GET /health` (`instanz`, `src/instanz.ts`); die Web-App liest sie mit
+der ohnehin laufenden HA-Abfrage mit, merkt sie sich im Gerät (auch ein Start ohne Netz zeigt sie)
+und markiert dann **jede** Ansicht, ohne dass sich Höhen oder Abstände verschieben: Die Kopfzeile
+(`header.topbar`) ist apricot getönt und trägt an ihrer Unterkante die Plakette „Kein
+Produktivsystem" (`tokens.css`, `:root[data-instanz]`), derselbe Text steht vor dem Fenstertitel.
+Welche Art es ist, zeigt die Oberfläche nicht. Ansichten ohne Kopfzeile (Anmeldung) zeigen die
+Plakette unten am Bildschirmrand
+(`InstanzMarkierung.svelte`).
+
+Derselbe Wert als Build-Arg des Web-Images (`PROSIT_INSTANZ`, siehe `apps/web/vite.config.ts`)
+benennt die installierte App um („PROSIT Übung") und färbt sie anders. Gesetzt in
+`docker-compose.cloud-training.yml` (uebung), `docker-compose.demo.yml`, `docker-compose.cloud.yml`,
+`docker-compose.cloud-test.yml` (demo) und `docker-compose.cluster-uebung.yml` (uebung). Eine schon
+installierte Übungs-App behält ihren alten Namen, bis sie neu hinzugefügt wird; die Markierung
+kommt aber sofort.
 
 ### Logs
 

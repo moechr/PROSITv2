@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { betrag, t, tischName } from '$lib/i18n/index.svelte';
+	import { betrag, t, tischName, uhrzeit } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import { page } from '$app/stores';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { browser } from '$app/environment';
 	import AppMenuButton from '$lib/components/AppMenuButton.svelte';
 	import Button from '$lib/components/Button.svelte';
@@ -21,6 +21,7 @@
 		addMixedUnit,
 		addUnit,
 		removeUnit,
+		setMix,
 		applyLineChanges,
 		cartCount as countUnits,
 		cartTotal as sumCart,
@@ -40,7 +41,6 @@
 	import { startPolling } from '$lib/poll';
 	import { subscribeToEvents } from '$lib/sse';
 	import { scrollLock } from '$lib/scrollLock';
-	import { modal } from '$lib/modal';
 	import { swipeTabs } from '$lib/swipeTabs';
 	import type { ServerOrder } from '$lib/orderstate/orderStatus';
 	import { session } from '$lib/session.svelte';
@@ -51,6 +51,9 @@
 		waiterHistory
 	} from '$lib/waiterHistory.svelte';
 	import { persistStaffPreferences } from '$lib/auth';
+	import { nachAbschluss, type AbschlussArt } from '$lib/nachAbschluss.svelte';
+	import { ENTWURF_PRAEFIX, entwurfBewerten, entwurfErstellen } from '$lib/warenkorbEntwurf';
+	import { modal } from '$lib/modal';
 
 	let tableId = $derived($page.params.id ?? '');
 	let table = $derived.by(() => {
@@ -74,6 +77,48 @@
 	$effect(() => {
 		if ($page.url.searchParams.get('pay') === '1') paymentOpen = true;
 	});
+
+	/**
+	 * Zurück zur Tischliste bzw. zum Zahlenfeld, sobald der Tisch abgeschlossen
+	 * ist (Feedback Weihnachtsfeier 2026-12-19, Event-Einstellung
+	 * `returnToTablesAfterOrder`, Default an): Bedienungen gingen zum nächsten
+	 * Tisch und bestellten versehentlich weiter auf den alten, weil die App auf
+	 * dem gerade abgeschlossenen Tisch stehen blieb.
+	 *
+	 * "Abgeschlossen" heißt: ohne Sofortabrechnung das Abschicken; mit
+	 * Sofortabrechnung das Schließen des danach aufgehenden Zahldialogs
+	 * (bezahlt oder bewusst weggetippt -- die Bestellung ist in beiden Fällen
+	 * raus). Ein von Hand geöffneter Zahldialog führt nur zurück, wenn darin
+	 * auch kassiert wurde; wer nur nachschaut, bleibt am Tisch.
+	 *
+	 * Nicht während des geführten Rundgangs: der erklärt nach dem Abschicken
+	 * gerade die Tischseite weiter.
+	 */
+	let zahlungNachSenden = false;
+	let imDialogBezahlt = false;
+
+	function zurueckZurTischliste(art: AbschlussArt) {
+		if (!catalog.eventSettings.returnToTablesAfterOrder || rundgang.aktiv || !table) return;
+		// Roh gespeichert, übersetzt wird erst beim Anzeigen (tischName).
+		nachAbschluss.melden(art, `${table.roomLabel} · ${table.displayName}`);
+		goto('/tables');
+	}
+
+	function zahldialogGeschlossen() {
+		paymentOpen = false;
+		const nachSenden = zahlungNachSenden;
+		const bezahlt = imDialogBezahlt;
+		zahlungNachSenden = false;
+		imDialogBezahlt = false;
+		// Aus der Verlassen-Rückfrage abgeschickt: dorthin, wohin es eigentlich gehen sollte.
+		if (zielNachSenden) {
+			const ziel = zielNachSenden;
+			zielNachSenden = null;
+			goto(ziel);
+			return;
+		}
+		if (nachSenden || bezahlt) zurueckZurTischliste(bezahlt ? 'bezahlt' : 'gesendet');
+	}
 
 	// catalog.categories ist beim ersten Render evtl. noch leer (Fetch läuft im
 	// Root-Layout) — activeCategory zieht nach, sobald Daten da sind. Hält
@@ -242,26 +287,83 @@
 			.join(' · ')
 	);
 
-	const CART_DRAFT_PREFIX = 'prosit-cart-draft-';
+	/**
+	 * Gespiegelter Warenkorb, seit dem Befund zur Weihnachtsfeier 2026-12-19
+	 * ("Artikel im Warenkorb, die ich nicht bestellt habe") mit Person, Fest
+	 * und Zeitpunkt -- siehe lib/warenkorbEntwurf.ts. Frisch (Neuladen, App
+	 * neu gestartet): still geladen wie bisher. Älter: nur angeboten
+	 * (`alterEntwurf`). Fremd: verworfen.
+	 */
+	function entwurfKontext() {
+		return { person: session.entwurfPerson, eventId: catalog.eventSettings.eventId, jetzt: Date.now() };
+	}
+
+	let alterEntwurf = $state<{ zeilen: CartLine[]; geaendertAm: number } | null>(null);
 
 	function loadCartDraft(id: string): CartLine[] {
+		alterEntwurf = null;
 		if (!browser) return [];
 		try {
-			const raw = localStorage.getItem(CART_DRAFT_PREFIX + id);
-			return raw ? (JSON.parse(raw) as CartLine[]) : [];
+			const b = entwurfBewerten(localStorage.getItem(ENTWURF_PRAEFIX + id), entwurfKontext());
+			if (b.art === 'frisch') return b.zeilen;
+			if (b.art === 'alt') alterEntwurf = { zeilen: b.zeilen, geaendertAm: b.geaendertAm };
+			// Alt oder fremd: aus dem Speicher -- der alte steht jetzt nur noch
+			// im Angebot oben; wer den Tisch ohne Entscheidung verlässt, hat ihn
+			// gesehen und nicht gewollt.
+			if (b.art !== 'keiner') localStorage.removeItem(ENTWURF_PRAEFIX + id);
 		} catch {
-			return [];
+			// Gesperrter Speicher -- dann eben ohne Entwurf.
 		}
+		return [];
 	}
 
 	function saveCartDraft(id: string, lines: CartLine[]) {
 		if (!browser) return;
 		try {
-			if (lines.length === 0) localStorage.removeItem(CART_DRAFT_PREFIX + id);
-			else localStorage.setItem(CART_DRAFT_PREFIX + id, JSON.stringify(lines));
+			if (lines.length === 0) localStorage.removeItem(ENTWURF_PRAEFIX + id);
+			else localStorage.setItem(ENTWURF_PRAEFIX + id, JSON.stringify(entwurfErstellen(lines, entwurfKontext())));
 		} catch {
 			// Speicher voll/gesperrt — Entwurf übersteht einen Reload dann eben nicht, kein Absturz.
 		}
+	}
+
+	function alterEntwurfUebernehmen() {
+		if (!alterEntwurf) return;
+		cart = [...alterEntwurf.zeilen, ...cart];
+		alterEntwurf = null;
+	}
+
+	/**
+	 * Tisch mit nicht leerem Warenkorb verlassen? Erst nachfragen (Befund
+	 * Weihnachtsfeier 2026-12-19): Bisher ging der Zurück-Knopf wortlos, und
+	 * der Entwurf blieb unbemerkt liegen. Fängt jeden Weg weg von diesem Tisch
+	 * ab (Zurück-Knopf, Menü, Wischgeste/Zurück des Browsers) -- nur nicht das
+	 * Neuladen/Schließen der Seite (`leave`): dafür ist der gespiegelte
+	 * Entwurf ja da. Nicht während des geführten Rundgangs, der selbst
+	 * zwischen den Seiten blättert.
+	 */
+	let verlassenZiel = $state<string | null>(null);
+	/** Ziel, das nach dem Abschicken aus der Rückfrage angesteuert wird. */
+	let zielNachSenden: string | null = null;
+
+	beforeNavigate((nav) => {
+		if (cart.length === 0 || nav.type === 'leave' || !nav.to || rundgang.aktiv) return;
+		if (nav.to.route.id === nav.from?.route.id && nav.to.params?.id === tableId) return;
+		nav.cancel();
+		verlassenZiel = nav.to.url.pathname + nav.to.url.search;
+	});
+
+	function verlassenVerwerfen() {
+		const ziel = verlassenZiel;
+		verlassenZiel = null;
+		cart = [];
+		if (ziel) goto(ziel);
+	}
+
+	async function verlassenAbschicken() {
+		zielNachSenden = verlassenZiel;
+		verlassenZiel = null;
+		await sendOrder();
 	}
 
 	let cart = $state<CartLine[]>([]);
@@ -367,6 +469,19 @@
 	 * 0037) -- `null`, solange das Sheet zu ist.
 	 */
 	let mixFuer = $state<Product | null>(null);
+	/** Warenkorbzeile, deren Zusammenstellung gerade geändert wird. */
+	let mixZeile = $state<CartLine | null>(null);
+	let mixUmfang = $state<'one' | 'all'>('all');
+	let mixZeileProdukt = $derived(mixZeile ? catalog.products.find((p) => p.id === mixZeile!.productId) ?? null : null);
+
+	function zutatenUebernehmen(
+		components: { ingredientId: string; name: string; qty: number }[],
+		note: string
+	) {
+		if (!mixZeile) return;
+		cart = setMix(cart, mixZeile.lineId, components, note, mixUmfang);
+		mixZeile = null;
+	}
 
 	function addToCart(product: Product) {
 		if (!product.available) return;
@@ -380,6 +495,44 @@
 		cart = addUnit(cart, product);
 		triggerCartPulse();
 	}
+
+	/**
+	 * Minus an der Kachel mit kurzem Rückgängig-Hinweis oben (Mockup "Bedienung
+	 * – Minus mit Rückgängig", 2026-12-16): Das Minus erscheint erst nach dem
+	 * ersten Antippen, oft genau unter dem Daumen -- ein zweiter schneller Tipp
+	 * zieht dann ab statt hinzuzufügen. Der Hinweis macht das sichtbar und mit
+	 * einem Tipp ungeschehen; nach zwei Sekunden verschwindet er von selbst.
+	 */
+	let wenigerHinweis = $state<{ product: Product; zutaten: string; vorher: CartLine[]; nachher: CartLine[] } | null>(null);
+	let wenigerTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function einsWeniger(product: Product) {
+		const vorher = cart;
+		cart = removeUnit(cart, product.id);
+		// Bei verschieden zusammengestellten Einheiten sagen, WELCHE weg ist.
+		const getroffen = vorher.find((l) => {
+			const jetzt = cart.find((n) => n.lineId === l.lineId);
+			return !jetzt || jetzt.qty < l.qty;
+		});
+		const zutaten = getroffen?.components?.length
+			? getroffen.components.map((c) => (c.qty > 1 ? c.qty + '× ' + c.name : c.name)).join(', ')
+			: '';
+		wenigerHinweis = { product, zutaten, vorher, nachher: cart };
+		clearTimeout(wenigerTimer);
+		wenigerTimer = setTimeout(() => (wenigerHinweis = null), 2000);
+	}
+
+	function wenigerRueckgaengig() {
+		const h = wenigerHinweis;
+		if (!h) return;
+		// Unverändert seitdem: genau den alten Stand zurück (auch ein
+		// Sonderwunsch bleibt erhalten). Sonst eine schlichte Einheit dazu.
+		cart = cart === h.nachher ? h.vorher : addUnit(cart, h.product);
+		wenigerHinweis = null;
+		clearTimeout(wenigerTimer);
+	}
+
+	$effect(() => () => clearTimeout(wenigerTimer));
 
 	function mixUebernehmen(
 		components: { ingredientId: string; name: string; qty: number }[],
@@ -478,7 +631,17 @@
 		// statt eines Tisch-Flags): derselbe Zahldialog, den es sonst nur manuell
 		// aus der Statusansicht gibt, poppt hier automatisch auf, bevor die
 		// Bedienung zum nächsten Tisch/Stand weiterzieht.
-		if (catalog.eventSettings.sofortabrechnungEnabled) paymentOpen = true;
+		if (catalog.eventSettings.sofortabrechnungEnabled) {
+			zahlungNachSenden = true;
+			paymentOpen = true;
+		} else if (zielNachSenden) {
+			const ziel = zielNachSenden;
+			zielNachSenden = null;
+			if (table) nachAbschluss.melden('gesendet', `${table.roomLabel} · ${table.displayName}`);
+			goto(ziel);
+		} else {
+			zurueckZurTischliste('gesendet');
+		}
 	}
 
 	let tableOrders = $derived(outbox.orders.filter((o) => o.tableId === tableId));
@@ -761,6 +924,23 @@
 
 	<div class="scroll-region scroll-shadows">
 
+	{#if alterEntwurf}
+		<!-- Angefangener Warenkorb von früher (Befund Weihnachtsfeier
+		     2026-12-19): nicht mehr still geladen, sondern angeboten. -->
+		<div class="alter-entwurf" role="status" data-testid="alter-entwurf">
+			<p>
+				{t('tisch.alterEntwurf', {
+					uhrzeit: uhrzeit(alterEntwurf.geaendertAm),
+					anzahl: countUnits(alterEntwurf.zeilen)
+				})}
+			</p>
+			<div class="alter-entwurf-knoepfe">
+				<button onclick={() => (alterEntwurf = null)}>{t('tisch.alterEntwurfVerwerfen')}</button>
+				<button class="primaer" onclick={alterEntwurfUebernehmen}>{t('tisch.alterEntwurfUebernehmen')}</button>
+			</div>
+		</div>
+	{/if}
+
 	<!-- Direkt unter dem Tischnamen statt unter der langen Artikelliste
 	     (hands-on gemeldet, 2026-08-13: "das gerade abgeschickt feld
 	     verschwindet und es muss gescrollt werden, bis man es ganz sieht").
@@ -938,7 +1118,7 @@
 					{#if inCartQty > 0}
 						<button
 							class="eins-weniger"
-							onclick={() => (cart = removeUnit(cart, product.id))}
+							onclick={() => einsWeniger(product)}
 							aria-label={t('tisch.einsWeniger', { name: product.name })}
 						>
 							<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
@@ -953,6 +1133,14 @@
 	{/if}
 
 	</div>
+
+	{#if wenigerHinweis}
+		<!-- Rot hinterlegt: Abziehen soll auffallen, gerade wenn es ein Versehen war. -->
+		<div class="weniger-hinweis" role="status">
+			<span class="weniger-text">{t('tisch.wenigerHinweis', { name: wenigerHinweis.zutaten ? `${wenigerHinweis.product.name} (${wenigerHinweis.zutaten})` : wenigerHinweis.product.name })}</span>
+			<button class="weniger-rueckgaengig" onclick={wenigerRueckgaengig}>{t('tisch.rueckgaengig')}</button>
+		</div>
+	{/if}
 
 	<!-- Daumenzone, erster kleiner Schritt (hands-on gewünscht, 2026-12-03,
 	     nach dem Prototyp "Bedienung neu": "auf eigenem branch klein
@@ -987,7 +1175,21 @@
 				cart = removeLine(cart, editingLine.lineId);
 				editingLineId = null;
 			}}
+			onZutaten={(umfang) => {
+				mixZeile = editingLine;
+				mixUmfang = umfang;
+				editingLineId = null;
+			}}
 			onClose={() => (editingLineId = null)}
+		/>
+	{/if}
+
+	{#if mixZeile && mixZeileProdukt}
+		<MixSheet
+			product={mixZeileProdukt}
+			vorbelegung={{ components: mixZeile.components ?? [], note: mixZeile.note }}
+			onConfirm={zutatenUebernehmen}
+			onClose={() => (mixZeile = null)}
 		/>
 	{/if}
 
@@ -997,8 +1199,29 @@
 		<MixSheet product={mixFuer} onConfirm={mixUebernehmen} onClose={() => (mixFuer = null)} />
 	{/if}
 
+	{#if verlassenZiel}
+		<div class="modal-root" use:modal={{ onClose: () => (verlassenZiel = null) }}>
+			<div class="verlassen-backdrop" onclick={() => (verlassenZiel = null)} role="presentation"></div>
+			<div class="verlassen-popup" role="alertdialog" aria-modal="true" aria-labelledby="verlassen-text" data-testid="verlassen-rueckfrage">
+				<p id="verlassen-text">{t('tisch.verlassenFrage', { anzahl: cartCount })}</p>
+				<div class="verlassen-knoepfe">
+					<button class="primaer" onclick={verlassenAbschicken}>{t('tisch.verlassenAbschicken')}</button>
+					<button class="gefahr" onclick={verlassenVerwerfen}>{t('tisch.verlassenVerwerfen')}</button>
+					<button onclick={() => (verlassenZiel = null)}>{t('tisch.verlassenZurueck')}</button>
+				</div>
+			</div>
+		</div>
+	{/if}
+
 	{#if paymentOpen}
-		<PaymentDialog {tableId} onClose={() => (paymentOpen = false)} onPaid={reloadStatus} />
+		<PaymentDialog
+			{tableId}
+			onClose={zahldialogGeschlossen}
+			onPaid={() => {
+				imDialogBezahlt = true;
+				reloadStatus();
+			}}
+		/>
 	{/if}
 
 	{#if ersatzFuer}
@@ -1117,6 +1340,90 @@
 {/if}
 
 <style>
+	/* Angebot eines älteren Warenkorbs (Befund Weihnachtsfeier 2026-12-19). */
+	.alter-entwurf {
+		margin: var(--space-2) var(--space-3);
+		padding: var(--space-3);
+		border-radius: var(--radius);
+		background: var(--color-warn-bg);
+		color: var(--color-warn);
+		border: 2px solid var(--color-warn);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	.alter-entwurf p {
+		margin: 0;
+		font-weight: 600;
+	}
+
+	.alter-entwurf-knoepfe,
+	.verlassen-knoepfe {
+		display: flex;
+		gap: var(--space-2);
+	}
+
+	.alter-entwurf-knoepfe button,
+	.verlassen-knoepfe button {
+		flex: 1;
+		min-height: var(--tap-min);
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font-weight: 600;
+		font-size: 1rem;
+		cursor: pointer;
+	}
+
+	.alter-entwurf-knoepfe .primaer,
+	.verlassen-knoepfe .primaer {
+		border: none;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+	}
+
+	.verlassen-knoepfe .gefahr {
+		border-color: var(--color-crit);
+		color: var(--color-crit);
+	}
+
+	/* Rückfrage beim Verlassen: zentriert über allem, wie die Bezahl-Rückfrage
+	   im Zahldialog (z-index über Kopfzeile 45 und Warenkorb-Sheet). */
+	.verlassen-backdrop {
+		position: fixed;
+		inset: 0;
+		background: rgb(0 0 0 / 40%);
+		z-index: 60;
+	}
+
+	.verlassen-popup {
+		position: fixed;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		z-index: 61;
+		width: min(92vw, 26rem);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
+		padding: var(--space-4);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+		box-shadow: 0 4px 24px rgb(0 0 0 / 25%);
+	}
+
+	.verlassen-popup p {
+		margin: 0;
+		font-weight: 600;
+		font-size: 1.15rem;
+	}
+
+	.verlassen-knoepfe {
+		flex-direction: column;
+	}
+
 	.missing {
 		padding: var(--space-4);
 	}
@@ -1589,6 +1896,63 @@
 	   der kleinen Mengenblase. */
 	.product-zeile.im-bon {
 		background: var(--color-accent-soft);
+	}
+
+	.weniger-hinweis {
+		position: fixed;
+		/* Unter der Kopfleiste, damit Menü, Zurück und Warenkorb bedienbar bleiben. */
+		top: calc(var(--safe-top) + 4.5rem);
+		left: var(--space-3);
+		right: var(--space-3);
+		/* Am Desktop nicht über die ganze Breite: Text und Knopf gehören zusammen. */
+		max-width: 32rem;
+		margin-inline: auto;
+		z-index: 60;
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-height: var(--tap-min);
+		padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+		border-radius: var(--radius);
+		background: #b23a3a;
+		/* Fest statt --color-crit: Im dunklen Schema ist das Rot dort hell, weiße
+		   Schrift wäre darauf kaum lesbar. */
+		color: #fff;
+		font-weight: 600;
+		box-shadow: 0 6px 18px rgb(0 0 0 / 25%);
+		animation: weniger-rein 0.18s ease-out;
+	}
+
+	@keyframes weniger-rein {
+		from {
+			opacity: 0;
+			transform: translateY(-0.5rem);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	.weniger-text {
+		flex: 1;
+		min-width: 0;
+		/* Umbrechen statt abschneiden: "entfernt" steht am Ende. */
+		overflow-wrap: anywhere;
+		line-height: 1.25;
+	}
+
+	.weniger-rueckgaengig {
+		flex-shrink: 0;
+		min-height: calc(var(--tap-min) - 0.5rem);
+		padding: 0 var(--space-3);
+		border: none;
+		border-radius: var(--radius-sm);
+		background: #fff;
+		color: #b23a3a;
+		font: inherit;
+		font-weight: 700;
+		cursor: pointer;
 	}
 
 	.eins-weniger {

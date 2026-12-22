@@ -1,4 +1,7 @@
 <script lang="ts">
+	import FeldKopf from '$lib/components/admin/FeldKopf.svelte';
+	import DruckFehlerHilfe from '$lib/components/DruckFehlerHilfe.svelte';
+	import Seitenkopf from '$lib/components/admin/Seitenkopf.svelte';
 	import { t, uhrzeit } from '$lib/i18n/index.svelte';
 	import { onDestroy } from 'svelte';
 	import { catalog } from '$lib/catalog.svelte';
@@ -8,7 +11,9 @@
 	import {
 		ackPrintJob,
 		assignStationPrinter,
+		clearDeviceQueue,
 		createPrintInstance,
+		deleteWaitingJobs,
 		deletePrintInstance,
 		fetchEvent,
 		fetchNextPrintJobs,
@@ -265,6 +270,73 @@
 		}
 	}
 
+	/**
+	 * Nur die Betriebszahlen nachziehen: Eine gerade umgestellte Anbindung
+	 * (Netzwerk gewählt, Adresse noch leer) steht nur hier und darf dabei
+	 * nicht verloren gehen.
+	 */
+	async function refreshCounts(): Promise<void> {
+		const frisch = new Map((await fetchPrintInstances()).map((i) => [i.id, i]));
+		instances = instances.map((i) => {
+			const neu = frisch.get(i.id);
+			if (!neu) return i;
+			const { pendingJobs, expiredJobs, geraetJobs, geraetLeeren, lastError, lastErrorAt, lastSeenAt } = neu;
+			return { ...i, pendingJobs, expiredJobs, geraetJobs, geraetLeeren, lastError, lastErrorAt, lastSeenAt };
+		});
+	}
+
+	// Während der Agent leert, zügig nachsehen; sonst reicht ein ruhiger Takt.
+	let leerenLaeuft = $derived(instances.some((i) => i.geraetLeeren?.stand === 'laeuft'));
+	$effect(() => {
+		const timer = setInterval(() => refreshCounts().catch(() => {}), leerenLaeuft ? 3000 : 15_000);
+		return () => clearInterval(timer);
+	});
+
+	let aufraeumen = $state(new Set<string>());
+	let aufraeumFehler = $state<Record<string, string>>({});
+
+	/** Klammer um beide Löschwege: frische Zahlen, Rückfrage, Sperre gegen Doppeltipp, Fehler am Drucker. */
+	async function mitAufraeumen(id: string, fehlertext: string, tun: () => Promise<void>) {
+		if (aufraeumen.has(id)) return;
+		aufraeumen = new Set([...aufraeumen, id]);
+		const { [id]: _alt, ...rest } = aufraeumFehler;
+		aufraeumFehler = rest;
+		try {
+			await tun();
+		} catch (err) {
+			aufraeumFehler = { ...aufraeumFehler, [id]: friendlyError(err, fehlertext) };
+		} finally {
+			aufraeumen = new Set([...aufraeumen].filter((x) => x !== id));
+		}
+	}
+
+	function deleteWaiting(id: string) {
+		return mitAufraeumen(id, t('drucker.wartendeLoeschenFehler'), async () => {
+			// Zeitpunkt VOR dem Nachladen: Was danach eingereiht wird, stand
+			// nicht in der Rückfrage und bleibt deshalb stehen.
+			const bis = clockSync.now();
+			await refreshCounts();
+			const drucker = instances.find((i) => i.id === id);
+			const anzahl = (drucker?.pendingJobs ?? 0) + (drucker?.expiredJobs ?? 0);
+			if (!drucker || anzahl === 0) return;
+			if (!confirm(t('drucker.wartendeLoeschenFrage', { anzahl, name: drucker.name }))) return;
+			await deleteWaitingJobs(id, bis);
+			await refreshCounts();
+			if (expandedQueue === id) await refreshQueue(id);
+		});
+	}
+
+	function clearDevice(id: string) {
+		return mitAufraeumen(id, t('drucker.geraetLeerenFehler'), async () => {
+			await refreshCounts();
+			const drucker = instances.find((i) => i.id === id);
+			if (!drucker?.geraetJobs) return;
+			if (!confirm(t('drucker.geraetLeerenFrage', { anzahl: drucker.geraetJobs, name: drucker.name }))) return;
+			await clearDeviceQueue(id);
+			await refreshCounts();
+		});
+	}
+
 	load();
 	loadAgents();
 
@@ -374,10 +446,11 @@
 {:else}
 
 <section>
-	<h2>{t('drucker.titel')}</h2>
-	<p class="hint">
-		{t('drucker.hinweis')}
-	</p>
+	<Seitenkopf titel={t('drucker.titel')}>
+		<p>
+			{t('drucker.hinweis')}
+		</p>
+	</Seitenkopf>
 
 	{#if error}
 		<p class="error">{error}</p>
@@ -388,7 +461,12 @@
 	{:else}
 		<ul class="instance-list">
 			{#each instances as instance (instance.id)}
-				<li class="instance-item" class:expanded={expandedQueue === instance.id}>
+				{@const testFehler = testPrintNotice[instance.id]?.ok === false ? testPrintNotice[instance.id].text : null}
+				<li
+					class="instance-item"
+					class:expanded={expandedQueue === instance.id}
+					class:hat-fehler={!!instance.lastError || !!testFehler}
+				>
 					<div class="instance-row">
 						<span>{instance.name}</span>
 						<div class="instance-actions">
@@ -460,7 +538,7 @@
 							<span class="status-label">{t('drucker.wartetAufAgent')}</span>
 						{/if}
 						{#if instance.lastError}
-							<span class="status-error">{t('drucker.letzterFehler', { fehler: instance.lastError })}</span>
+							<!-- Fehler steht im roten Kasten darunter. -->
 						{:else if instance.lastSeenAt}
 							<span class="status-ok">{t('drucker.zuletztAktiv', { seit: formatSince(instance.lastSeenAt) })}</span>
 						{:else if instance.transport !== 'manual'}
@@ -477,12 +555,69 @@
 								{t('drucker.zuAlt', { anzahl: instance.expiredJobs })}
 							</span>
 						{/if}
-						{#if testPrintNotice[instance.id]}
-							<span class:status-error={!testPrintNotice[instance.id].ok} class:status-ok={testPrintNotice[instance.id].ok}>
-								{testPrintNotice[instance.id].text}
-							</span>
+						{#if instance.geraetJobs}
+							<span class="status-expired">{t('drucker.imGeraet', { anzahl: instance.geraetJobs })}</span>
+						{/if}
+						{#if testPrintNotice[instance.id]?.ok}
+							<span class="status-ok">{testPrintNotice[instance.id].text}</span>
 						{/if}
 					</p>
+					<!-- Festhängende Bons loswerden: einmal hier im Server, einmal in der
+					     Warteschlange des Rechners, an dem der Drucker hängt. -->
+					{#if instance.pendingJobs + instance.expiredJobs > 0 || instance.geraetJobs || instance.geraetLeeren || aufraeumFehler[instance.id]}
+						<div class="aufraeumen">
+							{#if instance.pendingJobs + instance.expiredJobs > 0}
+								<button class="loeschen" disabled={aufraeumen.has(instance.id)} onclick={() => deleteWaiting(instance.id)}>
+									{t('drucker.wartendeLoeschen', { anzahl: instance.pendingJobs + instance.expiredJobs })}
+								</button>
+							{/if}
+							{#if instance.geraetJobs && instance.geraetLeeren?.stand !== 'laeuft'}
+								<button class="loeschen" disabled={aufraeumen.has(instance.id)} onclick={() => clearDevice(instance.id)}>
+									{t('drucker.geraetLeeren', { anzahl: instance.geraetJobs })}
+								</button>
+							{/if}
+							{#if instance.geraetLeeren}
+								{@const leeren = instance.geraetLeeren}
+								<span class="leeren-stand" role="status">
+									{#if leeren.stand === 'laeuft'}
+										{t('drucker.geraetLeerenLaeuft')}
+									{:else if leeren.stand === 'keine_antwort'}
+										{t('drucker.geraetLeerenKeineAntwort')}
+									{:else if leeren.uebrig > 0 || leeren.fehler}
+										{t('drucker.geraetLeerenRest', {
+											entfernt: leeren.entfernt,
+											uebrig: leeren.uebrig,
+											fehler: leeren.fehler
+										})}
+									{:else}
+										{t('drucker.geraetLeerenFertig', { entfernt: leeren.entfernt })}
+									{/if}
+								</span>
+							{/if}
+							{#if aufraeumFehler[instance.id]}
+								<span class="leeren-stand status-error" role="alert">{aufraeumFehler[instance.id]}</span>
+							{/if}
+						</div>
+					{/if}
+					<!-- Druckfehler als roter Kasten (gewünscht 2026-12-16: "den Fehler
+					     besser kennzeichnen, sonst geht das unter"), gleiche Optik wie
+					     der Druckerhinweis an der Ausgabestelle. Rohmeldung zum
+					     Nachschlagen, darunter die Erklärung aus druckFehler.ts. -->
+					{#if instance.lastError || testFehler}
+						<div class="druck-fehler" role="alert">
+							<strong class="druck-fehler-titel">
+								<span aria-hidden="true">⚠</span>
+								{instance.lastError ? t('drucker.druckFehlerTitel') : t('drucker.testdruckFehler')}
+							</strong>
+							{#if instance.lastError}
+								<span class="status-error">{t('drucker.letzterFehler', { fehler: instance.lastError })}</span>
+							{/if}
+							{#if testFehler}
+								<span class="status-error">{testFehler}</span>
+							{/if}
+							<DruckFehlerHilfe fehler={instance.lastError ?? testFehler} />
+						</div>
+					{/if}
 					{#if expandedQueue === instance.id}
 						<div class="queue">
 							{#if queueError}
@@ -528,7 +663,7 @@
 		</ul>
 
 		<form class="add-instance" onsubmit={(e) => (e.preventDefault(), addInstance())}>
-			<input type="text" placeholder={t('drucker.namePlatzhalter')} bind:value={newInstanceName} />
+			<input type="text" placeholder={t('drucker.namePlatzhalter')} aria-label={t('event.name')} bind:value={newInstanceName} />
 			<button type="submit">{t('verwaltung.hinzufuegen')}</button>
 		</form>
 	{/if}
@@ -539,10 +674,7 @@
      ohne Aufgabe. -->
 {#if instances.some((i) => i.transport === 'agent') || agents.length > 0}
 	<section>
-		<h2>{t('drucker.agenten')}</h2>
-		<p class="hint">
-			{t('drucker.agentenHinweis')}
-		</p>
+		<FeldKopf abschnitt={t('drucker.agenten')} hilfe={t('drucker.agentenHinweis')}><h2 class="im-kopf">{t('drucker.agenten')}</h2></FeldKopf>
 
 		{#if agentError}
 			<p class="error">{agentError}</p>
@@ -622,10 +754,7 @@
 
 {#if catalog.eventSettings.direktverkaufEnabled}
 	<section>
-		<h2>{t('drucker.posTitel')}</h2>
-		<p class="hint">
-			{t('drucker.posHinweis')}
-		</p>
+		<FeldKopf abschnitt={t('drucker.posTitel')} hilfe={t('drucker.posHinweis')}><h2 class="im-kopf">{t('drucker.posTitel')}</h2></FeldKopf>
 
 		{#if posError}
 			<p class="error">{posError}</p>
@@ -695,6 +824,10 @@
 	h2 {
 		font-size: 1.05rem;
 		margin: 0 0 var(--space-2);
+	}
+
+	h2.im-kopf {
+		margin: 0;
 	}
 
 	.hint {
@@ -782,6 +915,35 @@
 		gap: var(--space-2);
 	}
 
+	.aufraeumen {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
+	}
+
+	.loeschen {
+		border: 1px solid var(--color-crit);
+		background: none;
+		color: var(--color-crit);
+		border-radius: var(--radius-sm);
+		padding: 0.4em 0.8em;
+		font-size: 0.85rem;
+		font-weight: 600;
+		cursor: pointer;
+		min-height: var(--tap-min);
+	}
+
+	.loeschen:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+
+	.leeren-stand {
+		font-size: 0.85rem;
+	}
+
 	.queue-toggle {
 		border: 1px solid var(--color-border);
 		background: none;
@@ -856,6 +1018,31 @@
 		color: var(--color-warn);
 		font-size: 0.85rem;
 		font-weight: 600;
+	}
+
+	.instance-item.hat-fehler {
+		border: 2px solid var(--color-crit);
+	}
+
+	.druck-fehler {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		margin-top: var(--space-2);
+		padding: var(--space-2) var(--space-3);
+		border-left: 4px solid var(--color-crit);
+		border-radius: var(--radius-sm);
+		background: var(--color-crit-bg);
+		font-size: 0.85rem;
+	}
+
+	.druck-fehler-titel {
+		color: var(--color-crit);
+		font-size: 0.95rem;
+	}
+
+	.druck-fehler .status-error {
+		word-break: break-word;
 	}
 
 	.printer-status {

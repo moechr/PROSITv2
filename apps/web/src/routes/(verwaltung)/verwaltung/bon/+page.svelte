@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FeldKopf from '$lib/components/admin/FeldKopf.svelte';
 	import { SPRACHEN, SPRACHNAMEN, t } from '$lib/i18n/index.svelte';
 	import type { TextSchluessel } from '$lib/i18n/de';
 	import BonBlockEditor from '$lib/components/BonBlockEditor.svelte';
@@ -225,6 +226,7 @@
 {#if loading}
 	<Loading />
 {:else}
+	<div class="layout-rahmen">
 	<div class="layout">
 		<form class="fields" onsubmit={(e) => (e.preventDefault(), save())}>
 			<div class="field">
@@ -259,7 +261,7 @@
 				<!-- Migration 0053, hands-on 2026-12-04: Sammelzettel auch für
 				     Tische, "konfigurierbar". Vorgabe bleibt je Teil. -->
 				<div class="field">
-					<span>{t('bon.aufteilung')}</span>
+					<FeldKopf hilfe={t('bon.tischSammelHinweis')}>{t('bon.aufteilung')}</FeldKopf>
 					<div class="radio-row radio-spalte">
 						<label>
 							<input type="radio" value="je_position" bind:group={settings.tableTicketMode} onchange={refreshPreview} />
@@ -270,15 +272,12 @@
 							{t('bon.tischSammelzettel')}
 						</label>
 					</div>
-					<p class="hint">
-						{t('bon.tischSammelHinweis')}
-					</p>
 				</div>
 			{/if}
 
 			{#if profil === 'dv'}
 				<div class="field">
-					<span>{t('bon.aufteilung')}</span>
+					<FeldKopf hilfe={t('bon.sammelHinweis')}>{t('bon.aufteilung')}</FeldKopf>
 					<div class="radio-row radio-spalte">
 						<label>
 							<input type="radio" value="je_position" bind:group={settings.dvTicketMode} onchange={refreshPreview} />
@@ -289,24 +288,19 @@
 							{t('bon.sammelzettel')}
 						</label>
 					</div>
-					<p class="hint">
-						{t('bon.sammelHinweis')}
-					</p>
 				</div>
 			{/if}
 
 			<div class="field">
-				<span>{t('bon.bausteine')}</span>
-				<p class="hint">
-					{t('bon.bausteineHinweis')}
-				</p>
+				<FeldKopf hilfe={t('bon.bausteineHinweis')}>{t('bon.bausteine')}</FeldKopf>
 				<!-- Neu aufgebaut je Zettel: sonst bliebe die Auswahl im
 				     Hinzufügen-Menü vom vorigen Zettel stehen, auch wenn es den
 				     Baustein dort gar nicht gibt. -->
 				{#if profil !== 'abholschein'}
 					<div class="vorlage">
-						<button type="button" class="sekundaer" onclick={vorlageLaden}>{t('bon.vorlageKompakt')}</button>
-						<p class="hint">{t('bon.vorlageHinweis')}</p>
+						<FeldKopf hilfe={t('bon.vorlageHinweis')}>
+							<button type="button" class="sekundaer" onclick={vorlageLaden}>{t('bon.vorlageKompakt')}</button>
+						</FeldKopf>
 					</div>
 				{/if}
 				{#key profil}
@@ -319,29 +313,23 @@
 			</div>
 
 			<div class="field">
-				<span>{t('bon.papierbreite')}</span>
+				<FeldKopf hilfe={t('bon.papierHinweis')}>{t('bon.papierbreite')}</FeldKopf>
 				<div class="radio-row">
 					<label><input type="radio" value={58} bind:group={settings.paperWidthMm} onchange={onFieldChange} /> 58 mm</label>
 					<label><input type="radio" value={80} bind:group={settings.paperWidthMm} onchange={onFieldChange} /> 80 mm</label>
 				</div>
-				<p class="hint">
-					{t('bon.papierHinweis')}
-				</p>
 			</div>
 
 			<div class="field">
-				<span>{t('bon.grundschrift')}</span>
+				<FeldKopf hilfe={t('bon.schmalHinweis')}>{t('bon.grundschrift')}</FeldKopf>
 				<div class="radio-row">
 					<label><input type="radio" value="a" bind:group={settings.font} onchange={onFieldChange} /> {t('bon.standard')}</label>
 					<label><input type="radio" value="b" bind:group={settings.font} onchange={onFieldChange} /> {t('bon.schmal')}</label>
 				</div>
-				<p class="hint">
-					{t('bon.schmalHinweis')}
-				</p>
 			</div>
 
 			<div class="field">
-				<span>{t('bon.sprache')}</span>
+				<FeldKopf hilfe={t('bon.spracheHinweis')}>{t('bon.sprache')}</FeldKopf>
 				<div class="radio-row">
 					{#each SPRACHEN as sprache (sprache)}
 						<label
@@ -350,29 +338,22 @@
 						>
 					{/each}
 				</div>
-				<p class="hint">
-					{t('bon.spracheHinweis')}
-				</p>
 			</div>
 
 			<div class="field">
-				<span>{t('bon.abriss')}</span>
+				<FeldKopf hilfe={t('bon.abrissHinweis')}>{t('bon.abriss')}</FeldKopf>
 				<label class="checkbox">
 					<input type="checkbox" bind:checked={settings.knapperAbriss} onchange={onFieldChange} />
 					{t('bon.knapperAbriss')}
 				</label>
-				<p class="hint">
-					{t('bon.abrissHinweis')}
-				</p>
 			</div>
 
-			<label class="checkbox">
-				<input type="checkbox" bind:checked={settings.asciiOnly} onchange={onFieldChange} />
-				{t('bon.umlaute')}
-			</label>
-			<p class="hint ascii-hint">
-				{t('bon.umlauteHinweis')}
-			</p>
+			<FeldKopf hilfe={t('bon.umlauteHinweis')}>
+				<label class="checkbox">
+					<input type="checkbox" bind:checked={settings.asciiOnly} onchange={onFieldChange} />
+					{t('bon.umlaute')}
+				</label>
+			</FeldKopf>
 
 			<!-- Der eigentliche Speichern-Knopf steckt in der Leiste unten: Sie
 			     klebt am Rand und ist von jeder Scrollposition aus erreichbar.
@@ -390,10 +371,9 @@
 		</form>
 
 		<div class="preview-panel">
-			<h2>{t('bon.vorschau', { zettel: t(profilInfo.label) })}</h2>
-			<p class="hint">
-				{t('bon.vorschauHinweis')}
-			</p>
+			<FeldKopf hilfe={t('bon.vorschauHinweis')}>
+				<h2>{t('bon.vorschau', { zettel: t(profilInfo.label) })}</h2>
+			</FeldKopf>
 			<div class="preview" style="--zeichen: {preview.zeilenbreite}">
 				{#each preview.zeilen as zeile, i (i)}
 					{#if zeile.art === 'leer'}
@@ -439,6 +419,7 @@
 			</div>
 		</div>
 	</div>
+	</div>
 
 	<SpeicherLeiste
 		{dirty}
@@ -472,15 +453,37 @@
 		font-weight: 600;
 	}
 
+	.layout-rahmen {
+		container-type: inline-size;
+	}
+
 	.layout {
 		display: grid;
 		grid-template-columns: 1fr;
 		gap: var(--space-5);
 	}
 
-	@media (min-width: 700px) {
+	/* Schmal (Handy): Vorschau oben und mitlaufend (gewünscht 2026-12-16).
+	   Vorher stand sie unter allen Bausteinen, über 2000 px tiefer -- man
+	   änderte etwas und sah das Ergebnis nicht. Höhe begrenzt, damit zum
+	   Bearbeiten genug Platz bleibt; ein langer Bon scrollt in sich. */
+	.preview-panel {
+		order: -1;
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		max-height: 38vh;
+		overflow-y: auto;
+		padding-bottom: var(--space-2);
+		background: var(--color-bg);
+		box-shadow: 0 6px 8px -6px rgb(0 0 0 / 25%);
+	}
+
+	/* Nach der Breite, die neben der Seitenleiste bleibt, nicht nach dem
+	   Bildschirm: bei 800 px Fenster wären zwei Spalten à 260 px zu eng. */
+	@container (min-width: 640px) {
 		.layout {
-			grid-template-columns: 1fr 1fr;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 			align-items: start;
 		}
 
@@ -488,8 +491,12 @@
 		   sonst klickt man unten etwas zusammen und sieht oben nicht, was
 		   daraus wird. Genau darum geht es bei diesem Editor. */
 		.preview-panel {
-			position: sticky;
+			order: 0;
 			top: var(--space-3);
+			max-height: none;
+			overflow-y: visible;
+			padding-bottom: 0;
+			box-shadow: none;
 		}
 	}
 

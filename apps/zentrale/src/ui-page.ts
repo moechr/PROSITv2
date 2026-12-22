@@ -410,7 +410,7 @@ export const PAGE_HTML = String.raw`<!doctype html>
 	}
 
 	async function profilZiehen(id) {
-		const name = prompt('Profil speichern unter welchem Namen?', 'Fest ' + new Date().toISOString().slice(0, 10));
+		const name = prompt('Profil speichern unter welchem Namen?', 'Fest ' + new Date().toLocaleDateString('sv-SE'));
 		if (!name) return;
 		try {
 			await api('/api/systeme/' + id + '/profil-ziehen', {

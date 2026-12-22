@@ -17,8 +17,19 @@
 # Von Hand: `docker compose -f infra/docker-compose.fest.yml --env-file infra/.env.fest up -d --build`
 #
 # Migrationen laufen beim Start des Servers von selbst (apps/server/src/migrations.ts).
+
+# Container-Logs begrenzen: Ohne das schreibt Docker sie ohne Ende weiter
+# (Patroni allein über 1 MB in wenigen Stunden). Wirkt, sobald der Container
+# neu angelegt wird, also beim nächsten Einspielen.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
 services:
   postgres:
+    logging: *logging
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
@@ -34,6 +45,7 @@ services:
       retries: 30
 
   server:
+    logging: *logging
     build:
       context: ../apps/server
     restart: unless-stopped
@@ -58,11 +70,15 @@ services:
     volumes:
       - ${FEST_BACKUP_DIR:-./backups-fest}:/backups
       - ../apps/print-agent:/print-agent-source:ro
+      # Logs (Debug-Log, Transaktionsprotokoll) überleben so einen Neuaufbau des
+      # Containers; vorher waren sie nach jedem Einspielen leer (2026-12-16).
+      - prosit-fest-server-logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
 
   web:
+    logging: *logging
     build:
       context: ../apps/web
       args:
@@ -73,6 +89,7 @@ services:
       PORT: 5183
 
   caddy:
+    logging: *logging
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
@@ -94,6 +111,7 @@ services:
       - web
 
 volumes:
+  prosit-fest-server-logs:
   prosit-fest-postgres-data:
   prosit-fest-caddy-data:
   prosit-fest-caddy-config:

@@ -110,7 +110,8 @@ async function handle(req: IncomingMessage, res: ServerResponse, options: UiOpti
 	 * der Live-Ansicht (der einen Neustart nicht übersteht).
 	 */
 	if (url.pathname === '/api/log') {
-		const timeStamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+		// Ortszeit des Agent-Rechners statt UTC (2026-12-16).
+		const timeStamp = new Date().toLocaleString('sv-SE').replace(' ', '_').replace(/:/g, '-');
 		const content = readCombinedAgentLog();
 		res.writeHead(200, {
 			'Content-Type': 'text/plain; charset=utf-8',

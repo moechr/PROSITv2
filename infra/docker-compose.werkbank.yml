@@ -36,8 +36,19 @@
 # System hat noch kein Event -- entweder ein vorhandenes Festprofil einspielen
 # (das legt eines an) oder in der Verwaltung → Sicherung die Demodaten füllen
 # und daraus den eigenen Aufbau entwickeln.
+
+# Container-Logs begrenzen: Ohne das schreibt Docker sie ohne Ende weiter
+# (Patroni allein über 1 MB in wenigen Stunden). Wirkt, sobald der Container
+# neu angelegt wird, also beim nächsten Einspielen.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
 services:
   postgres:
+    logging: *logging
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
@@ -57,6 +68,7 @@ services:
       retries: 10
 
   server:
+    logging: *logging
     build:
       context: ../apps/server
     restart: unless-stopped
@@ -80,11 +92,15 @@ services:
       # der Werkbank besonders naheliegend: Genau hier werden Geräteprofile
       # zusammengestellt, bevor eine echte Station sie abruft.
       - ../apps/print-agent:/print-agent-source:ro
+      # Logs (Debug-Log, Transaktionsprotokoll) überleben so einen Neuaufbau des
+      # Containers; vorher waren sie nach jedem Einspielen leer (2026-12-16).
+      - prosit-werkbank-server-logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
 
   web:
+    logging: *logging
     build:
       context: ../apps/web
       args:
@@ -113,4 +129,5 @@ services:
       - server
 
 volumes:
+  prosit-werkbank-server-logs:
   prosit-werkbank-postgres-data:

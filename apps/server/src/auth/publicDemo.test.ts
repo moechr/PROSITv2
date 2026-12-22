@@ -40,6 +40,8 @@ describe('istGesperrtImOeffentlichenDemo', () => {
 		expect(istGesperrtImOeffentlichenDemo('POST', '/print-instances')).toBe(true);
 		expect(istGesperrtImOeffentlichenDemo('POST', `/print-instances/${id}/test-print`)).toBe(true);
 		expect(istGesperrtImOeffentlichenDemo('DELETE', `/print-instances/${id}`)).toBe(true);
+		expect(istGesperrtImOeffentlichenDemo('DELETE', `/print-instances/${id}/jobs`)).toBe(true);
+		expect(istGesperrtImOeffentlichenDemo('POST', `/print-instances/${id}/geraet-leeren`)).toBe(true);
 		expect(istGesperrtImOeffentlichenDemo('POST', '/print-agents/pairing-code')).toBe(true);
 		expect(istGesperrtImOeffentlichenDemo('DELETE', `/print-agents/${id}`)).toBe(true);
 		expect(istGesperrtImOeffentlichenDemo('GET', '/print-instances')).toBe(false);

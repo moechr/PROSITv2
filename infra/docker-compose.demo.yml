@@ -27,8 +27,19 @@
 # Download, Logs, Personal-/Geräteverwaltung, Drucker-Konfiguration) und
 # startet den automatischen Datenreset (`admin/scheduledDemoReset.ts`) --
 # ohne PUBLIC_DEMO bleibt alles wie bisher.
+
+# Container-Logs begrenzen: Ohne das schreibt Docker sie ohne Ende weiter
+# (Patroni allein über 1 MB in wenigen Stunden). Wirkt, sobald der Container
+# neu angelegt wird, also beim nächsten Einspielen.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
 services:
   postgres:
+    logging: *logging
     image: postgres:17-alpine
     restart: unless-stopped
     # `synchronous_commit=off`: real gemessene Ursache für die "lange
@@ -61,6 +72,7 @@ services:
       retries: 10
 
   server:
+    logging: *logging
     build:
       context: ../apps/server
     restart: unless-stopped
@@ -83,6 +95,9 @@ services:
       # koordinierte .env-Datei zu verlassen. Siehe app.ts für die
       # Begründung ("Sicherheitsgrenze muss vor der Route liegen").
       DEMO_MODE: 'true'
+      # Markiert jede Ansicht als DEMO (Feedback Weihnachtsfeier 2026-12-19,
+      # siehe apps/server/src/instanz.ts).
+      PROSIT_INSTANZ: demo
       # Öffentliche Vorführung (Ebene 12) -- leer/unset lässt alles beim
       # bisherigen, nur-per-VPN gedachten Verhalten. Siehe die ausführliche
       # Begründung im Kopfkommentar dieser Datei und in
@@ -107,11 +122,15 @@ services:
       # ausgelieferten Stand automatisch mit dem Quelltext auf der Maschine
       # synchron, siehe provisioning/printAgentBundle.ts.
       - ../apps/print-agent:/print-agent-source:ro
+      # Logs (Debug-Log, Transaktionsprotokoll) überleben so einen Neuaufbau des
+      # Containers; vorher waren sie nach jedem Einspielen leer (2026-12-16).
+      - prosit-demo-server-logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
 
   web:
+    logging: *logging
     build:
       context: ../apps/web
       args:
@@ -129,11 +148,14 @@ services:
         # (siehe Dockerfile-Kommentar). Ohne .env.demo-Eintrag leer, dann
         # fällt vite.config.ts auf die bisherige zeitbasierte Kennung zurück.
         GIT_SHA: ${GIT_SHA:-}
+        # Name/Farbe der installierten App, siehe apps/web/vite.config.ts.
+        PROSIT_INSTANZ: demo
     restart: unless-stopped
     environment:
       PORT: 5183
 
   caddy:
+    logging: *logging
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
@@ -169,6 +191,7 @@ services:
       - web
 
 volumes:
+  prosit-demo-server-logs:
   prosit-demo-postgres-data:
   prosit-demo-caddy-data:
   prosit-demo-caddy-config:

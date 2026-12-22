@@ -94,14 +94,14 @@ describe.skipIf(!process.env.DATABASE_URL)('buildReportSummary', () => {
 		expect(summary.revenue.byCategory).toEqual([{ key: 'Getränke', label: 'Getränke', amount: 12 }]);
 
 		expect(summary.quantities).toEqual([
-			{ productId, productName: 'Bier 0,5l', categoryName: 'Getränke', qty: 4 }
+			{ productId, productName: 'Bier 0,5l', categoryName: 'Getränke', stationName: 'Theke', qty: 4 }
 		]);
 
 		expect(summary.cashierTotals).toEqual([{ waiterName: 'Christoph', amount: 12, tipAmount: 1.5, paymentCount: 1 }]);
 
-		expect(summary.throughput).toEqual([{ productId, productName: 'Bier 0,5l', stationName: 'Theke', avgPrepSeconds: 42 }]);
+		expect(summary.throughput).toEqual([{ productId, productName: 'Bier 0,5l', categoryName: 'Getränke', stationName: 'Theke', avgPrepSeconds: 42 }]);
 
-		expect(summary.stock).toEqual([{ productId, productName: 'Bier 0,5l', categoryName: 'Getränke', stock: 10 }]);
+		expect(summary.stock).toEqual([{ productId, productName: 'Bier 0,5l', categoryName: 'Getränke', stationName: 'Theke', stock: 10 }]);
 
 		// Keine der beiden Positionen hat eine gespeicherte Vorhersage -- ohne
 		// jede Vergleichsgrundlage ist `null` ehrlicher als eine Kennzahl aus 0 Proben.

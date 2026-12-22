@@ -1,6 +1,7 @@
 import { browser } from '$app/environment';
 import type { Ansicht } from './admin/api';
 import { istSprache, type Sprache } from './i18n/sprache';
+import { entwuerfeLoeschen } from './warenkorbEntwurf';
 
 const STORAGE_KEY = 'prosit-session-user';
 const ID_KEY = 'prosit-session-staff-id';
@@ -267,7 +268,18 @@ class Session {
 		return this._allowedViews.length === 0 || this._allowedViews.includes(view);
 	}
 
+	/**
+	 * Wem ein angefangener Warenkorb gehört (warenkorbEntwurf.ts): die
+	 * `staffId`, bei einer Anmeldung ohne Personalliste der eingegebene Name.
+	 */
+	get entwurfPerson(): string | null {
+		return this._staffId ?? this._currentUser;
+	}
+
 	abmelden() {
+		// Angefangene Warenkörbe gehören der abgemeldeten Person -- die nächste
+		// soll sie nicht vorfinden (Befund Weihnachtsfeier 2026-12-19).
+		if (browser) entwuerfeLoeschen();
 		this.currentUser = null;
 		this.staffId = null;
 		this.allowedViews = [];

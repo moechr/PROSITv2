@@ -22,8 +22,18 @@
 # Voraussetzung: der Haupt-Stack läuft (er legt das Netz `prosit-cloud` an).
 name: prosit-test
 
+# Container-Logs begrenzen: Ohne das schreibt Docker sie ohne Ende weiter
+# (Patroni allein über 1 MB in wenigen Stunden). Wirkt, sobald der Container
+# neu angelegt wird, also beim nächsten Einspielen.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
 services:
   test-postgres:
+    logging: *logging
     image: postgres:17-alpine
     restart: unless-stopped
     command: postgres -c synchronous_commit=off
@@ -40,6 +50,7 @@ services:
       retries: 10
 
   test-server:
+    logging: *logging
     build:
       context: ../apps/server
     restart: unless-stopped
@@ -48,26 +59,36 @@ services:
       PORT: 3000
       AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?AUTH_TOKEN_SECRET muss gesetzt sein}
       DEMO_MODE: 'true'
+      # Markiert jede Ansicht als DEMO (Feedback Weihnachtsfeier 2026-12-19,
+      # siehe apps/server/src/instanz.ts).
+      PROSIT_INSTANZ: demo
       PUBLIC_DEMO: ${PUBLIC_DEMO:-true}
       PUBLIC_DEMO_RESET_INTERVAL_MINUTES: ${PUBLIC_DEMO_RESET_INTERVAL_MINUTES:-}
       CORS_ORIGIN: ${CORS_ORIGIN:-}
     volumes:
       - ../apps/print-agent:/print-agent-source:ro
+      # Logs (Debug-Log, Transaktionsprotokoll) überleben so einen Neuaufbau des
+      # Containers; vorher waren sie nach jedem Einspielen leer (2026-12-16).
+      - prosit-test-server-logs:/app/logs
     depends_on:
       test-postgres:
         condition: service_healthy
 
   test-web:
+    logging: *logging
     build:
       context: ../apps/web
       args:
         VITE_API_BASE_URL: https://${CLOUD_TEST_DOMAIN:?CLOUD_TEST_DOMAIN muss gesetzt sein}/api
         GIT_SHA: ${GIT_SHA:-}
+        # Name/Farbe der installierten App, siehe apps/web/vite.config.ts.
+        PROSIT_INSTANZ: demo
     restart: unless-stopped
     environment:
       PORT: 5183
 
 volumes:
+  prosit-test-server-logs:
   prosit-test-postgres-data:
 
 networks:

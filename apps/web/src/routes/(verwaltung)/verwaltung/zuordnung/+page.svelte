@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seitenkopf from '$lib/components/admin/Seitenkopf.svelte';
 	import { t } from '$lib/i18n/index.svelte';
 	import { fetchProductsAdmin, updateProduct, type AdminProduct } from '$lib/admin/api';
 	import Loading from '$lib/components/Loading.svelte';
@@ -105,8 +106,9 @@
 </svelte:head>
 
 <section>
-	<h2>{t('zuordnung.titel')}</h2>
-	<p class="hint">{t('zuordnung.hinweis')}</p>
+	<Seitenkopf titel={t('zuordnung.titel')}>
+		<p>{t('zuordnung.hinweis')}</p>
+	</Seitenkopf>
 
 	{#if error}
 		<p class="error">{error}</p>
@@ -153,17 +155,6 @@
 </section>
 
 <style>
-	h2 {
-		font-size: 1.05rem;
-		margin: 0 0 var(--space-2);
-	}
-
-	.hint {
-		margin: 0 0 var(--space-3);
-		font-size: 0.85rem;
-		color: var(--color-text-muted);
-	}
-
 	.muted {
 		color: var(--color-text-muted);
 	}

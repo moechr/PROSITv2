@@ -2,7 +2,16 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
 import { commitAndPublish, discardPendingEvents, eventBus } from '../events/bus.js';
+import { logAction } from '../logging/actionLog.js';
 import { nachDruckAbschliessen } from '../printing/druckAbschluss.js';
+import {
+	DRUCKSTAU_SPALTEN,
+	geraetLeerenAnfordern,
+	leerenStand,
+	loescheWartende,
+	verarbeiteMeldung,
+	type DruckstauZeile
+} from '../printing/druckstau.js';
 import { buildEscPosBytes, zeichenProZeile } from '../printing/escpos.js';
 import { renderPreviewLines, renderPreviewText } from '../printing/escposPreview.js';
 import { alsTestdruck } from '../printing/testdruck.js';
@@ -197,13 +206,14 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 			address_confirmed_at: Date | null;
 			pending_jobs: string;
 			expired_jobs: string;
-		}>(
+		} & DruckstauZeile>(
 			`select i.id, i.name, i.transport, i.host, i.port, i.last_seen_at, i.last_error, i.last_error_at, i.address_confirmed_at,
 				-- Nur wirklich Druckbares zählen: ein verfallener Auftrag (zu alt,
 				-- siehe jobExpiry.ts) wartet nicht mehr, er kommt nie heraus.
 				-- Eine Zahl, die nie kleiner wird, wäre schlimmer als keine.
 				(select count(*) from print_jobs j where j.print_instance_id = i.id and j.printed_at is null and j.expired_at is null) as pending_jobs,
-				(select count(*) from print_jobs j where j.print_instance_id = i.id and j.expired_at is not null) as expired_jobs
+				(select count(*) from print_jobs j where j.print_instance_id = i.id and j.expired_at is not null and j.printed_at is null) as expired_jobs,
+				${DRUCKSTAU_SPALTEN}
 			from print_instances i
 			where i.event_id = $1
 			order by i.name`,
@@ -228,7 +238,10 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 				addressConfirmedAt: r.address_confirmed_at?.getTime() ?? null,
 				pendingJobs: Number(r.pending_jobs),
 				/** Zu alt zum Drucken (jobExpiry.ts) -- nicht gedruckt, aber auch nicht verschwunden. */
-				expiredJobs: Number(r.expired_jobs)
+				expiredJobs: Number(r.expired_jobs),
+				/** Aufträge im Drucksystem des Agent-Rechners, `null` = keine (frische) Meldung. */
+				geraetJobs: r.geraet_jobs,
+				geraetLeeren: leerenStand(r)
 			}))
 		});
 	});
@@ -372,6 +385,79 @@ export function registerPrintingRoutes(app: FastifyInstance) {
 		notifySpooler();
 		eventBus.publish({ type: 'orders' });
 		return reply.send({ reprinted: rows.length });
+	});
+
+	/**
+	 * Löscht alle ungedruckten Aufträge dieses Druckers (wartend und zu alt),
+	 * siehe printing/druckstau.ts. Die Bestellungen selbst bleiben unberührt.
+	 */
+	app.delete('/print-instances/:id/jobs', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		const query = z.object({ bis: z.coerce.number().int().positive() }).safeParse(request.query);
+		if (!params.success || !query.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rows } = await pool.query<{ name: string }>('select name from print_instances where id = $1', [params.data.id]);
+		if (!rows[0]) return reply.code(404).send({ error: 'not_found' });
+
+		const geloescht = await loescheWartende(pool, params.data.id, new Date(query.data.bis));
+		if (geloescht > 0) {
+			logAction('druckauftraege_geloescht', { detail: `${rows[0].name}: ${geloescht} ungedruckte Bons` });
+			// Die Stationen zeigen den Druckstand ihrer Positionen an.
+			eventBus.publish({ type: 'orders' });
+		}
+		return reply.send({ geloescht });
+	});
+
+	/** Bittet den Druck-Agenten, die Warteschlange seines Rechners zu leeren. */
+	app.post('/print-instances/:id/geraet-leeren', async (request, reply) => {
+		const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const pool = getPool();
+		const { rows } = await pool.query<{ name: string }>('select name from print_instances where id = $1', [params.data.id]);
+		if (!rows[0]) return reply.code(404).send({ error: 'not_found' });
+
+		if (!(await geraetLeerenAnfordern(pool, params.data.id))) {
+			return reply.code(409).send({ error: 'agent_meldet_nicht', message: meldung(request, 'druck.agentMeldetNicht') });
+		}
+		logAction('druckauftraege_geloescht', { detail: `${rows[0].name}: Warteschlange am Gerät leeren angefordert` });
+		return reply.code(202).send({ ok: true });
+	});
+
+	/**
+	 * Der Agent meldet, wie viele Aufträge im Drucksystem seines Rechners
+	 * stecken, und bekommt offene Leeren-Aufträge zurück.
+	 */
+	app.post('/print-agents/me/queues', async (request, reply) => {
+		const pool = getPool();
+		const agent = await identifyAgent(pool, request.headers.authorization);
+		if (!agent) return reply.code(401).send({ error: 'unknown_agent' });
+
+		const anzahl = z.number().int().min(0).max(1_000_000);
+		const body = z
+			.object({
+				queues: z
+					.array(
+						z.object({
+							printInstanceId: z.string().uuid(),
+							jobs: anzahl,
+							geleert: z
+								.object({
+									auftrag: z.string().uuid(),
+									entfernt: anzahl,
+									uebrig: anzahl,
+									fehler: z.string().max(300).nullable()
+								})
+								.optional()
+						})
+					)
+					.max(50)
+			})
+			.safeParse(request.body);
+		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		return reply.send({ leeren: await verarbeiteMeldung(pool, agent.eventId, body.data.queues) });
 	});
 
 	/**

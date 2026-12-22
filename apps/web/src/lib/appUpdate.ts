@@ -1,4 +1,5 @@
 import { browser } from '$app/environment';
+import { ENTWURF_PRAEFIX, entwurfLaeuft } from './warenkorbEntwurf';
 
 /**
  * Die App aktuell halten -- von selbst (hands-on gemeldet, 2026-08-13: "die
@@ -102,8 +103,6 @@ export async function appAuffrischen(neuLaden: () => void = () => location.reloa
  *    der harte Weg. Vorher war das der Knopf, den jemand drücken musste.
  * ------------------------------------------------------------------ */
 
-/** Angefangene Warenkörbe liegen je Tisch unter diesem Präfix (siehe tables/[id]). */
-const ENTWURF_PRAEFIX = 'prosit-cart-draft-';
 
 /** Kennung, mit der zuletzt ein Update angestoßen wurde -- überlebt genau einen Neustart. */
 const VERSUCH_SCHLUESSEL = 'prosit-update-versuch';
@@ -122,10 +121,10 @@ export function eingabeLaeuft(): boolean {
 		for (let i = 0; i < localStorage.length; i++) {
 			const schluessel = localStorage.key(i);
 			if (!schluessel?.startsWith(ENTWURF_PRAEFIX)) continue;
-			const roh = localStorage.getItem(schluessel);
-			if (!roh) continue;
-			const zeilen = JSON.parse(roh);
-			if (Array.isArray(zeilen) && zeilen.length > 0) return true;
+			// Nur ein frischer Entwurf zählt (warenkorbEntwurf.ts): ein
+			// liegengebliebener alter ist keine laufende Eingabe und hielt das
+			// Update sonst auf ewig auf.
+			if (entwurfLaeuft(localStorage.getItem(schluessel), Date.now())) return true;
 		}
 	} catch {
 		// Kaputter oder gesperrter Speicher -- dann lieber annehmen, dass nichts

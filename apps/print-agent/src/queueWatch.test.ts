@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BACKLOG_WARN, diffQueueState } from './queueWatch.js';
+import { BACKLOG_WARN, diffQueueState, meldenUndLeeren } from './queueWatch.js';
+import type { LeerenAuftrag, WarteschlangenMeldung } from './server.js';
 import type { PrinterMapping } from './config.js';
 import type { PrinterQueueStatus } from './printers.js';
 
@@ -57,5 +58,58 @@ describe('diffQueueState', () => {
 		// Sonst stuende beim Start fuer jeden Drucker eine ueberfluessige Zeile.
 		const { issues } = diffQueueState([ok('Bondrucker')], mappings, new Map());
 		expect(issues).toEqual([]);
+	});
+});
+
+describe('meldenUndLeeren', () => {
+	function aufbau(auftraege: LeerenAuftrag[], nachher: number, leerenFehler?: string) {
+		const gemeldet: WarteschlangenMeldung[][] = [];
+		const geleert: string[] = [];
+		return {
+			gemeldet,
+			geleert,
+			deps: {
+				fetch: async () => [ok('Bondrucker', nachher), ok('Buero', 7)],
+				log: () => {},
+				reportQueues: async (queues: WarteschlangenMeldung[]) => {
+					gemeldet.push(queues);
+					return gemeldet.length === 1 ? auftraege : [];
+				},
+				leeren: async (printer: string) => {
+					geleert.push(printer);
+					if (leerenFehler) throw new Error(leerenFehler);
+				}
+			}
+		};
+	}
+	const vorher = [ok('Bondrucker', 109), ok('Buero', 7)];
+
+	it('meldet nur eigene Drucker mit Warteschlange und leert ohne Auftrag nichts', async () => {
+		const a = aufbau([], 0);
+		await meldenUndLeeren(vorher, mappings, a.deps);
+		expect(a.gemeldet).toEqual([[{ printInstanceId: 'i1', jobs: 109 }]]);
+		expect(a.geleert).toEqual([]);
+	});
+
+	it('leert genau den gewünschten Drucker und meldet den echten Rest', async () => {
+		const a = aufbau([{ printInstanceId: 'i1', auftrag: 'x' }], 1);
+		const danach = await meldenUndLeeren(vorher, mappings, a.deps);
+		expect(a.geleert).toEqual(['Bondrucker']);
+		expect(a.gemeldet[1]).toEqual([
+			{ printInstanceId: 'i1', jobs: 1, geleert: { auftrag: 'x', entfernt: 108, uebrig: 1, fehler: null } }
+		]);
+		expect(danach[0].jobs).toBe(1);
+	});
+
+	it('meldet einen Fehlschlag mit Grund, statt zu schweigen', async () => {
+		const a = aufbau([{ printInstanceId: 'i1', auftrag: 'x' }], 109, 'Zugriff verweigert');
+		await meldenUndLeeren(vorher, mappings, a.deps);
+		expect(a.gemeldet[1][0].geleert).toEqual({ auftrag: 'x', entfernt: 0, uebrig: 109, fehler: 'Zugriff verweigert' });
+	});
+
+	it('leert nichts für einen Drucker, den dieser Agent nicht bedient', async () => {
+		const a = aufbau([{ printInstanceId: 'fremd', auftrag: 'x' }], 109);
+		await meldenUndLeeren(vorher, mappings, a.deps);
+		expect(a.geleert).toEqual([]);
 	});
 });

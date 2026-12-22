@@ -73,6 +73,7 @@ const de = {
 
 	'druck.keinDrucker': 'Für diese Ausgabestelle ist kein Drucker zuständig — in der Verwaltung zuordnen.',
 	'druck.schonInWarteschlange': 'Der Bon steht schon in der Warteschlange — er kommt, sobald der Drucker wieder da ist.',
+	'druck.agentMeldetNicht': 'Der Druck-Agent dieses Druckers meldet sich gerade nicht — läuft der Rechner?',
 	'druck.testNurNetzwerk': 'Testdruck gibt es nur für Netzwerkdrucker.',
 	'agent.kopplungUngueltig': 'Code ist unbekannt, abgelaufen oder schon benutzt.'
 };
@@ -134,6 +135,7 @@ const en: Meldungen = {
 
 	'druck.keinDrucker': 'No printer is responsible for this station — assign one in the admin area.',
 	'druck.schonInWarteschlange': 'The ticket is already in the queue — it will come out as soon as the printer is back.',
+	'druck.agentMeldetNicht': 'The print agent for this printer is not responding — is the computer running?',
 	'druck.testNurNetzwerk': 'Test prints are only available for network printers.',
 	'agent.kopplungUngueltig': 'The code is unknown, expired or already used.'
 };

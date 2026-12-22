@@ -53,18 +53,60 @@ function gitSha(): string | null {
  * besser als gar keine zweite Angabe.
  */
 const buildZeit = new Date();
-const buildKennung = `${buildZeit.toISOString().slice(0, 16).replace('T', ' ')} · ${gitSha() ?? shellRevision}`;
+/**
+ * Uhrzeit in der Zeitzone der Feste, nicht UTC (gemeldet 2026-12-16: Die
+ * Login-Maske zeigte eine Stunde zu wenig, gebaut wird im Container ohne TZ).
+ * Gleiche Zeitzone wie die Bons, siehe Commit 6a0ece1.
+ */
+function ortszeit(d: Date): string {
+	const teile = Object.fromEntries(
+		new Intl.DateTimeFormat('de-DE', {
+			timeZone: 'Europe/Berlin',
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit',
+			hour: '2-digit',
+			minute: '2-digit',
+			hourCycle: 'h23'
+		})
+			.formatToParts(d)
+			.map((t) => [t.type, t.value])
+	);
+	return `${teile.year}-${teile.month}-${teile.day} ${teile.hour}:${teile.minute}`;
+}
+const buildKennung = `${ortszeit(buildZeit)} · ${gitSha() ?? shellRevision}`;
 
 /**
  * Als eigene Konstante, weil es an ZWEI Stellen gebraucht wird: vom
  * SvelteKitPWA-Plugin für den echten Build und vom Dev-Server-Plugin darunter.
  */
+/**
+ * Übungs-/Demo-Bau (Feedback Weihnachtsfeier 2026-12-19, siehe
+ * src/lib/instanz.svelte.ts): Wer die Übungsinstanz als App installiert,
+ * soll sie auf dem Startbildschirm nicht für die echte halten. Die
+ * eigentliche Markierung kommt zur Laufzeit vom Server (`/health`) -- das
+ * hier ist nur der Name und die Farbe der installierten App und deshalb
+ * eine Bau-Angabe (`PROSIT_INSTANZ`, wie beim Server; Dockerfile reicht sie
+ * als Build-Arg durch). Ohne Angabe: unverändert "PROSIT".
+ */
+const INSTANZ_NAMEN: Record<string, string> = {
+	uebung: 'Übung',
+	demo: 'Demo',
+	entwicklung: 'Entwicklung',
+	test: 'Test'
+};
+const instanzBau = (process.env.PROSIT_INSTANZ ?? '').trim().toLowerCase();
+const instanzName = ['', 'fest', 'produktiv'].includes(instanzBau) ? null : (INSTANZ_NAMEN[instanzBau] ?? 'Test');
+const appFarbe = instanzName ? '#993c1d' : '#0f5c4f';
+
 const manifest = {
-	name: 'PROSIT',
-	short_name: 'PROSIT',
-	description: 'Robustes Bestellsystem für Vereinsfeste',
-	theme_color: '#0f5c4f',
-	background_color: '#0f5c4f',
+	name: instanzName ? `PROSIT ${instanzName.toUpperCase()}` : 'PROSIT',
+	short_name: instanzName ? `PROSIT ${instanzName}` : 'PROSIT',
+	description: instanzName
+		? `${instanzName} – Kein Produktivsystem`
+		: 'Robustes Bestellsystem für Vereinsfeste',
+	theme_color: appFarbe,
+	background_color: appFarbe,
 	display: 'fullscreen' as const,
 	orientation: 'portrait' as const,
 	start_url: '/',

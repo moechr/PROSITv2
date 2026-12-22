@@ -1,0 +1,79 @@
+# PROSIT -- VIP-Übung (Befund B1, docs/lasttest/plan-2026-12-cluster.md)
+#
+# Stellt den Wechsel der VIP zwischen zwei Knoten auf EINEM Rechner nach, so
+# nah wie möglich an prosit-a/-b/-c: Jeder Knoten ist ein eigener Docker
+# (docker:dind, Docker 29 wie auf den Knoten) mit eigenem Netz-Namensraum,
+# eigenem iptables und conntrack. Darin laufen wie auf den Knoten
+#   - ein Webserver, per Docker-DNAT auf Port 443 veröffentlicht (statt Caddy),
+#   - der vip-Container mit network_mode host, NET_ADMIN, NET_RAW und denselben
+#     Argumenten wie in docker-compose.knoten.yml.
+# Statt Patroni setzt der Drill den Leader-Schlüssel in etcd direkt; für
+# vip-manager ist das derselbe Vorgang wie ein Switchover.
+#
+# Das Gerät (client) hält eine Verbindung offen wie Chrome und filtert ARP
+# wie Android (siehe vip-uebung/client-start.sh).
+#
+# Nicht von Hand starten, sondern über den Drill:
+#   VIP_IMAGE=prosit-vip-manager:5.1.0 sh infra/vip-drill.sh
+name: prosit-vip-uebung
+
+# Container-Logs begrenzen: Ohne das schreibt Docker sie ohne Ende weiter
+# (Patroni allein über 1 MB in wenigen Stunden). Wirkt, sobald der Container
+# neu angelegt wird, also beim nächsten Einspielen.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+x-knoten: &knoten
+  image: docker:29-dind
+  privileged: true
+  environment:
+    DOCKER_TLS_CERTDIR: ''
+  # Wie auf den Knoten (Ubuntu): Weiterleitung ist aus, bis Docker sie
+  # einschaltet; dabei setzt Docker die FORWARD-Policy auf DROP. Ohne das
+  # erbt der Container die Weiterleitung vom Docker-Desktop-Rechner, die
+  # Policy bleibt ACCEPT und der alte Knoten reicht Pakete an die VIP einfach
+  # an den neuen weiter -- dann zeigt die Übung den Fehler nicht.
+  sysctls:
+    net.ipv4.ip_forward: 0
+  command: ['dockerd', '--host=unix:///var/run/docker.sock']
+
+services:
+  etcd:
+    logging: *logging
+    image: quay.io/coreos/etcd:v3.5.21
+    environment:
+      ETCD_NAME: etcd
+      ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+      ETCD_ADVERTISE_CLIENT_URLS: http://10.99.0.5:2379
+    networks: { lan: { ipv4_address: 10.99.0.5 } }
+
+  knoten-a:
+    logging: *logging
+    <<: *knoten
+    hostname: knoten-a
+    networks: { lan: { ipv4_address: 10.99.0.11 } }
+
+  knoten-b:
+    logging: *logging
+    <<: *knoten
+    hostname: knoten-b
+    networks: { lan: { ipv4_address: 10.99.0.12 } }
+
+  client:
+    logging: *logging
+    build: { context: ./vip-uebung, dockerfile: Dockerfile.client }
+    image: prosit-vip-uebung-client
+    profiles: [geraet]
+    cap_add: [NET_ADMIN]
+    environment:
+      VIP: 10.99.0.10
+      APF: ${APF:-1}
+    networks: { lan: { ipv4_address: 10.99.0.50 } }
+
+networks:
+  lan:
+    ipam:
+      config: [{ subnet: 10.99.0.0/24 }]

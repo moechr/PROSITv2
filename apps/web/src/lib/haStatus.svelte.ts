@@ -1,6 +1,7 @@
 import { browser } from '$app/environment';
 import { apiBase } from './api';
 import { fetchWithTimeout } from './fetchWithTimeout';
+import { instanz } from './instanz.svelte';
 
 /**
  * Fragt den Server, ob der Verbund gerade noch eine Reserve hat (Ebene 10,
@@ -53,11 +54,14 @@ class HaStatus {
 			const daten = (await res.json()) as {
 				lage?: HaLage;
 				zertifikat?: { gueltigBis: string; restTage: number } | null;
+				instanz?: string | null;
 			};
 			// Ältere Server kennen `lage` noch nicht -- dann lieber gar kein
 			// Hinweis als ein falscher.
 			this.lage = daten.lage ?? 'einzelbetrieb';
 			this.zertifikat = daten.zertifikat ?? null;
+			// Übung/Demo/Entwicklung -- reist mit derselben Abfrage mit, siehe instanz.svelte.ts.
+			instanz.setzen(daten.instanz);
 		} catch {
 			// Server gerade nicht erreichbar: den letzten bekannten Stand
 			// behalten. Ein Verbindungsverlust ist bereits Sache des
