@@ -1,5 +1,5 @@
 import { lokalesDatum } from '$lib/zeitstempel';
-import { t } from '$lib/i18n/index.svelte';
+import { i18n, t } from '$lib/i18n/index.svelte';
 import { apiBase } from '../api';
 import { clockSync } from '../clockSync.svelte';
 import { fetchWithTimeout } from '../fetchWithTimeout';
@@ -1064,12 +1064,56 @@ export async function fetchReportSummary(): Promise<ReportSummary> {
 	return res.json();
 }
 
+/** Siehe apps/server/src/reports/buildVerlauf.ts. */
+export interface VerlaufPosition {
+	bestellung: number;
+	/** Index in `Verlauf.tische`. */
+	tisch: number;
+	kategorie: number | null;
+	station: number | null;
+	bestellt: number;
+	fertig: number | null;
+	menge: number;
+	wert: number;
+}
+
+export interface VerlaufTisch {
+	name: string;
+	raum: string;
+	direktverkauf: boolean;
+}
+
+export interface Verlauf {
+	kategorien: string[];
+	stationen: { name: string; nurBon: boolean }[];
+	tische: VerlaufTisch[];
+	positionen: VerlaufPosition[];
+}
+
+export async function fetchVerlauf(): Promise<Verlauf> {
+	const res = await ok(await authFetch(`${apiBase}/reports/verlauf`), t('auswertung.ladenFehler'));
+	return res.json();
+}
+
 /** Löst den Browser-Download direkt aus (Blob aus der Antwort) -- gleiches Muster wie die Sicherung-Seite (fetchEventConfigExport/downloadDatabaseBackup). */
 export async function downloadOrdersCsv(): Promise<void> {
 	const res = await ok(await authFetch(`${apiBase}/reports/orders.csv`), t('auswertung.rohdatenFehler'));
+	await speichereAntwort(res, `prosit-bestellungen-${lokalesDatum()}.csv`);
+}
+
+/** Festbericht (apps/server/src/reports/berichtPdf.ts) in der Sprache der Oberfläche. */
+export async function downloadBericht(mitBedienungen: boolean): Promise<void> {
+	const res = await ok(
+		await authFetch(`${apiBase}/reports/bericht.pdf?sprache=${i18n.sprache}${mitBedienungen ? '' : '&bedienungen=0'}`),
+		t('auswertung.berichtFehler')
+	);
+	await speichereAntwort(res, `prosit-bericht-${lokalesDatum()}.pdf`);
+}
+
+async function speichereAntwort(res: Response, ersatzname: string): Promise<void> {
 	const blob = await res.blob();
 	const disposition = res.headers.get('Content-Disposition') ?? '';
-	const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `prosit-bestellungen-${lokalesDatum()}.csv`;
+	const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? ersatzname;
 	const url = URL.createObjectURL(blob);
 	const a = document.createElement('a');
 	a.href = url;

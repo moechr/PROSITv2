@@ -11,11 +11,8 @@ import { nurBonStation } from '../printing/druckAbschluss.js';
  * an dieser Datenmenge trivial günstig).
  *
  * Ausgewählte Kennzahlen -- Umsatz pro Produkt/Kategorie, Umsatz pro Bedienung
- * ("Kasseneingänge"), Stückzahlen. "Durchlaufzeiten" nutzt PROSITs bereits
- * vorhandenen `products.avg_prep_seconds` (exponentiell geglätteter
- * Live-Mittelwert, siehe menu/avgPrepTime.ts) statt selbst neu zu
- * berechnen -- eigentlich schon länger da, nur bisher nirgends fürs ganze
- * Event auf einen Blick zusammengefasst.
+ * ("Kasseneingänge"), Stückzahlen. "Durchlaufzeiten" sind der Mittelwert aus
+ * den Positionen des Events, nicht der gleitende `products.avg_prep_seconds`.
  */
 
 export interface RevenueByGroup {
@@ -140,15 +137,25 @@ export async function buildReportSummary(pool: Pool, eventId: string): Promise<R
 			 order by amount desc`,
 			[eventId]
 		),
-		// Durchlaufzeiten: bereits vorhandener Live-Mittelwert pro Produkt, nur zusammengetragen mit der (ersten) zugeordneten Station.
+		// Durchlaufzeiten aus den Positionen dieses Festes. Nicht products.avg_prep_seconds: Der gleitet, betont
+		// die letzten Bestellungen und bringt Werte aus Testläufen mit. Wo der Bondruck abschließt, gibt es keine Dauer.
 		pool.query<{ product_id: string; product_name: string; category_name: string | null; station_name: string | null; avg_prep_seconds: string }>(
-			`select p.id as product_id, p.name as product_name, c.name as category_name, s.name as station_name, p.avg_prep_seconds
-			 from products p
+			`select p.id as product_id, p.name as product_name, c.name as category_name, s.name as station_name,
+			        avg(extract(epoch from (coalesce(ol.finished_at, ol.served_at) - coalesce(ol.added_at, o.created_at)))) as avg_prep_seconds
+			 from order_lines ol
+			 join orders o on o.id = ol.order_id
+			 join products p on p.id = ol.product_id
 			 left join categories c on c.id = p.category_id
 			 left join lateral (select ps.station_id from product_stations ps where ps.product_id = p.id order by ps.station_id limit 1) station on true
 			 left join stations s on s.id = station.station_id
-			 where p.event_id = $1 and not p.is_pseudo and p.avg_prep_seconds is not null
-			 order by p.avg_prep_seconds desc`,
+			 where o.event_id = $1 and not p.is_pseudo and ol.result = 'gebucht' and ol.status in ('fertig', 'serviert')
+			   and coalesce(ol.finished_at, ol.served_at) is not null
+			   and not exists (
+			     select 1 from product_stations ps join stations st on st.id = ps.station_id
+			     where ps.product_id = p.id and ${nurBonStation('st')}
+			   )
+			 group by p.id, p.name, c.name, s.name
+			 order by avg_prep_seconds desc`,
 			[eventId]
 		),
 		// Restmengen: nur Produkte mit tatsächlicher Bestandsführung (stock is not null), knappstes zuerst.
