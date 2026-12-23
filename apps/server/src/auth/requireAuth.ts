@@ -215,7 +215,10 @@ const GESCHUETZTE_LESEZUGRIFFE: RegExp[] = [
 	// Antwortzeiten aller Geräte im Messmodus (routes/messwerte.ts) --
 	// Testauswertung, kein Betriebsdatum. Das MELDEN (`POST /messwerte`)
 	// geht ohne Anmeldung, siehe OEFFENTLICH.
-	/^\/messwerte\/auswertung$/
+	/^\/messwerte\/auswertung$/,
+	// Umsatz, Kasseneingänge und Trinkgeld mit Namen. Als Präfix, damit eine
+	// neue Auswertung nicht wieder offen steht.
+	/^\/reports/
 ];
 
 /**
