@@ -55,7 +55,7 @@ Abschnitt "prosit-a einrichten"):
     export http_proxy=http://127.0.0.1:3128 https_proxy=http://127.0.0.1:3128
     1. Docker:  curl -fsSL https://get.docker.com | sudo -E sh && sudo usermod -aG docker $NUTZER
     2. PROSIT-Server, bis der Cluster-Stack fertig ist der HA-Stack wie auf prosit-a
-       (docs/handbuch-installation.md, Abschnitt 12):
+       (docs/architecture.md, Ebene 10):
          cp $REPO/infra/.env.ha.example $REPO/infra/.env.ha   und ausfüllen
          dabei HA_A_HTTPS_PORT=443: Stationen und Netzboot erwarten den Server ohne Port,
          und die Web-App bekommt den Port beim Bauen fest eingebaut.

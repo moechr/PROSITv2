@@ -18,7 +18,7 @@ App bedient wird, steht im [Benutzerhandbuch](handbuch-benutzer.md).
 9. [Am Festtag](#9-am-festtag)
 10. [Aktualisieren](#10-aktualisieren)
 11. [Nach dem Fest](#11-nach-dem-fest)
-12. [Ausbaustufe: zwei Server](#12-ausbaustufe-zwei-server)
+12. [Ausbaustufe: drei Server im Verbund](#12-ausbaustufe-drei-server-im-verbund)
 13. [Versionen freigeben (für Entwickler)](#13-versionen-freigeben-für-entwickler)
 14. [Kurzreferenz](#14-kurzreferenz)
 
@@ -368,29 +368,169 @@ Leeren der Warteschlange aus der Verwaltung.
    nächste Profil den alten Stand zurück. Der einfachste Weg: in der Zentrale das Profil vom
    Festserver ziehen und auf die Werkbank ausrollen.
 
-## 12. Ausbaustufe: zwei Server
+## 12. Ausbaustufe: drei Server im Verbund
 
-Für Feste, bei denen ein Serverausfall nicht drin ist: ein Aktiv/Passiv-Paar mit laufend
-nachgezogener Datenbank und automatischer Übernahme der Adresse (keepalived). Das ist deutlich mehr
-Aufwand als ein Einzelserver. Vorher fragen, ob ein zweiter, vorbereiteter Einzelserver (oder die
-Werkbank) als kalte Reserve nicht genügt.
+Für Feste, bei denen ein Serverausfall nicht drin ist: drei Rechner, von denen einer führt und zwei
+eine laufende Kopie halten. Fällt der führende aus, wählen die beiden anderen einen neuen, und die
+gemeinsame Adresse zieht mit um. Das ist deutlich mehr Aufwand als ein Einzelserver. Vorher fragen, ob
+ein zweiter, vorbereiteter Einzelserver (oder die Werkbank) als kalte Reserve nicht genügt.
 
-| | |
+![Drei Server im Verbund: Normalbetrieb, Ausfall, Rückkehr](bilder/verbund.svg)
+
+**Warum drei:** Bei zweien kann keiner unterscheiden, ob der andere ausgefallen oder nur nicht
+erreichbar ist. Bei dreien entscheidet die Mehrheit. Einer darf ausfallen. Fallen zwei aus, nimmt der
+letzte nichts mehr an, siehe [Wenn etwas ausfällt](#wenn-etwas-ausfällt). Hintergründe:
+[konzept-cluster.md](konzept-cluster.md).
+
+### Was du brauchst
+
+- **Drei Rechner** mit Ubuntu 24.04, SSD, Uhr mit Pufferbatterie und mindestens 4 GB RAM (besser
+  8 GB, wenn sie zugleich als Kiosk-Gerät dienen). Keine SD-Karte, sie ist zu langsam.
+- **Kabel** zu einem gemeinsamen Switch, kein WLAN. Der Switch gehört an die USV, die Rechner möglichst
+  nicht alle an dieselbe Steckdosenleiste.
+- **Vier feste Adressen** im selben Netz: eine je Rechner und eine gemeinsame, die keinem Gerät gehört
+  und die der Router nicht vergibt.
+- **Einen Namen mit echtem Zertifikat** ([Abschnitt 4](#4-zertifikat-welches)). Er zeigt auf die
+  **gemeinsame** Adresse. Das eigene Zertifikat (`internal`) gibt es im Verbund nicht.
+
+Die Beispiele unten nehmen diese Werte an:
+
+| | Hostname | Adresse |
+|---|---|---|
+| Server | `server1`, `server2`, `server3` | 192.168.178.51 bis 53 |
+| Gemeinsame Adresse | `fest.example.org` | 192.168.178.50 |
+
+### Einrichten
+
+`server-setup.sh` ist für den Einzelserver und passt hier **nicht**. Alles mit Internet:
+
+1. **Auf jedem der drei Rechner** mit dem Benutzer `prosit` anmelden (so heißt er auch in den Skripten),
+   Docker installieren und das Repo holen. Der Ordner muss `prosit` gehören, und auf allen dreien muss
+   derselbe Stand liegen:
+
+   ```sh
+   sudo apt-get install -y git curl
+   curl -fsSL https://get.docker.com | sudo sh
+   sudo usermod -aG docker prosit            # danach einmal ab- und wieder anmelden
+   sudo install -d -o prosit -g prosit /opt/prosit
+   git clone https://github.com/moechr/PROSITv2.git /opt/prosit
+   git -C /opt/prosit log -1 --oneline       # muss auf allen dreien gleich sein
+   ```
+
+2. **Auf dem ersten Rechner** die gemeinsame Konfiguration anlegen. Die Namen müssen den Hostnamen
+   entsprechen:
+
+   ```sh
+   cd /opt/prosit
+   sudo KANDIDATEN="server1=192.168.178.51 server2=192.168.178.52 server3=192.168.178.53" \
+        HA_VIP=192.168.178.50 HA_DOMAIN=fest.example.org \
+        sh infra/knoten-setup.sh --cluster-anlegen
+   ```
+
+3. Die entstandene Datei `infra/.env.cluster` **unverändert auf die beiden anderen kopieren**. Sie
+   enthält Passwörter und gehört nicht ins Git:
+
+   ```sh
+   scp infra/.env.cluster prosit@192.168.178.52:/opt/prosit/infra/
+   scp infra/.env.cluster prosit@192.168.178.53:/opt/prosit/infra/
+   ```
+
+4. **Zertifikat** auf jedem Rechner nach `/opt/prosit/infra/certs/` legen, als `fullchain.pem` und
+   `privkey.pem`. Alle drei brauchen dasselbe, sonst warnen die Geräte nach einem Wechsel. Später
+   genügt es, das neue auf einem Rechner abzulegen und von dort zu verteilen (braucht einen
+   SSH-Schlüssel zu den beiden anderen):
+
+   ```sh
+   sh infra/cert-verteilen.sh
+   ```
+
+5. **Auf jedem Rechner** einrichten und starten:
+
+   ```sh
+   cd /opt/prosit && sudo sh infra/knoten-setup.sh
+   ```
+
+   Das Skript richtet Uhrzeit und Watchdog ein und startet alle Dienste. Der Watchdog startet einen
+   Rechner neu, dessen Datenbank hängt.
+
+6. **Startdaten**, solange die Datenbank leer ist: Demodaten auf dem führenden Server mit
+   `sh infra/knoten.sh exec -e SEED_EVENT_NAME=Demo-Fest server npm run seed`, oder ein Profil per
+   Zentrale ausrollen ([Abschnitt 5](#5-das-fest-einspielen)).
+
+Handys, Kiosk-Geräte und Zentrale bekommen immer die **gemeinsame** Adresse, nie die eines einzelnen
+Servers. Die Schnittstelle liegt im Verbund unter `/api` statt auf Port 3000. In der Zentrale trägt
+man also `https://fest.example.org/api` ein, und Kiosk-Geräte richtet man so ein:
+
+```sh
+curl -fsSL https://fest.example.org/api/setup-station.sh | sudo bash
+```
+
+### Prüfen
+
+```sh
+sh infra/knoten.sh exec patroni patronictl -c /tmp/patroni.yml list   # wer führt, wer ist Reserve
+sh infra/knoten-zustand.sh                                            # dieser Rechner im Einzelnen
+```
+
+Richtig ist: ein `Leader` und zwei Reserven, alle laufend und ohne Rückstand. In der Verwaltung zeigt
+die Server-Ampel in der Kopfzeile, ob die Reserve da ist.
+
+**Vor dem ersten Fest einmal üben**, zusätzlich zur Checkliste in
+[Abschnitt 8](#8-generalprobe-checkliste-vor-dem-fest):
+
+- [ ] Den führenden Server ausschalten und dabei am Handy bestellen. Nach rund 20 Sekunden geht es von
+      selbst weiter, die Bestellung kommt genau einmal an.
+- [ ] Den Server wieder einschalten. Er erscheint nach wenigen Minuten als Reserve.
+- [ ] Alle drei aus- und wieder einschalten. Der Verbund findet von selbst einen führenden Server.
+
+### Wenn etwas ausfällt
+
+| Lage | Was zu tun ist |
 |---|---|
-| Stack | `infra/docker-compose.ha.yml`, Werte in `infra/.env.ha` (Vorlage `.env.ha.example`) |
-| Einrichten | `infra/ha-setup.sh`, dann je Knoten `infra/ha-vrrp-setup.sh` und `infra/ha-cert-setup.sh` |
-| Üben | `infra/ha-drill.sh` (ganzer Failover auf einem Rechner) |
-| Ausfall | Runbook im [Architektur-Logbuch, Ebene 10](architecture.md#ebene-10--redundanz) |
+| **Ein Server weg** | Nichts, das Fest läuft weiter. Aber ab jetzt fehlt die Reserve: Rechner, Strom und Kabel prüfen und ihn bald wieder einschalten. |
+| **Zwei Server weg** | Der letzte nimmt nichts mehr an, die Handys puffern. **Einen der beiden wieder einschalten**, dann läuft der Verbund von selbst an. |
+| **Zwei lassen sich nicht mehr starten** | Letzte Sicherung auf einem Einzelserver oder der Werkbank einspielen (Verwaltung → Sicherung → Wiederherstellen). Was danach gebucht wurde, fehlt dort. |
 
-**Aktualisieren im Paar:** `sudo sh infra/update.sh` auf jedem Knoten. Es aktualisiert nur den
-eigenen Knoten und frischt die keepalived-Skripte mit auf. Der Standby überspringt die Migration,
-sein Schema kommt über die Replikation.
+Einen einzelnen Server aus dem Verbund allein weiterlaufen zu lassen ist technisch möglich, dafür gibt
+es aber **noch keine erprobte Anleitung**. Am Festtag nicht damit experimentieren.
 
-- Zwischen zwei Festen: einfach beide Knoten nacheinander.
-- Während eines Fests ohne Unterbrechung:
-  1. den Standby aktualisieren
-  2. bewusst umschalten (`ha-failover.sh` auf dem Standby)
-  3. den alten Primary als neuen Standby aufbauen (`ha-rebuild-standby.sh --ja-wirklich`)
+> **Die Datenbank nie mit `docker kill` beenden.** Der Watchdog hält das für einen Absturz und startet
+> den ganzen Rechner neu, samt Kiosk. Zum Anhalten `sh infra/knoten.sh stop` verwenden.
+
+**Sicherungen** schreibt nur der jeweils führende Server, und zwar auf seine eigene Platte
+(`infra/backups`, stündlich). Nach einem Wechsel liegen sie also auf verschiedenen Rechnern. Der Verbund
+ersetzt keine Sicherung: Was versehentlich gelöscht wird, ist auf allen dreien weg.
+
+### Verbund aktualisieren
+
+`infra/update.sh` unterstützt den Verbund **noch nicht**. Von Hand, zwischen zwei Festen, wenn gerade
+keine Sicherung läuft:
+
+1. Auf **allen dreien** denselben Stand holen und bauen. Dabei startet noch nichts neu:
+
+   ```sh
+   cd /opt/prosit
+   git fetch --tags origin && git checkout <version>   # Tag oder Commit, überall derselbe
+   sh infra/knoten.sh build server web
+   ```
+
+2. Neu starten, **den führenden Server zuerst**, dann die beiden anderen. Nur auf dem führenden laufen
+   die Migrationen, die Reserven bekommen das neue Schema über die Replikation:
+
+   ```sh
+   sh infra/knoten.sh up -d --no-deps server web
+   ```
+
+Immer mit `--no-deps server web`: Ein bloßes `up -d` würde auch die Datenbank neu bauen und neu
+starten.
+
+### Das frühere Paar aus zwei Servern
+
+Vor dem Verbund gab es ein Aktiv/Passiv-Paar mit keepalived (`infra/docker-compose.ha.yml` und die
+`infra/ha-*.sh`-Skripte). Für neue Aufbauten nicht mehr verwenden: Beim Test mit gezogenen Kabeln
+schrieben zweimal beide Server gleichzeitig. Wer es noch betreibt, findet Aufbau und Ausfallanleitung
+im [Architektur-Logbuch, Ebene 10](architecture.md#ebene-10--redundanz). `infra/update.sh` aktualisiert
+weiterhin den Knoten, auf dem es läuft.
 
 ## 13. Versionen freigeben (für Entwickler)
 

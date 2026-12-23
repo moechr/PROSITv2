@@ -160,15 +160,17 @@
 <text x="339" y="943" font-size="16.5" fill="#1d2433" font-weight="400" text-anchor="start" >fresh system</text>
 <path d="M747 752V780" fill="none" stroke="#0f5c4d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 9"/>
 <rect x="614" y="782" width="266" height="180" rx="12" fill="#fff" stroke="#0f5c4d" stroke-width="2" stroke-dasharray="7 6"/>
-<rect x="634" y="800" width="24" height="38" rx="4" fill="#0f5c4d" />
-<rect x="663" y="800" width="24" height="38" rx="4" fill="#fff" stroke="#0f5c4d" stroke-width="3" />
-<path d="M640 810h12M640 818h12" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-<path d="M669 810h12M669 818h12" fill="none" stroke="#0f5c4d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="632" y="800" width="20" height="38" rx="4" fill="#0f5c4d" />
+<rect x="657" y="800" width="20" height="38" rx="4" fill="#fff" stroke="#0f5c4d" stroke-width="3" />
+<rect x="682" y="800" width="20" height="38" rx="4" fill="#fff" stroke="#0f5c4d" stroke-width="3" />
+<path d="M637 810h10M637 818h10" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M662 810h10M662 818h10" fill="none" stroke="#0f5c4d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M687 810h10M687 818h10" fill="none" stroke="#0f5c4d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
 <text x="864" y="818" font-size="16" fill="#5a6274" font-weight="400" text-anchor="end" >optional</text>
-<text x="632" y="870" font-size="20" fill="#1d2433" font-weight="700" text-anchor="start" >Second server</text>
-<text x="632" y="897" font-size="16.5" fill="#1d2433" font-weight="400" text-anchor="start" >Keeps a copy of all data and</text>
-<text x="632" y="920" font-size="16.5" fill="#1d2433" font-weight="400" text-anchor="start" >takes over when the first</text>
-<text x="632" y="943" font-size="16.5" fill="#1d2433" font-weight="400" text-anchor="start" >one fails</text>
+<text x="632" y="870" font-size="20" fill="#1d2433" font-weight="700" text-anchor="start" >Three-server cluster</text>
+<text x="632" y="897" font-size="16.5" fill="#1d2433" font-weight="400" text-anchor="start" >If one fails, another takes</text>
+<text x="632" y="920" font-size="16.5" fill="#1d2433" font-weight="400" text-anchor="start" >over by itself, with all</text>
+<text x="632" y="943" font-size="16.5" fill="#1d2433" font-weight="400" text-anchor="start" >the data</text>
 <path d="M1040 752V780" fill="none" stroke="#0f5c4d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 9"/>
 <rect x="907" y="782" width="266" height="180" rx="12" fill="#fff" stroke="#0f5c4d" stroke-width="2" stroke-dasharray="7 6"/>
 <rect x="929" y="800" width="48" height="32" rx="4" fill="#fff" stroke="#2b3a67" stroke-width="3" />

@@ -30,7 +30,7 @@ PROSIT speichert deshalb jede Bestellung zuerst auf dem Gerät und überträgt s
 | **Echtzeit** | Theke, Küche und Bedienung sehen Änderungen sofort, ohne Neuladen. |
 | **Bondruck** | Arbeitsbons, Abholscheine und Storno-Bons auf Netzwerk- und USB-Druckern, Layout frei gestaltbar. |
 | **Kassieren** | Teilzahlung, Rückgeld, Trinkgeld, Sofortabrechnung und Direktverkauf am Tresen. |
-| **Ausfallsicher** | Optional zwei Server mit Datenbank-Replikation und automatischem Umschalten. |
+| **Ausfallsicher** | Optional [drei Server im Verbund](#ausfallsicherer-betrieb): Fällt einer aus, übernimmt ein anderer von selbst. |
 
 > [!IMPORTANT]
 > PROSIT ist keine Registrierkasse. Kassenbuch, TSE und NFC sind bewusst nicht enthalten. Wer eine vollwertige Kasse braucht, ist zum Beispiel bei [OrderSprinter](https://www.ordersprinter.de/) richtig.
@@ -130,7 +130,28 @@ Getränke gehen an die Theke, das Schnitzel an die Küche, die Bratwurstsemmel a
 
 Eine Bestellung für Tisch 4 auf ihrem Weg vom Handy bis zum Bon. Gestrichelte Teile sind optional.
 
-<img src="docs/bilder/schaubild.svg" alt="Schaubild: Eine Bestellung geht vom Handy über den Festserver aufgeteilt an Theke, Küche und Grill. Jede Station druckt ihren Bon, der Status kommt aufs Handy zurück. Am Server hängen außerdem POS-Kasse, Verwaltung und Datensicherung, optional ein zweiter Server und die Zentrale am Notebook." width="100%">
+<img src="docs/bilder/schaubild.svg" alt="Schaubild: Eine Bestellung geht vom Handy über den Festserver aufgeteilt an Theke, Küche und Grill. Jede Station druckt ihren Bon, der Status kommt aufs Handy zurück. Am Server hängen außerdem POS-Kasse, Verwaltung und Datensicherung, optional ein Verbund aus drei Servern und die Zentrale am Notebook." width="100%">
+
+## Ausfallsicherer Betrieb
+
+Für Feste, bei denen ein Serverausfall nicht drin ist, laufen **drei Server im Verbund**. Alle Geräte nutzen weiter eine einzige Adresse und landen immer beim führenden Server.
+
+<img src="docs/bilder/verbund.svg" alt="Drei Server im Verbund: Server 1 führt, 2 und 3 halten Kopien. Fällt Server 1 aus, übernimmt Server 2. Kehrt Server 1 zurück, wird er wieder Reserve." width="100%">
+
+| Was passiert | Folge für das Fest |
+|---|---|
+| **Führender Server fällt aus** | Ein anderer übernimmt nach rund 20 Sekunden. Bestätigte Bestellungen bleiben erhalten, neue puffert das Handy. |
+| **Ein Reserve-Server fällt aus** | Der Betrieb läuft ohne Unterbrechung weiter. |
+| **Das Netz reißt auseinander** | Nur die Seite mit der Mehrheit nimmt Bestellungen an. Es entstehen nie zwei verschiedene Stände. |
+| **Zwei Server fallen aus** | Der letzte nimmt nichts mehr an, bis jemand eingreift. Die Handys puffern weiter. |
+
+**Warum drei und nicht zwei?** Zwei Server können nicht unterscheiden, ob der andere ausgefallen oder nur nicht erreichbar ist, und würden im Zweifel beide weiterschreiben. Bei drei entscheidet die Mehrheit.
+
+**Was es braucht:** drei Rechner mit SSD und mindestens 4 GB RAM (besser 8 GB), per Kabel am selben Switch, möglichst mit USV. Es müssen keine zusätzlichen Geräte sein: Die Server können zugleich als Station mit Bildschirm an Theke oder Küche stehen.
+
+**Wann ein Server genügt:** Für die meisten Feste reicht ein einzelner Festserver mit automatischer Datensicherung und einem vorbereiteten Ersatzgerät. Der Verbund ersetzt die Datensicherung nicht.
+
+Einrichtung und Betrieb: [Installationshandbuch, Abschnitt 12](docs/handbuch-installation.md#12-ausbaustufe-drei-server-im-verbund)
 
 ## Installation
 
@@ -230,7 +251,7 @@ Für den Zugriff vom Handy in `apps/web/.env` bei `VITE_API_BASE_URL` die LAN-IP
 |---|---|
 | **Frontend** | SvelteKit 5, Vite, PWA mit Workbox und IndexedDB |
 | **Backend** | Node.js, TypeScript, Fastify 5, Zod, Server-Sent Events |
-| **Datenbank** | PostgreSQL mit SQL-Migrationen, optional Streaming-Replikation |
+| **Datenbank** | PostgreSQL mit SQL-Migrationen, optional Verbund mit Patroni und etcd |
 | **Druck** | eigener ESC/POS-Renderer, gegen einen Emulator getestet |
 
 ### Projektstruktur

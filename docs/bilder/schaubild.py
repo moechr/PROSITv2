@@ -45,10 +45,10 @@ EN = {
     'Automatisch im Intervall,': 'Automatic at intervals,',
     'auf frischem System': 'restorable on a',
     'wiederherstellbar': 'fresh system',
-    'Zweiter Server': 'Second server',
-    'Hält alle Daten doppelt und': 'Keeps a copy of all data and',
-    'übernimmt, wenn der erste': 'takes over when the first',
-    'ausfällt': 'one fails',
+    'Drei Server im Verbund': 'Three-server cluster',
+    'Fällt einer aus, übernimmt': 'If one fails, another takes',
+    'ein anderer von selbst, mit': 'over by itself, with all',
+    'allen Daten': 'the data',
     'Zentrale am Notebook': 'Laptop control centre',
     'Fest zu Hause vorbereiten': 'Prepare the festival at home',
     'und als Festprofil auf den': 'and transfer it to the server',
@@ -139,7 +139,7 @@ def zeichne(DATEI, sprache):
     # Rund um den Server
     P('M44 752H1156',GREEN,4)
     W=266
-    for i,(h,l,opt) in enumerate((('Verwaltung',['Speisekarte, Tische, Personal,','Bons gestalten, Auswertung:','alles im Browser'],0),('Datensicherung',['Automatisch im Intervall,','auf frischem System','wiederherstellbar'],0),('Zweiter Server',['Hält alle Daten doppelt und','übernimmt, wenn der erste','ausfällt'],1),('Zentrale am Notebook',['Fest zu Hause vorbereiten','und als Festprofil auf den','Server übertragen'],1))):
+    for i,(h,l,opt) in enumerate((('Verwaltung',['Speisekarte, Tische, Personal,','Bons gestalten, Auswertung:','alles im Browser'],0),('Datensicherung',['Automatisch im Intervall,','auf frischem System','wiederherstellbar'],0),('Drei Server im Verbund',['Fällt einer aus, übernimmt','ein anderer von selbst, mit','allen Daten'],1),('Zentrale am Notebook',['Fest zu Hause vorbereiten','und als Festprofil auf den','Server übertragen'],1))):
         x=28+i*(W+27)
         P(f'M{x+W//2} 752V780',GREEN,4,'stroke-dasharray="1 9"' if opt else '')
         R(x,782,W,180,12,'#fff',GREEN,2,'stroke-dasharray="7 6"' if opt else '')
@@ -149,8 +149,8 @@ def zeichne(DATEI, sprache):
         if i==3: P(f'M{ix+28} {iy+24}V{iy+9}m-7 7l7 -7l7 7',NAVY,3)
         if i==1: R(ix+2,iy+6,38,26,4,NAVY);R(ix+40,iy+11,15,16,2,'#fff',NAVY,3)
         if i==2:
-            R(ix+2,iy,24,38,4,GREEN);R(ix+31,iy,24,38,4,'#fff',GREEN,3)
-            for q,cc in((ix+8,'#fff'),(ix+37,GREEN)): P(f'M{q} {iy+10}h12M{q} {iy+18}h12',cc,2.5)
+            R(ix,iy,20,38,4,GREEN);R(ix+25,iy,20,38,4,'#fff',GREEN,3);R(ix+50,iy,20,38,4,'#fff',GREEN,3)
+            for q,cc in((ix+5,'#fff'),(ix+30,GREEN),(ix+55,GREEN)): P(f'M{q} {iy+10}h10M{q} {iy+18}h10',cc,2.5)
         if opt: T(x+W-16,iy+18,'optional',16,MUT,400,'end')
         T(x+18,870,h,20,INK,700)
         for k,s in enumerate(l): T(x+18,897+k*23,s,16.5,INK)

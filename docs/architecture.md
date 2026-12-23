@@ -551,7 +551,7 @@ Ergänzt die Redundanz aus Ebene 10, ersetzt sie nicht: Die deckt einen laufende
 
 ## Ebene 10 · Redundanz
 
-> **Nachfolger in Planung (2026-10-29):** Inzwischen ist genug Hardware da, dass jede Station auch Server sein kann. Das Konzept für einen Verbund mit drei Kandidaten und Mehrheitsentscheid (Patroni, etcd, vip-manager) samt Lasttest-Plan steht in [konzept-cluster.md](konzept-cluster.md). Bis es gebaut ist, gilt der Stand unten.
+> **Abgelöst (Dezember 2026):** Statt des Paars unten läuft PROSIT ausfallsicher jetzt als Verbund aus drei Servern mit Mehrheitsentscheid (Patroni, etcd, vip-manager). Konzept und Stand: [konzept-cluster.md](konzept-cluster.md), Einrichtung: [Installationshandbuch, Abschnitt 12](handbuch-installation.md#12-ausbaustufe-drei-server-im-verbund). Der Text unten beschreibt das frühere Paar.
 
 Aktiv/Passiv-Paar statt Multi-Node-Cluster (unangemessener Aufwand für ein ehrenamtlich betriebenes Zeltfest). Ein Touchpanel-PC kann der aktive Server sein, ein zweiter (Touchpanel oder dediziert) steht als heißer Standby.
 

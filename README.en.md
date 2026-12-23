@@ -32,7 +32,7 @@ PROSIT therefore stores every order on the device first and transmits it afterwa
 | **Real time** | Bar, kitchen and waitstaff see changes instantly, without reloading. |
 | **Ticket printing** | Work tickets, pickup slips and cancellation tickets on network and USB printers, with a customisable layout. |
 | **Payment** | Partial payment, change, tips, pay-on-send and counter sales. |
-| **Fail-safe** | Optionally two servers with database replication and automatic failover. |
+| **Fail-safe** | Optionally [three servers as a cluster](#high-availability): if one fails, another takes over by itself. |
 
 > [!IMPORTANT]
 > PROSIT is not a cash register. A cash ledger, a fiscal signing unit (TSE) and NFC are deliberately not included. If you need a full point-of-sale system, [OrderSprinter](https://www.ordersprinter.de/) is one option.
@@ -132,7 +132,28 @@ Drinks go to the bar, the schnitzel to the kitchen, the sausage roll to the gril
 
 An order for table 4 on its way from the phone to the ticket. Dashed parts are optional.
 
-<img src="docs/bilder/schaubild.en.svg" alt="Diagram: an order goes from the phone via the festival server, split up, to bar, kitchen and grill. Every station prints its ticket, and the status returns to the phone. The server also connects the POS till, administration and backup, optionally a second server and the laptop control centre." width="100%">
+<img src="docs/bilder/schaubild.en.svg" alt="Diagram: an order goes from the phone via the festival server, split up, to bar, kitchen and grill. Every station prints its ticket, and the status returns to the phone. The server also connects the POS till, administration and backup, optionally a three-server cluster and the laptop control centre." width="100%">
+
+## High availability
+
+For festivals that cannot afford a server failure, **three servers run as a cluster**. All devices keep using a single address and always reach the leading server.
+
+<img src="docs/bilder/verbund.en.svg" alt="Three servers as a cluster: server 1 leads, 2 and 3 hold copies. If server 1 fails, server 2 takes over. When server 1 returns, it becomes a standby again." width="100%">
+
+| What happens | Effect on the festival |
+|---|---|
+| **The leading server fails** | Another one takes over after about 20 seconds. Confirmed orders are kept, the phone buffers new ones. |
+| **A standby server fails** | Operation continues without interruption. |
+| **The network splits** | Only the side with the majority accepts orders. There are never two diverging versions. |
+| **Two servers fail** | The last one accepts nothing until someone steps in. The phones keep buffering. |
+
+**Why three and not two?** Two servers cannot tell whether the other one has failed or is merely unreachable, and in doubt both would keep writing. With three, the majority decides.
+
+**What it takes:** three computers with an SSD and at least 4 GB RAM (8 GB is better), wired to the same switch, preferably on a UPS. No additional devices are required: the servers can double as stations with a screen at the bar or in the kitchen.
+
+**When one server is enough:** for most festivals, a single festival server with automatic backups and a prepared spare device will do. The cluster does not replace backups.
+
+Setup and operation: [installation manual, section 12](docs/handbuch-installation.md#12-ausbaustufe-drei-server-im-verbund) (German)
 
 ## Installation
 
@@ -234,7 +255,7 @@ For access from a phone, put the computer's LAN IP instead of `localhost` into `
 |---|---|
 | **Frontend** | SvelteKit 5, Vite, PWA with Workbox and IndexedDB |
 | **Backend** | Node.js, TypeScript, Fastify 5, Zod, Server-Sent Events |
-| **Database** | PostgreSQL with SQL migrations, optional streaming replication |
+| **Database** | PostgreSQL with SQL migrations, optional cluster with Patroni and etcd |
 | **Printing** | custom ESC/POS renderer, tested against an emulator |
 
 ### Project structure
