@@ -74,4 +74,25 @@ test('Auswertung: eine bezahlte Bestellung taucht in Mengen/Erlös/Kasseneingän
 	const erloesSection = page.locator('section', { has: page.getByRole('heading', { name: 'Erlöse', exact: true }) });
 	await erloesSection.locator('summary', { hasText: 'Erlös pro Artikel' }).click();
 	await expect(erloesSection.getByRole('row', { name: new RegExp(PRODUCT) })).toBeVisible();
+
+	// Verlauf und Tische sind eigene Teile; der gewählte bleibt beim Neuladen.
+	await page.getByRole('tab', { name: 'Verlauf' }).click();
+	await expect(page.getByRole('heading', { name: 'Wann wurde bestellt?' })).toBeVisible({ timeout: 10000 });
+	await expect(page.getByRole('heading', { name: 'Mengen', exact: true })).toHaveCount(0);
+	await page.getByRole('tab', { name: 'Tische' }).click();
+	await page.reload();
+	await expect(page.getByRole('tab', { name: 'Tische' })).toHaveAttribute('aria-selected', 'true');
+	await page.getByText(/^Alle Tische nach Bestellwert/).click();
+	await expect(page.getByRole('row', { name: /^16\b/ })).toBeVisible({ timeout: 10000 });
+
+	// Der Bericht kommt fertig vom Server; Namen der Bedienungen sind abwählbar.
+	const anfrage = page.waitForRequest(/bericht\.pdf/);
+	const download = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Bericht als PDF' }).click();
+	expect((await anfrage).url()).not.toContain('bedienungen');
+	expect((await download).suggestedFilename()).toMatch(/^prosit-bericht-.*\.pdf$/);
+	await page.getByLabel(/mit Kasseneingängen/).uncheck();
+	const ohneNamen = page.waitForRequest(/bericht\.pdf.*bedienungen=0/);
+	await page.getByRole('button', { name: 'Bericht als PDF' }).click();
+	await ohneNamen;
 });

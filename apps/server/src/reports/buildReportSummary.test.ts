@@ -42,7 +42,8 @@ describe.skipIf(!process.env.DATABASE_URL)('buildReportSummary', () => {
 		productId = (
 			await pool.query<{ id: string }>(
 				'insert into products (event_id, name, category_id, price, stock, is_pseudo, sort_order, avg_prep_seconds) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id',
-				[eventId, 'Bier 0,5l', categoryId, 4, 10, false, 0, 42]
+				// Der gleitende Mittelwert am Artikel (999) darf im Bericht nicht auftauchen.
+				[eventId, 'Bier 0,5l', categoryId, 4, 10, false, 0, 999]
 			)
 		).rows[0].id;
 		await pool.query('insert into product_stations (product_id, station_id) values ($1, $2)', [productId, stationId]);
@@ -59,8 +60,8 @@ describe.skipIf(!process.env.DATABASE_URL)('buildReportSummary', () => {
 		const lineIdPaid = '00000000-0000-0000-0000-000000000002';
 		const lineIdOpen = '00000000-0000-0000-0000-000000000003';
 		await pool.query(
-			`insert into order_lines (id, order_id, product_id, product_name, unit_price, qty, paid_qty, status)
-			 values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			`insert into order_lines (id, order_id, product_id, product_name, unit_price, qty, paid_qty, status, finished_at)
+			 values ($1, $2, $3, $4, $5, $6, $7, $8, (select created_at + interval '42 seconds' from orders where id = $2))`,
 			[lineIdPaid, orderId, productId, 'Bier 0,5l', 4, 2, 2, 'serviert']
 		);
 		await pool.query(

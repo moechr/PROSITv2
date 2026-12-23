@@ -388,6 +388,20 @@ describe.skipIf(!process.env.DATABASE_URL)('Anmeldung und globale Sperre', () =>
 			expect(res.json().error, 'Rechteprüfung hat die eigene PIN-Prüfung blockiert').not.toBe('forbidden');
 		});
 
+		it.each(['/reports/summary', '/reports/verlauf', '/reports/bericht.pdf', '/reports/orders.csv'])(
+			'GET %s nur mit Verwaltungsrecht',
+			async (url) => {
+				const mit = async (staffId: string, pin?: string) => {
+					const { token } = (await app.inject({ method: 'POST', url: '/login', payload: { staffId, pin } })).json();
+					return (await app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${token}` } })).statusCode;
+				};
+				expect((await app.inject({ method: 'GET', url })).statusCode).toBe(401);
+				expect((await app.inject({ method: 'HEAD', url })).statusCode).toBe(401);
+				expect(await mit(staffOhnePin)).toBe(403);
+				expect(await mit(staffMitPin, PIN)).toBe(200);
+			}
+		);
+
 		it('eine Person MIT Verwaltungsfreigabe kommt durch', async () => {
 			const res = await app.inject({
 				method: 'POST',

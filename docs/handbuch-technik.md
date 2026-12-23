@@ -521,8 +521,8 @@ Zwei unabhängige Zahlen, beide über `menu/waitEstimate.ts`:
 - **`avg_prep_seconds`** (pro Produkt, `products`): gleitender Mittelwert (EWMA, α=0,2) der Zeit
   von Bestellung bis Fertigmeldung, aktualisiert bei jedem Abschluss (`updateAvgPrepTime()`,
   `orders/printLine.ts`). Ein reiner historischer Wert — reagiert erst NACH einigen
-  Fertigmeldungen auf einen wachsenden Rückstand, dafür robust und einfach. Bleibt so auch der
-  Wert im Auswertungsbericht ("Durchlaufzeiten").
+  Fertigmeldungen auf einen wachsenden Rückstand, dafür robust und einfach. Die
+  "Durchlaufzeiten" der Auswertung nehmen dagegen den Mittelwert aus den Positionen des Festes.
 - **`estimatedWaitSeconds`** (live berechnet, kein eigenes Feld in der DB): warteschlangen-bewusst,
   seit 2026-08-18. Zwei Bausteine je Station — **Tempo** (Durchschnittsabstand der letzten 8
   Fertigmeldungen) und **Warteschlangen-Position** (`row_number()` je offener Zeile, sortiert nach

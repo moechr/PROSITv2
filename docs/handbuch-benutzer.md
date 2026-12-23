@@ -840,7 +840,20 @@ Die letzte Person mit Verwaltungsrecht lässt sich nicht aussperren — PROSIT l
 
 ### Auswertung und Sicherung
 
-Unter **Auswertung** stehen Mengen, Erlöse und Kasseneingänge.
+**Auswertung** hat drei Teile:
+
+- **Zahlen** — Mengen, Erlöse, Kasseneingänge, Restmengen und der Export als CSV.
+- **Verlauf** — wann wie viel bestellt wurde, je Viertelstunde, und wo sich Bestellungen gestaut haben.
+  Tippe auf ein Diagramm, um die Werte zu diesem Zeitpunkt zu sehen. Ausgabestellen, bei denen schon
+  der Bondruck den Artikel abschließt, fehlen beim Stau: Dort gibt es keine echte Wartezeit.
+- **Tische** — wann welcher Tisch bestellt hat und für wie viel. Bei mehreren Räumen steht darüber ein
+  Vergleich der Räume.
+
+**Bericht als PDF** lädt einen fertigen Festbericht mit allen Kennzahlen herunter. Zum Weitergeben kannst
+du die Kasseneingänge je Bedienung (Namen und Trinkgeld) vorher abwählen.
+
+Geht ein Fest über mehrere Tage, wählst du in Verlauf und Tische den Tag. Bestellungen bis 6 Uhr früh
+zählen zum Vorabend.
 
 Unter **Sicherung** stehen fünf unabhängige Dinge (auf einer Demo-Instanz kommt ein sechster dazu,
 siehe unten):

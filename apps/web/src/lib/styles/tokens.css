@@ -20,6 +20,16 @@
 	--color-crit: #b23a3a;
 	--color-crit-bg: #f8e3e1;
 
+	/* Reihen in Diagrammen: feste Reihenfolge, benachbarte auch bei Farbsehschwäche unterscheidbar. */
+	--diagramm-1: #257de0;
+	--diagramm-2: #f47230;
+	--diagramm-3: #00b894;
+	--diagramm-4: #f2a600;
+	--diagramm-5: #ee7fac;
+	--diagramm-6: #008a17;
+	--diagramm-7: #6a4ce2;
+	--diagramm-8: #ec4647;
+
 	--font-body:
 		-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
@@ -96,6 +106,15 @@
 		--color-warn-bg: #3a2e1a;
 		--color-crit: #e28787;
 		--color-crit-bg: #3a2020;
+
+		--diagramm-1: #338ced;
+		--diagramm-2: #e76624;
+		--diagramm-3: #00a888;
+		--diagramm-4: #d28e05;
+		--diagramm-5: #e24d8b;
+		--diagramm-6: #0aac23;
+		--diagramm-7: #9887ef;
+		--diagramm-8: #eb6263;
 	}
 }
 
@@ -116,6 +135,15 @@
 	--color-warn-bg: #3a2e1a;
 	--color-crit: #e28787;
 	--color-crit-bg: #3a2020;
+
+	--diagramm-1: #338ced;
+	--diagramm-2: #e76624;
+	--diagramm-3: #00a888;
+	--diagramm-4: #d28e05;
+	--diagramm-5: #e24d8b;
+	--diagramm-6: #0aac23;
+	--diagramm-7: #9887ef;
+	--diagramm-8: #eb6263;
 }
 
 * {
