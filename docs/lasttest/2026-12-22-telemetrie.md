@@ -38,6 +38,23 @@ Frage: Stört die Telemetrie (`docs/konzept-telemetrie.md`, Stufe 1) den Betrieb
   das an der Obergrenze von 200 offenen Positionen je Station (`OPEN_LINES_LIMIT`), denn die Theke
   kam nicht hinterher. „Bestellung → Station" ist deshalb hier nicht vergleichbar.
 
+## Ausfall des führenden Knotens (2026-12-23)
+
+Übungscluster mit drei Knoten auf einem Rechner (`infra/docker-compose.cluster-uebung.yml`). Sechs
+virtuelle Geräte messen mit der Klasse aus der App, 40-mal so schnell wie im Betrieb, der Server
+schreibt alle 20 Sekunden. Mittendrin werden Datenbank und Server des führenden Knotens mit
+`docker kill` beendet. Danach senden die Geräte an den neuen, wie über die VIP.
+
+| | |
+| --- | ---: |
+| Pakete, die beim Ausfall nur im Speicher des Servers lagen | 9 |
+| davon danach in der Datenbank (vom Gerät neu geschickt) | 9 |
+| Am Ende fehlend, von 83 geprüften | 0 |
+| Doppelt gespeichert, von 94 | 0 |
+| Vom Gerät gelöscht, aber nicht in der Datenbank | 0 |
+
+Ein Durchlauf, ohne Bestellungen nebenher.
+
 ## Nicht geprüft
 
-Echte Handys (Akku, Bildschirmsperre), Failover mit eingeschalteter Messung, lange Laufzeit.
+Echte Handys (Akku, Bildschirmsperre), lange Laufzeit.
