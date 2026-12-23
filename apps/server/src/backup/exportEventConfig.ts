@@ -36,6 +36,7 @@ export interface EventConfigPayload {
 		productPickerMode: 'kacheln' | 'suche';
 		rundgangEnabled: boolean;
 		returnToTablesAfterOrder: boolean;
+		telemetrieEnabled: boolean;
 	};
 	categories: { name: string; sortOrder: number }[];
 	products: {
@@ -150,11 +151,13 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 				product_picker_mode: 'kacheln' | 'suche';
 				rundgang_enabled: boolean;
 				return_to_tables_after_order: boolean;
+				telemetrie_enabled: boolean;
 			}>(
 				`select name, sofortabrechnung_enabled, tip_as_change_enabled,
 				        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, direktverkauf_enabled, allow_oversell, prioritize_direktverkauf,
 				        table_entry_mode, show_prep_time_on_menu, price_override_enabled, pos_kasse_print_instance_id,
-				        product_picker_mode, rundgang_enabled, return_to_tables_after_order
+				        product_picker_mode, rundgang_enabled, return_to_tables_after_order,
+				        telemetrie_enabled
 				 from events where id = $1`,
 				[eventId]
 			),
@@ -284,7 +287,8 @@ export async function exportEventConfig(pool: Pool, eventId: string): Promise<Ev
 			priceOverrideEnabled: eventRow.rows[0].price_override_enabled,
 			productPickerMode: eventRow.rows[0].product_picker_mode,
 			rundgangEnabled: eventRow.rows[0].rundgang_enabled,
-			returnToTablesAfterOrder: eventRow.rows[0].return_to_tables_after_order
+			returnToTablesAfterOrder: eventRow.rows[0].return_to_tables_after_order,
+			telemetrieEnabled: eventRow.rows[0].telemetrie_enabled
 		},
 		categories: categories.rows.map((c) => ({ name: c.name, sortOrder: c.sort_order })),
 		products: products.rows.map((p) => ({

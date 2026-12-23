@@ -970,6 +970,8 @@ export const en: Texte = {
 	'event.tischauswahlHinweis': 'In a tent with many numbered tables, typing the number is faster than searching a list; with few, named tables the list is faster and more forgiving. The other way always stays available -- the setting only decides what is open at first.',
 	'event.zurueckZurTischliste': 'Return to table selection after sending',
 	'event.zurueckZurTischlisteHinweis': 'After sending an order (with instant billing: after taking payment) the waiter app returns to the table list or number pad, so nobody accidentally keeps ordering for the previous table at the next one. Turn off only if several rounds usually go to the same table in a row.',
+	'event.telemetrie': 'Measure during operation',
+	'event.telemetrieHinweis': 'Devices report response times, connection gaps and errors in the background, plus the latest events with the name of the signed-in person after a disruption. No items, amounts or input. The data is included in the diagnostics package (Backup) and is deleted by the "prepare next event" action.',
 	'event.produktauswahl': 'Product selection opens with',
 	'event.kacheln': 'Category tiles',
 	'event.buchstabensuche': 'Letter search',

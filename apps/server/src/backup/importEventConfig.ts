@@ -72,7 +72,9 @@ export const importEventConfigSchema = z.object({
 		/** Optional mit Default AN (= Verhalten der Migration 0051), wie die anderen -- aeltere Sicherungen kennen das Feld nicht. */
 		rundgangEnabled: z.boolean().default(true),
 		/** Optional mit Default AN (= Verhalten der Migration 0057), wie die anderen -- aeltere Sicherungen kennen das Feld nicht. */
-		returnToTablesAfterOrder: z.boolean().default(true)
+		returnToTablesAfterOrder: z.boolean().default(true),
+		/** Messung im Betrieb (Migration 0059). */
+		telemetrieEnabled: z.boolean().default(false)
 	}),
 	categories: z.array(z.object({ name: z.string().min(1), sortOrder: z.number().int() })),
 	products: z.array(
@@ -236,7 +238,7 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 		        confirm_before_payment = $7, direktverkauf_enabled = $8, allow_oversell = $9,
 		        prioritize_direktverkauf = $10, table_entry_mode = $11, show_prep_time_on_menu = $12,
 		        price_override_enabled = $13, product_picker_mode = $14, rundgang_enabled = $15,
-		        return_to_tables_after_order = $16
+		        return_to_tables_after_order = $16, telemetrie_enabled = $17
 		 where id = $1`,
 		[
 			eventId,
@@ -254,7 +256,8 @@ export async function importEventConfig(client: PoolClient, eventId: string, dat
 			data.event.priceOverrideEnabled,
 			data.event.productPickerMode,
 			data.event.rundgangEnabled,
-			data.event.returnToTablesAfterOrder
+			data.event.returnToTablesAfterOrder,
+			data.event.telemetrieEnabled
 		]
 	);
 

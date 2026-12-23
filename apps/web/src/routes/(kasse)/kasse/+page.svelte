@@ -16,6 +16,7 @@
 	import { catalog, isLowStock } from '$lib/catalog.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import { newId } from '$lib/id';
+	import { gemessen } from '$lib/telemetrie';
 	import { cancelLine, fetchTableBill, payTable } from '$lib/orderstate/api';
 	import { session } from '$lib/session.svelte';
 	import { submitOrder } from '$lib/api';
@@ -173,10 +174,8 @@
 		soldOutNames = [];
 		slowBooking.start();
 		try {
-			const ticketRes = await fetch(`${apiBase}/direktverkauf/ticket`, {
-				method: 'POST',
-				headers: authHeaders()
-			});
+			const ticketUrl = `${apiBase}/direktverkauf/ticket`;
+			const ticketRes = await gemessen('POST', ticketUrl, () => fetch(ticketUrl, { method: 'POST', headers: authHeaders() }));
 			if (!ticketRes.ok) {
 				const body = (await ticketRes.json().catch(() => null)) as { message?: string } | null;
 				throw new Error(body?.message ?? `${t('kasse.bonFehler')} (${ticketRes.status})`);

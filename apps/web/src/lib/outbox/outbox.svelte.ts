@@ -1,6 +1,7 @@
 import { AuthRequiredError, PermanentSubmitError, submitOrder as realSubmitOrder, type SubmitOrderFn } from '../api';
 import { friendlyError } from '../friendlyError';
 import { newId } from '../id';
+import { telemetrie } from '../telemetrie';
 import { getAllOrders, putOrder, deleteOrder } from './db';
 import type { OrderLine, OutboxOrder } from './types';
 
@@ -68,6 +69,7 @@ export class Outbox {
 			attempts: 0
 		};
 		this.orders.push(order);
+		telemetrie.bestellung('angelegt', order);
 		await putOrder($state.snapshot(order));
 		this.trySend(order.id);
 		return order.id;
@@ -96,6 +98,7 @@ export class Outbox {
 				? 'abgelehnt'
 				: 'bestaetigt';
 			order.lastError = undefined;
+			telemetrie.bestellung(order.state === 'abgelehnt' ? 'abgelehnt' : 'bestaetigt', order);
 			await putOrder($state.snapshot(order));
 
 			if (order.state === 'bestaetigt') {
@@ -110,6 +113,7 @@ export class Outbox {
 				// Die Bestellung bleibt erhalten und geht nach der Neuanmeldung
 				// von selbst raus (siehe `retryAuthRequired()`).
 				order.state = 'auth_erforderlich';
+				telemetrie.bestellung('anmeldung noetig', order);
 				await putOrder($state.snapshot(order));
 				return;
 			}
@@ -117,10 +121,12 @@ export class Outbox {
 				// Derselbe Request würde beim nächsten Versuch wieder genau denselben
 				// 4xx bekommen -- Wiederholen ist sinnlos, siehe PermanentSubmitError.
 				order.state = 'fehlgeschlagen';
+				telemetrie.bestellung('endgueltig gescheitert', order);
 				await putOrder($state.snapshot(order));
 				return;
 			}
 			order.state = 'wartend';
+			telemetrie.bestellung('versuch gescheitert', order);
 			await putOrder($state.snapshot(order));
 			this.scheduleRetry(order.id, order.attempts);
 		}

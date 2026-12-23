@@ -21,6 +21,7 @@ import { randomUUID } from 'node:crypto';
 import { Funk, Netzfehler, schlafen, zufall, type Antwort, type FunkprofilName } from './funk.js';
 import type { VirtuellerDrucker } from './drucker.js';
 import type { Messung } from './messung.js';
+import { telemetrieFuer, type TelemetrieVorgabe } from './telemetrie.js';
 
 export interface Lastprofil {
 	/** Mittlere Pause einer Bedienung zwischen zwei Aktionen. */
@@ -74,6 +75,8 @@ export interface Kontext {
 	pausiert: boolean;
 	/** Geräte überhaupt noch am Leben (Live-Kanal, Polling, Outbox)? */
 	aktiv: boolean;
+	/** Messung im Betrieb eingeschaltet? Dann melden die Geräte wie die App. */
+	telemetrie: TelemetrieVorgabe | null;
 }
 
 /** Eine Anfrage, deren Dauer und Ausgang in die Messung geht. */
@@ -87,8 +90,11 @@ async function rufe<T>(
 	optionen: { body?: unknown; timeoutMs?: number } = {}
 ): Promise<Antwort<T>> {
 	const beginn = Date.now();
+	const [, muster] = name.split(' ');
+	funk.telemetrie?.anfrageBeginnt();
 	try {
 		const antwort = await funk.anfrage<T>(methode, pfad, { ...optionen, token });
+		funk.telemetrie?.anfrageFertig(methode, muster, antwort.status, Date.now() - beginn);
 		if (antwort.status >= 500) {
 			ctx.messung.fehler(name, `http_${antwort.status}`);
 			funk.letzterFehler = { text: `${name}: HTTP ${antwort.status}`, am: Date.now() };
@@ -98,6 +104,7 @@ async function rufe<T>(
 		return antwort;
 	} catch (err) {
 		const art = err instanceof Netzfehler ? err.art : 'unbekannt';
+		funk.telemetrie?.anfrageFertig(methode, muster, 0, Date.now() - beginn, art === 'timeout' || art === 'antwort_verloren');
 		ctx.messung.fehler(name, art);
 		funk.letzterFehler = { text: `${name}: ${art}`, am: Date.now() };
 		throw err;
@@ -181,6 +188,14 @@ export class Bedienung {
 
 	async starten(verzoegerungMs: number): Promise<void> {
 		await schlafen(verzoegerungMs);
+		if (this.ctx.telemetrie) {
+			this.funk.telemetrie = telemetrieFuer(
+				{ deviceId: `lasttest-${this.nr}`, name: this.person.name, rolle: 'bedienung', ausgangLeer: () => this.outbox.length === 0 },
+				this.funk,
+				this.ctx.messung,
+				this.ctx.telemetrie
+			);
+		}
 		await this.anmelden();
 		const kanal = new URLSearchParams({ deviceId: `lasttest-${this.nr}`, role: 'bedienung', name: this.person.name });
 		void this.funk.liveKanal(`/events?${kanal}`, (typ) => this.ereignis(typ), this.lebt);
@@ -254,6 +269,7 @@ export class Bedienung {
 			this.ctx.zeilen.set(z.id, { tischId, produktId: z.productId, stationId: produkt?.stationId ?? null, qty: z.qty, erstellt: jetzt, funk: this.funk.profilName });
 		}
 		this.outbox.push(bestellung);
+		this.melden('angelegt', bestellung);
 		this.ctx.messung.zaehle('Bestellungen angetippt');
 	}
 
@@ -282,6 +298,7 @@ export class Bedienung {
 					this.ctx.messung.zaehle('Bestellungen bestätigt');
 					if (b.versuche > 1) this.ctx.messung.zaehle('Bestellungen erst nach Wiederholung bestätigt');
 					this.outbox.shift();
+					this.melden('bestaetigt', b);
 					continue;
 				}
 				if (a.status === 401) {
@@ -292,14 +309,20 @@ export class Bedienung {
 						if (zeile) zeile.ergebnis = 'abgelehnt';
 					}
 					this.ctx.messung.zaehle('Bestellungen abgelehnt');
+					this.melden('abgelehnt', b);
 					this.outbox.shift();
 					continue;
 				}
 			} catch {
 				// Netzfehler: unten neu planen.
 			}
+			this.melden('versuch gescheitert', b);
 			b.naechsterVersuch = Date.now() + Math.min(1500 * 2 ** (b.versuche - 1), 20_000);
 		}
+	}
+
+	private melden(was: 'angelegt' | 'bestaetigt' | 'abgelehnt' | 'versuch gescheitert', b: Bestellung): void {
+		this.funk.telemetrie?.bestellung(was, { id: b.id, createdAt: b.erstellt, attempts: b.versuche });
 	}
 
 	private async kassieren(): Promise<void> {
@@ -398,6 +421,14 @@ export class Station {
 	}
 
 	async starten(): Promise<void> {
+		if (this.ctx.telemetrie) {
+			this.funk.telemetrie = telemetrieFuer(
+				{ deviceId: `lasttest-station-${this.id}`, name: this.name, rolle: 'station', ausgangLeer: () => true },
+				this.funk,
+				this.ctx.messung,
+				this.ctx.telemetrie
+			);
+		}
 		const kanal = new URLSearchParams({ deviceId: `lasttest-station-${this.id}`, role: 'station', name: `Lasttest ${this.name}` });
 		const lebt = () => this.ctx.aktiv;
 		void this.funk.liveKanal(`/events?${kanal}`, (typ) => typ === 'orders' && void this.laden().catch(() => {}), lebt);
@@ -423,6 +454,7 @@ export class Station {
 			// aber ohne das gewollte Änderungsfenster der Station.
 			this.ctx.messung.wert(`Bestellung → Station (Bedienung ${zeile.funk})`, Math.max(0, jetzt - zeile.erstellt - this.fensterSek * 1000));
 			zeile.anStation ??= jetzt;
+			this.funk.telemetrie?.anzeige(Math.max(0, jetzt - zeile.erstellt));
 			if (!this.abhaken) continue;
 			this.faellig.set(line.lineId, jetzt + zufall(...this.ctx.last.zubereitungSek) * 1000);
 		}

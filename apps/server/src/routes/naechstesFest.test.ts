@@ -129,6 +129,14 @@ describe.skipIf(!process.env.DATABASE_URL)('Nächstes Fest vorbereiten', () => {
 		await pool.query("insert into broadcasts (event_id, sender_name, message) values ($1, 'Test', 'Pommes sind aus')", [
 			eventId
 		]);
+		await pool.query(
+			`insert into telemetrie (id, event_id, lauf, art, von, bis, eingetroffen, device_id, daten)
+			 select gen_random_uuid(), id, telemetrie_lauf, 'zaehler', now(), now(), now(), 'geraet', '{}' from events where id = $1`,
+			[eventId]
+		);
+		const messlauf = async () =>
+			(await pool.query<{ lauf: string }>('select telemetrie_lauf as lauf from events where id = $1', [eventId])).rows[0].lauf;
+		const alterLauf = await messlauf();
 		expect(await anzahlBestellungen()).toBeGreaterThan(0);
 
 		const res = await app.inject({
@@ -145,6 +153,10 @@ describe.skipIf(!process.env.DATABASE_URL)('Nächstes Fest vorbereiten', () => {
 			[tableId]
 		);
 		expect(Number(zahlungen[0].count), 'Zahlungen hängen an tables, nicht an orders -- sie müssen eigens weg').toBe(0);
+
+		const { rowCount: messwerte } = await pool.query('select 1 from telemetrie where event_id = $1', [eventId]);
+		expect(messwerte, 'Telemetrie des alten Fests blieb stehen').toBe(0);
+		expect(await messlauf(), 'verspätete Pakete landeten im neuen Fest').not.toBe(alterLauf);
 
 		// Der eigentliche Punkt: Es wurde WIRKLICH vorher gesichert.
 		const dateien = (await readdir(backupDir)).filter((f) => f.endsWith('.sql'));

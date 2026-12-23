@@ -3,6 +3,7 @@ import { apiBase } from './api';
 import { authHeaders } from './auth';
 import { deviceId, deviceName } from './deviceId';
 import { session } from './session.svelte';
+import { telemetrie } from './telemetrie';
 
 /**
  * Messmodus für den Lasttest (apps/server/load/README.md): Das Gerät schreibt
@@ -99,7 +100,7 @@ let ersterAbruf = true;
  * nicht gerade eben bestellt, sondern war nur vorher nicht zu sehen.
  */
 export function stationsZeilenGesehen(zeilen: { lineId: string; sichtbarAb: number }[], jetzt: number): void {
-	if (!an) return;
+	if (!an && !telemetrie.aktiv) return;
 	if (gesehen.size > 5000) {
 		gesehen.clear();
 		ersterAbruf = true;
@@ -108,7 +109,9 @@ export function stationsZeilenGesehen(zeilen: { lineId: string; sichtbarAb: numb
 		if (gesehen.has(zeile.lineId)) continue;
 		gesehen.add(zeile.lineId);
 		const dauer = jetzt - zeile.sichtbarAb;
-		if (!ersterAbruf && dauer >= 0) merken({ pfad: 'Anzeige an der Station', methode: 'SSE', status: 200, ms: Math.round(dauer) });
+		if (ersterAbruf || dauer < 0) continue;
+		telemetrie.anzeige(dauer);
+		if (an) merken({ pfad: 'Anzeige an der Station', methode: 'SSE', status: 200, ms: Math.round(dauer) });
 	}
 	ersterAbruf = false;
 }

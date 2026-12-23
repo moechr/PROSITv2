@@ -16,9 +16,14 @@
 	import { i18n } from '$lib/i18n/index.svelte';
 	import { session } from '$lib/session.svelte';
 	import { theme } from '$lib/theme.svelte';
+	import { telemetrie } from '$lib/telemetrie';
+	import { telemetrieStarten } from '$lib/telemetrieStart';
 	import { festgefahrenesUpdateHeilen, starteUpdateWache, updateVersuchMerken } from '$lib/appUpdate';
 
 	let { children } = $props();
+
+	// So früh wie möglich, damit auch Fehler beim Start im Protokoll landen.
+	telemetrieStarten();
 
 	// Noch vor onMount (also so früh wie möglich, kein zusätzlicher
 	// Render-Frame mit falschem Farbschema): setzt bei Bedarf sofort
@@ -175,7 +180,10 @@
 	// (Geräte-Übersicht, Ebene 11). Die SSE-Verbindung überlebt clientseitige
 	// Navigation -- ohne diesen Anstoß stünde ein Gerät für immer in der
 	// Rolle, in der es gestartet ist.
-	afterNavigate(() => meldeAnsichtswechsel());
+	afterNavigate(({ to }) => {
+		meldeAnsichtswechsel();
+		telemetrie.ansicht(to?.route.id ?? null);
+	});
 
 	/**
 	 * Ohne Anmeldung keine Ansicht (hands-on gemeldet 2026-12-03): Auf dem

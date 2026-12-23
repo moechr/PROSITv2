@@ -2,6 +2,7 @@ import { apiBase } from './api';
 import { session } from './session.svelte';
 import type { Sprache } from './i18n/sprache';
 import { i18n, t } from './i18n/index.svelte';
+import { gemessen } from './telemetrie';
 
 /**
  * Client-Seite der echten Anmeldung (Trial-Branch "experiment/token-auth",
@@ -51,11 +52,14 @@ export interface LoginResult {
 export async function login(staffId: string, pin?: string): Promise<LoginResult> {
 	let res: Response;
 	try {
-		res = await fetch(`${apiBase}/login`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json', 'Accept-Language': i18n.sprache },
-			body: JSON.stringify({ staffId, pin })
-		});
+		const url = `${apiBase}/login`;
+		res = await gemessen('POST', url, () =>
+			fetch(url, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json', 'Accept-Language': i18n.sprache },
+				body: JSON.stringify({ staffId, pin })
+			})
+		);
 	} catch {
 		throw new OfflineLoginError();
 	}
@@ -114,11 +118,14 @@ export interface StaffPreferences {
  * bringt.
  */
 export async function saveStaffPreferences(werte: StaffPreferences): Promise<void> {
-	await fetch(`${apiBase}/staff/me/preferences`, {
-		method: 'PATCH',
-		headers: { 'Content-Type': 'application/json', ...authHeaders() },
-		body: JSON.stringify(werte)
-	});
+	const url = `${apiBase}/staff/me/preferences`;
+	await gemessen('PATCH', url, () =>
+		fetch(url, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json', ...authHeaders() },
+			body: JSON.stringify(werte)
+		})
+	);
 }
 
 /**

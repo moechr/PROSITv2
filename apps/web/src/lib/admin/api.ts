@@ -798,6 +798,8 @@ export interface AdminEvent {
 	rundgangEnabled: boolean;
 	/** Nach dem Abschicken bzw. Abkassieren zurück zur Tischliste (Migration 0057), siehe catalog.svelte.ts's EventSettings. Default an. */
 	returnToTablesAfterOrder: boolean;
+	/** Messung im Betrieb (Migration 0059, docs/konzept-telemetrie.md). */
+	telemetrieEnabled: boolean;
 	/**
 	 * Reine Server-Umgebungsvariable (`DEMO_MODE`, siehe routes/demo.ts),
 	 * kein DB-Feld und keine Verwaltungs-Einstellung -- deshalb hier

@@ -16,6 +16,7 @@ import { registerDirektverkaufRoutes } from './routes/direktverkauf.js';
 import { registerEventRoutes } from './routes/events.js';
 import { registerMenuRoutes } from './routes/menu.js';
 import { registerMesswerteRoutes } from './routes/messwerte.js';
+import { registerTelemetrieRoutes } from './routes/telemetrie.js';
 import { registerServerZustandRoutes } from './routes/serverZustand.js';
 import { registerDiagnoseRoutes } from './routes/diagnose.js';
 import { registerProvisioningRoutes } from './routes/provisioning.js';
@@ -105,7 +106,10 @@ export async function buildApp() {
 	await app.register(cors, {
 		origin: corsOrigin,
 		methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-		exposedHeaders: ['X-Finished-History-Hours', 'X-Finished-History-Limit', 'Content-Disposition']
+		// `Date` für den Uhrabgleich der Geräte (web: clockSync.svelte.ts). Hinter
+		// Caddy ist alles ein Origin, dort ging es schon immer; bei getrennten
+		// Ports (Entwicklung) blieb der Abgleich sonst still wirkungslos.
+		exposedHeaders: ['Date', 'X-Finished-History-Hours', 'X-Finished-History-Limit', 'Content-Disposition']
 	});
 
 	// Rate-Limit (Ebene 12, öffentliche Vorführung): Ohne das könnte jemand
@@ -214,6 +218,7 @@ export async function buildApp() {
 	registerReportRoutes(app);
 	registerDirektverkaufRoutes(app);
 	registerMesswerteRoutes(app);
+	registerTelemetrieRoutes(app);
 	registerServerZustandRoutes(app);
 	registerDiagnoseRoutes(app);
 

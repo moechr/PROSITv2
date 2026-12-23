@@ -719,6 +719,7 @@ Diese Schalter gelten **event-weit**, für alle Tische und Geräte gleichzeitig:
 | Preis pro Position darf angepasst werden | Blendet beim Bearbeiten einer Position ein Preisfeld ein (z. B. für Kulanz/Sonderpreis). Aus: das Feld fehlt komplett, nicht nur gesperrt. |
 | Ausverkauftes trotzdem bestellbar | Bucht trotz zu geringem Bestand — der Bestand läuft ins Negative als Hinweis für die Nachzählung. |
 | Geführter Rundgang für die Bedienung | Blendet die geführte Runde durch eine Bestellung ein (siehe [Abschnitt 4](#4-der-ablauf-in-kurzform)) — einmal als Angebot über der Tischliste, dauerhaft im Menü. **Default an.** Er läuft auf der echten Oberfläche: Die Übungsbestellung ist eine echte Bestellung. Am laufenden Fest ggf. abschalten. |
+| Messung im Betrieb | Alle Geräte melden von selbst Antwortzeiten, Funklöcher und Fehler, bei einer Störung auch die letzten Ereignisse auf dem Gerät. **Darin steht der Name der angemeldeten Person — sag dem Personal vorher Bescheid.** Artikel, Beträge und Eingaben sind nicht enthalten. Die Bedienung merkt nichts davon. Die Daten stehen im Diagnosepaket (Verwaltung → Sicherung) und verschwinden mit „Nächstes Fest vorbereiten". **Default aus.** |
 
 Ein neu angelegtes Event startet mit Sofortabrechnung, Bestätigung vor dem Kassieren und der
 Halte-Pause **bereits eingeschaltet** — die übrigen bleiben aus, bis du sie bewusst setzt.

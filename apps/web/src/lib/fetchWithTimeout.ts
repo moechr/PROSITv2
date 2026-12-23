@@ -24,6 +24,7 @@ import { t } from '$lib/i18n/index.svelte';
 import { authHeaders } from './auth';
 import { clockSync } from './clockSync.svelte';
 import { messwertMerken } from './messwerte';
+import { telemetrie } from './telemetrie';
 
 export class TimeoutError extends Error {
 	constructor(timeoutMs: number) {
@@ -38,6 +39,7 @@ export async function fetchWithTimeout(url: string, init: RequestInit = {}, time
 	// Für den Messmodus (messwerte.ts); ausgeschaltet ein reiner Funktionsaufruf.
 	const beginn = performance.now();
 	const methode = init.method ?? 'GET';
+	telemetrie.anfrageBeginnt();
 	try {
 		// Token zentral anhängen statt an jeder der ~30 Aufrufstellen einzeln.
 		// Ein eigener Authorization-Header gewinnt trotzdem -- der Print-Agent
@@ -49,6 +51,7 @@ export async function fetchWithTimeout(url: string, init: RequestInit = {}, time
 		if (!headers.has('Accept-Language')) headers.set('Accept-Language', eigene['Accept-Language']);
 		const res = await fetch(url, { ...init, headers, signal: controller.signal });
 		messwertMerken(methode, url, res.status, performance.now() - beginn);
+		telemetrie.anfrageFertig(methode, url, res.status, performance.now() - beginn);
 		// Uhrabgleich hier zentral, nicht an einzelnen Aufrufen: jede Antwort
 		// trägt den `Date`-Header, und JEDE Ansicht, die Serverzeitstempel mit
 		// ihrer eigenen Uhr vergleicht, braucht den Versatz -- die Ausgabe
@@ -58,6 +61,7 @@ export async function fetchWithTimeout(url: string, init: RequestInit = {}, time
 		return res;
 	} catch (err) {
 		messwertMerken(methode, url, 0, performance.now() - beginn);
+		telemetrie.anfrageFertig(methode, url, 0, performance.now() - beginn, controller.signal.aborted);
 		if (err instanceof DOMException && err.name === 'AbortError') throw new TimeoutError(timeoutMs);
 		throw err;
 	} finally {

@@ -19,6 +19,8 @@
  * deckt die Unterschiede ZWISCHEN den Geräten ab, die netem nicht kann.
  */
 
+import type { Telemetrie } from '../../web/src/lib/telemetrie.js';
+
 export interface Funkprofil {
 	latenzMs: [number, number];
 	verlust: number;
@@ -90,6 +92,8 @@ export class Funk {
 	/** Aufsummiert, für die Auswertung. */
 	funkloecher = 0;
 	sseHaenger = 0;
+	/** Meldet, was die App ihrer Telemetrie melden würde; `null` = Messung aus (telemetrie.ts). */
+	telemetrie: Telemetrie | null = null;
 	/** Für die Steuerseite: was zuletzt schiefging. */
 	letzterFehler: { text: string; am: number } | null = null;
 
@@ -223,6 +227,7 @@ export class Funk {
 				const res = await fetch(`${this.basis}${pfad}`, { headers: this.kopf, signal: abbruch.signal });
 				if (!res.ok || !res.body) throw new Error(`SSE ${res.status}`);
 				versuche = 0;
+				this.telemetrie?.live(true);
 				beiEreignis('orders');
 				const leser = res.body.getReader();
 				const dekoder = new TextDecoder();
@@ -254,6 +259,7 @@ export class Funk {
 			} finally {
 				clearInterval(wache);
 			}
+			this.telemetrie?.live(false);
 			if (!aktiv()) return;
 			// Dieselbe Pause wie lib/sse.ts (BACKOFF_BASE_MS/BACKOFF_MAX_MS).
 			await schlafen(Math.min(1500 * 2 ** versuche, 20000));

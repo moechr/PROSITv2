@@ -346,13 +346,15 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			product_picker_mode: string;
 			rundgang_enabled: boolean;
 			return_to_tables_after_order: boolean;
+			telemetrie_enabled: boolean;
+			telemetrie_lauf: string;
 		}>(
 			`select id, name, sofortabrechnung_enabled, tip_as_change_enabled,
 			        grace_hold_enabled, keep_unprinted_visible, confirm_before_payment, direktverkauf_enabled,
 			        allow_oversell, prioritize_direktverkauf, table_entry_mode,
 			        pos_kasse_receipt_mode, pos_kasse_print_instance_id, show_prep_time_on_menu,
 			        price_override_enabled, product_picker_mode, rundgang_enabled,
-			        return_to_tables_after_order
+			        return_to_tables_after_order, telemetrie_enabled, telemetrie_lauf
 			 from events order by created_at desc limit 1`
 		);
 		const event = rows[0];
@@ -376,6 +378,10 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			productPickerMode: event.product_picker_mode,
 			rundgangEnabled: event.rundgang_enabled,
 			returnToTablesAfterOrder: event.return_to_tables_after_order,
+			telemetrieEnabled: event.telemetrie_enabled,
+			// Was die Geräte wirklich steuert: ohne Lauf wird nicht gemessen
+			// (ausgeschaltet oder öffentliche Vorführung).
+			telemetrieLauf: event.telemetrie_enabled && process.env.PUBLIC_DEMO !== 'true' ? event.telemetrie_lauf : null,
 			// Kein DB-Feld, keine Verwaltungs-Einstellung -- reine Server-Umgebungsvariable
 			// (siehe routes/demo.ts), deshalb hier nur ausgelesen statt in der obigen
 			// Query mitgeführt. Der Client braucht sie nur, um zu wissen, ob der
@@ -432,7 +438,9 @@ export function registerAdminRoutes(app: FastifyInstance) {
 				 * mit Default AN, damit ein noch nicht aktualisierter Client beim
 				 * Speichern nicht mit 400 abprallt.
 				 */
-				returnToTablesAfterOrder: z.boolean().default(true)
+				returnToTablesAfterOrder: z.boolean().default(true),
+				/** Messung im Betrieb (Migration 0059). Fehlt es (älterer Client), bleibt die Einstellung stehen. */
+				telemetrieEnabled: z.boolean().optional()
 			})
 			.safeParse(request.body);
 		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
@@ -449,7 +457,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 			        pos_kasse_receipt_mode = $12, pos_kasse_print_instance_id = $13,
 			        show_prep_time_on_menu = $14, price_override_enabled = $15,
 			        product_picker_mode = $16, rundgang_enabled = $17,
-			        return_to_tables_after_order = $18
+			        return_to_tables_after_order = $18,
+			        telemetrie_enabled = coalesce($19, telemetrie_enabled)
 			 where id = $1`,
 			[
 				eventId,
@@ -469,7 +478,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
 				body.data.priceOverrideEnabled,
 				body.data.productPickerMode,
 				body.data.rundgangEnabled,
-				body.data.returnToTablesAfterOrder
+				body.data.returnToTablesAfterOrder,
+				body.data.telemetrieEnabled ?? null
 			]
 		);
 		eventBus.publish({ type: 'menu' });

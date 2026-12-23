@@ -43,6 +43,7 @@
 	let productPickerMode = $state<'kacheln' | 'suche'>('kacheln');
 	let rundgangEnabled = $state(true);
 	let returnToTablesAfterOrder = $state(true);
+	let telemetrieEnabled = $state(false);
 
 	/**
 	 * Alle Werte des Formulars in einer Zeichenkette -- Vergleichsgrundlage für
@@ -68,7 +69,8 @@
 			priceOverrideEnabled,
 			productPickerMode,
 			rundgangEnabled,
-			returnToTablesAfterOrder
+			returnToTablesAfterOrder,
+			telemetrieEnabled
 		])
 	);
 	let gespeicherterStand = $state('');
@@ -93,6 +95,7 @@
 			productPickerMode = event.productPickerMode;
 			rundgangEnabled = event.rundgangEnabled;
 			returnToTablesAfterOrder = event.returnToTablesAfterOrder;
+			telemetrieEnabled = event.telemetrieEnabled ?? false;
 			gespeicherterStand = aktuellerStand;
 			error = null;
 		} catch (err) {
@@ -133,7 +136,8 @@
 			priceOverrideEnabled,
 			productPickerMode,
 			rundgangEnabled,
-			returnToTablesAfterOrder
+			returnToTablesAfterOrder,
+			telemetrieEnabled
 		};
 		try {
 			await saveEvent(patch);
@@ -347,6 +351,17 @@
 					</p>
 					<p class="field-hint">
 						{t('event.rundgangEcht')}
+					</p>
+				</div>
+
+				<div class="toggle">
+					<!-- docs/konzept-telemetrie.md (Migration 0059) -->
+					<label class="checkbox-field">
+						<input type="checkbox" bind:checked={telemetrieEnabled} />
+						{t('event.telemetrie')}
+					</label>
+					<p class="field-hint">
+						{t('event.telemetrieHinweis')}
 					</p>
 				</div>
 

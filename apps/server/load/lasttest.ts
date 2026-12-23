@@ -29,6 +29,8 @@ const { values: a } = parseArgs({
 		drucker: { type: 'string', default: 'gemischt' },
 		'drucker-host': { type: 'string' },
 		'abhaken-arbeitsbon': { type: 'string', default: 'ja' },
+		telemetrie: { type: 'string' },
+		'telemetrie-takt': { type: 'string', default: '1' },
 		port: { type: 'string', default: '4488' },
 		notiz: { type: 'string', default: '' },
 		'ja-testdaten': { type: 'boolean', default: false },
@@ -57,6 +59,8 @@ if (a.hilfe) {
   --drucker ART           gemischt | netz | agent | aus: virtuelle Drucker an Stationen mit Bon  [gemischt]
   --drucker-host ADRESSE  Adresse dieses Rechners, wie der Server sie erreicht (für Netzwerkdrucker)
   --abhaken-arbeitsbon ja|nein  ob Stationen im Modus Arbeitsbon am Display abhaken  [ja]
+  --telemetrie an|aus     Schalter "Messung im Betrieb" für den Lauf umstellen; ohne: lassen, wie er steht
+  --telemetrie-takt N     Geräte melden N-fach so oft wie im Betrieb  [1]
   --port N                Steuerseite; 0 = keine  [4488]
   --notiz TEXT            kommt in den Bericht (Hardware, Aufbau, ...)
   --ja-testdaten          nötig, wenn --api nicht auf diesen Rechner zeigt
@@ -77,6 +81,8 @@ if (!(a.profil in LASTPROFILE)) abbrechen(`Unbekanntes Profil ${a.profil}.`);
 for (const w of [a.wlan, a['wlan-stationen']]) if (!(w in FUNKPROFILE)) abbrechen(`Unbekanntes WLAN-Profil ${w}.`);
 if (!['gemischt', 'netz', 'agent', 'aus'].includes(a.drucker)) abbrechen(`Unbekannte Druckerart ${a.drucker}.`);
 if (!['ja', 'nein'].includes(a['abhaken-arbeitsbon'])) abbrechen('--abhaken-arbeitsbon ist ja oder nein.');
+if (a.telemetrie && !['an', 'aus'].includes(a.telemetrie)) abbrechen('--telemetrie ist an oder aus.');
+if (!(Number(a['telemetrie-takt']) >= 1)) abbrechen('--telemetrie-takt ist eine Zahl ab 1.');
 
 const fahrplan = a.fahrplan ? await fahrplanLaden(a.fahrplan).catch((err: Error) => abbrechen(err.message)) : null;
 
@@ -88,7 +94,9 @@ const lauf = new Lauf(
 		notiz: a.notiz,
 		drucker: a.drucker as 'gemischt' | 'netz' | 'agent' | 'aus',
 		druckerHost: a['drucker-host'] ?? null,
-		abhakenArbeitsbon: a['abhaken-arbeitsbon'] === 'ja'
+		abhakenArbeitsbon: a['abhaken-arbeitsbon'] === 'ja',
+		telemetrie: a.telemetrie ? a.telemetrie === 'an' : null,
+		telemetrieTakt: Number(a['telemetrie-takt'])
 	},
 	{
 		bedienungen: Number(a.bedienungen),
