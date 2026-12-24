@@ -54,7 +54,8 @@ if (a.hilfe) {
   --wlan-stationen NAME   WLAN der Stationen  [stabil]
   --dauer MIN             nach so vielen Minuten selbst beenden; ohne: bis "Beenden" oder Strg+C
   --fahrplan DATEI        wechselnde Last nach Plan, z. B. load/fahrplan-festabend.json
-  --drucker ART           gemischt | netz | agent | aus: virtuelle Drucker an Stationen mit Bon  [gemischt]
+  --drucker ART           gemischt | netz | agent | aus: virtuelle Drucker an Stationen mit Bon;
+                          echte Drucker sind in jeder Art für den Lauf abgeklemmt  [gemischt]
   --drucker-host ADRESSE  Adresse dieses Rechners, wie der Server sie erreicht (für Netzwerkdrucker)
   --abhaken-arbeitsbon ja|nein  ob Stationen im Modus Arbeitsbon am Display abhaken  [ja]
   --port N                Steuerseite; 0 = keine  [4488]

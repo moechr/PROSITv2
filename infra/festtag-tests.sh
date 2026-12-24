@@ -16,7 +16,9 @@
 #
 # Grenzen:
 #   - Patroni wird nie abgeschossen (Watchdog), kein nacktes "knoten.sh up -d".
-#   - Virtuelle Drucker aus (--drucker aus): die echte Druckerzuordnung bleibt unberührt.
+#   - Virtuelle Drucker aus (--drucker aus). Echte Drucker klemmt der Lasttest für den Lauf ab
+#     und stellt sie danach wieder her (apps/server/load/druckerSchutz.ts) -- bis 2026-12-20
+#     blieb die echte Zuordnung stehen, und die Test-Bons kamen an Küche und Theke heraus.
 #   - Vor jedem Lauf: Cluster gesund (3 Mitglieder, Lag ~0), sonst Schluss.
 #   - Kein fester Schluss: Es läuft, bis alle Läufe durch sind oder Christoph „Ende“ sagt.
 #     Dann legt Claude die Datei STOP an (touch "$AUS/STOP"): Der laufende Lauf wird sauber

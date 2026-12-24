@@ -32,6 +32,10 @@ die Outboxen leerlaufen, gleicht ab und schreibt den Bericht nach `load/ergebnis
 unter Sicherung „Nächstes Fest" anlegen. Gegen einen fremden Rechner startet er deshalb nur mit
 `--ja-testdaten`.
 
+Nicht gegen den e2e-Server (`prosit_e2e`) laufen lassen: Die offenen Bestellungen bleiben liegen und
+verstopfen die Ausgabestellen-Specs. Ist es doch passiert, bricht der nächste e2e-Lauf mit einem Hinweis
+ab, und `npm run e2e:frisch` setzt die Datenbank neu auf (siehe Technik-Handbuch).
+
 Zum Einrichten meldet er sich als Verwaltung an: als erste Verwaltungsperson ohne PIN, oder mit
 `--admin Name` und der PIN in der Umgebungsvariable `LAST_ADMIN_PIN`.
 
@@ -49,7 +53,7 @@ Zum Einrichten meldet er sich als Verwaltung an: als erste Verwaltungsperson ohn
 | `--wlan-stationen NAME` | WLAN der Stationen | `stabil` |
 | `--dauer MIN` | nach so vielen Minuten selbst beenden | bis „Beenden" |
 | `--fahrplan DATEI` | wechselnde Last nach Plan, siehe unten | – |
-| `--drucker ART` | `gemischt`, `netz`, `agent`, `aus`: virtuelle Drucker an Stationen mit Bon | `gemischt` |
+| `--drucker ART` | `gemischt`, `netz`, `agent`, `aus`: virtuelle Drucker an Stationen mit Bon; echte Drucker sind in jeder Art abgeklemmt | `gemischt` |
 | `--drucker-host ADRESSE` | Adresse dieses Rechners, wie der Server sie erreicht (für Netzwerkdrucker) | erste eigene IPv4 |
 | `--port N` | Steuerseite; `0` = keine | 4488 |
 | `--notiz TEXT` | kommt in den Bericht | – |
@@ -92,6 +96,16 @@ fragt den Server nach wartenden und verfallenen.
 Der Lauf ordnet den Stationen dafür eigene Drucker zu und stellt die bisherige Zuordnung am Ende
 wieder her; die angelegten Drucker und Agenten löscht er. Bricht der Generator hart ab, bleiben
 sie stehen und müssen in der Verwaltung von Hand entfernt werden.
+
+**Echte Drucker bleiben in jeder Druckerart draußen, auch mit `--drucker aus`** (`druckerSchutz.ts`).
+Am 2026-12-19 hieß `aus` nur „keine virtuellen Drucker" -- die Ausgabestellen behielten ihre echten
+Drucker, und die Test-Bons kamen in Küche und Theke heraus (109 davon steckten danach in der
+CUPS-Warteschlange eines Knotens). Jetzt löst der Lauf vor dem Start jede echte Zuordnung, auch die des
+POS-Kassendruckers (`posKassePrintInstanceId`), prüft nach dem Einrichten, dass nur noch eigene
+Drucker zugeordnet sind (sonst Abbruch vor der ersten Bestellung), und stellt am Ende den alten Stand
+wieder her. Das Protokoll nennt, was abgeklemmt und was zurückgestellt wurde. Bricht der Generator
+hart ab, fehlen die Zuordnungen danach -- sicher, weil dann nichts gedruckt wird, aber vor dem Fest in
+Verwaltung → Drucker („Ausgabestellen ohne Drucker") wieder setzen.
 
 ### Lastprofile
 

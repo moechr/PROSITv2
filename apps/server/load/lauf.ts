@@ -9,6 +9,7 @@ import path from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { AgentDrucker, NetzDrucker, type VirtuellerDrucker } from './drucker.js';
+import { echteDruckerAbklemmen, echteDruckerUebrig, zuordnungWiederherstellen, type AlteZuordnung } from './druckerSchutz.js';
 import { Funk, FUNKPROFILE, schlafen, type FunkprofilName } from './funk.js';
 import { Bedienung, LASTPROFILE, Station, type Kontext, type LastprofilName, type Produkt } from './geraete.js';
 import { Messung } from './messung.js';
@@ -60,8 +61,10 @@ export class Lauf {
 	private alleBedienungen: Bedienung[] = [];
 	private stationen: Station[] = [];
 	private drucker: VirtuellerDrucker[] = [];
-	/** Zum Aufräumen: angelegte Drucker, gekoppelte Agenten, frühere Zuordnung der Stationen. */
-	private angelegt = { instanzen: [] as string[], agenten: [] as string[], zuordnung: new Map<string, string | null>() };
+	/** Zum Aufräumen: angelegte Drucker, gekoppelte Agenten. */
+	private angelegt = { instanzen: [] as string[], agenten: [] as string[] };
+	/** Echte Druckerzuordnung vor dem Lauf (druckerSchutz.ts) -- am Ende wieder hergestellt. */
+	private alteZuordnung: AlteZuordnung = { stationen: new Map(), kasse: undefined };
 	private personen = new Map<string, string>();
 	private adminToken = '';
 	private referenz: Funk;
@@ -155,7 +158,20 @@ export class Lauf {
 			);
 			this.stationen.push(station);
 		}
-		if (this.ziel.drucker !== 'aus') await this.druckerEinrichten(stationsliste);
+		// Echte Drucker heraushalten, in JEDER Druckerart -- auch bei "aus"
+		// (Befund 2026-12-19, siehe druckerSchutz.ts). Erst abklemmen, dann
+		// virtuelle anlegen, dann prüfen; bleibt ein echter übrig, endet der
+		// Lauf hier, bevor eine einzige Bestellung entsteht.
+		const api = <T,>(methode: string, pfad: string, body?: unknown) => this.direkt<T>(methode, pfad, body);
+		try {
+			await echteDruckerAbklemmen(api, this.alteZuordnung, (text) => this.notiere(text));
+			if (this.ziel.drucker !== 'aus') await this.druckerEinrichten(stationsliste);
+			const uebrig = await echteDruckerUebrig(api, new Set(this.angelegt.instanzen));
+			if (uebrig.length > 0) throw new Error(`Echte Drucker noch zugeordnet: ${uebrig.join(', ')} -- Lauf abgebrochen, bevor gedruckt wird.`);
+		} catch (err) {
+			await this.aufraeumen().catch(() => {});
+			throw err;
+		}
 		for (const station of this.stationen) void station.starten();
 		await this.bedienungenAnpassen();
 		this.zustand = 'laeuft';
@@ -206,7 +222,8 @@ export class Lauf {
 				void agent.starten();
 				drucker = agent;
 			}
-			this.angelegt.zuordnung.set(s.id, s.printInstanceId ?? null);
+			// Den Stand VOR dem Lauf merken, nicht den nach dem Abklemmen.
+			if (!this.alteZuordnung.stationen.has(s.id)) this.alteZuordnung.stationen.set(s.id, s.printInstanceId ?? null);
 			await this.pruefen(this.direkt('PATCH', `/stations/${s.id}/print-instance`, { printInstanceId: id }), `Zuordnung ${s.name}`);
 			station.drucker = drucker;
 			this.drucker.push(drucker);
@@ -224,9 +241,10 @@ export class Lauf {
 	/** Drucker und Agenten wieder entfernen, frühere Zuordnung der Stationen herstellen. */
 	private async aufraeumen(): Promise<void> {
 		for (const d of this.drucker) await d.stoppen();
-		for (const [stationId, vorher] of this.angelegt.zuordnung) {
-			await this.direkt('PATCH', `/stations/${stationId}/print-instance`, { printInstanceId: vorher }).catch(() => {});
-		}
+		const gescheitert = await zuordnungWiederherstellen((m, p, b) => this.direkt(m, p, b), this.alteZuordnung);
+		if (gescheitert.length > 0) this.notiere(`Druckerzuordnung NICHT zurückgestellt: ${gescheitert.join(', ')} -- bitte in der Verwaltung prüfen.`);
+		else if (this.alteZuordnung.stationen.size > 0 || this.alteZuordnung.kasse !== undefined) this.notiere('Druckerzuordnung zurückgestellt.');
+		this.alteZuordnung = { stationen: new Map(), kasse: undefined };
 		for (const id of this.angelegt.agenten) await this.direkt('DELETE', `/print-agents/${id}`).catch(() => {});
 		for (const id of this.angelegt.instanzen) await this.direkt('DELETE', `/print-instances/${id}`).catch(() => {});
 	}
