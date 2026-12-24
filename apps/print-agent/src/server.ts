@@ -35,17 +35,30 @@ const LONG_POLL_GRACE_MS = 10_000;
  * Verbindet das übergebene Abbruchsignal mit der Zeitgrenze -- `AbortSignal.any`
  * gibt es erst ab Node 20.3, und der Agent soll auf dem laufen, was am
  * Vereinsheim-Rechner installiert ist.
+ *
+ * `freigeben()` nimmt die Listener wieder vom übergebenen Signal. Vorher hingen
+ * sie dort für immer: Das Signal der Schleifen lebt so lange wie der Agent, und
+ * jeder Abruf hängte zwei Listener an. Nach elf Abrufen meldete Node
+ * `MaxListenersExceededWarning`, und mit jedem Auftrag wuchs der Speicher ein
+ * Stück.
  */
-function mitZeitgrenze(timeoutMs: number, signal?: AbortSignal): AbortSignal {
+export function mitZeitgrenze(timeoutMs: number, signal?: AbortSignal): { signal: AbortSignal; freigeben: () => void } {
 	const zeit = AbortSignal.timeout(timeoutMs);
-	if (!signal) return zeit;
+	if (!signal) return { signal: zeit, freigeben: () => {} };
 	const controller = new AbortController();
-	const abbrechen = (grund: unknown) => controller.abort(grund);
-	if (signal.aborted) abbrechen(signal.reason);
-	if (zeit.aborted) abbrechen(zeit.reason);
-	signal.addEventListener('abort', () => abbrechen(signal.reason), { once: true });
-	zeit.addEventListener('abort', () => abbrechen(zeit.reason), { once: true });
-	return controller.signal;
+	const vonAussen = () => controller.abort(signal.reason);
+	const vonZeit = () => controller.abort(zeit.reason);
+	const freigeben = () => {
+		signal.removeEventListener('abort', vonAussen);
+		zeit.removeEventListener('abort', vonZeit);
+	};
+	if (signal.aborted) controller.abort(signal.reason);
+	else if (zeit.aborted) controller.abort(zeit.reason);
+	else {
+		signal.addEventListener('abort', vonAussen, { once: true });
+		zeit.addEventListener('abort', vonZeit, { once: true });
+	}
+	return { signal: controller.signal, freigeben };
 }
 
 async function request(
@@ -54,22 +67,37 @@ async function request(
 	init: RequestInit & { token?: string; timeoutMs?: number } = {}
 ): Promise<Response> {
 	const { token, timeoutMs, signal, ...rest } = init;
-	const res = await fetch(`${serverUrl}${path}`, {
-		...rest,
-		signal: mitZeitgrenze(timeoutMs ?? REQUEST_TIMEOUT_MS, signal ?? undefined),
-		headers: {
-			...(rest.headers ?? {}),
-			...(token ? { Authorization: `Bearer ${token}` } : {})
+	const grenze = mitZeitgrenze(timeoutMs ?? REQUEST_TIMEOUT_MS, signal ?? undefined);
+	try {
+		const res = await fetch(`${serverUrl}${path}`, {
+			...rest,
+			signal: grenze.signal,
+			headers: {
+				...(rest.headers ?? {}),
+				...(token ? { Authorization: `Bearer ${token}` } : {})
+			}
+		});
+		// Den Rumpf noch innerhalb der Zeitgrenze lesen: Danach werden die
+		// Listener freigegeben, ein späteres res.json() beim Aufrufer wäre
+		// sonst nicht mehr abbrechbar.
+		const rumpf = await res.text();
+		if (!res.ok) {
+			let message: string | undefined;
+			try {
+				message = (JSON.parse(rumpf) as { message?: string }).message;
+			} catch {
+				message = undefined;
+			}
+			throw new ServerError(message ?? `${path} fehlgeschlagen (${res.status})`);
 		}
-	});
-	if (!res.ok) {
-		const message = await res
-			.json()
-			.then((body) => (body as { message?: string }).message)
-			.catch(() => undefined);
-		throw new ServerError(message ?? `${path} fehlgeschlagen (${res.status})`);
+		return new Response(res.status === 204 || res.status === 205 || res.status === 304 ? null : rumpf, {
+			status: res.status,
+			statusText: res.statusText,
+			headers: res.headers
+		});
+	} finally {
+		grenze.freigeben();
 	}
-	return res;
 }
 
 /** Löst den Kopplungscode aus der Verwaltung gegen ein dauerhaftes Token ein. */
