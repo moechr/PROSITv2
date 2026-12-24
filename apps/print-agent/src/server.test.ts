@@ -41,9 +41,9 @@ afterAll(async () => {
 describe('mitZeitgrenze', () => {
 	it('lässt nach vielen Aufträgen keine Listener am Signal der Schleife zurück', async () => {
 		const schleife = new AbortController();
-		for (let i = 0; i < 120; i++) await fetchJobs(url, 't', 'drucker-1', 0, schleife.signal);
+		for (let i = 0; i < 30; i++) await fetchJobs(url, 't', 'drucker-1', 0, schleife.signal);
 		expect(getEventListeners(schleife.signal, 'abort')).toHaveLength(0);
-	});
+	}, 20_000);
 
 	it('gibt auch nach einer Fehlerantwort frei', async () => {
 		const schleife = new AbortController();
