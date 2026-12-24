@@ -593,6 +593,9 @@
 										{t('drucker.geraetLeerenFertig', { entfernt: leeren.entfernt })}
 									{/if}
 								</span>
+								{#if leeren.stand === 'fertig' && leeren.fehler}
+									<DruckFehlerHilfe fehler={leeren.fehler} />
+								{/if}
 							{/if}
 							{#if aufraeumFehler[instance.id]}
 								<span class="leeren-stand status-error" role="alert">{aufraeumFehler[instance.id]}</span>

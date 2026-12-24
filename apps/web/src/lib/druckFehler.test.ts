@@ -13,7 +13,12 @@ describe('druckFehlerArt', () => {
 		['Druck an 192.168.178.50:9100 fehlgeschlagen: write EPIPE', 'abgebrochen'],
 		['Druck auf "EPSON TM-T20" fehlgeschlagen: Drucker nicht gefunden: EPSON TM-T20', 'usbNichtGefunden'],
 		['Druck auf "bon" fehlgeschlagen: lp: The printer or class does not exist.', 'usbNichtGefunden'],
-		['Druck auf "bon" fehlgeschlagen: WritePrinter fehlgeschlagen', 'usbFehler']
+		['Druck auf "bon" fehlgeschlagen: WritePrinter fehlgeschlagen', 'usbFehler'],
+		['Druck auf "EPSON_TM-T20_123456" fehlgeschlagen: lp: Destination "EPSON_TM-T20_123456" is not accepting jobs.', 'angehalten'],
+		['cancel: cancel-job failed: Forbidden', 'keinRecht'],
+		['cancel: cancel-job failed: client-error-not-authorized', 'keinRecht'],
+		['Remove-PrintJob : Access is denied.', 'keinRecht'],
+		['109 Aufträge stauen sich in der Warteschlange des Betriebssystems -- druckt das Gerät wirklich?', 'stau']
 	])('%s', (roh, art) => {
 		expect(druckFehlerArt(roh)).toBe(art);
 	});

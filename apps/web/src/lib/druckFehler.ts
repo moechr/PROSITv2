@@ -21,7 +21,10 @@ export type DruckFehlerArt =
 	| 'nichtErreichbar'
 	| 'abgebrochen'
 	| 'usbNichtGefunden'
-	| 'usbFehler';
+	| 'usbFehler'
+	| 'angehalten'
+	| 'keinRecht'
+	| 'stau';
 
 const MUSTER: [RegExp, DruckFehlerArt][] = [
 	[/ENOTFOUND|EAI_AGAIN|EAI_NONAME|getaddrinfo/i, 'nameUnbekannt'],
@@ -30,7 +33,13 @@ const MUSTER: [RegExp, DruckFehlerArt][] = [
 	[/EHOSTUNREACH|ENETUNREACH|EHOSTDOWN|ENETDOWN/i, 'nichtErreichbar'],
 	[/ECONNRESET|EPIPE|ECONNABORTED|socket hang up/i, 'abgebrochen'],
 	[/Drucker nicht gefunden|does not exist|Unknown destination|unbekanntes Ziel/i, 'usbNichtGefunden'],
-	[/StartDocPrinter|StartPagePrinter|WritePrinter|lp: /i, 'usbFehler']
+	// Vor "usbFehler": lp meldet eine angehaltene CUPS-Warteschlange ebenfalls mit "lp: ".
+	[/not accepting jobs|nimmt keine Aufträge an|is disabled|ist deaktiviert/i, 'angehalten'],
+	// Warteschlange am Gerät leeren: Aufträge, die nicht vom Agenten stammen, darf er nicht entfernen.
+	[/Forbidden|not[- ]authori[sz]ed|permission denied|access is denied|Zugriff verweigert|EACCES|EPERM/i, 'keinRecht'],
+	[/StartDocPrinter|StartPagePrinter|WritePrinter|lp: /i, 'usbFehler'],
+	// Meldung aus queueWatch.ts des Druck-Agenten.
+	[/stauen sich in der Warteschlange/i, 'stau']
 ];
 
 export function druckFehlerArt(roh: string | null | undefined): DruckFehlerArt | null {
