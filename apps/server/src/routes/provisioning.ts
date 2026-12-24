@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db.js';
 import { generateToken, hashToken, identifyAgent } from '../printing/agents.js';
+import { erkennenAnfordern, erkennenMeldung, erkennenStand } from '../printing/erkennen.js';
 import { packePrintAgentBundle, PrintAgentSourceMissingError } from '../provisioning/printAgentBundle.js';
 import { buildSetupScript } from '../provisioning/setupScript.js';
 import { issueToken } from '../auth/token.js';
@@ -221,6 +222,42 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 		}
 
 		return reply.send({ ok: true });
+	});
+
+	/**
+	 * „Erkennen“: Der Agent dieses Geräts druckt einen Zettel auf eine seiner
+	 * gemeldeten Warteschlangen (printing/erkennen.ts). Abgeholt wird der
+	 * Auftrag mit der nächsten Meldung des Agenten, also nach wenigen Sekunden.
+	 */
+	app.post('/device-profiles/:hostname/erkennen', async (request, reply) => {
+		const params = z.object({ hostname: hostnameSchema }).safeParse(request.params);
+		const body = z.object({ queue: z.string().min(1).max(200) }).safeParse(request.body);
+		if (!params.success || !body.success) return reply.code(400).send({ error: 'invalid_request' });
+
+		const eventId = await currentEventId();
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+
+		const ergebnis = await erkennenAnfordern(getPool(), eventId, params.data.hostname, body.data.queue);
+		if (!ergebnis.ok) {
+			return reply.code(404).send({
+				error: ergebnis.grund,
+				message:
+					ergebnis.grund === 'kein_agent'
+						? `Auf ${params.data.hostname} läuft noch kein Druck-Agent.`
+						: `Die Warteschlange "${body.data.queue}" hat ${params.data.hostname} nicht gemeldet.`
+			});
+		}
+		return reply.send({ auftrag: ergebnis.auftrag });
+	});
+
+	app.get('/device-profiles/:hostname/erkennen/:auftrag', async (request, reply) => {
+		const params = z.object({ hostname: hostnameSchema, auftrag: z.string().uuid() }).safeParse(request.params);
+		if (!params.success) return reply.code(400).send({ error: 'invalid_request' });
+		const eventId = await currentEventId();
+		if (!eventId) return reply.code(404).send({ error: 'no_event' });
+		const stand = await erkennenStand(getPool(), eventId, params.data.auftrag);
+		if (!stand) return reply.code(404).send({ error: 'not_found' });
+		return reply.send(stand);
 	});
 
 	app.delete('/device-profiles/:hostname', async (request, reply) => {
@@ -548,7 +585,24 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 		if (!agent) return reply.code(401).send({ error: 'unknown_agent' });
 
 		const body = z
-			.object({ printers: z.array(z.object({ name: z.string().min(1).max(200), detail: z.string().max(200).nullable() })).max(50) })
+			.object({
+				printers: z
+					.array(
+						z.object({
+							name: z.string().min(1).max(200),
+							detail: z.string().max(200).nullable(),
+							// Ab dem Agenten mit „Erkennen“ (Migration 0060); ältere melden nur Name und Detail.
+							serial: z.string().max(200).nullable().optional(),
+							usbPort: z.string().max(200).nullable().optional(),
+							uri: z.string().max(500).nullable().optional()
+						})
+					)
+					.max(50),
+				erkannt: z
+					.object({ auftrag: z.string().uuid(), ok: z.boolean(), fehler: z.string().max(1000).nullable() })
+					.nullable()
+					.optional()
+			})
 			.safeParse(request.body);
 		if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
 
@@ -556,7 +610,8 @@ export function registerProvisioningRoutes(app: FastifyInstance) {
 			agent.id,
 			JSON.stringify(body.data.printers)
 		]);
-		return reply.send({ ok: true });
+		const erkennen = await erkennenMeldung(getPool(), agent.id, body.data.erkannt);
+		return reply.send({ ok: true, erkennen });
 	});
 
 	/** Gemeinsame Form für Verwaltung und Provisionierung. */

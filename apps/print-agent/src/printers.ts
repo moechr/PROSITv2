@@ -4,6 +4,7 @@ import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { geraeteinfoLinux, parseLpstatGeraete, usbDruckerSchnittstellen } from './geraeteinfo.js';
 
 const run = promisify(execFile);
 
@@ -28,6 +29,12 @@ export interface LocalPrinter {
 	name: string;
 	/** Nur informativ für die Auswahl (Standarddrucker, Status o. Ä.). */
 	detail?: string;
+	/** Ganze Seriennummer (Linux: aus der CUPS-Adresse oder sysfs), zum Vergleich mit dem Typenschild. */
+	serial?: string | null;
+	/** USB-Anschluss (Linux: sysfs-Pfad wie "1-3.2"; Windows: Port wie "USB001"). */
+	usbPort?: string | null;
+	/** Geräteadresse des Drucksystems, etwa usb://EPSON/TM-T20?serial=… */
+	uri?: string | null;
 }
 
 /**
@@ -88,6 +95,57 @@ export async function listPrinters(): Promise<LocalPrinter[]> {
 
 	const { stdout } = await run('lpstat', ['-p'], { maxBuffer: 1024 * 1024 });
 	return parseLinuxPrinters(stdout);
+}
+
+/** Windows: Name, Treiber und Anschluss je Zeile, getrennt durch Tabulatoren. */
+export function parseWindowsPrintersDetailed(stdout: string): LocalPrinter[] {
+	return stdout
+		.split(/\r?\n/)
+		.map((line) => line.trim())
+		.filter(Boolean)
+		.map((line) => {
+			const [name, treiber, anschluss] = line.split('\t').map((s) => (s ?? '').trim());
+			return {
+				name: name ?? '',
+				...(treiber ? { detail: treiber } : {}),
+				serial: null,
+				usbPort: anschluss || null,
+				uri: null
+			};
+		})
+		.filter((p) => p.name.length > 0);
+}
+
+/**
+ * Wie `listPrinters`, zusätzlich mit Seriennummer und USB-Anschluss, damit
+ * man in der Verwaltung zwei gleiche Drucker auseinanderhalten kann
+ * („Erkennen“, siehe erkennen.ts). Fehlt eine Angabe, bleibt sie leer -- die
+ * Liste selbst darf daran nicht scheitern.
+ */
+export async function listPrintersDetailed(): Promise<LocalPrinter[]> {
+	if (process.platform === 'win32') {
+		const { stdout } = await run(
+			'powershell.exe',
+			[
+				'-NoProfile',
+				'-NonInteractive',
+				'-Command',
+				'[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ' +
+					"Get-Printer | ForEach-Object { $_.Name + \"`t\" + $_.DriverName + \"`t\" + $_.PortName }"
+			],
+			{ windowsHide: true, maxBuffer: 1024 * 1024, encoding: 'utf8' }
+		);
+		return parseWindowsPrintersDetailed(stdout);
+	}
+
+	const drucker = await listPrinters();
+	// LC_ALL=C: Die Ausgabe wird geparst, nicht angezeigt -- mit deutscher
+	// Einstellung hieße es "Gerät für …".
+	const geraete = await run('lpstat', ['-v'], { maxBuffer: 1024 * 1024, env: { ...process.env, LC_ALL: 'C' } })
+		.then((r) => parseLpstatGeraete(r.stdout))
+		.catch(() => new Map<string, string>());
+	const info = geraeteinfoLinux(geraete, await usbDruckerSchnittstellen().catch(() => []));
+	return drucker.map((p) => ({ ...p, serial: null, usbPort: null, uri: null, ...info.get(p.name) }));
 }
 
 /**

@@ -211,7 +211,8 @@ const GESCHUETZTE_LESEZUGRIFFE: RegExp[] = [
 	// Druckerzuordnung. Das ist der Bauplan des Fests, kein Betriebsdatum --
 	// und anders als `/provision/:hostname` (das nur EIN Profil herausgibt und
 	// nur im offenen Aufbaufenster) hat es keinen Grund, offen zu sein.
-	/^\/device-profiles$/,
+	// Mit Unterpfaden: auch der Stand von „Erkennen“ gehört zur Einrichtung.
+	/^\/device-profiles(\/|$)/,
 	// Antwortzeiten aller Geräte im Messmodus (routes/messwerte.ts) --
 	// Testauswertung, kein Betriebsdatum. Das MELDEN (`POST /messwerte`)
 	// geht ohne Anmeldung, siehe OEFFENTLICH.

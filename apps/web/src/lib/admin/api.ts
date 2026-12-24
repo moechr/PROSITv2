@@ -1210,6 +1210,41 @@ export interface AdminDeviceProfilePrinter {
 export interface AdminDeviceLocalPrinter {
 	name: string;
 	detail: string | null;
+	/** Ganze Seriennummer und USB-Anschluss (Linux), ab dem Agenten mit „Erkennen“. */
+	serial?: string | null;
+	usbPort?: string | null;
+}
+
+export type ErkennenStand =
+	| { stand: 'laeuft' }
+	| { stand: 'keine_antwort' }
+	| { stand: 'fertig'; ok: boolean; fehler: string | null };
+
+/**
+ * „Erkennen“ (Migration 0060): Der Agent des Geräts druckt einen Zettel mit
+ * dem Namen der Warteschlange. Er holt den Auftrag mit seiner nächsten
+ * Meldung ab (alle paar Sekunden); `erkennenStand` sagt, ob er gedruckt hat.
+ */
+export async function erkennenAnfordern(hostname: string, queue: string): Promise<string> {
+	const res = await authFetch(`${apiBase}/device-profiles/${encodeURIComponent(hostname)}/erkennen`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ queue })
+	});
+	if (res.status === 404) {
+		const body = (await res.json().catch(() => null)) as { message?: string } | null;
+		throw new Error(body?.message ?? t('geraete.erkennenFehler'));
+	}
+	await ok(res, t('geraete.erkennenFehler'));
+	return ((await res.json()) as { auftrag: string }).auftrag;
+}
+
+export async function erkennenStand(hostname: string, auftrag: string): Promise<ErkennenStand> {
+	const res = await ok(
+		await authFetch(`${apiBase}/device-profiles/${encodeURIComponent(hostname)}/erkennen/${auftrag}`),
+		t('geraete.erkennenFehler')
+	);
+	return (await res.json()) as ErkennenStand;
 }
 
 export interface AdminDeviceProfile {

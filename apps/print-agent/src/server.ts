@@ -184,14 +184,21 @@ export async function fetchAgentConfig(
 export async function reportLocalPrinters(
 	serverUrl: string,
 	token: string,
-	printers: { name: string; detail: string | null }[]
-): Promise<void> {
-	await request(serverUrl, '/print-agents/me/printers', {
+	printers: { name: string; detail: string | null; serial?: string | null; usbPort?: string | null; uri?: string | null }[],
+	/** Ergebnis eines ausgeführten „Erkennen“ (erkennen.ts), sonst weglassen. */
+	erkannt?: { auftrag: string; ok: boolean; fehler: string | null } | null,
+	signal?: AbortSignal
+): Promise<{ auftrag: string; queue: string } | null> {
+	const res = await request(serverUrl, '/print-agents/me/printers', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		token,
-		body: JSON.stringify({ printers })
+		signal,
+		body: JSON.stringify(erkannt ? { printers, erkannt } : { printers })
 	});
+	// Ein älterer Server antwortet nur mit { ok: true } -- dann gibt es nichts zu erkennen.
+	const body = (await res.json().catch(() => ({}))) as { erkennen?: { auftrag: string; queue: string } | null };
+	return body.erkennen ?? null;
 }
 
 /**

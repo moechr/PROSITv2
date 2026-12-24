@@ -823,6 +823,13 @@ Der Befehl richtet Kiosk-Anzeige, Bildschirm-/Energieeinstellungen, bei Bedarf d
 die Drucker-Warteschlangen komplett selbst ein. Danach: einschalten, fertig — die Maschine landet
 beim Start direkt in ihrer Ausgabestelle, wie unter „Feste Ausgabestelle" oben beschrieben.
 
+**Welcher USB-Drucker ist welcher?** Hat der Druck-Agent einer Maschine gemeldet, steht unter ihrem
+Profil die Liste **Gemeldete Warteschlangen**: Name der Warteschlange, die ganze **Seriennummer** und
+der **USB-Anschluss**. Die Seriennummer steht auch auf dem Typenschild am Drucker. **Erkennen** lässt
+den Agenten einen kurzen Zettel mit diesen Angaben auf genau diese Warteschlange drucken, auch wenn
+sie noch keinem Drucker zugeordnet ist. Nach wenigen Sekunden steht daneben „Zettel gedruckt.“ oder
+woran es scheiterte.
+
 ### Personal
 
 Wer mitarbeitet und was diese Person darf: die **Rolle** schlägt beim Anmelden nur die Startansicht

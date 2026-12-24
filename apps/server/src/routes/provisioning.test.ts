@@ -444,4 +444,116 @@ describe.skipIf(!process.env.DATABASE_URL)('Auto-Provisionierung', () => {
 		expect(res.body).toContain('SERVER="https://prosit1.moehome.de/api"');
 		expect(res.body).toContain('WEB="https://prosit1.moehome.de"');
 	});
+
+	describe('Erkennen', () => {
+		const QUEUE = 'EPSON_TM-T20_123456';
+		const auth = () => ({ authorization: `Bearer ${adminToken}` });
+
+		async function agentMitWarteschlange(): Promise<string> {
+			await profilAnlegen(true);
+			await fensterOeffnen();
+			const { token } = (await app.inject({ method: 'POST', url: `/provision/${hostname}/agent` })).json();
+			const res = await app.inject({
+				method: 'POST',
+				url: '/print-agents/me/printers',
+				headers: { authorization: `Bearer ${token}` },
+				payload: {
+					printers: [
+						{ name: QUEUE, detail: 'idle', serial: 'X0Y0000123456', usbPort: '1-3.2', uri: 'usb://EPSON/TM-T20?serial=X0Y0000123456' }
+					]
+				}
+			});
+			expect(res.statusCode).toBe(200);
+			expect(res.json().erkennen).toBeNull();
+			return token;
+		}
+
+		const melden = (token: string, erkannt?: unknown) =>
+			app.inject({
+				method: 'POST',
+				url: '/print-agents/me/printers',
+				headers: { authorization: `Bearer ${token}` },
+				payload: { printers: [{ name: QUEUE, detail: null }], ...(erkannt ? { erkannt } : {}) }
+			});
+
+		it('gibt Seriennummer und USB-Anschluss an die Verwaltung weiter', async () => {
+			await agentMitWarteschlange();
+			const res = await app.inject({ method: 'GET', url: '/device-profiles', headers: auth() });
+			const profil = res.json().profiles.find((p: { hostname: string }) => p.hostname === hostname);
+			expect(profil.localPrinters[0]).toMatchObject({ name: QUEUE, serial: 'X0Y0000123456', usbPort: '1-3.2' });
+		});
+
+		it('reicht den Auftrag mit der nächsten Meldung an den Agenten und übernimmt das Ergebnis', async () => {
+			const token = await agentMitWarteschlange();
+
+			const angefordert = await app.inject({
+				method: 'POST',
+				url: `/device-profiles/${hostname}/erkennen`,
+				headers: auth(),
+				payload: { queue: QUEUE }
+			});
+			expect(angefordert.statusCode).toBe(200);
+			const { auftrag } = angefordert.json();
+			const standUrl = `/device-profiles/${hostname}/erkennen/${auftrag}`;
+			expect((await app.inject({ method: 'GET', url: standUrl, headers: auth() })).json()).toEqual({ stand: 'laeuft' });
+
+			const abgeholt = await melden(token);
+			expect(abgeholt.json().erkennen).toEqual({ auftrag, queue: QUEUE });
+
+			const fertig = await melden(token, { auftrag, ok: true, fehler: null });
+			// Erledigt: kein zweiter Zettel bei der nächsten Meldung.
+			expect(fertig.json().erkennen).toBeNull();
+			expect((await app.inject({ method: 'GET', url: standUrl, headers: auth() })).json()).toEqual({
+				stand: 'fertig',
+				ok: true,
+				fehler: null
+			});
+		});
+
+		it('lässt ein verspätetes Ergebnis den neueren Auftrag nicht abhaken', async () => {
+			const token = await agentMitWarteschlange();
+			const anfordern = async () =>
+				(
+					await app.inject({ method: 'POST', url: `/device-profiles/${hostname}/erkennen`, headers: auth(), payload: { queue: QUEUE } })
+				).json().auftrag as string;
+			const alt = await anfordern();
+			const neu = await anfordern();
+			const res = await melden(token, { auftrag: alt, ok: false, fehler: 'zu spät' });
+			expect(res.json().erkennen).toEqual({ auftrag: neu, queue: QUEUE });
+		});
+
+		it('meldet „keine Antwort“, wenn der Agent den Auftrag nicht rechtzeitig abholt', async () => {
+			await agentMitWarteschlange();
+			const { auftrag } = (
+				await app.inject({ method: 'POST', url: `/device-profiles/${hostname}/erkennen`, headers: auth(), payload: { queue: QUEUE } })
+			).json();
+			await pool.query("update print_agents set erkennen_at = now() - interval '5 minutes' where erkennen_id = $1", [auftrag]);
+			const stand = await app.inject({ method: 'GET', url: `/device-profiles/${hostname}/erkennen/${auftrag}`, headers: auth() });
+			expect(stand.json()).toEqual({ stand: 'keine_antwort' });
+		});
+
+		it('lehnt unbekannte Warteschlangen und fehlende Anmeldung ab', async () => {
+			await agentMitWarteschlange();
+			const fremd = await app.inject({
+				method: 'POST',
+				url: `/device-profiles/${hostname}/erkennen`,
+				headers: auth(),
+				payload: { queue: '/dev/irgendwas' }
+			});
+			expect(fremd.statusCode).toBe(404);
+			expect(fremd.json().error).toBe('unbekannte_warteschlange');
+
+			const ohne = await app.inject({ method: 'POST', url: `/device-profiles/${hostname}/erkennen`, payload: { queue: QUEUE } });
+			expect(ohne.statusCode).toBe(401);
+			const kellner = await app.inject({
+				method: 'POST',
+				url: `/device-profiles/${hostname}/erkennen`,
+				headers: { authorization: `Bearer ${kellnerToken}` },
+				payload: { queue: QUEUE }
+			});
+			expect(kellner.statusCode).toBe(403);
+			const lesen = await app.inject({ method: 'GET', url: `/device-profiles/${hostname}/erkennen/${randomUUID()}` });
+			expect(lesen.statusCode).toBe(401);
+		});
+	});
 });

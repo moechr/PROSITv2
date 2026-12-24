@@ -1,7 +1,8 @@
 import { createInterface } from 'node:readline/promises';
 import { hostname } from 'node:os';
 import { defaultConfigPath, loadConfig, saveConfig, type AgentConfig, type PrinterMapping } from './config.js';
-import { listPrinters } from './printers.js';
+import { listPrinters, listPrintersDetailed, printRaw } from './printers.js';
+import { alsMeldung, runGeraeteMeldung } from './erkennen.js';
 import { ackJob, fetchAgentConfig, fetchJobs, listRemotePrinters, pair, reportLocalPrinters, reportPrinterState, reportQueues } from './server.js';
 import { runPrinterLoop, writeToTarget, type Deps } from './runner.js';
 import { addLogEntry, counters } from './log.js';
@@ -218,12 +219,7 @@ async function cmdRun(): Promise<void> {
 	/** Selbstauskunft für die Verwaltung -- scheitert still, sie ist kein Betriebsmittel. */
 	async function meldeLokaleDrucker(config: AgentConfig): Promise<void> {
 		try {
-			const lokale = await listPrinters();
-			await reportLocalPrinters(
-				config.serverUrl,
-				config.token,
-				lokale.map((p) => ({ name: p.name, detail: p.detail ?? null }))
-			);
+			await reportLocalPrinters(config.serverUrl, config.token, alsMeldung(await listPrintersDetailed()));
 		} catch {
 			// Ohne diese Meldung fehlt in der Verwaltung nur eine Auswahlhilfe.
 		}
@@ -248,6 +244,22 @@ async function cmdRun(): Promise<void> {
 		addLogEntry('info', `Agent gestartet — Server ${config.serverUrl}`);
 		for (const m of config.printers) addLogEntry('info', `${m.printInstanceName} → ${m.target}`);
 		for (const m of config.printers) running.push(runPrinterLoop(m, deps, gen.signal));
+
+		// Warteschlangen laufend melden (auch neu eingesteckte USB-Drucker, ohne
+		// Neustart) und „Erkennen“ aus der Verwaltung ausführen, siehe erkennen.ts.
+		running.push(
+			runGeraeteMeldung(
+				{
+					listPrinters: listPrintersDetailed,
+					report: (drucker, erkannt) => reportLocalPrinters(config.serverUrl, config.token, drucker, erkannt, gen.signal),
+					printRaw,
+					hostname: hostname(),
+					log: (level, message, printer) => addLogEntry(level, message, printer),
+					sleep
+				},
+				gen.signal
+			)
+		);
 
 		// Zusaetzlich die Warteschlange des Betriebssystems im Blick behalten:
 		// ein angenommener Auftrag heisst noch nicht, dass Papier herauskam.

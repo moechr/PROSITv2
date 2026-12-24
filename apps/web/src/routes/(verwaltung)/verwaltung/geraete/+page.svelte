@@ -8,6 +8,8 @@
 	import {
 		clearDeviceRole,
 		deleteDeviceProfile,
+		erkennenAnfordern,
+		erkennenStand,
 		fetchDevices,
 		fetchDeviceProfiles,
 		fetchPrintInstances,
@@ -348,6 +350,43 @@
 		return profile.find((p) => p.hostname === hostname)?.localPrinters ?? [];
 	}
 
+	/**
+	 * „Erkennen“ je gemeldeter Warteschlange (Migration 0060): Der Agent des
+	 * Geräts druckt einen Zettel mit dem Namen der Warteschlange, ohne
+	 * Zuordnung und ohne Neustart. Zustand je `hostname/queue`.
+	 */
+	let erkennung = $state<Record<string, { laeuft: boolean; ok?: boolean; text: string }>>({});
+
+	async function erkennen(hostname: string, queue: string) {
+		const schluessel = `${hostname}/${queue}`;
+		const setze = (z: { laeuft: boolean; ok?: boolean; text: string }) => (erkennung = { ...erkennung, [schluessel]: z });
+		setze({ laeuft: true, text: t('geraete.erkennenLaeuft') });
+		try {
+			const auftrag = await erkennenAnfordern(hostname, queue);
+			// Der Agent meldet sich alle paar Sekunden; der Server gibt nach
+			// zwei Minuten „keine Antwort“ zurück. Länger wartet hier niemand.
+			for (let i = 0; i < 150; i++) {
+				await new Promise((r) => setTimeout(r, 1000));
+				const stand = await erkennenStand(hostname, auftrag);
+				if (stand.stand === 'laeuft') continue;
+				if (stand.stand === 'keine_antwort') return setze({ laeuft: false, ok: false, text: t('geraete.erkennenKeineAntwort') });
+				return setze(
+					stand.ok
+						? { laeuft: false, ok: true, text: t('geraete.erkennenGedruckt') }
+						: { laeuft: false, ok: false, text: stand.fehler ?? t('geraete.erkennenFehler') }
+				);
+			}
+			setze({ laeuft: false, ok: false, text: t('geraete.erkennenKeineAntwort') });
+		} catch (err) {
+			setze({ laeuft: false, ok: false, text: friendlyError(err, t('geraete.erkennenFehler')) });
+		}
+	}
+
+	/** Welchem Drucker eine gemeldete Warteschlange in diesem Profil zugeordnet ist. */
+	function zugeordnetAn(p: AdminDeviceProfile, queue: string): string | null {
+		return p.printers.find((d) => d.target === `os:${queue}`)?.printerName ?? null;
+	}
+
 	function zeitpunkt(ms: number): string {
 		return datumUhrzeit(ms);
 	}
@@ -523,6 +562,42 @@
 							</button>
 						</div>
 					</div>
+					{#if p.agentEnabled && p.localPrinters.length > 0}
+						<!-- Was der Agent dieses Geräts gemeldet hat, mit allem, woran
+						     man den Drucker wiederfindet: ganze Seriennummer
+						     (Typenschild) und USB-Anschluss. -->
+						<div class="gemeldet">
+							<span class="feld-label">{t('geraete.gemeldeteDrucker')}</span>
+							<ul class="gemeldet-liste">
+								{#each p.localPrinters as lp (lp.name)}
+									{@const zustand = erkennung[`${p.hostname}/${lp.name}`]}
+									{@const an = zugeordnetAn(p, lp.name)}
+									<li class="gemeldet-zeile">
+										<span class="haupt">
+											<code class="queue">{lp.name}</code>
+											{#if an}<span class="meta">{t('geraete.zugeordnet', { drucker: an })}</span>{/if}
+											{#if lp.serial || lp.usbPort}
+												<span class="meta">
+													{#if lp.serial}{t('geraete.seriennummer', { nr: lp.serial })}{/if}
+													{#if lp.serial && lp.usbPort}·{/if}
+													{#if lp.usbPort}{t('geraete.usbAnschluss', { port: lp.usbPort })}{/if}
+												</span>
+											{:else if lp.detail}
+												<span class="meta">{lp.detail}</span>
+											{/if}
+											{#if zustand}
+												<span class="meta" role="status" class:ok={zustand.ok === true} class:fehler={zustand.ok === false}>{zustand.text}</span>
+											{/if}
+										</span>
+										<button class="erkennen" disabled={zustand?.laeuft} onclick={() => erkennen(p.hostname, lp.name)}>
+											{t('geraete.erkennen')}
+										</button>
+									</li>
+								{/each}
+							</ul>
+							<p class="hint klein">{t('geraete.gemeldeteHinweis')}</p>
+						</div>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -691,6 +766,39 @@
 {/if}
 
 <style>
+	.gemeldet {
+		margin-top: var(--space-2);
+		padding-left: var(--space-3);
+		border-left: 2px solid var(--color-border);
+	}
+	.gemeldet-liste {
+		list-style: none;
+		margin: var(--space-1) 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.gemeldet-zeile {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+	}
+	.gemeldet-zeile .haupt {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.gemeldet-zeile .queue {
+		overflow-wrap: anywhere;
+	}
+	.gemeldet-zeile .ok {
+		color: var(--color-ok);
+	}
+	.gemeldet-zeile .fehler {
+		color: var(--color-crit);
+	}
 	h3 {
 		margin: 0 0 var(--space-1);
 		font-size: 1rem;
