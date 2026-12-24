@@ -253,6 +253,7 @@ async function cmdRun(): Promise<void> {
 					listPrinters: listPrintersDetailed,
 					report: (drucker, erkannt) => reportLocalPrinters(config.serverUrl, config.token, drucker, erkannt, gen.signal),
 					printRaw,
+					offeneAuftraege: async (queue) => (await queueStatus()).find((q) => q.name === queue)?.jobs ?? null,
 					hostname: hostname(),
 					log: (level, message, printer) => addLogEntry(level, message, printer),
 					sleep

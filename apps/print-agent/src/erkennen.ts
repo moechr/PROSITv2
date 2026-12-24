@@ -37,10 +37,16 @@ export const GERAETE_MELDUNG_MS = 5_000;
 /** Nach einem Fehler (Server weg, ältere Fassung ohne diese Route) seltener nachfragen. */
 export const GERAETE_MELDUNG_FEHLER_MS = 60_000;
 
+/** So lange darf der Zettel höchstens in der Warteschlange stehen, bevor er als hängend gilt. */
+export const ZETTEL_WARTEN_MS = 8_000;
+const ZETTEL_TAKT_MS = 500;
+
 export interface ErkennenDeps {
 	listPrinters: () => Promise<LocalPrinter[]>;
 	report: (drucker: GemeldeterDrucker[], erkannt: ErkennenErgebnis | null) => Promise<ErkennenAuftrag | null>;
 	printRaw: (queue: string, bytes: Buffer) => Promise<void>;
+	/** Wartende Aufträge der Warteschlange im Betriebssystem, null wenn unbekannt. */
+	offeneAuftraege: (queue: string) => Promise<number | null>;
 	hostname: string;
 	log: (level: 'info' | 'error', message: string, printer: string | null) => void;
 	sleep: (ms: number) => Promise<void>;
@@ -57,11 +63,26 @@ export function alsMeldung(lokal: LocalPrinter[]): GemeldeterDrucker[] {
 	}));
 }
 
+/**
+ * Wartet, bis die Warteschlange leer ist. Das Drucksystem nimmt einen Auftrag
+ * auch an, wenn der Drucker aus oder abgesteckt ist -- ohne diese Prüfung hieße
+ * es dann „Zettel gedruckt“, obwohl nichts herauskommt (24.12.2026).
+ */
+async function zettelHaengt(queue: string, deps: Pick<ErkennenDeps, 'offeneAuftraege' | 'sleep'>): Promise<boolean> {
+	for (let gewartet = 0; ; gewartet += ZETTEL_TAKT_MS) {
+		const offen = await deps.offeneAuftraege(queue).catch(() => null);
+		// Nicht abfragbar heißt nicht fehlgeschlagen: Der Druck selbst ging durch.
+		if (offen === null || offen === 0) return false;
+		if (gewartet >= ZETTEL_WARTEN_MS) return true;
+		await deps.sleep(ZETTEL_TAKT_MS);
+	}
+}
+
 /** Druckt den Zettel. Wirft nie: Jeder Fehler wird zum Ergebnis, das die Verwaltung anzeigt. */
 export async function erkennenAusfuehren(
 	auftrag: ErkennenAuftrag,
 	lokal: LocalPrinter[],
-	deps: Pick<ErkennenDeps, 'printRaw' | 'hostname' | 'now'>
+	deps: Pick<ErkennenDeps, 'printRaw' | 'offeneAuftraege' | 'sleep' | 'hostname' | 'now'>
 ): Promise<ErkennenErgebnis> {
 	// Nur auf Warteschlangen, die es hier wirklich gibt -- der Name kommt vom
 	// Server, und der soll diesem Rechner nichts Beliebiges unterschieben.
@@ -80,6 +101,14 @@ export async function erkennenAusfuehren(
 				zeitpunkt: deps.now?.() ?? new Date()
 			})
 		);
+		if (await zettelHaengt(auftrag.queue, deps)) {
+			return {
+				auftrag: auftrag.auftrag,
+				ok: false,
+				fehler:
+					'Der Zettel hängt in der Warteschlange. Ist der Drucker eingeschaltet, angesteckt und hat er Papier? Sobald er bereit ist, kommt der Zettel heraus.'
+			};
+		}
 		return { auftrag: auftrag.auftrag, ok: true, fehler: null };
 	} catch (err) {
 		return { auftrag: auftrag.auftrag, ok: false, fehler: (err as Error).message };

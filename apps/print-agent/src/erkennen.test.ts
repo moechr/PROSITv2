@@ -5,12 +5,14 @@ import type { LocalPrinter } from './printers.js';
 const QUEUE = 'EPSON_TM-T20_123456';
 const lokal: LocalPrinter[] = [{ name: QUEUE, detail: 'idle', serial: 'X0Y0000123456', usbPort: '1-3.2', uri: null }];
 const zeitpunkt = new Date('2026-12-24T12:00:00Z');
+const leer = { offeneAuftraege: async () => 0, sleep: async () => {} };
 
 describe('erkennenAusfuehren', () => {
 	it('druckt den Zettel mit ganzer Seriennummer, Anschluss und Rechnername', async () => {
 		const gedruckt: { queue: string; bytes: Buffer }[] = [];
 		const ergebnis = await erkennenAusfuehren({ auftrag: 'a1', queue: QUEUE }, lokal, {
 			printRaw: async (queue, bytes) => void gedruckt.push({ queue, bytes }),
+			...leer,
 			hostname: 'kassen-pc',
 			now: () => zeitpunkt
 		});
@@ -27,6 +29,7 @@ describe('erkennenAusfuehren', () => {
 		let gedruckt = false;
 		const ergebnis = await erkennenAusfuehren({ auftrag: 'a2', queue: '/dev/irgendwas' }, lokal, {
 			printRaw: async () => void (gedruckt = true),
+			...leer,
 			hostname: 'kassen-pc'
 		});
 		expect(gedruckt).toBe(false);
@@ -39,9 +42,48 @@ describe('erkennenAusfuehren', () => {
 			printRaw: async () => {
 				throw new Error('lp: Destination "EPSON_TM-T20_123456" is not accepting jobs.');
 			},
+			...leer,
 			hostname: 'kassen-pc'
 		});
 		expect(ergebnis).toMatchObject({ ok: false, fehler: expect.stringContaining('not accepting jobs') });
+	});
+});
+
+describe('Zettel hängt in der Warteschlange', () => {
+	const mitStau = (offen: (number | null | Error)[]) => {
+		let pausen = 0;
+		return {
+			deps: {
+				printRaw: async () => {},
+				offeneAuftraege: async () => {
+					const n = offen.length > 1 ? offen.shift()! : offen[0];
+					if (n instanceof Error) throw n;
+					return n;
+				},
+				sleep: async () => void pausen++,
+				hostname: 'kassen-pc'
+			},
+			pausen: () => pausen
+		};
+	};
+
+	it('meldet einen Fehler statt „gedruckt“, wenn der Drucker aus ist', async () => {
+		const { deps } = mitStau([1]);
+		const ergebnis = await erkennenAusfuehren({ auftrag: 'a4', queue: QUEUE }, lokal, deps);
+		expect(ergebnis).toMatchObject({ ok: false, fehler: expect.stringContaining('hängt in der Warteschlange') });
+	});
+
+	it('wartet, bis der Zettel durch ist', async () => {
+		const { deps, pausen } = mitStau([1, 1, 0]);
+		expect(await erkennenAusfuehren({ auftrag: 'a5', queue: QUEUE }, lokal, deps)).toMatchObject({ ok: true });
+		expect(pausen()).toBe(2);
+	});
+
+	it('gilt als gedruckt, wenn sich die Warteschlange nicht abfragen lässt', async () => {
+		for (const unbekannt of [null, new Error('lpstat fehlt')]) {
+			const { deps } = mitStau([unbekannt]);
+			expect(await erkennenAusfuehren({ auftrag: 'a6', queue: QUEUE }, lokal, deps)).toMatchObject({ ok: true });
+		}
 	});
 });
 
@@ -60,6 +102,7 @@ describe('runGeraeteMeldung', () => {
 				return antwort ?? null;
 			},
 			printRaw: async () => {},
+			offeneAuftraege: async () => 0,
 			hostname: 'kassen-pc',
 			log: () => {},
 			sleep: async (ms) => void pausen.push(ms)
