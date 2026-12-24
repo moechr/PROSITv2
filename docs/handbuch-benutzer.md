@@ -587,20 +587,21 @@ Auf jeder Seite mit einem Speichern-Knopf erscheint bei jeder Änderung unten ei
 Versuchst du wegzunavigieren oder das Fenster zu schließen, fragt PROSIT extra nach, statt die
 Änderung stillschweigend zu verwerfen.
 
-**Die Reiterleiste** ist nach Häufigkeit sortiert: Was während des Fests gebraucht wird (Speisekarte,
-Bestände) steht vorn, was einmal beim Aufbau eingerichtet wird, dahinter. Zusammengehörige Reiter
-liegen dabei sichtbar auf einem gemeinsamen Feld:
+**Aufbau.** Am Desktop steht links eine **Seitenleiste**, auf dem Handy zeigt **Verwaltung** zuerst
+**Kacheln**; eine Unterseite hat oben „‹ Alle Bereiche". Beide sind in drei Gruppen geordnet:
 
-| Gruppe | Reiter |
+| Gruppe | Bereiche |
 |---|---|
-| Was verkauft wird | **Speisekarte**, **Zuordnung** |
-| Wer arbeitet | **Personal** |
-| Wo | **Räume & Tische** |
-| Wohin die Bons gehen | **Ausgabestellen**, **Drucker**, **Bon-Layout** |
-| Der Rest | **Event**, **Auswertung**, **Geräte**, **Sicherung** |
+| **Betrieb** | **Speisekarte** (auch Bestand und Ausverkauft), **Auswertung**, **Geräte**, **Drucker** |
+| **Einrichtung** | **Zuordnung**, **Ausgabestellen**, **Bon-Layout**, **Räume & Tische**, **Personal**, **Event** |
+| **System** | **Sicherung** |
 
-Es bleibt eine **einstufige** Leiste — jeder Reiter ist mit einem Tipp erreichbar, es klappt nichts
-auf oder zu. Die Gruppierung hilft beim Wiederfinden, kostet aber keinen zusätzlichen Handgriff.
+**Listen:** Eine **Zeile antippen** öffnet sie zum Bearbeiten. **Löschen** steht im
+Bearbeiten-Formular ganz unten, rot und mit Rückfrage — nicht mehr als ✕ in jeder Zeile, damit man es am
+Fest nicht aus Versehen trifft.
+
+**Erklärtexte:** Ab 1280 px Breite stehen sie rechts unter **„So funktioniert's"** bzw. direkt am Feld.
+Darunter stecken sie hinter einem **ⓘ** — antippen klappt den Text auf. Warnungen bleiben immer sichtbar.
 
 Überall dort, wo Daten geladen werden, steht ein kleiner **Ladeanzeiger** neben dem Text „Lädt …" —
 damit ein hängender Aufruf nicht wie eine leere Seite aussieht.
@@ -613,17 +614,45 @@ Kategorien und Artikel anlegen, Preise pflegen, Reihenfolge festlegen (am gepunk
 fest, welche Ausgabestelle welchen Artikel herstellt — daraus ergibt sich, wo eine Bestellung
 auftaucht.
 
-Beim Anlegen fragt PROSIT zuerst, **was** entstehen soll:
+**Aufbau.** Am Desktop drei Spalten: links die **Bereiche** (Kategorien, darunter getrennt **Alle
+Zutaten**), in der Mitte die Artikel des gewählten Bereichs, rechts der **Editor** für die angetippte
+Zeile. Auf dem Handy nacheinander: erst die Bereiche, dann die Liste („‹ Speisekarte" führt zurück), der
+Editor als ganzer Bildschirm mit **Speichern** fest unten. Zutaten stehen damit nicht mehr zwischen den
+Gerichten.
+
+**Eine Zeile** zeigt oben den Namen, darunter Ausgabestelle und Art („feste Zutaten", „Zutaten nach
+Wahl"), rechts Preis und **Bestand**. Den Bestand tippst du direkt an, um ihn am Fest zu ändern
+(Zahlenfeld, ohne den Editor zu öffnen). Bei Artikeln mit Zutaten fehlt er — dort zählen die Zutaten.
+In **Alle Zutaten** steht unter jeder Zutat, in wie vielen Artikeln sie steckt.
+
+**Reihenfolge:** Am gepunkteten **Griff** links in der Zeile ziehen (Maus oder Finger, mit der Tastatur
+per Pfeiltasten). „Reihenfolge" über der Liste schaltet zusätzlich die Pfeile ↑ ↓ und **A→Z sortieren**
+ein, „Fertig" wieder aus. Dasselbe für die Kategorien über der Kategorienliste. „Umbenennen"
+benennt die Kategorie um oder löscht sie.
+
+**Zuordnung offen** erscheint oben links, sobald ein Artikel keine Kategorie oder keine Ausgabestelle
+hat. Jede Karte sagt, was fehlt; Antippen einer Kategorie bzw. Ausgabestelle speichert sofort. Gehen die
+übrigen Artikel derselben Kategorie überwiegend an eine Ausgabestelle, bietet PROSIT sie als
+**Vorschlag** an. Oben steht, wie viele schon zugeordnet sind; erledigte Karten bleiben sichtbar, bis
+du den Bereich verlässt, damit du dich korrigieren kannst.
+
+**Anlegen.** „+ Neuer Artikel" (am Handy unter der Liste) legt ihn in der gerade offenen Kategorie an.
+Zuerst fragt PROSIT, **was** entstehen soll:
 
 | Art | Wofür |
 |---|---|
 | **Einzelartikel** | Normal bestellbar, z. B. ein Getränk, mit eigenem Bestand. |
 | **Feste Zutaten** | Bestellbar, besteht immer aus denselben Zutaten (z. B. Currywurst mit Pommes, Radler). |
 | **Zutaten nach Wahl** | Bestellbar zum festen Preis; die **Bedienung** wählt die Zutaten beim Bestellen aus einer Liste (z. B. Longdrink, Cocktail, Baukasten-Snack). |
-| **Zutat** | Nur Baustein für andere Artikel, selbst nicht bestellbar, ohne eigene Kategorie/Ausgabestelle. |
+| **Zutat** | Nur Baustein für andere Artikel, selbst nicht bestellbar, ohne eigene Kategorie/Ausgabestelle und ohne Preis. |
+
+Beim Bearbeiten steht die Art oben als Auswahl und lässt sich dort umstellen. Die **Zutaten** eines
+Artikels stehen als Kärtchen da: **×** nimmt eine heraus, **„+ Zutat"** öffnet eine Suche (Umlaute
+sind egal, „wu" findet „Würstchen"). Zuerst kommen die Zutaten, darunter bestellbare Artikel — ein
+Radler darf aus Bier bestehen. Eine Zutat zeigt im Editor, **worin sie steckt**.
 
 Bestände hängen an den **Zutaten**, nicht am fertigen Artikel: Eine Bratwurst im Brötchen verbraucht eine
-Wurst und ein Brötchen. Wer keinen Bestand führen will (Fassbier), lässt das Feld leer.
+Wurst und ein Brötchen. Wer keinen Bestand führen will (Fassbier), setzt den Haken „Unbegrenzt".
 
 **Feste Zutaten und Zutaten nach Wahl nutzen dieselbe Zutatenliste, aber unterschiedlich:**
 
@@ -633,6 +662,13 @@ Wurst und ein Brötchen. Wer keinen Bestand führen will (Fassbier), lässt das 
 
 Lege die Zutaten als Art **Zutat** an (Wodka, Maracuja, Limette) und gib ihnen einen Bestand — dann
 sieht die Bedienung beim Wählen, was knapp wird.
+
+### Ausgabestellen
+
+Name, **Bon-Druck** und **Änderungsfenster** je Ausgabestelle. Zeile antippen öffnet das Formular.
+Unter der Auswahl des Bon-Drucks steht, was der gewählte Modus bedeutet (Kein Bon, Bon beim
+Abschließen, Arbeitsbon beim Eintreffen samt „Bon = erledigt"). Ein Moduswechsel bei offenen
+Positionen fragt nach. Die Drucker-Zuordnung selbst passiert auf der Drucker-Seite.
 
 ### Bon-Layout
 
@@ -702,7 +738,8 @@ Zutun.
 
 ### Event
 
-Diese Schalter gelten **event-weit**, für alle Tische und Geräte gleichzeitig:
+Diese Schalter gelten **event-weit**, für alle Tische und Geräte gleichzeitig. Am Desktop steht die
+Erklärung in jeder Karte, auf dem Handy hinter dem **ⓘ** rechts oben:
 
 | Einstellung | Wirkung |
 |---|---|

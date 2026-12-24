@@ -26,7 +26,41 @@ export type { APIRequestContext, Dialog, Locator, Page } from '@playwright/test'
  * und prüft damit nebenbei, dass die Anmeldung im Zusammenspiel funktioniert.
  */
 
-const API_BASE = 'http://localhost:3000';
+const STANDARD_API = 'http://localhost:3000';
+
+/**
+ * Zweiter lokaler Stand neben einem schon laufenden (2026-12-20: Drucker- und
+ * Verwaltungs-Sitzung gleichzeitig): Server und Web laufen dann auf anderen
+ * Ports, z. B. `E2E_API_BASE=http://localhost:3001` und
+ * `E2E_BASE_URL=http://localhost:5184` (das Web mit `VITE_API_BASE_URL`
+ * auf denselben Server). Die Specs schreiben `http://localhost:3000` fest;
+ * der `request`-Kontext unten leitet das um. Ohne Variable bleibt alles wie
+ * bisher.
+ */
+const API_BASE = process.env.E2E_API_BASE ?? STANDARD_API;
+
+function umleiten(url: string): string {
+	return API_BASE === STANDARD_API ? url : url.replace(/^http:\/\/localhost:3000(?=\/|$)/, API_BASE);
+}
+
+type AnfrageKontext = Awaited<ReturnType<typeof playwrightRequest.newContext>>;
+const MIT_URL = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'fetch']);
+
+/** Gleicher Kontext, nur mit umgeleiteten Adressen (siehe `umleiten`). */
+function umgeleitet(ctx: AnfrageKontext): AnfrageKontext {
+	if (API_BASE === STANDARD_API) return ctx;
+	return new Proxy(ctx, {
+		get(ziel, name, empfaenger) {
+			const wert = Reflect.get(ziel, name, empfaenger);
+			if (typeof wert !== 'function') return wert;
+			if (typeof name === 'string' && MIT_URL.has(name)) {
+				return (url: unknown, ...rest: unknown[]) =>
+					(wert as (...a: unknown[]) => unknown).call(ziel, typeof url === 'string' ? umleiten(url) : url, ...rest);
+			}
+			return (wert as (...a: unknown[]) => unknown).bind(ziel);
+		}
+	});
+}
 
 /** Holt ein echtes Token -- derselbe Weg, den auch die Anmeldeseite geht. */
 async function holeToken(staffName = 'Christoph'): Promise<string> {
@@ -103,7 +137,7 @@ export const test = base.extend<{ standardEinstellungen: void }>({
 		const ctx = await playwright.request.newContext({
 			extraHTTPHeaders: { Authorization: `Bearer ${token}` }
 		});
-		await use(ctx);
+		await use(umgeleitet(ctx));
 		await ctx.dispose();
 	}
 });

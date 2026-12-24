@@ -254,6 +254,7 @@
 								{t('stationen.aenderungsfenster')}
 								<input type="number" min="0" step="5" bind:value={editReleaseDelay} aria-label={t('stationen.aenderungsfensterSek')} />
 							</label>
+							{@render modusErklaerung(editBonMode, editSchliesstAb)}
 							{#if editBonMode === 'eingang'}
 								<label class="check-field">
 									<input type="checkbox" bind:checked={editSchliesstAb} />
@@ -264,20 +265,25 @@
 								<button type="submit" disabled={savingEdit}>{t('speichern.speichern')}</button>
 								<button type="button" class="cancel" onclick={() => (editing = null)}>{t('allgemein.abbrechen')}</button>
 							</div>
+							<!-- Löschen im Bearbeiten-Formular statt als ✕ in jeder Zeile
+							     (docs/konzept-verwaltung-mobil.md, Punkt 2). -->
+							<button type="button" class="delete" onclick={() => removeStation(station)}>
+								{t('speisekarte.loeschen', { name: station.name })}
+							</button>
 						</form>
 					{:else}
-						<div class="station-row">
+						<!-- Zeile antippen = bearbeiten (Konzept Punkt 2). -->
+						<button class="station-row" onclick={() => startEdit(station)} aria-label={t('tisch.zeileBearbeiten', { name: station.name })}>
 							<span class="name">{station.name}</span>
-							<span class="detail muted">{t(bonModeLabels[station.bonMode])}</span>
-							{#if station.bonMode === 'eingang' && station.arbeitsbonSchliesstAb}
-								<span class="detail muted">{t('stationen.schliesstAbKurz')}</span>
-							{/if}
-							<span class="detail muted">{t('stationen.fenster', { sekunden: station.releaseDelaySeconds })}</span>
-							<div class="row-actions">
-								<button class="icon-btn" onclick={() => startEdit(station)} aria-label={t('tisch.zeileBearbeiten', { name: station.name })}>✎</button>
-								<button class="icon-btn remove" onclick={() => removeStation(station)} aria-label={t('speisekarte.loeschen', { name: station.name })}>✕</button>
-							</div>
-						</div>
+							<span class="details">
+								<span class="detail muted">{t(bonModeLabels[station.bonMode])}</span>
+								{#if station.bonMode === 'eingang' && station.arbeitsbonSchliesstAb}
+									<span class="detail muted">{t('stationen.schliesstAbKurz')}</span>
+								{/if}
+								<span class="detail muted">{t('stationen.fenster', { sekunden: station.releaseDelaySeconds })}</span>
+							</span>
+							<span class="chevron" aria-hidden="true">›</span>
+						</button>
 					{/if}
 				</li>
 			{/each}
@@ -297,6 +303,7 @@
 				{t('stationen.aenderungsfenster')}
 				<input type="number" min="0" step="5" bind:value={newReleaseDelay} aria-label={t('stationen.aenderungsfensterSek')} />
 			</label>
+			{@render modusErklaerung(newBonMode, newSchliesstAb)}
 			{#if newBonMode === 'eingang'}
 				<label class="check-field">
 					<input type="checkbox" bind:checked={newSchliesstAb} />
@@ -307,6 +314,25 @@
 		</form>
 	{/if}
 </section>
+
+<!-- Die Erklärung hängt am gewählten Modus statt als Block über der Liste
+     zu stehen (Konzept Punkt 3): Man liest nur, was man gerade wählt. -->
+{#snippet modusErklaerung(modus: AdminStation['bonMode'], schliesstAb: boolean)}
+	<p class="modus-hilfe">
+		{#if modus === 'kein'}
+			{t('stationen.keinBonErklaerung')}
+		{:else if modus === 'fertigstellung'}
+			{t('stationen.bonAbschlussErklaerung')}
+		{:else}
+			{t('stationen.eingangA')} <strong>{t('stationen.eingangStornierung')}</strong> {t('stationen.eingangB')}
+			<strong>{t('stationen.eingangStornoBon')}</strong>
+			{t('stationen.eingangC')}
+		{/if}
+	</p>
+	{#if modus === 'eingang' && schliesstAb}
+		<p class="modus-hilfe">{t('stationen.schliesstAbErklaerung')}</p>
+	{/if}
+{/snippet}
 
 <style>
 	section {
@@ -327,6 +353,14 @@
 
 	.modes dd {
 		margin: 0;
+	}
+
+	.modus-hilfe {
+		flex-basis: 100%;
+		margin: 0;
+		font-size: 0.85rem;
+		line-height: 1.4;
+		color: var(--color-text-muted);
 	}
 
 	.muted {
@@ -354,48 +388,68 @@
 		border-radius: var(--radius-sm);
 	}
 
+	.station-item:has(.station-row) {
+		padding: 0;
+	}
+
 	.station-row {
+		width: 100%;
+		min-height: var(--tap-min);
 		display: flex;
 		align-items: center;
-		/* Auf dem Handy (390 px) umbrechen: sonst schiebt der lange Zusatz
-		   "Bon = erledigt" den Namen aus dem Bild und das ✕ aus der Karte. */
 		flex-wrap: wrap;
-		gap: var(--space-2) var(--space-3);
+		gap: var(--space-1) var(--space-3);
+		padding: var(--space-3);
+		border: none;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	@media (hover: hover) {
+		.station-row:hover {
+			background: var(--color-bg);
+		}
 	}
 
 	.name {
 		font-weight: 600;
 		flex: 1 1 8rem;
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+	}
+
+	.details {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-3);
 	}
 
 	.detail {
 		font-size: 0.8rem;
-		flex-shrink: 0;
 	}
 
-	.row-actions {
-		display: flex;
-		align-items: center;
-		gap: var(--space-1);
-		flex-shrink: 0;
-	}
-
-	.icon-btn {
-		border: none;
-		background: none;
-		cursor: pointer;
-		min-height: var(--tap-min);
-		min-width: var(--tap-min);
-		font-size: 1rem;
+	.chevron {
+		margin-left: auto;
 		color: var(--color-text-muted);
+		font-size: 1.3rem;
+		line-height: 1;
 	}
 
-	.icon-btn.remove {
+	.delete {
+		flex-basis: 100%;
+		min-height: var(--tap-min);
+		margin-top: var(--space-2);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-crit);
+		background: var(--color-surface);
 		color: var(--color-crit);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
 	}
 
 	.edit-form {

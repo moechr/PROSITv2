@@ -43,6 +43,9 @@ test('Haken erscheint nur bei Arbeitsbon und wird gespeichert', async ({ page, r
 		await editForm.getByLabel('Bon-Druck').selectOption({ label: 'Kein Bon (rein digital)' });
 		await expect(editForm.getByLabel(haken)).toHaveCount(0);
 		await editForm.getByRole('button', { name: 'Speichern' }).click();
+		// Erst wenn das Formular zu ist, ist gespeichert (die Zeile zeigt den
+		// Hinweis während des Bearbeitens ohnehin nicht).
+		await expect(editForm).toHaveCount(0, { timeout: 10000 });
 		await expect(page.locator('.station-item', { hasText: name })).not.toContainText('Bon = erledigt', { timeout: 10000 });
 		expect(await flagAmServer()).toBe(false);
 	} finally {
