@@ -3,6 +3,7 @@
 	import Loading from '$lib/components/Loading.svelte';
 	import NumericKeypad from '$lib/components/NumericKeypad.svelte';
 	import ProductEditor from '$lib/components/admin/ProductEditor.svelte';
+	import { artVon, stationsVorschlag, stecktIn } from '$lib/components/admin/produktArt';
 	import {
 		createCategory,
 		createProduct,
@@ -140,11 +141,18 @@
 
 	let editing = $state<AdminProduct | 'new' | null>(null);
 	let neuArt = $state<'komponente' | undefined>(undefined);
-	let editKey = $derived(editing === 'new' ? `neu-${neuArt ?? ''}` : (editing?.id ?? ''));
+	/** Neuer Artikel aus einer geöffneten Kategorie heraus landet dort (Mockup 14.12.). */
+	let neuKategorie = $state<string | null>(null);
+	let editKey = $derived(editing === 'new' ? `neu-${neuArt ?? ''}-${neuKategorie ?? ''}` : (editing?.id ?? ''));
 
 	function neu(art?: 'komponente') {
 		neuArt = art;
+		neuKategorie = art === undefined && aktuell.kind === 'kategorie' ? aktuell.id : null;
 		editing = 'new';
+	}
+
+	function stationName(id: string | null): string | null {
+		return id === null ? null : (catalog.stations.find((s) => s.id === id)?.name ?? null);
 	}
 
 	/**
@@ -194,6 +202,16 @@
 		if (b.kind === 'zutaten') return t('speisekarte.komponenten');
 		return t('speisekarte.zuordnungOffen');
 	});
+
+	/** Fortschritt in „Zuordnung offen“, wie im Mockup oben rechts. */
+	let offenFertig = $derived(offenListe.filter((p) => p.categoryId !== null && p.stationId !== null).length);
+
+	function fehlt(p: AdminProduct): string | null {
+		if (p.categoryId === null && p.stationId === null) return t('speisekarte.fehltBeides');
+		if (p.categoryId === null) return t('speisekarte.fehltKategorie');
+		if (p.stationId === null) return t('speisekarte.fehltStation');
+		return null;
+	}
 
 	function anzahlIn(categoryId: string): number {
 		return orderableProducts.filter((p) => p.categoryId === categoryId).length;
@@ -442,7 +460,7 @@
      dem Handy dieselben Bereiche nacheinander: erst die Übersicht, dann die
      Liste, der Editor als Vollbild. Zutaten stehen damit nicht mehr mitten
      zwischen den Gerichten. -->
-<div class="sk-head">
+<div class="sk-head" class:list-open={listOpen}>
 	<h2>{t('verwaltung.reiter.speisekarte')}</h2>
 	<div class="sk-head-actions">
 		<button class="add" onclick={() => neu()}>{t('speisekarte.neuesProdukt')}</button>
@@ -457,7 +475,7 @@
 {#if loading}
 	<Loading />
 {:else}
-	<div class="sk-grid" class:list-open={listOpen} class:has-editor={wide}>
+	<div class="sk-grid" class:list-open={listOpen} class:has-editor={wide && aktuell.kind !== 'offen'}>
 		<nav class="sk-nav" aria-label={t('speisekarte.bereiche')}>
 			{#if needsAssignment.length > 0 || aktuell.kind === 'offen'}
 				<button class="nav-item offen" class:active={aktuell.kind === 'offen'} onclick={() => zeige({ kind: 'offen' })}>
@@ -558,6 +576,12 @@
 			{#if aktuell.kind === 'offen'}
 				<div class="list-head">
 					<h3>{t('speisekarte.zuordnungOffen')}</h3>
+					{#if offenListe.length > 0}
+						<div class="fortschritt" role="status">
+							<span>{t('speisekarte.zugeordnetVon', { fertig: offenFertig, gesamt: offenListe.length })}</span>
+							<span class="balken" aria-hidden="true"><span style:width="{Math.round((offenFertig / offenListe.length) * 100)}%"></span></span>
+						</div>
+					{/if}
 				</div>
 				<p class="hint">{t('speisekarte.zuordnungHinweis')}</p>
 				{#if offenListe.length === 0}
@@ -566,14 +590,26 @@
 				<ul class="assign-list">
 					{#each offenListe as product (product.id)}
 						{@const fertig = product.categoryId !== null && product.stationId !== null}
+						{@const vorschlag = stationsVorschlag(product, products)}
 						<li class="assign-card" class:fertig>
 							<div class="assign-title">
 								<span class="name">{product.name}</span>
 								<span class="price">{betrag(product.price)}</span>
 								{#if fertig}
 									<span class="done-badge">{t('speisekarte.zugeordnet')}</span>
+								{:else}
+									<span class="fehlt">{fehlt(product)}</span>
 								{/if}
 							</div>
+							{#if vorschlag}
+								<button
+									class="vorschlag"
+									disabled={assignBusy.has(product.id)}
+									onclick={() => quickAssign(product, { stationId: vorschlag })}
+								>
+									{t('speisekarte.vorschlag', { name: stationName(vorschlag) ?? '' })}
+								</button>
+							{/if}
 							<div class="chip-label">{t('speisekarte.kategorie')}</div>
 							<div class="chips" role="group" aria-label={t('speisekarte.kategorieVon', { name: product.name })}>
 								{#each catalog.categories as c (c.id)}
@@ -657,6 +693,8 @@
 				</div>
 				{#if aktuell.kind === 'zutaten'}
 					<p class="hint">{t('speisekarte.zutatenHinweis')}</p>
+				{:else if listItems.length > 0}
+					<p class="hint">{t('speisekarte.listenHinweis', { anzahl: listItems.length })}</p>
 				{/if}
 				{#if listItems.length === 0}
 					<p class="muted">{aktuell.kind === 'zutaten' ? t('speisekarte.keineKomponenten') : t('speisekarte.keineProdukte')}</p>
@@ -670,10 +708,16 @@
 						{/each}
 					</ul>
 				{/if}
+				<!-- Handy: Die Knöpfe oben sind bei offener Liste ausgeblendet, damit
+				     „‹ Speisekarte“ zuoberst steht. Neu angelegt wird hier, in der
+				     gerade offenen Kategorie. -->
+				<button class="nav-add list-add" onclick={() => neu(aktuell.kind === 'zutaten' ? 'komponente' : undefined)}>
+					{aktuell.kind === 'zutaten' ? t('speisekarte.neueZutat') : t('speisekarte.neuesProdukt')}
+				</button>
 			{/if}
 		</section>
 
-		{#if wide}
+		{#if wide && aktuell.kind !== 'offen'}
 			<aside class="sk-editor" aria-label={t('speisekarte.editor')}>
 				{#if editing}
 					{#key editKey}
@@ -684,6 +728,7 @@
 							stations={catalog.stations}
 							categories={catalog.categories}
 							initialType={editing === 'new' ? neuArt : undefined}
+							initialCategoryId={editing === 'new' ? neuKategorie : undefined}
 							onSave={handleSave}
 							onDelete={editing === 'new' ? undefined : () => remove(editing as AdminProduct)}
 							onClose={() => (editing = null)}
@@ -706,6 +751,8 @@
 	     Sicherheit vortäuscht. Real vorgefunden (2026-08-12): "Schnitzel mit
 	     Pommes" stand auf 12, obwohl der Wert nie geprüft wurde. -->
 	{@const stockUnused = product.ingredientIds.length > 0}
+	{@const art = artVon(product)}
+	{@const station = product.isPseudo ? null : stationName(product.stationId)}
 	<!-- Zeile antippen = bearbeiten (docs/konzept-verwaltung-mobil.md). Rechts
 	     bleibt nur, was man am Fest schnell braucht: der Bestand -- oder im
 	     Modus "Reihenfolge" die Pfeile. Der Name bricht um statt abgeschnitten
@@ -723,23 +770,34 @@
 			<Anfasser liste={artikelZiehen} id={product.id} ids={listItems.map((p) => p.id)} name={product.name} />
 		{/if}
 		<button class="row-main" onclick={() => (editing = product)} aria-label={t('tisch.zeileBearbeiten', { name: product.name })}>
-			<span class="name">{product.name}</span>
-			<span class="meta">
-				<!-- Zutaten bestellt niemand direkt, ihr Preis sagt hier nichts. -->
-				{#if !product.isPseudo}
-					<span class="price">{betrag(product.price)}</span>
-				{/if}
-				{#if !product.isPseudo && product.stationId === null}
-					<span class="no-station-badge" title={t('speisekarte.keineStationTitel')}>
-						{t('speisekarte.keineStation')}
-					</span>
-				{/if}
-				{#if stockUnused}
-					<span class="derived-badge" title={t('speisekarte.ausZutatenTitel', { anzahl: product.ingredientIds.length })}>
-						{t('speisekarte.ausZutaten')}
-					</span>
-				{/if}
+			<!-- Zweizeilig: oben der Name in voller Breite, darunter Ausgabestelle
+			     und Art; rechts der Preis (Mockup 14.12., Konzept Punkt 2). -->
+			<span class="name-block">
+				<span class="name">{product.name}</span>
+				<span class="meta">
+					{#if !product.isPseudo && product.stationId === null}
+						<span class="no-station-badge" title={t('speisekarte.keineStationTitel')}>
+							{t('speisekarte.keineStation')}
+						</span>
+					{:else if station}
+						<span class="station">{station}</span>
+					{/if}
+					<!-- Die Art statt „aus Zutaten“: sagt dasselbe über den Bestand und
+					     dazu, ob die Bedienung beim Bestellen auswählt. -->
+					{#if art === 'kombigericht' || art === 'zusammenstellbar'}
+						<span class="sub" title={t('speisekarte.ausZutatenTitel', { anzahl: product.ingredientIds.length })}>
+							{art === 'kombigericht' ? t('speisekarte.artFest') : t('speisekarte.artWahl')}
+						</span>
+					{:else if product.isPseudo}
+						{@const n = stecktIn(product.id, products).length}
+						<span class="sub">{n === 0 ? t('speisekarte.inKeinemArtikel') : t('speisekarte.inArtikeln', { anzahl: n })}</span>
+					{/if}
+				</span>
 			</span>
+			<!-- Zutaten bestellt niemand direkt, ihr Preis sagt hier nichts. -->
+			{#if !product.isPseudo}
+				<span class="price">{betrag(product.price)}</span>
+			{/if}
 		</button>
 		{#if moveInfo}
 			<button
@@ -758,7 +816,10 @@
 			>
 				↓
 			</button>
-		{:else if !stockUnused}
+		{:else if stockUnused}
+			<!-- Platzhalter in Bestandsbreite, damit Preise untereinander stehen. -->
+			<span class="stock-leer" aria-hidden="true"></span>
+		{:else}
 			<button
 				class="stock-badge variant-{variant}"
 				onclick={() => {
@@ -777,6 +838,7 @@
 	<ProductEditor
 		product={editing === 'new' ? null : editing}
 		initialType={editing === 'new' ? neuArt : undefined}
+		initialCategoryId={editing === 'new' ? neuKategorie : undefined}
 		{products}
 		stations={catalog.stations}
 		categories={catalog.categories}
@@ -975,10 +1037,9 @@
 		min-width: 0;
 		min-height: var(--tap-min);
 		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		justify-content: center;
-		gap: 0.15em;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
 		padding: var(--space-2) var(--space-3);
 		border: none;
 		background: none;
@@ -1019,21 +1080,6 @@
 		font-size: 0.85rem;
 	}
 
-	/* Auf dem Desktop ist Platz: Name links, Preis und Hinweise daneben in
-	   einer Zeile statt darunter. */
-	@media (min-width: 640px) {
-		.row-main {
-			flex-direction: row;
-			align-items: center;
-			justify-content: space-between;
-			gap: var(--space-3);
-		}
-
-		.meta {
-			flex-wrap: nowrap;
-			font-size: 0.9rem;
-		}
-	}
 
 	.price {
 		flex-shrink: 0;
@@ -1044,16 +1090,99 @@
 	/* Kein Knopf, sondern eine Auskunft: hier gibt es nichts einzustellen.
 	   Bewusst als Text statt Zahl -- eine Zahl wuerde wieder so aussehen, als
 	   koennte man sie pflegen. */
-	.derived-badge {
-		padding: 0.1em 0.5em;
-		border-radius: 999px;
-		border: 1px dashed var(--color-border);
-		background: var(--color-bg);
-		color: var(--color-text-muted);
-		font-size: 0.75rem;
-		font-weight: 700;
-		white-space: nowrap;
+	.name-block {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		gap: 0.15em;
+		min-width: 0;
 	}
+
+	.sub {
+		font-size: 0.8rem;
+		color: var(--color-text-muted);
+	}
+
+	.meta > * + *::before {
+		content: '·';
+		margin-right: var(--space-2);
+		color: var(--color-text-muted);
+	}
+
+	.station {
+		color: var(--color-text-muted);
+		font-size: 0.85rem;
+		overflow-wrap: anywhere;
+	}
+
+	/* Gleiche Breite wie der Bestandsknopf. */
+	.stock-leer {
+		flex-shrink: 0;
+		width: 3.2em;
+	}
+
+	.list-add {
+		display: none;
+	}
+
+	/* Handy, Liste offen: „‹ Speisekarte“ steht zuoberst, die Knöpfe zum
+	   Anlegen wandern unter die Liste. */
+	@media (max-width: 1023px) {
+		.sk-head.list-open {
+			display: none;
+		}
+
+		.list-add {
+			display: block;
+			margin-top: var(--space-3);
+		}
+	}
+
+	.fortschritt {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: var(--space-1);
+		font-size: 0.85rem;
+		font-weight: 600;
+	}
+
+	.balken {
+		display: block;
+		width: 10rem;
+		height: 0.4rem;
+		border-radius: 999px;
+		background: var(--color-border);
+		overflow: hidden;
+	}
+
+	.balken > span {
+		display: block;
+		height: 100%;
+		border-radius: 999px;
+		background: var(--color-ok);
+	}
+
+	.fehlt {
+		font-size: 0.8rem;
+		font-weight: 700;
+		color: var(--color-warn);
+	}
+
+	.vorschlag {
+		min-height: var(--tap-min);
+		margin-bottom: var(--space-1);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-sm);
+		border: 1px dashed var(--color-accent);
+		background: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface));
+		color: var(--color-accent);
+		font: inherit;
+		font-size: 0.9rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
 
 	.sort-tools {
 		display: flex;

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Seitenkopf from '$lib/components/admin/Seitenkopf.svelte';
+	import KlappHinweis from '$lib/components/admin/KlappHinweis.svelte';
 	import { t } from '$lib/i18n/index.svelte';
 	import { friendlyError } from '$lib/friendlyError';
 	import Loading from '$lib/components/Loading.svelte';
@@ -185,9 +186,11 @@
 						<input type="checkbox" bind:checked={sofortabrechnungEnabled} />
 						{t('event.sofortabrechnung')}
 					</label>
-					<p class="field-hint">
-						{t('event.sofortabrechnungHinweis')}
-					</p>
+					<KlappHinweis>
+						<p class="field-hint">
+							{t('event.sofortabrechnungHinweis')}
+						</p>
+					</KlappHinweis>
 				</div>
 
 				<div class="toggle">
@@ -195,7 +198,9 @@
 						<input type="checkbox" bind:checked={tipAsChangeEnabled} />
 						{t('event.trinkgeld')}
 					</label>
-					<p class="field-hint">{t('event.trinkgeldHinweis')}</p>
+					<KlappHinweis>
+						<p class="field-hint">{t('event.trinkgeldHinweis')}</p>
+					</KlappHinweis>
 				</div>
 
 				<div class="toggle">
@@ -203,9 +208,11 @@
 						<input type="checkbox" bind:checked={confirmBeforePayment} />
 						{t('event.bestaetigung')}
 					</label>
-					<p class="field-hint">
-						{t('event.bestaetigungHinweis')}
-					</p>
+					<KlappHinweis>
+						<p class="field-hint">
+							{t('event.bestaetigungHinweis')}
+						</p>
+					</KlappHinweis>
 				</div>
 
 				<div class="toggle">
@@ -213,9 +220,11 @@
 						<input type="checkbox" bind:checked={graceHoldEnabled} />
 						{t('event.haltePause')}
 					</label>
-					<p class="field-hint">
-						{t('event.haltePauseHinweis')}
-					</p>
+					<KlappHinweis>
+						<p class="field-hint">
+							{t('event.haltePauseHinweis')}
+						</p>
+					</KlappHinweis>
 				</div>
 
 				<div class="toggle">
@@ -223,13 +232,15 @@
 						<input type="checkbox" bind:checked={keepUnprintedVisible} />
 						{t('event.unbedruckt')}
 					</label>
-					<p class="field-hint">
-						{t('event.unbedrucktHinweisA')} <strong>{t('event.unbedrucktHinweisB')}</strong>
-						{t('event.unbedrucktHinweisC')}
-					</p>
-					<p class="field-hint">
-						{t('event.unbedrucktVoraussetzung')}
-					</p>
+					<KlappHinweis>
+						<p class="field-hint">
+							{t('event.unbedrucktHinweisA')} <strong>{t('event.unbedrucktHinweisB')}</strong>
+							{t('event.unbedrucktHinweisC')}
+						</p>
+						<p class="field-hint">
+							{t('event.unbedrucktVoraussetzung')}
+						</p>
+					</KlappHinweis>
 				</div>
 
 				<div class="toggle">
@@ -237,9 +248,11 @@
 						<input type="checkbox" bind:checked={direktverkaufEnabled} />
 						{t('event.direktverkauf')}
 					</label>
-					<p class="field-hint">
-						{t('event.direktverkaufHinweis')}
-					</p>
+					<KlappHinweis>
+						<p class="field-hint">
+							{t('event.direktverkaufHinweis')}
+						</p>
+					</KlappHinweis>
 				</div>
 
 				<div class="toggle">
@@ -247,9 +260,11 @@
 						<input type="checkbox" bind:checked={prioritizeDirektverkauf} />
 						{t('event.direktZuerst')}
 					</label>
-					<p class="field-hint">
-						{t('event.direktZuerstHinweis')}
-					</p>
+					<KlappHinweis>
+						<p class="field-hint">
+							{t('event.direktZuerstHinweis')}
+						</p>
+					</KlappHinweis>
 				</div>
 
 				<div class="toggle">
@@ -268,9 +283,11 @@
 							{t('event.zahlenfeld')}
 						</label>
 					</div>
-					<p class="field-hint">
-						{t('event.tischauswahlHinweis')}
-					</p>
+					<KlappHinweis>
+						<p class="field-hint">
+							{t('event.tischauswahlHinweis')}
+						</p>
+					</KlappHinweis>
 				</div>
 
 				<div class="toggle">
@@ -281,9 +298,11 @@
 						<input type="checkbox" bind:checked={returnToTablesAfterOrder} />
 						{t('event.zurueckZurTischliste')}
 					</label>
-					<p class="field-hint">
-						{t('event.zurueckZurTischlisteHinweis')}
-					</p>
+					<KlappHinweis>
+						<p class="field-hint">
+							{t('event.zurueckZurTischlisteHinweis')}
+						</p>
+					</KlappHinweis>
 				</div>
 
 				<div class="toggle">
@@ -306,9 +325,11 @@
 							{t('event.buchstabensuche')}
 						</label>
 					</div>
-					<p class="field-hint">
-						{t('event.produktauswahlHinweis')}
-					</p>
+					<KlappHinweis>
+						<p class="field-hint">
+							{t('event.produktauswahlHinweis')}
+						</p>
+					</KlappHinweis>
 				</div>
 
 				<div class="toggle">
@@ -316,9 +337,11 @@
 						<input type="checkbox" bind:checked={showPrepTimeOnMenu} />
 						{t('event.zubereitungsdauer')}
 					</label>
-					<p class="field-hint">
-						{t('event.zubereitungsdauerHinweis')}
-					</p>
+					<KlappHinweis>
+						<p class="field-hint">
+							{t('event.zubereitungsdauerHinweis')}
+						</p>
+					</KlappHinweis>
 				</div>
 
 				<div class="toggle">
@@ -326,9 +349,11 @@
 						<input type="checkbox" bind:checked={priceOverrideEnabled} />
 						{t('event.preisAnpassen')}
 					</label>
-					<p class="field-hint">
-						{t('event.preisAnpassenHinweis')}
-					</p>
+					<KlappHinweis>
+						<p class="field-hint">
+							{t('event.preisAnpassenHinweis')}
+						</p>
+					</KlappHinweis>
 				</div>
 
 				<div class="toggle">
@@ -342,12 +367,14 @@
 						<input type="checkbox" bind:checked={rundgangEnabled} />
 						{t('event.rundgang')}
 					</label>
-					<p class="field-hint">
-						{t('event.rundgangHinweis')}
-					</p>
-					<p class="field-hint">
-						{t('event.rundgangEcht')}
-					</p>
+					<KlappHinweis>
+						<p class="field-hint">
+							{t('event.rundgangHinweis')}
+						</p>
+						<p class="field-hint">
+							{t('event.rundgangEcht')}
+						</p>
+					</KlappHinweis>
 				</div>
 
 				<div class="toggle">
@@ -355,9 +382,11 @@
 						<input type="checkbox" bind:checked={allowOversell} />
 						{t('event.ueberverkauf')}
 					</label>
-					<p class="field-hint">
-						{t('event.ueberverkaufHinweis')}
-					</p>
+					<KlappHinweis>
+						<p class="field-hint">
+							{t('event.ueberverkaufHinweis')}
+						</p>
+					</KlappHinweis>
 				</div>
 			</div>
 
@@ -451,6 +480,7 @@
 	   Spalten sonst schwer auseinanderzuhalten, welcher Erklärtext zu
 	   welchem Haken gehört. */
 	.toggle {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
@@ -464,8 +494,16 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
+		min-height: 2rem;
 		font-size: 0.9rem;
 		font-weight: 600;
+	}
+
+	/* Platz für das ⓘ oben rechts (KlappHinweis), nur solange es da ist. */
+	@media (max-width: 1279px) {
+		.toggle > .checkbox-field {
+			padding-right: var(--space-6);
+		}
 	}
 
 	.checkbox-field input {

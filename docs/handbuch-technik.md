@@ -124,7 +124,7 @@ verwechseln, das betrifft den Hybrid-Modus). In Verwaltung → Personal legt jed
   gefragt — ausdrücklich so gewünscht.
 
 Der PIN-Freischaltstatus ist reiner In-Memory-Zustand im Gerät, kein `localStorage`: ein frischer
-Seitenaufruf sperrt wieder, das Wechseln zwischen Verwaltungs-Reitern nicht. Wie beim
+Seitenaufruf sperrt wieder, das Wechseln zwischen Verwaltungsbereichen nicht. Wie beim
 Verwaltungs-PIN davor gilt weiterhin: Das schützt gegen Verirren an einem liegen gelassenen Gerät,
 nicht gegen Angriff — die API selbst bleibt offen erreichbar (`routes/admin.ts`).
 
@@ -974,7 +974,7 @@ PIN erreichbare -- Personenliste sonst durchprobierbar wäre). `CORS_ORIGIN` (ko
 unabhängig von `PUBLIC_DEMO` nutzbar) schränkt CORS auf die öffentliche Domain ein, Default bleibt
 `origin: true`.
 
-Die Verwaltung blendet Personal/Drucker/Geräte/Sicherung aus der Reiterleiste aus, wenn
+Die Verwaltung blendet Personal/Drucker/Geräte/Sicherung aus Seitenleiste und Kacheln aus, wenn
 `GET /event` `publicDemoEnabled: true` meldet -- reine Höflichkeit, der Schutz sitzt serverseitig.
 
 ### Übung, Demo, Entwicklung markieren
@@ -1251,6 +1251,8 @@ DATABASE_URL=postgres://prosit:prosit@localhost:5432/prosit npx vitest run
 cd apps/web && npm run check && npx vitest run
 npx playwright test                    # gegen den Entwicklungsserver
 npm run test:e2e:build                 # gegen den Produktionsbau (PWA/Offline)
+# Zweiter Stand neben einem laufenden (Server :3001, Web :5184 mit VITE_API_BASE_URL auf :3001):
+E2E_API_BASE=http://localhost:3001 E2E_BASE_URL=http://localhost:5184 npx playwright test
 
 # Emulator
 cd d:/dev/escpos-emulator && cargo test

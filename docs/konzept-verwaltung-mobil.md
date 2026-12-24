@@ -1,7 +1,7 @@
 # Verwaltung auf Handy und Desktop – Befund und Lösungsansätze
 
-Stand 2026-12-16. Umsetzung erst nach der Weihnachtsfeier (19.12.2026),
-zusammen mit dem Umbau der Speisekarten-Einstellung
+Stand 2026-12-16, umgesetzt bis 2026-12-24 (Abgleich am Ende unter
+„Stand der Umsetzung“). Zusammen mit dem Umbau der Speisekarten-Einstellung
 (Mockup vom 14.12.).
 
 ## Befund
@@ -123,10 +123,45 @@ Zeile auf schmalen Bildschirmen umbrechen zu lassen (Name oben, Knöpfe
 darunter). Das ist eine reine CSS-Änderung in
 `speisekarte/+page.svelte`, ohne Migration und ohne Serveränderung.
 
-## Stand der Umsetzung (2026-12-16)
+## Stand der Umsetzung (2026-12-24)
 
-Auf Branch `feature/verwaltung-mobil` umgesetzt: Punkte 1 bis 6. Abweichend
-vom Vorschlag oben stehen Erklärtexte ab 1280 px in einer rechten Spalte
-„So funktioniert's“ (Mockup „Verwaltung – Hilfetexte“), darunter hinter
-einem ⓘ. Feldhinweise im Bon-Layout, in der Auswertung, bei Drucker und
-Sicherung genauso per ⓘ; Warnungen bleiben immer sichtbar.
+Bis 2026-12-16 auf Branch `feature/verwaltung-mobil` gebaut, am 22.12. mit
+Anfassern und Hilfespalte in master, am 24.12. mit dem Rest aus dem
+Speisekarten-Mockup ergänzt. Abgleich Punkt für Punkt, geprüft per
+Playwright bei 375 px und 1280 px gegen die Entwicklungsversion mit
+Seed-Daten.
+
+| Punkt | Stand | Anmerkung |
+|---|---|---|
+| 1 Navigation: Kacheln am Handy, Seitenleiste am Desktop, drei Gruppen | fertig | Gruppen heißen Betrieb, Einrichtung, System. „Bestand & Ausverkauft“ ist keine eigene Kachel, sondern die Speisekarte unter *Betrieb*. Zurück heißt „‹ Alle Bereiche“. |
+| 2 Zeile antippen = bearbeiten | fertig | Speisekarte, Zutaten, Personal, Räume; seit 24.12. auch Ausgabestellen. |
+| 2 Löschen im Bearbeiten-Dialog | fertig | Ausgabestellen seit 24.12. ebenso (vorher ✕ in der Zeile). |
+| 2 Sortieren | fertig, abweichend | Seit 22.12. Anfasser in jeder Zeile, immer sichtbar (Maus, Finger, Pfeiltasten). „Reihenfolge“/„Fertig“ bleibt für Pfeile und A→Z. |
+| 2 Zweizeilig, ein Schnellknopf (Bestand) | fertig | Seit 24.12. zweite Zeile mit Ausgabestelle und Art, Preis rechts; Zutaten mit „in N Artikeln“. |
+| 3 Erklärtexte kurz, Rest hinter ⓘ | fertig | Ab 1280 px rechte Spalte „So funktioniert's“ und Feldhinweise sichtbar, darunter ⓘ. Event-Karten seit 24.12. ebenso (KlappHinweis); Event am Handy 1956 statt 3076 px hoch. |
+| 3 Bon-Arten an der Auswahl | fertig (24.12.) | Ausgabestellen: Erklärung des gewählten Modus unter der Auswahl; die Übersicht aller Modi steht in der Hilfespalte. |
+| 3 Entwicklervermerke raus | fertig | |
+| 4 Formularfelder am Handy untereinander | fertig | Räume, Personal, Ausgabestellen. |
+| 4 Vollbild-Blatt mit festem Speichern | fertig für den Artikel-Editor (24.12.) | Personal, Räume und Ausgabestellen bearbeiten in der Zeile selbst; dort sind die Formulare kurz genug, ein Blatt bringt nichts. |
+| 5 Speisekarte drei Spalten (Mockup) | fertig | Bereiche, Liste, Editor ab 1280 px; 1024–1279 px zwei Spalten, Editor als Blatt. |
+| 5 Bon-Layout nebeneinander, Handy umschaltbar | fertig, abweichend | Am Handy steht die Vorschau oben statt eines Umschalters. |
+| 5 Event zweispaltig ab 900 px | fertig | |
+| 6 Breitenprüfung in e2e | fertig | `verwaltung-handybreite.spec.ts`, alle Seiten bei 375 px. |
+| 6 Gemeinsame Bausteine | teilweise | Seitenkopf, FeldKopf, KlappHinweis gemeinsam; Listenzeile und Blatt sind noch je Seite eigen. |
+| 6 Breitenstufen | abweichend | Tatsächlich 768 px (Seitenleiste), 1024 px (Speisekarte zweispaltig), 1280 px (Hilfespalte, Editorspalte). |
+
+Speisekarten-Mockup vom 14.12., zusätzlich zum Konzept:
+
+| Mockup | Stand |
+|---|---|
+| Zutaten getrennt von den Gerichten, eigene Gruppe links | fertig |
+| Eigene Ansicht „Zuordnung offen“ mit Karten, Antippen speichert sofort | fertig; seit 24.12. mit Fortschritt („2 von 3 zugeordnet“), was fehlt, Vorschlag für die Ausgabestelle (Mehrheit der Kategorie) und ohne Editorspalte |
+| Editor: Art als Auswahl oben | fertig (24.12.) |
+| Editor: Zutaten als Chips mit „+ Zutat“ | fertig (24.12.), mit Suche; Zutaten vor bestellbaren Artikeln |
+| Zutat: „Steckt in“, kein Preis | fertig (24.12.) |
+| Neuer Artikel in der offenen Kategorie | fertig (24.12.) |
+| Spaltenköpfe Name/Ausgabestelle/Preis/Bestand | abweichend: zweizeilige Zeile statt Tabellenkopf, passt in die schmale Mittelspalte bei 1280 px |
+| Artikel per Ziehen in eine andere Kategorie verschieben | nicht umgesetzt (Kategorie im Editor ändern); der Anfasser sortiert nur innerhalb der Liste |
+| Vorschlag auch für die Kategorie | nicht umgesetzt: aus der Ausgabestelle lässt sich die Kategorie nicht sinnvoll raten |
+
+Offen: neue Bildschirmfotos der Verwaltung für die Handbücher.

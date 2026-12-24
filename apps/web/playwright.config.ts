@@ -26,7 +26,8 @@ export default defineConfig({
 	retries: 0,
 	reporter: 'list',
 	use: {
-		baseURL: 'http://localhost:5183',
+		// Zweiter lokaler Stand auf anderen Ports: siehe e2e/fixtures.ts (E2E_API_BASE).
+		baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:5183',
 		trace: 'retain-on-failure',
 		// Ein deutsches Gerät, ausdrücklich: Seit der Zweisprachigkeit richtet
 		// sich die Oberfläche vor der Anmeldung nach der Browsersprache
