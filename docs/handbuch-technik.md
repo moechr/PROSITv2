@@ -1280,6 +1280,21 @@ Fünf Fallstricke, die Zeit kosten, wenn man sie nicht kennt:
    wie voll die Tabellen sind. Zurücksetzen mit `npm run seed` in `apps/server` (legt `Dev-Fest` neu
    an) — Achtung, das nimmt auch eingerichtete Drucker und Agent-Kopplungen mit.
 
+   **Für die e2e-Datenbank gibt es seit 2026-12-20 `npm run e2e:frisch`** (`apps/server/db/e2eFrisch.ts`,
+   mit `DATABASE_URL` auf `prosit_e2e`, e2e-Server vorher anhalten): Datenbank löschen, neu anlegen,
+   migrieren, Seed. Es läuft nur gegen Datenbanken, deren Name auf `_e2e` endet. Anlass: Ein Lasttest vom
+   12.12. hatte rund 1.400 offene Bestellungen in `prosit_e2e` hinterlassen, und der Seed war älter als
+   die Specs. Acht Ausgabestellen-Specs waren deshalb rot und der ganze Lauf dauerte drei Stunden.
+   Seitdem prüft `e2e/globalSetup.ts` vor jedem Lauf, ob Personen „Lasttest NN“ da sind oder Produkte
+   des Seeds fehlen, und bricht dann mit diesem Hinweis ab (bewusst übergehen: `PROSIT_E2E_ALTLAST_OK=1`).
+
+   **Offene Positionen räumt die Suite selbst ab, aber nur in einer Datenbank von `e2e:frisch`**
+   (Fest „Dev-Fest (e2e)“). Viele Specs lassen Positionen offen, gut 100 je Gesamtlauf, und die
+   Ausgabestelle zeigt nur die 200 ältesten (`OPEN_LINES_LIMIT`). Ab dem zweiten Lauf lagen neue
+   Testzeilen dahinter und waren unsichtbar; acht Ausgabestellen-Specs fielen um. `globalSetup.ts`
+   setzt die übrig gebliebenen deshalb vor jedem Lauf auf „serviert“. Gegen jede andere Datenbank,
+   etwa `prosit_dev`, verändert es nichts und bricht ab 100 offenen Positionen nur mit Hinweis ab.
+
    **Der Müll versteckte dabei einen echten Mangel der Suite.** Mehrere Specs hatten sich bewusst
    Tischnummern außerhalb des Seeds gesucht („um keiner anderen Zahl-Spec ins Gehege zu kommen"),
    diese Tische aber nie angelegt — sie lebten davon, dass ein *anderer* Testlauf sie nebenbei

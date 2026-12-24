@@ -9,6 +9,7 @@
 		"start": "node --env-file-if-exists=.env dist/index.js",
 		"migrate": "tsx --env-file-if-exists=.env db/migrate.ts",
 		"seed": "tsx --env-file-if-exists=.env db/seed.ts",
+		"e2e:frisch": "tsx --env-file-if-exists=.env db/e2eFrisch.ts",
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"test:rueckwaerts": "tsx --env-file-if-exists=.env tools/rueckwaerts.ts",

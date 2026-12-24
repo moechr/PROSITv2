@@ -1,5 +1,7 @@
 import { expect, test } from './fixtures';
 
+const API_BASE = 'http://localhost:3000';
+
 /**
  * Deckt den Zahldialog ab (Ebene 1): "als bezahlt markieren" für den ganzen
  * laufenden Tab eines Tisches. "Tisch 10" (Biergarten) statt "Stammtisch" --
@@ -11,6 +13,23 @@ import { expect, test } from './fixtures';
 
 const TABLE = 'Tisch 10';
 const PRODUCT = 'Bier 0,5l';
+
+// Offenen Betrag am Tisch vorher begleichen, wie payment-dialog-teilbetrag.spec.ts.
+// Ohne das reicht ein Rest aus einem früheren (gescheiterten) Lauf: Die
+// "Bier"-Zeile im Dialog ist dann schon sichtbar, bevor die neue Bestellung
+// angekommen ist, bezahlt wird nur der Rest, und die neue Zeile hält den
+// Dialog offen (2026-12-21 nachgestellt: 3 von 10 Wiederholungen rot).
+test.beforeEach(async ({ request }) => {
+	const sitzplan = await request.get(`${API_BASE}/sitzplan`).then((r) => r.json());
+	const table = sitzplan.rooms
+		.flatMap((r: { tables: { id: string; displayName: string }[] }) => r.tables)
+		.find((t: { displayName: string }) => t.displayName === TABLE);
+	const bill = await request.get(`${API_BASE}/tables/${table.id}/bill`).then((r) => r.json());
+	if (bill.lines.length > 0) {
+		const lines = bill.lines.map((l: { lineId: string; openQty: number }) => ({ lineId: l.lineId, qty: l.openQty }));
+		await request.post(`${API_BASE}/tables/${table.id}/pay`, { data: { lines, tipAmount: 0 } });
+	}
+});
 
 test('Zahldialog: offene Positionen anzeigen und als bezahlt markieren', async ({ page }) => {
 	await page.goto('/');

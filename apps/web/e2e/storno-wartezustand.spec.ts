@@ -46,7 +46,14 @@ test('Stornieren zeigt einen Wartezustand und sperrt den Knopf, solange der Serv
 	await page.getByRole('button', { name: 'Status öffnen' }).click();
 	// Seit 2026-11-19 eine Zeile pro Bestellung, die neueste oben --
 	// aufklappen, dann steht der Storno-Knopf an der Position.
-	await page.locator('section.order').first().locator('.order-summary').click();
+	// Auf die EIGENE Bestellung eingrenzen (die neueste mit diesem Produkt):
+	// Tisch 3 ist geteilt, und im Gesamtlauf lag dort eine bezahlte "Bier"-Bestellung
+	// einer anderen Spec. Der global erste "stornieren"-Knopf gehörte dann zu ihr,
+	// und bei bezahlten Positionen fragt die App im eigenen Dialog nach, den
+	// `page.once('dialog')` nicht trifft (2026-12-21, in zwei Gesamtläufen rot,
+	// einzeln grün).
+	const eigene = page.locator('section.order', { hasText: PRODUCT }).first();
+	await eigene.locator('.order-summary').click();
 
 	// Langsame Verbindung nachstellen -- nur für den Storno-Aufruf.
 	await page.route('**/order-lines/*/cancel', async (route) => {
@@ -55,7 +62,7 @@ test('Stornieren zeigt einen Wartezustand und sperrt den Knopf, solange der Serv
 	});
 
 	page.once('dialog', (dialog) => dialog.accept());
-	const cancelButton = page.getByRole('button', { name: 'stornieren' }).first();
+	const cancelButton = eigene.getByRole('button', { name: 'stornieren' }).first();
 	await expect(cancelButton).toBeVisible({ timeout: 10000 });
 	await cancelButton.click();
 
@@ -67,7 +74,7 @@ test('Stornieren zeigt einen Wartezustand und sperrt den Knopf, solange der Serv
 	// Icon-only-Pendant zeigt stattdessen nur den Spinner -- `.spinner` als
 	// Nachweis der sichtbaren Rückmeldung). Beide Klassen abgedeckt, falls
 	// künftig doch mehrere Positionen an diesem (geteilten) Tisch offen sind.
-	const busyButton = page
+	const busyButton = eigene
 		.locator('button.storno-icon-btn:disabled, button.storno-btn:disabled')
 		.filter({ has: page.locator('.spinner') })
 		.first();

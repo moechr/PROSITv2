@@ -11,6 +11,8 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
 	testDir: './e2e',
+	// Bricht ab, wenn die e2e-Datenbank Lasttest-Altlasten oder einen veralteten Seed hat.
+	globalSetup: './e2e/globalSetup.ts',
 	timeout: 30_000,
 	fullyParallel: false,
 	// Alle Specs teilen sich dieselbe laufende Dev-Datenbank (kein isolierter
