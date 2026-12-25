@@ -16,6 +16,8 @@
 #   - Watchdog: softdog laden (auch nach Neustart), Gerät für Patroni freigeben
 #   - chrony: Kandidaten sind gegenseitig Peers, mit Orphan-Modus für Feste
 #     ohne Internet (Abschnitt 6); ersetzt systemd-timesyncd
+#   - feste Adresse statt DHCP, damit der Knoten auch ohne Router startet
+#   - automatische Ubuntu-Updates abschalten (sie starten Dienste neu)
 #   - infra/.env.knoten schreiben (Name, Adresse, Schnittstelle, etcd-Listen)
 #   - den Knoten-Stack als normaler Benutzer starten (infra/knoten.sh)
 set -eu
@@ -109,6 +111,44 @@ for f in /etc/netplan/*.yaml; do
 	fi
 	netplan apply
 done
+
+# ----------------------------------------------------------- feste Adresse
+# Mit DHCP hat ein Knoten nach einem Neustart kein Netz, solange der Router
+# aus ist (Übung 2026-12-25). Nur, wenn netplan genau diese eine Datei mit DHCP
+# hat -- alles andere hat jemand bewusst eingestellt.
+N=/etc/netplan/50-cloud-init.yaml
+GATEWAY="$(ip route | awk '/^default/ {print $3; exit}')"
+if [ "$(ls /etc/netplan/*.yaml 2>/dev/null)" = "$N" ] && grep -q '^[[:space:]]*dhcp4: true' "$N" && [ -n "$GATEWAY" ]; then
+	sagen "Feste Adresse $IP auf $IFACE (Sicherung: $N.vor-fest)"
+	cp -p "$N" "$N.vor-fest"
+	# Sonst schreibt cloud-init die Datei beim nächsten Start wieder zurück.
+	printf 'network: {config: disabled}\n' > /etc/cloud/cloud.cfg.d/99-netz-fest.cfg
+	cat > "$N" <<NETZ
+network:
+  version: 2
+  ethernets:
+    $IFACE:
+      dhcp4: false
+      addresses: [$IP/${VIP_NETZMASKE:-24}]
+      routes: [{to: default, via: $GATEWAY}]
+      nameservers: {addresses: [$GATEWAY]}
+NETZ
+	chmod 600 "$N"
+	if ! netplan generate; then
+		cp -p "$N.vor-fest" "$N"
+		fehler "Feste Adresse ließ sich nicht einstellen, alte Einstellung ist wieder da."
+	fi
+	netplan apply
+fi
+
+# ---------------------------------------------------- automatische Updates
+# unattended-upgrades läuft täglich zu einer zufälligen Zeit und startet danach
+# Dienste neu: am 2026-12-25 mitten im Betrieb CUPS, containerd und den
+# Druck-Agenten. Updates deshalb nur von Hand (docs/handbuch-technik.md).
+sagen "Automatische Updates abschalten"
+printf '%s\n' '// PROSIT: Updates nur von Hand, siehe docs/handbuch-technik.md' \
+	'APT::Periodic::Unattended-Upgrade "0";' > /etc/apt/apt.conf.d/99-prosit-keine-auto-updates
+systemctl disable --now apt-daily-upgrade.timer unattended-upgrades.service >/dev/null 2>&1 || true
 
 # ---------------------------------------------------------------- Watchdog
 sagen "Watchdog (softdog)"

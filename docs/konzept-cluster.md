@@ -80,6 +80,7 @@ bootstrap:
       use_pg_rewind: true
       parameters:
         wal_log_hints: on   # Voraussetzung für pg_rewind
+        wal_sender_timeout: 6s  # Leader ohne Netz beendet sich, bevor der Watchdog greift
 watchdog:
   mode: automatic
 ```
@@ -286,6 +287,10 @@ Auffälligkeiten. Es kommt nach `docs/lasttest/`.
    oder `restart` anfassen, nie mit `docker kill`. Gefunden bei der Umstellung: vip-manager braucht
    `iproute2` im Image, chrony fehlte im PXE-Spiegel, und eine VIP im netplan-Kommentar hielt
    `knoten-setup.sh` für eine echte Adresse.
+   **Netzwerkübung 2026-12-25:** Verlor der Leader das Netz, startete er neu. Postgres wartete beim
+   Beenden auf die unerreichbaren Replikate, bis der Watchdog griff. Mit `wal_sender_timeout: 6s`
+   (Standard 60 s) stuft er sich ohne Neustart zurück. Die Übernahme dauert weiter 20 bis 30 s. In einem
+   bestehenden Cluster einmal setzen: `patronictl edit-config --pg wal_sender_timeout=6s`.
 5. **L4–L7 auf echter Hardware.**
 6. **Alten Stack abbauen:** keepalived-Skripte, `ha-failover.sh`, `ha-rebuild-standby.sh`. Ebene 10 und
    das Handbuch neu schreiben.

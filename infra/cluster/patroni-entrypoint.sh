@@ -59,6 +59,11 @@ bootstrap:
         max_wal_senders: 10
         max_replication_slots: 10
         wal_keep_size: 512MB
+        # Verliert der Leader das Netz, wartet Postgres beim Beenden auf die
+        # unerreichbaren Replikate, höchstens so lange. Mit dem Standard (60 s)
+        # griff vorher der Watchdog und startete den Rechner neu (Übung
+        # 2026-12-25). Muss deutlich unter ttl minus 5 s bleiben.
+        wal_sender_timeout: 6s
   initdb:
     - encoding: UTF8
     - data-checksums

@@ -925,6 +925,21 @@ cd apps/web && npm run build && node tools/start-prod.mts     # PORT=4180
 Der Service Worker existiert **nur im gebauten Stand**, nicht in `vite dev`. Alles, was mit Offline
 zu tun hat, muss gegen den Produktionsbau geprüft werden.
 
+### Ubuntu-Updates auf den Cluster-Knoten
+
+Automatische Updates sind auf den Knoten **aus** (`infra/knoten-setup.sh`): Sie laufen sonst täglich zu
+einer zufälligen Zeit und starten danach Dienste neu, auch CUPS und den Druck-Agenten. Sicherheitsupdates
+kommen deshalb nur, wenn sie jemand einspielt: etwa einmal im Monat und spätestens eine Woche vor einem Fest,
+nie am Festtag. Immer ein Knoten nach dem anderen, die Replikate zuerst:
+
+```bash
+sudo apt-get update && sudo apt-get upgrade
+sudo systemctl reboot      # wenn /run/reboot-required da ist
+sh infra/knoten.sh exec patroni patronictl -c /tmp/patroni.yml list   # erst weiter, wenn alle "streaming" sind
+```
+
+Vor dem letzten Knoten die Führung mit `patronictl switchover` abgeben.
+
 ### Sicherung
 
 Verwaltung → Sicherung (`routes/backup.ts`) bündelt fünf unabhängige Dinge:
