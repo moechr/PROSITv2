@@ -6,6 +6,8 @@ import { getPool } from './db.js';
 import { runMigrations } from './migrations.js';
 import { startSpooler } from './printing/spooler.js';
 import { istPrimary } from './rolle.js';
+import { telemetrieAnnahme } from './telemetrie/annahme.js';
+import { startTelemetrie } from './telemetrie/schreiben.js';
 
 /** Ist die Datenbank ein Replikat? Eigene Verbindung, der Pool entsteht erst mit der App. */
 async function replikat(url: string): Promise<boolean> {
@@ -75,6 +77,8 @@ const port = Number(process.env.PORT ?? 3000);
 // wenn zwei Prozesse auf DERSELBEN beschreibbaren Datenbank arbeiten.
 const primary = () => istPrimary(getPool());
 startSpooler(getPool());
+// Schreibt gesammelte Telemetrie gebündelt weg (telemetrie/schreiben.ts).
+startTelemetrie(getPool(), telemetrieAnnahme, (msg) => app.log.warn(msg), primary);
 // Automatische Datensicherung (siehe backup/scheduledBackup.ts), aus
 // denselben zwei Gründen hier statt in `buildApp()`: eigener Timer und
 // echte Schreibvorgänge auf der Platte.

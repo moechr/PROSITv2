@@ -4,6 +4,7 @@ import { deviceRegistry } from '../devices/registry.js';
 import { zipDateien, type ZipDatei } from '../diagnose/zip.js';
 import { readCombinedActionLog } from '../logging/actionLog.js';
 import { readCombinedServerLog } from '../logging/fileLog.js';
+import { protokollText, type TelemetrieZeile } from '../telemetrie/protokollText.js';
 import { ortsZeit, ortsZeitDateiname } from '../zeit.js';
 import { sammleServerZustand } from './serverZustand.js';
 
@@ -48,7 +49,7 @@ async function abfrage(sql: string, params: unknown[] = []): Promise<unknown[] |
 const EVENT = '(select id from events order by created_at desc limit 1)';
 
 export async function sammleDiagnoseDateien(): Promise<ZipDatei[]> {
-	const [zustand, event, stationen, drucker, agenten, bon, zuordnungen, profile, druckauftraege, positionen] =
+	const [zustand, event, stationen, drucker, agenten, bon, zuordnungen, profile, druckauftraege, positionen, telemetrie] =
 		await Promise.all([
 			sammleServerZustand().catch((err: unknown) => ({ fehler: String(err) })),
 			abfrage(`select * from events where id = ${EVENT}`),
@@ -75,7 +76,10 @@ export async function sammleDiagnoseDateien(): Promise<ZipDatei[]> {
 			         from order_lines ol join orders o on o.id = ol.order_id left join tables t on t.id = o.table_id
 			         where o.event_id = ${EVENT} and ol.status in ('offen', 'in_arbeit')
 			           and ol.added_at < now() - interval '20 minutes'
-			         order by ol.added_at limit 500`)
+			         order by ol.added_at limit 500`),
+			// Die neuesten, falls die Grenze doch einmal greift.
+			abfrage(`select id, art, von, bis, eingetroffen, knoten, device_id, geraet_name, rolle, person, daten
+			         from telemetrie where event_id = ${EVENT} order by von desc limit 20000`)
 		]);
 
 	const info = [
@@ -94,6 +98,8 @@ export async function sammleDiagnoseDateien(): Promise<ZipDatei[]> {
 		'  geraete.json          verbundene Geräte, Zuordnungen, Geräteprofile',
 		'  haengend.json         offene Druckaufträge, Positionen über 20 Min. offen',
 		'  einstellungen.json    Fest-Einstellungen, Bon-Layout, Umgebung ohne Geheimnisse',
+		'  telemetrie.json       Messwerte der Geräte (Antwortzeiten, Fehler, Funklöcher) je 5 Minuten',
+		'  geraeteprotokolle.txt letzte Ereignisse eines Geräts vor einer Störung, mit angemeldeter Person',
 		'',
 		'Nicht enthalten: PINs, Passwörter, Token, Zahlungen.',
 		''
@@ -107,7 +113,12 @@ export async function sammleDiagnoseDateien(): Promise<ZipDatei[]> {
 		{ name: 'drucker.json', inhalt: json({ drucker, agenten, stationen }) },
 		{ name: 'geraete.json', inhalt: json({ verbunden: deviceRegistry.liste(), zuordnungen, profile }) },
 		{ name: 'haengend.json', inhalt: json({ druckauftraege, positionen }) },
-		{ name: 'einstellungen.json', inhalt: json({ event, bon, umgebung: umgebungOhneGeheimnisse(process.env) }) }
+		{ name: 'einstellungen.json', inhalt: json({ event, bon, umgebung: umgebungOhneGeheimnisse(process.env) }) },
+		{ name: 'telemetrie.json', inhalt: json(telemetrie) },
+		{
+			name: 'geraeteprotokolle.txt',
+			inhalt: Array.isArray(telemetrie) ? protokollText(telemetrie as TelemetrieZeile[]) : json(telemetrie)
+		}
 	];
 }
 

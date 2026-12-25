@@ -981,6 +981,8 @@ export const de = {
 	'event.tischauswahlHinweis': 'In einem Zelt mit vielen durchnummerierten Tischen ist die Nummer schneller getippt als in einer Liste gesucht; bei wenigen, benannten Tischen ist die Liste schneller und verzeihender. Der jeweils andere Weg bleibt immer erreichbar -- die Einstellung entscheidet nur, was beim Öffnen schon offen ist.',
 	'event.zurueckZurTischliste': 'Nach dem Abschicken zurück zur Tischauswahl',
 	'event.zurueckZurTischlisteHinweis': 'Nach dem Abschicken einer Bestellung (bei Sofortabrechnung nach dem Abkassieren) springt die Bedienung zurück zur Tischliste bzw. zum Zahlenfeld. So bestellt niemand am nächsten Tisch versehentlich weiter auf den vorigen. Ausschalten nur, wenn meist mehrere Runden hintereinander an denselben Tisch gehen.',
+	'event.telemetrie': 'Messung im Betrieb',
+	'event.telemetrieHinweis': 'Die Geräte melden im Hintergrund Antwortzeiten, Funklöcher und Fehler, dazu bei einer Störung die letzten Ereignisse mit dem Namen der angemeldeten Person. Keine Artikel, Beträge oder Eingaben. Die Daten stehen im Diagnosepaket (Sicherung) und werden mit „Nächstes Fest vorbereiten“ gelöscht.',
 	'event.produktauswahl': 'Artikelauswahl öffnet mit',
 	'event.kacheln': 'Kategorie-Kacheln',
 	'event.buchstabensuche': 'Buchstaben-Suche',

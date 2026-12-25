@@ -40,6 +40,10 @@ export interface Ziel {
 	 * docs/plan-2026-12-arbeitsbon-schliesst-ab.md).
 	 */
 	abhakenArbeitsbon?: boolean;
+	/** Schalter „Messung im Betrieb" für diesen Lauf; `null` = lassen, wie er steht. */
+	telemetrie?: boolean | null;
+	/** So viel schneller als im Betrieb melden die Geräte (telemetrie.ts). */
+	telemetrieTakt?: number;
 }
 
 type Zustand = 'startet' | 'laeuft' | 'pausiert' | 'auslauf' | 'fertig';
@@ -67,6 +71,8 @@ export class Lauf {
 	private alteZuordnung: AlteZuordnung = { stationen: new Map(), kasse: undefined };
 	private personen = new Map<string, string>();
 	private adminToken = '';
+	/** Stand des Schalters vor dem Lauf, falls er umgestellt wurde. */
+	private telemetrieVorher: boolean | null = null;
 	private referenz: Funk;
 	private kopf: Record<string, string> = {};
 	echteGeraete: unknown = null;
@@ -87,7 +93,8 @@ export class Lauf {
 			zeilen: new Map(),
 			bezahlt: new Map(),
 			pausiert: false,
-			aktiv: true
+			aktiv: true,
+			telemetrie: null
 		};
 		this.referenz = new Funk('stabil', ziel.api);
 		this.lastAnwenden();
@@ -145,6 +152,8 @@ export class Lauf {
 			`Ziel ${this.ziel.api}: ${this.ctx.produkte.length} Produkte, ${this.ctx.tische.length} Tische, ${stationsliste.length} Stationen, angemeldet als ${admin.name}`
 		);
 
+		await this.telemetrieEinrichten();
+
 		for (const s of stationsliste) {
 			const station = new Station(
 				s.id,
@@ -179,6 +188,22 @@ export class Lauf {
 		void this.referenzMessen();
 		void this.echteGeraeteHolen();
 		void this.minutenMitschreiben();
+	}
+
+	/** Schalter „Messung im Betrieb" stellen; ist er an, melden die virtuellen Geräte wie die App. */
+	private async telemetrieEinrichten(): Promise<void> {
+		type Event = { telemetrieEnabled?: boolean; telemetrieLauf?: string | null };
+		const lesen = async () => (await this.direkt<Event>('GET', '/event')).daten;
+		let event = await lesen();
+		const soll = this.ziel.telemetrie;
+		if (typeof soll === 'boolean' && soll !== event.telemetrieEnabled) {
+			await this.pruefen(this.direkt('PATCH', '/event', { ...event, telemetrieEnabled: soll }), 'Messung im Betrieb');
+			this.telemetrieVorher = event.telemetrieEnabled ?? false;
+			event = await lesen();
+		}
+		const takt = this.ziel.telemetrieTakt ?? 1;
+		if (event.telemetrieLauf) this.ctx.telemetrie = { lauf: event.telemetrieLauf, takt };
+		this.notiere(`Messung im Betrieb: ${this.ctx.telemetrie ? `an${takt === 1 ? '' : `, ${takt}-fach so oft`}` : 'aus'}`);
 	}
 
 	/**
@@ -241,6 +266,10 @@ export class Lauf {
 	/** Drucker und Agenten wieder entfernen, frühere Zuordnung der Stationen herstellen. */
 	private async aufraeumen(): Promise<void> {
 		for (const d of this.drucker) await d.stoppen();
+		if (this.telemetrieVorher !== null) {
+			const event = await this.direkt<object>('GET', '/event').catch(() => null);
+			if (event?.status === 200) await this.direkt('PATCH', '/event', { ...event.daten, telemetrieEnabled: this.telemetrieVorher }).catch(() => {});
+		}
 		const gescheitert = await zuordnungWiederherstellen((m, p, b) => this.direkt(m, p, b), this.alteZuordnung);
 		if (gescheitert.length > 0) this.notiere(`Druckerzuordnung NICHT zurückgestellt: ${gescheitert.join(', ')} -- bitte in der Verwaltung prüfen.`);
 		else if (this.alteZuordnung.stationen.size > 0 || this.alteZuordnung.kasse !== undefined) this.notiere('Druckerzuordnung zurückgestellt.');
@@ -615,7 +644,7 @@ export class Lauf {
 		}
 
 		zeilen.push('## Zähler', '', '| Was | Anzahl |', '| --- | ---: |');
-		for (const [name, n] of Object.entries(stand.zaehler)) zeilen.push(`| ${name} | ${n} |`);
+		for (const [name, n] of Object.entries(stand.zaehler)) zeilen.push(`| ${name} | ${Math.round(n)} |`);
 		zeilen.push('');
 
 		zeilen.push('## Antwortzeiten der virtuellen Geräte', '');

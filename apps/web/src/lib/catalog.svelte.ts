@@ -5,6 +5,7 @@ import { fetchWithTimeout } from './fetchWithTimeout';
 import { friendlyError } from './friendlyError';
 import { subscribeToEvents } from './sse';
 import { entwuerfeLoeschen } from './warenkorbEntwurf';
+import { telemetrie } from './telemetrie';
 
 const BACKOFF_BASE_MS = 1500;
 const BACKOFF_MAX_MS = 20000;
@@ -362,6 +363,7 @@ class Catalog {
 				publicDemoEnabled: event.publicDemoEnabled,
 				eventId: (event as unknown as { id?: string }).id ?? null
 			};
+			telemetrie.einstellen((event as { telemetrieLauf?: string | null }).telemetrieLauf);
 			this.festWechselPruefen();
 			this.error = null;
 			this.loaded = true;
@@ -428,6 +430,7 @@ class Catalog {
 				publicDemoEnabled: event.publicDemoEnabled,
 				eventId: (event as unknown as { id?: string }).id ?? null
 			};
+			telemetrie.einstellen((event as { telemetrieLauf?: string | null }).telemetrieLauf);
 			this.festWechselPruefen();
 			this.persistCache();
 		} catch {

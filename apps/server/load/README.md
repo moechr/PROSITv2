@@ -55,6 +55,8 @@ Zum Einrichten meldet er sich als Verwaltung an: als erste Verwaltungsperson ohn
 | `--fahrplan DATEI` | wechselnde Last nach Plan, siehe unten | – |
 | `--drucker ART` | `gemischt`, `netz`, `agent`, `aus`: virtuelle Drucker an Stationen mit Bon; echte Drucker sind in jeder Art abgeklemmt | `gemischt` |
 | `--drucker-host ADRESSE` | Adresse dieses Rechners, wie der Server sie erreicht (für Netzwerkdrucker) | erste eigene IPv4 |
+| `--telemetrie an\|aus` | Schalter „Messung im Betrieb" für den Lauf umstellen, danach zurück | wie eingestellt |
+| `--telemetrie-takt N` | Geräte melden N-fach so oft wie im Betrieb | 1 |
 | `--port N` | Steuerseite; `0` = keine | 4488 |
 | `--notiz TEXT` | kommt in den Bericht | – |
 | `--unsicher` | selbstsigniertes Zertifikat akzeptieren (`tls internal`) | – |

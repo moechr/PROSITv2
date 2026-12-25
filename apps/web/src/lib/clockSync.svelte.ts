@@ -16,6 +16,8 @@ import { browser } from '$app/environment';
  */
 class ClockSync {
 	offsetMs = $state(0);
+	/** Kam schon eine Antwort mit Serverzeit? Vorher ist `offsetMs` nur geraten. */
+	abgeglichen = false;
 
 	fromResponse(response: Response) {
 		if (!browser) return;
@@ -24,6 +26,7 @@ class ClockSync {
 		const serverTime = new Date(header).getTime();
 		if (Number.isNaN(serverTime)) return;
 		this.offsetMs = serverTime - Date.now();
+		this.abgeglichen = true;
 	}
 
 	/** Serverzeit-korrigierte "jetzt"-Angabe statt der reinen, potenziell abweichenden Geräteuhr. */

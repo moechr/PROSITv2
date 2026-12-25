@@ -70,6 +70,13 @@ const OEFFENTLICH: { method: string; pfad: RegExp; grund: string }[] = [
 		grund:
 			'Messmodus des Lasttests (routes/messwerte.ts): Kiosk-Stationen zeigen ihre Ansicht ohne Anmeldung und müssen ' +
 			'trotzdem melden können. Nur Zahlen im Speicher, mit Obergrenze; in der öffentlichen Vorführung gesperrt.'
+	},
+	{
+		method: 'POST',
+		pfad: /^\/telemetrie$/,
+		grund:
+			'Telemetrie im Betrieb (telemetrie/annahme.ts): auch Kiosk-Stationen ohne Anmeldung melden. Nimmt nur an, ' +
+			'gibt nichts heraus, mit Obergrenzen je Gerät und im Speicher; in der öffentlichen Vorführung gesperrt.'
 	}
 ];
 
@@ -183,6 +190,11 @@ const GESPERRT_IM_OEFFENTLICHEN_DEMO: { method: string | null; pfad: RegExp; gru
 		method: null,
 		pfad: /^\/messwerte/,
 		grund: 'Messmodus nimmt ohne Anmeldung an (siehe OEFFENTLICH) -- auf einer öffentlichen Instanz nur Speicherfutter'
+	},
+	{
+		method: null,
+		pfad: /^\/telemetrie$/,
+		grund: 'nimmt ohne Anmeldung an (siehe OEFFENTLICH) -- Besucher einer Vorführung werden nicht gemessen'
 	}
 ];
 

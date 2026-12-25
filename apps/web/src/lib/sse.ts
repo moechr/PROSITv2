@@ -2,6 +2,7 @@ import { browser } from '$app/environment';
 import { apiBase } from './api';
 import { deviceId, deviceName } from './deviceId';
 import { session } from './session.svelte';
+import { telemetrie } from './telemetrie';
 
 export type ServerEvent =
 	| { type: 'orders' }
@@ -141,6 +142,7 @@ function connect() {
 
 	source.onopen = () => {
 		attempts = 0;
+		telemetrie.live(true);
 		dispatchStatus('connected');
 		dispatch({ type: 'orders' });
 		dispatch({ type: 'menu' });
@@ -159,6 +161,7 @@ function connect() {
 	source.onerror = () => {
 		source?.close();
 		source = null;
+		telemetrie.live(false);
 		dispatchStatus('disconnected');
 		scheduleReconnect();
 	};

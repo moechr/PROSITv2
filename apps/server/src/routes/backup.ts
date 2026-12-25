@@ -329,12 +329,17 @@ export function registerBackupRoutes(app: FastifyInstance) {
 			// Bestellungen cascaden auf order_lines -> order_line_components und print_jobs.
 			const { rowCount: bestellungen } = await client.query('delete from orders where event_id = $1', [eventId]);
 			const { rowCount: mitteilungen } = await client.query('delete from broadcasts where event_id = $1', [eventId]);
+			await client.query('delete from telemetrie where event_id = $1', [eventId]);
+			// Neuer Messlauf: Was Handys noch vom alten Fest im Puffer haben, wird verworfen.
+			await client.query('update events set telemetrie_lauf = gen_random_uuid() where id = $1', [eventId]);
 			await client.query('commit');
 
 			request.log.warn(
 				`[naechstes-fest] geleert: ${bestellungen} Bestellungen, ${zahlungen} Zahlungen, ${mitteilungen} Mitteilungen (Sicherung: ${nachSicherung.lastFile})`
 			);
 			eventBus.publish({ type: 'orders' });
+			// Die Geräte holen sich mit den Event-Einstellungen den neuen Messlauf.
+			eventBus.publish({ type: 'menu' });
 			return reply.send({
 				ok: true,
 				gesichertAls: nachSicherung.lastFile,

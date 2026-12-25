@@ -1032,6 +1032,25 @@ Generationen à ~5 MB), beide über Verwaltung → Sicherung herunterladbar:
   zurückgerollt wurde). Ein Sammel-Abschluss (`print-batch`, z. B. "alle" für hunderte
   Positionen) erzeugt bewusst EINE Zeile, nicht eine je Position.
 
+### Telemetrie aus den Geräten
+
+Schalter „Messung im Betrieb" (Verwaltung → Event, Migration 0059, Default aus). Begründungen und
+Grenzwerte stehen in `docs/konzept-telemetrie.md`.
+
+- **Im Gerät** (`lib/telemetrie.ts`, angeschlossen in `lib/telemetrieStart.ts`): Zähler je 5 Minuten
+  und die letzten 200 Ereignisse, gepuffert im `localStorage` (`prosit-tm-…`, höchstens 200 KB). Kein
+  laufender Timer: Gesendet wird höchstens alle 5 Minuten im Nachgang einer Anfrage der App, nie bei
+  verdeckter App oder wartender Bestellung. Ein eigener Fehler schaltet die Messung bis zum nächsten
+  Start ab.
+- **Am Server** (`telemetrie/annahme.ts`, `telemetrie/schreiben.ts`): `POST /telemetrie` legt nur in
+  den Speicher und antwortet sofort, geschrieben wird gebündelt alle 5 Minuten. Das Gerät löscht ein
+  Paket erst, wenn der Server es als gespeichert meldet. Nach einem Failover kommt es also noch einmal.
+- **Messlauf** (`events.telemetrie_lauf`): „Nächstes Fest vorbereiten" vergibt ihn neu. Pakete mit
+  einem fremden Lauf werden verworfen, sonst landeten alte Puffer im neuen Fest.
+- **Ablesen:** `telemetrie.json` und `geraeteprotokolle.txt` im Diagnosepaket (Verwaltung → Sicherung).
+
+Neue Stellen dürfen nur Kennungen, Zeiten und Pfadmuster melden, nie Artikel, Beträge oder Eingaben.
+
 ### Geräte
 
 Verwaltung → Geräte zeigt, welche Geräte sich gemeldet haben, mit Name, Rolle und letztem Lebenszeichen.
