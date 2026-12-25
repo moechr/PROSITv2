@@ -44,8 +44,13 @@ bootstrap:
     # Start in etcd und gelten dann für alle Knoten; spätere Änderungen hier
     # wirken nicht mehr (dafür: patronictl edit-config).
     ttl: 20
-    loop_wait: 5
-    retry_timeout: 5
+    # loop_wait und retry_timeout zusammen klein halten: Wackelt das Netz des
+    # Leaders, wartet Patroni mehrmals nacheinander je retry_timeout, bevor er
+    # die Führung abgibt. Mit 5/5 dauerte das bis über 15 s, und der Watchdog
+    # (ttl minus 5 s) startete den Rechner neu. Mit 3/3 waren es in der Übung
+    # höchstens 11 s (2026-12-25).
+    loop_wait: 3
+    retry_timeout: 3
     maximum_lag_on_failover: 1048576
     synchronous_mode: true
     synchronous_mode_strict: false

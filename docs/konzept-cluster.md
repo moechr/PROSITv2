@@ -71,8 +71,8 @@ keepalived mit einer Prüfung gegen Patronis `GET /primary` ginge auch, hätte a
 bootstrap:
   dcs:
     ttl: 20                 # Leader-Sperre läuft nach 20 s ab (Vorgabe 30)
-    loop_wait: 5
-    retry_timeout: 5
+    loop_wait: 3            # beide klein, damit der Leader bei Netzverlust vor dem Watchdog abgibt
+    retry_timeout: 3
     synchronous_mode: true  # mindestens ein Replikat bestätigt jeden Commit
     synchronous_mode_strict: false  # ohne Replikat allein weiterschreiben statt stehen
     failsafe_mode: true     # bei etcd-Ausfall Primary bleiben, solange alle Mitglieder erreichbar sind
@@ -291,6 +291,12 @@ Auffälligkeiten. Es kommt nach `docs/lasttest/`.
    Beenden auf die unerreichbaren Replikate, bis der Watchdog griff. Mit `wal_sender_timeout: 6s`
    (Standard 60 s) stuft er sich ohne Neustart zurück. Die Übernahme dauert weiter 20 bis 30 s. In einem
    bestehenden Cluster einmal setzen: `patronictl edit-config --pg wal_sender_timeout=6s`.
+   **Das reichte nicht immer:** Am selben Abend startete der Leader beim echten Umstecken wieder neu. Kommt
+   das Netz kurz zurück, wartet Patroni bei etcd mehrmals nacheinander je `retry_timeout`. Vom letzten
+   Lebenszeichen bis zur Rückstufung vergingen mit 5/5 13 bis über 15 s (Watchdog: 15 s), mit
+   `loop_wait` und `retry_timeout` 3 noch 7 bis 11 s. Dasselbe Wackelmuster führte vorher in 2 von 3
+   Läufen zum Neustart, danach in 0 von 3. Bestehender Cluster:
+   `patronictl edit-config -s loop_wait=3 -s retry_timeout=3`.
 5. **L4–L7 auf echter Hardware.**
 6. **Alten Stack abbauen:** keepalived-Skripte, `ha-failover.sh`, `ha-rebuild-standby.sh`. Ebene 10 und
    das Handbuch neu schreiben.
